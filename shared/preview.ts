@@ -156,7 +156,7 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
     }
   }
   cribl.searchDatasetList = [
-    { id: 'firewall_logs', type: 'cribl_lake', provider: 'cribl_lake', description: 'Firewall traffic (made up for the preview)' },
+    { id: 'firewall_logs', type: 'cribl_lake', provider: 'cribl_lake', searchVersion: 'v2', description: 'Firewall traffic (made up for the preview)' },
     { id: 'web_access', type: 'cribl_lake', provider: 'cribl_lake', description: 'Web server access logs (made up)' },
     { id: 'security_lake_cloudtrail', type: 's3', provider: 's3', bucket: 'aws-security-data-lake-us-east-1-preview', path: '/ext/AWS/CloudTrail/2.0/region=${region}/accountId=${accountId}/eventDay=${eventDay}', description: 'Amazon Security Lake, partitioned by day (made up)' },
     { id: 'app_events', type: 'cribl_search', provider: 'lakehouse', engine: 'preview_engine', description: 'A Lakehouse dataset (made up)' },

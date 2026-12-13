@@ -39,7 +39,8 @@ type Row = {
   sent: string;
   dropped: string;
   limit: string;
-  verdict: Verdict;
+  /** The totals row at the bottom has no verdict of its own. */
+  verdict: Verdict | 'total';
   why: string;
   jobId: string;
 };
@@ -84,6 +85,24 @@ export default function ValidationTab({ run }: { run: Run }) {
       jobId: c.jobId ?? c.lastJobId ?? '',
     };
   });
+  // Totals at the bottom: the sum of each column above, and how many chunks were verified.
+  if (leaves.length > 1) {
+    const verified = chunks.filter((c) => leaves.some((l) => l.id === c.id) && c.verdict === 'verified').length;
+    const reached = leaves.filter((c) => c.maybeTruncated).length;
+    const first = Math.min(...leaves.map((c) => c.earliest));
+    const last = Math.max(...leaves.map((c) => c.latest));
+    rows.push({
+      id: 'Total',
+      window: `${fmtTime(first, tz)} – ${fmtTime(last, tz)}`,
+      counted: num(sum(leaves.map((c) => c.eventCount))),
+      sent: num(sum(leaves.map((c) => c.sentCount))),
+      dropped: num(sum(leaves.map((c) => c.droppedCount))),
+      limit: reached ? `${fmtNum(reached)} reached` : 'None reached',
+      verdict: 'total',
+      why: `${fmtNum(verified)} of ${fmtNum(leaves.length)} chunks verified.`,
+      jobId: '',
+    });
+  }
   const columns = defineColumns<Row>([
     { id: 'id', label: 'Chunk', allowsHiding: false },
     { id: 'window', label: 'Time window' },
@@ -91,7 +110,7 @@ export default function ValidationTab({ run }: { run: Run }) {
     { id: 'sent', label: d === 'export' ? 'Events written' : 'Events sent' },
     { id: 'dropped', label: 'Dropped' },
     { id: 'limit', label: 'Row limit' },
-    { id: 'verdict', label: 'Result', render: (v) => <Pill variant="muted" appearance={VERDICT[v as Verdict][0]} inline>{VERDICT[v as Verdict][1]}</Pill> },
+    { id: 'verdict', label: 'Result', render: (v) => (v === 'total' ? EMPTY_CELL_PLACEHOLDER : <Pill variant="muted" appearance={VERDICT[v as Verdict][0]} inline>{VERDICT[v as Verdict][1]}</Pill>) },
     { id: 'why', label: 'Details', render: (v) => <Text variant="body-sm-normal">{String(v)}</Text> },
     { id: 'jobId', label: 'Search job', render: (v) => (v ? <JobLink jobId={String(v)} /> : EMPTY_CELL_PLACEHOLDER) },
   ]);

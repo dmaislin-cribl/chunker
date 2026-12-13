@@ -2,7 +2,7 @@ import { Button, Progress, Text, ToggleButtonGroup } from '@capra/core';
 import { PANEL_SIZES, PANEL_WIDTH, isPreset, sizeToWidth, widthToSize, type PanelSize } from '../../lib/collapse';
 import { ArrowUpRightFromSquare, ChevronDown, ChevronUp } from '@capra/icons';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { FLOW_STEPS, METHOD_LABEL, STEP_TITLE, type FlowCell, type FlowModel, type FlowStepId, type FlowStepState } from '../../../shared/flowModel';
+import { FLOW_STEPS, METHOD_LABEL, STEP_TITLE, notifyLines, type FlowCell, type FlowModel, type FlowStepId, type FlowStepState } from '../../../shared/flowModel';
 import { fmtNum } from '../../lib/format';
 
 /**
@@ -44,6 +44,8 @@ const TOP = 56;
 const H = 272;
 const MID = TOP + H / 2;
 const NOTIFY_Y = TOP + H + 46;
+/** Line height of the Notify bar's text when it wraps. */
+const NOTIFY_LINE_H = 18;
 
 const BADGE_MARK: Partial<Record<FlowStepState, string>> = { done: '✓', warning: '!', error: '×', waiting: '‖' };
 export const STATE_WORD: Record<FlowStepState, string> = { idle: 'Not started', active: 'In progress', waiting: 'Waiting', done: 'Done', warning: 'Done with warnings', error: 'Stopped', skipped: 'Not used' };
@@ -144,6 +146,9 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
   const barW = BOX.check.w - 28;
   const ratio = ck.source ? Math.min(1, (ck.delivered ?? 0) / ck.source) : ck.delivered !== undefined ? 1 : 0;
 
+  // The Notify bar shows its whole text, on as many lines as it needs.
+  const notifyRows = notifyLines(pending('notify') ? `Notify: not chosen yet. ${pending('notify')}` : m.notifyLine);
+  const notifyExtra = (notifyRows.length - 1) * NOTIFY_LINE_H;
   return (
     <figure className={`flow flow-size-${isPreset(size) ? size : 'custom'}${collapsed ? ' is-collapsed' : ''}`}>
       {(badge || title || onToggleCollapsed || onSizeChange || onPopOut) && (
@@ -176,7 +181,7 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
       )}
       {!collapsed && (<>
       <div className="flow-scroll">
-          <svg viewBox="0 44 1140 380" className="flow-svg" style={typeof size === 'number' ? { maxInlineSize: `${size}px` } : undefined} role="group" aria-label={`${METHOD_LABEL[m.method]}: how this run moves data`}>
+          <svg viewBox={`0 44 1140 ${380 + notifyExtra}`} className="flow-svg" style={typeof size === 'number' ? { maxInlineSize: `${size}px` } : undefined} role="group" aria-label={`${METHOD_LABEL[m.method]}: how this run moves data`}>
             <defs>
               <marker id="flow-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" className="flow-arrowhead" />
@@ -301,11 +306,13 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
             <g className={stepClass('notify')} {...btn('notify')}>
               <title>{`${label('notify')}${m.notifyAll.length > 0 ? `. Notify: ${m.notifyAll.join('; ')}` : ''}`}</title>
               <line className="flow-line" x1={BOX.deliver.x + 99} y1={TOP + H + 2} x2={BOX.deliver.x + 99} y2={NOTIFY_Y - 6} markerEnd="url(#flow-arrow)" aria-hidden="true" />
-              <rect className="flow-ring" x={BOX.plan.x - 5} y={NOTIFY_Y - 5} width={BOX.deliver.x + BOX.deliver.w - BOX.plan.x + 10} height={54} rx={14} />
-              <rect className="flow-box" x={BOX.plan.x} y={NOTIFY_Y} width={BOX.deliver.x + BOX.deliver.w - BOX.plan.x} height={44} rx={10} />
+              <rect className="flow-ring" x={BOX.plan.x - 5} y={NOTIFY_Y - 5} width={BOX.deliver.x + BOX.deliver.w - BOX.plan.x + 10} height={54 + notifyExtra} rx={14} />
+              <rect className="flow-box" x={BOX.plan.x} y={NOTIFY_Y} width={BOX.deliver.x + BOX.deliver.w - BOX.plan.x} height={44 + notifyExtra} rx={10} />
               <circle className="flow-badge" cx={BOX.plan.x + 24} cy={NOTIFY_Y + 22} r={12} />
               <text className="flow-badge-n" aria-hidden="true" x={BOX.plan.x + 24} y={NOTIFY_Y + 26.5} textAnchor="middle">{pending('notify') ? 6 : (BADGE_MARK[m.steps.notify.state] ?? 6)}</text>
-              <text className="flow-pill-text" aria-hidden="true" x={BOX.plan.x + 46} y={NOTIFY_Y + 27}>{pending('notify') ? `Notify: not chosen yet. ${pending('notify')}` : m.notifyLine}</text>
+              <text className="flow-pill-text" aria-hidden="true" x={BOX.plan.x + 46} y={NOTIFY_Y + 27}>
+                {notifyRows.map((row, i) => <tspan key={i} x={BOX.plan.x + 46} dy={i ? NOTIFY_LINE_H : 0}>{row}</tspan>)}
+              </text>
             </g>
           </svg>
         </div>

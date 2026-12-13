@@ -84,7 +84,7 @@ export default function DocsPage() {
           Every run goes through the same six steps: pick the data, plan the chunks, run the searches, validate (check the counts), deliver,
           and notify. What happens at the check and delivery steps depends on the delivery you choose. Each diagram below plays an
           example run with made-up data (nothing touches your Cribl data); click a step to read what it does. New run shows the
-          same diagram for the run you are setting up, and every run page shows it live. The Notify box says when the run notifies and
+          same diagram for the run you are setting up, and every run page shows it live. The Notify box (all of it, wrapping onto more lines when it is long) says when the run notifies and
           what each target gets: email to its recipients, a Slack message, a PagerDuty incident, a webhook call, an Amazon SNS message
           or a message in the Cribl bell.
         </p>
@@ -173,7 +173,7 @@ export default function DocsPage() {
         <p>
           New run opens <strong>step by step</strong>: three steps, <em>Sources</em> (where the data comes from: datasets or another
           tool, the time range and the query), <em>Processing</em> (the chunks, timing and the checks that prove every event arrived) and
-          <em>Destinations</em> (where the events go and who hears about it, then Review and Start), one section at a time, with <em>Previous</em> and <em>Next</em> at the bottom. Each step&apos;s purpose is one line
+          <em>Destinations</em> (where the events go and who hears about it, then Review and Start), one section at a time, with <em>Previous</em> and <em>Next</em> at the bottom. In Sources, <em>Run name</em> comes after <em>Datasets</em> and names itself after the goal and the datasets you pick (for example <code>Backfill_to_Stream_firewall_logs_202612131525</code>) until you type your own. Each step&apos;s purpose is one line
           under the steps. Once you pick a goal, its tiles fold to one line (<em>Goal: Migrate from Splunk</em>, <em>Change</em>), and
           step 3 shows the delivery the goal chose as one line until you choose <em>Change</em>. <em>Start from a template</em> sits
           under the goal tiles, with <em>Manage templates</em> for importing, exporting and deleting them. Migrating from Splunk, step 1
@@ -631,7 +631,7 @@ export default function DocsPage() {
           &quot;Error deleting notification&quot;, which Cribl logs for each saved notification when its notification service restarts, just before it sets them all up again.
         </p>
         <p>
-          <strong>Checks.</strong> When a run starts, scheduled ones too, the app checks that each alert target still exists in Cribl: a missing one is a warning in Activity, the
+          <strong>Checks.</strong> When a run starts, scheduled ones too, the app checks that each alert target still exists in Cribl (the built-in System Messages and <code>system_email</code> always do): a missing one is a warning in Activity, the
           alert still goes to the others, and with none left a System Message says so. A few minutes after an alert&apos;s send time it reads Cribl&apos;s notifications log, and
           Activity (and the flow diagram&apos;s Notify box) says <em>Cribl sent the alert notification to … at …</em>, that Cribl hadn&apos;t sent it 12 minutes later, or that Cribl reports the
           target turned off. Cribl doesn&apos;t report email delivery, so &quot;sent&quot; means it left Cribl. Each alert has its own one-time saved search, so deleting an old one can&apos;t stop later alerts.
@@ -1096,7 +1096,7 @@ export default function DocsPage() {
           <li>A failed chunk is retried automatically with a growing delay. When Cribl Search throttles new searches, the app waits and does not count it as a failed attempt. It also lowers how many chunks run at a time, and raises it by one every two minutes without another refusal, back to your setting.</li>
           <li>Pause lets running searches finish and starts no new ones; Resume carries on. Stop cancels running searches. Retry unfinished re-runs failed or stopped chunks and keeps the completed ones.</li>
           <li>When Cribl refuses a cancel, the app cancels the search as the app through its backend endpoint (which may act only on searches the app started). Refused cancels are retried for 15 minutes; then the run stops waiting for them and its Activity names the searches. A minute after Stop, a run that still hasn&apos;t stopped shows <em>This run hasn&apos;t stopped</em> with <strong>Force stop</strong> (also in the run&apos;s … menu): it cancels every search it can, marks the run Stopped and stops waiting. On a run that has already finished and is only waiting for those searches, it cancels them and stops waiting, and the run keeps its result.</li>
-          <li><strong>Provisioning.</strong> Cribl Search starts compute only when a search needs it, so the first search on a dataset after a quiet spell can wait while Cribl shows <em>Provisioning instances...</em> or <em>Getting instances ready...</em>. The app shows the same notice at the top of the page, on Test query and as a <em>Provisioning</em> pill on the chunk, and that wait (up to 5 minutes) doesn&apos;t count against the timeout. When Cribl couldn&apos;t provision compute, Test query and the app&apos;s other small searches try once more.</li>
+          <li><strong>Provisioning.</strong> Cribl Search starts compute only when a search needs it, so the first search on a dataset after a quiet spell can wait while Cribl shows <em>Provisioning instances...</em> or <em>Getting instances ready...</em>. The app shows the same notice at the top of the page, on Test query and as a <em>Provisioning</em> pill on the chunk, and that wait (up to 5 minutes) doesn&apos;t count against the timeout. The Fields drawer and Explore show it too. Before any search, picking a v2 dataset in New run (and the Fields drawer) reads Cribl&apos;s <code>.show compute</code> and says whether <em>Search v2 compute is running</em> (and in which region, and when Cribl stops it if idle) or <em>asleep</em>: then the first search starts it, about 15 seconds from a stopped machine, a few minutes for a new one. When Cribl couldn&apos;t provision compute, Test query and the app&apos;s other small searches try once more.</li>
           <li>If an engine stops in the middle of launching a Direct to Stream chunk, the app marks that chunk failed instead of launching it again, because it may already have sent events.</li>
         </ul>
         <RecoveryDiagram />
@@ -1111,7 +1111,7 @@ export default function DocsPage() {
         </p>
         <p>
           <strong>Chunk by chunk</strong> gives each chunk a verdict (<em>Verified</em>, <em>Needs review</em> or <em>Not verified</em>) with
-          its reason: the row limit, dropped events, a source count that differs, late data, or a count Cribl didn&apos;t report.
+          its reason: the row limit, dropped events, a source count that differs, late data, or a count Cribl didn&apos;t report. A <em>Total</em> row at the bottom adds up each column and says how many chunks were verified.
           <strong> First and last events</strong> on a row runs two read-only searches over that chunk&apos;s window (the run&apos;s query
           without its send or export, sorted by <code>_time</code> each way, 5 events each) and says whether the events fall inside the
           window, start included and end excluded. Events outside it point to a time-zone or <code>_time</code> problem. Nothing is sent.

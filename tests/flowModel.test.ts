@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planChunks } from '../shared/chunking.ts';
 import {
-  chunkCells, DEMO_DEFAULTS, fitNotifyLine, notifyPhrase, NOTIFY_LINE_MAX, flowLabels, demoConfig, demoModel, exampleRows, FLOW_STEPS, MAX_CELLS, methodOf, modelFromRun, SIM, simulatedRun, stepExplanation, type FlowMethod,
+  chunkCells, DEMO_DEFAULTS, notifyLines, notifyText, notifyPhrase, NOTIFY_LINE_MAX, flowLabels, demoConfig, demoModel, exampleRows, FLOW_STEPS, MAX_CELLS, methodOf, modelFromRun, SIM, simulatedRun, stepExplanation, type FlowMethod,
 } from '../shared/flowModel.ts';
 import { createRun } from '../shared/runs.ts';
 import type { Chunk, Run } from '../shared/types.ts';
@@ -147,11 +147,15 @@ describe('flow model', () => {
     expect(modelFromRun(createRun(config(), 'backend', 'r3', 0), opts).notifyLine).toMatch(/off for this run/);
   });
 
-  it('keeps the Notify line to one line, ending in +N more', () => {
+  it('keeps every Notify target, wrapping onto more lines instead of "+N more"', () => {
     const parts = Array.from({ length: 8 }, (_, i) => `a Slack message via channel_number_${i}`);
-    const line = fitNotifyLine('When it finishes (success or failure), send', parts);
-    expect(line.length).toBeLessThanOrEqual(NOTIFY_LINE_MAX);
-    expect(line).toMatch(/; \+\d+ more$/);
-    expect(fitNotifyLine('Send', ['x'.repeat(200)])).toBe(`Send ${'x'.repeat(200)}`);
+    const text = notifyText('When it finishes (success or failure), send', parts);
+    expect(text).not.toMatch(/more$/);
+    for (const p of parts) expect(text).toContain(p);
+    const lines = notifyLines(text);
+    expect(lines.length).toBeGreaterThan(1);
+    for (const l of lines) expect(l.length).toBeLessThanOrEqual(NOTIFY_LINE_MAX);
+    expect(lines.join(' ')).toBe(text);
+    expect(notifyLines('Send ' + 'x'.repeat(200))).toEqual(['Send', 'x'.repeat(200)]);
   });
 });

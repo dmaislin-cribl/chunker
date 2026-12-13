@@ -1,3 +1,4 @@
+import ComputeStatusLine from '../components/ComputeStatusLine';
 import {
   Alert,
   Breadcrumb,
@@ -474,7 +475,7 @@ export default function NewRunPage() {
   const simpleQuery = !!builtBy && !!sourceQuery && queryView === 'simple';
   // Test query's window (Step 1): the first chunk's by default, or a recent span, or one you type.
   const [testOver, setTestOver] = useState<TestOver>('range');
-  const nameBase = defaultRunBase(TEMPLATES.find((t) => t.id === goalId)?.title, query);
+  const nameBase = defaultRunBase(TEMPLATES.find((t) => t.id === goalId)?.title, datasetsInQuery(query));
   useEffect(() => {
     if (!nameTyped) setName(defaultRunName(nameBase, nameStamp));
   }, [nameTyped, nameBase, nameStamp]);
@@ -1210,7 +1211,6 @@ export default function NewRunPage() {
     <>
             {splunkOn ? <Text variant="body-md-semibold">Time range, name and search</Text> : <HelpHeading help="The KQL query each chunk runs. Pick a dataset to set dataset=, open Fields to keep only some fields, and Test query to check results before starting. Don't add export or send yourself; Delivery adds them.">Search</HelpHeading>}
             {view === 'wizard' && <div className="stack-sm">{rangePicker}</div>}
-            <TextField label="Run name" value={name} onChange={(v) => { setName(v); setNameTyped(true); }} placeholder="Backfill firewall logs" helperText={nameTyped ? 'Shown in Runs and in the cache dataset description.' : 'Filled in for you (what it does, then YYYYMMDDHHmm). Type over it to rename.'} />
             {!builtBy && <SelectField
               label="Datasets"
               selectionMode="multiple"
@@ -1228,6 +1228,8 @@ export default function NewRunPage() {
                     : 'Sets dataset="…" in the query. Pick several to read them together.'
               }
             />}
+            {!hist && <ComputeStatusLine v2={queryDatasets.filter((id) => searchDatasets?.find((d) => d.id === id)?.searchVersion === 'v2')} />}
+            <TextField label="Run name" value={name} onChange={(v) => { setName(v); setNameTyped(true); }} placeholder="Backfill firewall logs" helperText={nameTyped ? 'Shown in Runs and in the cache dataset description.' : 'Filled in for you (what it does, the datasets it reads, then YYYYMMDDHHmm). Type over it to rename.'} />
             {sourceQuery && (
               <div className="row-between">
                 <Text variant="body-sm-semibold">Query</Text>
@@ -1306,7 +1308,7 @@ export default function NewRunPage() {
               <SelectField label="Test over" items={TEST_OVER_ITEMS} value={testOver} onChange={(k: Key | null) => setTestOver((k ?? 'range') as TestOver)} />
             </div>
             <Text variant="body-sm-normal" color="subtle">{`Test query runs it with | limit 20 over ${testLabel}${builtBy ? `, asking ${builtBy} for that window` : ", with {{earliest}} and {{latest}} filled from it"}. Nothing is sent or copied. ${testOver === 'range' ? (view === 'wizard' ? 'That is the Time range above, which the run covers too.' : 'The time range is set below.') : 'The run itself covers the Time range above.'}${builtBy && !splunkPaged ? ' Fields samples the same window.' : ''}`}</Text>
-            <FieldsDrawer datasetIds={queryDatasets} query={query} isOpen={fieldsOpen} onClose={() => setFieldsOpen(false)} onCountBy={countBy} {...(fieldsSample ? { sample: fieldsSample } : {})}
+            <FieldsDrawer datasetIds={queryDatasets} v2Datasets={queryDatasets.filter((id) => searchDatasets?.find((d) => d.id === id)?.searchVersion === 'v2')} query={query} isOpen={fieldsOpen} onClose={() => setFieldsOpen(false)} onCountBy={countBy} {...(fieldsSample ? { sample: fieldsSample } : {})}
               onProject={(q) => setQuery(q)} />
             <BillyDrawer
               isOpen={billyOpen}

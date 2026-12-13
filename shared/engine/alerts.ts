@@ -2,7 +2,7 @@
 import { ApiError, isTerminalJobStatus } from '../api.js';
 import { CONFIRM_GIVE_UP_MS, CONFIRM_RETRY_MS, confirmQuery, confirmRange, confirmText, newConfirm, readConfirm } from '../alertConfirm.js';
 import type { CriblApi } from '../api.js';
-import { ALERTS_DATASET, alertEvents, alertsOnStatus, ALERTS_LAKE, ALERTS_RETENTION_DAYS, ALERT_DELAY_TEXT, type AlertSubject, type NotifyTarget, alertFireAt, alertId, alertNotification, alertSavedSearch, alertTargets, alertText, alertSavedSearchId, describeTarget, notifyEventQuery, progressDue, progressMessage, testAlertMessage, testAlertRun } from '../notify.js';
+import { ALERTS_DATASET, alertEvents, alertsOnStatus, ALERTS_LAKE, ALERTS_RETENTION_DAYS, ALERT_DELAY_TEXT, type AlertSubject, type NotifyTarget, alertFireAt, alertId, alertNotification, alertSavedSearch, alertTargets, alertText, alertSavedSearchId, describeTarget, notifyEventQuery, SYSTEM_EMAIL_TARGET, SYSTEM_MESSAGES_TARGET, progressDue, progressMessage, testAlertMessage, testAlertRun } from '../notify.js';
 import { arrivalHolding } from './arrival.js';
 import { alertQuery } from '../query.js';
 import type { Run } from '../types.js';
@@ -247,9 +247,12 @@ export async function checkAlertSent(run: Run, deps: EngineDeps): Promise<void> 
  * Alert targets that no longer exist in Cribl, checked once when the run starts (a scheduled run
  * starts with nobody watching, and a run copied from an older one keeps its targets). The run goes on;
  * the alert reaches the targets that are left. With none left, a System Message says so.
+ * Cribl's built-in targets (System Messages, Cribl.Cloud's system_email) can't be deleted, and the
+ * list the app's own identity gets doesn't always include them, so they are never reported missing.
+ * A system_email that is turned off is caught after the alert (alertConfirm.ts, "turned off").
  */
 export async function checkAlertTargets(run: Run, deps: EngineDeps): Promise<void> {
-  const notify = (run.config.alert?.notify ?? []).filter((t) => t.id !== 'system_notifications');
+  const notify = (run.config.alert?.notify ?? []).filter((t) => t.id !== SYSTEM_MESSAGES_TARGET && t.id !== SYSTEM_EMAIL_TARGET);
   const now = deps.now();
   if (!notify.length) {
     run.targetCheck = { at: now, missing: [] };

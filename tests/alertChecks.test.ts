@@ -122,6 +122,15 @@ describe('alert targets at start', () => {
     expect(t.cribl.systemMessages).toHaveLength(t.cribl.systemMessages.filter((m) => !String(m.id).endsWith('_targets')).length);
   });
 
+  it('never reports Cribl\'s built-in targets missing, even when the list leaves them out', async () => {
+    const t = setup({ alert: { events: ['success'], notify: [email, { id: 'system_notifications', type: 'bulletin_message' }] } });
+    t.cribl.notificationTargetList = t.cribl.notificationTargetList.filter((x) => x.id !== 'system_email' && x.id !== 'system_notifications');
+    await t.store.saveRun(t.run);
+    const done = await t.until((r) => !!r.alerted);
+    expect(done.targetCheck?.missing ?? []).toEqual([]);
+    expect(done.log.some((l) => /no longer exists/.test(l.message))).toBe(false);
+  });
+
   it('posts a System Message when no target is left', async () => {
     const t = setup({ stageMessages: false, alert: { events: ['success'], notify: [{ id: 'old_pager', type: 'pager_duty' }] } });
     await t.store.saveRun(t.run);

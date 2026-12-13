@@ -2,6 +2,7 @@ import { Toast } from '@capra/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isTerminalJobStatus } from '../../shared/api';
 import { api, store } from './clients';
+import { noteProvisioning } from './provisioning';
 
 /** Stop waiting in the page after this long; the job keeps running in Cribl Search. */
 const WAIT_MS = 120_000;
@@ -44,7 +45,8 @@ export function useBackgroundSearch(source: string, rowLimit = 200) {
         for (;;) {
           await new Promise((r) => setTimeout(r, 1000));
           if (my !== gen.current) return;
-          const status = await api.jobStatus(jobId);
+          const { status, provisioning } = await api.jobState(jobId);
+          noteProvisioning(jobId, provisioning);
           if (my !== gen.current) return;
           if (isTerminalJobStatus(status)) {
             if (status !== 'completed') {
@@ -68,6 +70,9 @@ export function useBackgroundSearch(source: string, rowLimit = 200) {
       } catch (e) {
         if (my !== gen.current) return;
         setState({ jobId, running: false, backgrounded: false, error: e instanceof Error ? e.message : String(e) });
+      } finally {
+        // Stopped waiting (finished, failed, moved to the background or left): no longer provisioning here.
+        if (jobId) noteProvisioning(jobId, undefined);
       }
     },
     [source, rowLimit],

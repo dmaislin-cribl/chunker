@@ -91,6 +91,8 @@ export interface SearchDataset {
   bucket?: string;
   /** Generic HTTP API datasets: which of the provider's endpoints the dataset calls. */
   enabledEndpoints?: string[];
+  /** "v2" runs on Search v2 compute, which Cribl starts on demand (shared/compute.ts). */
+  searchVersion?: string;
 }
 
 export type IntelligenceStatus = 'processing' | 'complete' | 'partial' | 'failed';
@@ -1067,6 +1069,7 @@ export class CriblApi {
           path: typeof d.path === 'string' && d.path ? d.path : undefined,
           bucket: typeof d.bucket === 'string' && d.bucket ? d.bucket : undefined,
           enabledEndpoints: Array.isArray(d.enabledEndpoints) ? (d.enabledEndpoints as unknown[]).map(String) : undefined,
+          searchVersion: typeof d.searchVersion === 'string' ? d.searchVersion : undefined,
         };
       })
       .sort((a, b) => a.id.localeCompare(b.id));

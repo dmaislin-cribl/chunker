@@ -67,7 +67,7 @@ export interface FlowModel {
   notify: string[];
   /** The Notify box: when, and what each target gets ("email a@co.com via system_email"). */
   notifyLine: string;
-  /** Every target in full, for the box's tooltip (notifyLine may end in "+N more"). */
+  /** Every target, for the box's tooltip. */
   notifyAll: string[];
   steps: Record<FlowStepId, FlowStep>;
   /** Every stage the run really goes through, in order (shared/runStages.ts): the stage track. */
@@ -147,20 +147,23 @@ export function notifyPhrase(t: NotifyTarget): string {
   }
 }
 
-/** Longest Notify box text that fits on its one line (13px, about 830px wide; checked in a browser). */
+/** Longest Notify box line (13px, about 830px wide; checked in a browser). Longer text wraps onto more lines. */
 export const NOTIFY_LINE_MAX = 130;
 
-/** Joins as many phrases as fit after the prefix, then "+N more". */
-export function fitNotifyLine(prefix: string, parts: string[], max = NOTIFY_LINE_MAX): string {
-  let line = prefix;
-  for (let i = 0; i < parts.length; i++) {
-    const rest = parts.length - i - 1;
-    const next = `${line}${i ? '; ' : ' '}${parts[i]}`;
-    const tail = rest ? `; +${rest} more` : '';
-    if (i && `${next}${tail}`.length > max) return `${line}; +${parts.length - i} more`;
-    line = next;
+/** The whole Notify text: the prefix, then every target. Never cut short; the diagram wraps it. */
+export function notifyText(prefix: string, parts: string[]): string {
+  return parts.length ? `${prefix} ${parts.join('; ')}` : prefix;
+}
+
+/** Splits the Notify text into lines of at most `max` characters, at spaces, keeping all of it. */
+export function notifyLines(text: string, max = NOTIFY_LINE_MAX): string[] {
+  const lines: string[] = [];
+  for (const w of text.split(' ')) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && `${last} ${w}`.length <= max) lines[lines.length - 1] = `${last} ${w}`;
+    else lines.push(w);
   }
-  return line;
+  return lines;
 }
 
 /** Groups chunks into at most MAX_CELLS cells; a cell shows the "worst" state of its chunks. */
@@ -352,12 +355,12 @@ export function modelFromRun(run: Run, opts: ModelOptions): FlowModel {
   const notifyLine = !alert
     ? 'Notify: off for this run (in-app status only)'
     : run.alerted?.error
-      ? `Notification problem: ${short(run.alerted.error, 90)}`
+      ? `Notification problem: ${run.alerted.error}`
       : run.alerted?.confirm && confirmSummary(run.alerted.confirm).state === 'problem'
-        ? `Notification problem: ${short(confirmSummary(run.alerted.confirm).text, 90)}`
+        ? `Notification problem: ${confirmSummary(run.alerted.confirm).text}`
       : !notifyAll.length
         ? `${alertWhenText(alert, !!cfg.lake)}: a banner on the Runs page only (no Cribl notification target chosen)`
-        : fitNotifyLine(run.alerted ? 'Sent' : when, notifyAll);
+        : notifyText(run.alerted ? 'Sent' : when, notifyAll);
 
   const steps: Record<FlowStepId, FlowStep> = {
     data: { state: started ? 'done' : 'idle', progress: started ? 1 : undefined, detail: src.detail ?? (ds.length ? `${ds.length === 1 ? ds[0] : `${ds.length} datasets`}${cfg.query.includes('|') ? ', with your query' : ''}` : 'Your KQL query') },

@@ -7,16 +7,24 @@ export function runNameStamp(d: Date): string {
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}`;
 }
 
-/** Letters, digits and underscores only, at most 60 characters. */
-export function runNameBase(text: string): string {
-  return text.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60).replace(/_+$/, '') || 'Search_Splitter';
+/** Letters, digits and underscores only, at most `max` characters (60). */
+export function runNameBase(text: string, max = 60): string {
+  return text.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, max).replace(/_+$/, '') || 'Search_Splitter';
 }
 
-/** What the run is for: the goal's title, else the first dataset in the query, else Search_Splitter. */
-export function defaultRunBase(goalTitle: string | undefined, query: string): string {
-  if (goalTitle) return runNameBase(goalTitle);
-  const ds = query.match(/\bdataset\s*=\s*(?:"([^"]+)"|'([^']+)'|([\w.-]+))/);
-  return runNameBase(ds?.[1] ?? ds?.[2] ?? ds?.[3] ?? '');
+/** At most this many dataset names go in the name; the rest are "and_N_more". */
+const NAMED_DATASETS = 3;
+
+/**
+ * What the run does and what it reads: the goal's title, then the datasets chosen (up to three, then
+ * "and_N_more"), e.g. Backfill_to_Stream_firewall_logs. Either alone when there is only one;
+ * Search_Splitter when there is neither.
+ */
+export function defaultRunBase(goalTitle: string | undefined, datasets: readonly string[]): string {
+  const named = datasets.filter((d) => d.trim()).slice(0, NAMED_DATASETS);
+  const more = datasets.length - named.length;
+  const what = [...named, ...(more > 0 ? [`and ${more} more`] : [])].join(' ');
+  return runNameBase([goalTitle ?? '', what].filter(Boolean).join(' '), 90);
 }
 
 export function defaultRunName(base: string, d: Date): string {

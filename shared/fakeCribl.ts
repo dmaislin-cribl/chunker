@@ -621,6 +621,11 @@ export class FakeCribl {
   }
 
   private results(job: FakeJob): string {
+    // Search v2 compute (shared/compute.ts): one idle machine, as a live workspace showed it.
+    if (job.query.trim() === '.show compute') {
+      const row = { cloudProviderId: 'aws', region: 'us-east-2', instanceId: 'preview', status: 'healthy', currentAllocations: [], sessionLifecycle: { instanceState: 'running' }, budgetSlotState: { type: 'scheduledStop', scheduledStop: { stopScheduledAtMs: Date.now() + 4 * 3600_000 } } };
+      return [JSON.stringify({ isFinished: true, job: {}, totalEventCount: 1 }), JSON.stringify(row)].join('\n');
+    }
     if (job.plan.rows) return [JSON.stringify({ isFinished: true, job: {}, totalEventCount: job.plan.rows.length }), ...job.plan.rows.map((r) => JSON.stringify(r))].join('\n');
     if (job.plan.delivery && /\| export to /.test(job.query)) {
       const n = job.status === 'completed' ? job.plan.count ?? 0 : job.plan.partial ?? 0;

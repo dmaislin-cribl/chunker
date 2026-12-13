@@ -3,6 +3,22 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.48
+
+- **See when Search v2 compute is asleep.** Pick a v2 dataset in New run, or open Fields for one, and a line says
+  whether Search v2 compute is running (in which region, and when Cribl stops it if nothing uses it) or asleep, in
+  which case the first search starts it: about 15 seconds from a stopped machine, a few minutes for a new one. A
+  search waiting on it says **Provisioning instances...** right there, in the Fields drawer too, and Explore's searches
+  now show it as well. Read from Cribl's `.show compute`, checked against two live workspaces.
+- **No more false "system_email no longer exists" warning.** Cribl's built-in targets (System Messages and
+  `system_email`) are never reported missing when a run starts; a turned-off `system_email` is still reported after
+  the alert.
+- **The Notify bar shows every target.** No more "+1 more": a long list wraps onto more lines.
+- **Chunk by chunk has a Total row** at the bottom: total events (and sent and dropped), the whole window, row-limit
+  hits and how many chunks were verified.
+- **Run name follows the datasets.** It now comes after Datasets and names itself after the goal and the datasets you
+  pick, such as `Backfill_to_Stream_firewall_logs_202612131525`.
+
 ## 1.3.47
 
 - **Leave it running and go to your meeting.** Run status on the run page now says what the run does **next** and

@@ -1,3 +1,4 @@
+import ComputeStatusLine from './ComputeStatusLine';
 import { Alert, Button, Drawer, IconButton, Pill, SelectField, Spinner, Text, TextField, Toast } from '@capra/core';
 import type { Key } from 'react-aria-components';
 import { Copy, Plus, Reload, Trash } from '@capra/icons';
@@ -51,6 +52,7 @@ export default function FieldsDrawer({
   onCountBy,
   onProject,
   sample,
+  v2Datasets = [],
 }: {
   /** Every dataset the query reads. */
   datasetIds: string[];
@@ -67,6 +69,8 @@ export default function FieldsDrawer({
    * provider needs arguments (Migrate from Splunk or another tool) can't be read bare.
    */
   sample?: { query: string; earliest: number; latest: number; label: string };
+  /** The ones on Search v2 compute: the drawer says whether it is running or starting. */
+  v2Datasets?: string[];
 }) {
   const key = datasetIds.join('\n');
   const sampled = datasetIds.slice(0, MAX_SAMPLED);
@@ -318,6 +322,7 @@ export default function FieldsDrawer({
               <Text variant="body-sm-normal" color="subtle">{sample ? `From up to 500 events, ${sample.label}.` : `From 500 events in the last 24 hours${multi ? ' of each dataset' : ''}.`}</Text>
               {sampled.filter((d) => errors[d]).map((d) => <Alert key={d} appearance="danger" title={`Could not sample ${d}`}>{errors[d]}</Alert>)}
               {loading.length > 0 && <Spinner title={`Sampling ${loading.join(', ')}`} />}
+              {isOpen && <ComputeStatusLine v2={v2Datasets.filter((d) => sampled.includes(d))} />}
               {!loading.length && showFrom.every((d) => profiles[d]) && !available.length && <Text color="subtle">{sample ? `No events ${sample.label}.` : 'No events in the last 24 hours.'}</Text>}
               <div className="field-list">
                 {shown.map((f) => {
