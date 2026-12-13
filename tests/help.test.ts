@@ -36,23 +36,27 @@ describe('tour content', () => {
 });
 
 describe('welcome page on start-up', () => {
-  it('opens the first time, then only when the user asked for it, and never over a deep link', async () => {
+  it('opens at every start until the user chooses Don\'t show again, and never over a deep link', async () => {
     const store = new RunStore(new KvStore(new FakeCribl().fetch, '/api/v1'));
     expect(showWelcomeOnStart(await store.userPrefs('u1'), '/')).toBe(true);
     await store.saveUserPrefs('u1', { welcomeSeen: true });
+    expect(showWelcomeOnStart(await store.userPrefs('u1'), '/')).toBe(true);
+    await store.saveUserPrefs('u1', { welcomeSeen: true, welcomeAtStart: false });
     expect(showWelcomeOnStart(await store.userPrefs('u1'), '/')).toBe(false);
     await store.saveUserPrefs('u1', { welcomeSeen: true, welcomeAtStart: true });
     expect(showWelcomeOnStart(await store.userPrefs('u1'), '/')).toBe(true);
     // Another user is unaffected, and a link straight into a run is never redirected.
+    await store.saveUserPrefs('u1', { welcomeSeen: true, welcomeAtStart: false });
     expect(showWelcomeOnStart(await store.userPrefs('u2'), '/')).toBe(true);
     expect(showWelcomeOnStart({}, '/runs/r1')).toBe(false);
   });
 
-  it('opens on Welcome the first time and on New run after that', () => {
+  it('opens on Welcome until Don\'t show again, then on New run', () => {
     expect(startRedirect({}, '/', '/')).toBe('/welcome');
-    expect(startRedirect({ welcomeSeen: true }, '/', '/')).toBe('/runs/new');
+    expect(startRedirect({ welcomeSeen: true }, '/', '/')).toBe('/welcome');
+    expect(startRedirect({ welcomeSeen: true, welcomeAtStart: false }, '/', '/')).toBe('/runs/new');
     expect(startRedirect({ welcomeSeen: true, welcomeAtStart: true }, '/', '/')).toBe('/welcome');
-    // Preferences unreadable: a returning user, so New run.
+    // Preferences unreadable: don't guess, open New run.
     expect(startRedirect(undefined, '/', '/')).toBe('/runs/new');
     // They already moved on before the preference arrived, or opened a link into a page.
     expect(startRedirect({}, '/', '/schedules')).toBeUndefined();

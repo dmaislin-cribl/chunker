@@ -3,6 +3,13 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.46
+
+- **Welcome has Don't show again.** Welcome now opens each time the app starts until you choose **Don't show again** at
+  the top of the page (or untick **Show this page when the app starts** at its foot). From then on the app starts on
+  **New run**. Tick the box on Welcome (still in the menu) to bring it back. If you had already seen Welcome, it opens
+  once more so you can choose.
+
 ## 1.3.45
 
 - **Change an alert before you send it again.** **Send alert** (Runs table) and **Send the alert again…** (a run's …

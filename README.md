@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/search-splitter/releases/download/v1.3.45/search-splitter-1.3.45.tgz
+https://github.com/dmaislin-cribl/search-splitter/releases/download/v1.3.46/search-splitter-1.3.46.tgz
 ```
 
-That link installs version 1.3.45. Every release on the [Releases](https://github.com/dmaislin-cribl/search-splitter/releases) page has its own link, under **Assets**.
+That link installs version 1.3.46. Every release on the [Releases](https://github.com/dmaislin-cribl/search-splitter/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [search-splitter-app](https://github.com/dmaislin
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/search-splitter/releases/latest).
-2. Under **Assets**, download `search-splitter-1.3.45.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `search-splitter-1.3.46.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c search-splitter-1.3.45.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c search-splitter-1.3.46.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -63,14 +63,14 @@ Search Splitter is a Cribl app for pulling back more data than a single search m
 ## Quick Start
 
 1. Install the package (see [Install](#install)), approve its permissions, and share it with its users.
-2. Open the app. The first time, **Welcome** explains what the app does and why, with a diagram of the flow. Choose **Take the one-minute tour** there for a page-by-page walkthrough.
+2. Open the app. **Welcome** explains what the app does and why, with a diagram of the flow. Choose **Take the one-minute tour** there for a page-by-page walkthrough, and **Don't show again** to start on New run from then on.
 3. Choose **New run**, pick a dataset, write the query and set the time range (it starts as one whole hour that ended at least an hour ago, for example 12:00 to 13:00 at 14:20, so late events have arrived; change either end, or pick a quick range from Last 5 minutes to Last 30 days. Quick ranges end 5 minutes ago, because the newest events may still be arriving: New run says so and offers **End now instead**. An end you type within 5 minutes of now gets a warning and **End 5 minutes ago**. Type `now` (any case) in **End** to end the run at the minute you press Start). The time range also comes first in step 1, above the query, so you can test over it; it carries over to step 2. **Recommended chunks** sizes the chunks for you.
 4. Choose where the events go, then **Start run**. Follow the run on its page, or close the browser and come back later.
 
 ## Help Inside The App
 
 * **Help** in the menu explains every page, feature, setting and permission, with answers to common questions and a contents list.
-* **Welcome**, at the top of the menu, is the start page: what the app does, why it matters, and an interactive example run: pick a delivery method, datasets, a range, a chunk size and parallel searches at a time, and an animated diagram plays the run with made-up data (no Cribl calls). Click any step to see what it does. It opens by itself the first time each user starts the app. After that the app opens on **+ New run**, or on Welcome every time if they tick **Show this page when the app starts** (saved per user in the app's KV store, never in the browser). It never replaces a link straight into a run or page.
+* **Welcome**, at the top of the menu, is the start page: what the app does, why it matters, and an interactive example run: pick a delivery method, datasets, a range, a chunk size and parallel searches at a time, and an animated diagram plays the run with made-up data (no Cribl calls). Click any step to see what it does. It opens each time the app starts until you choose **Don't show again** (top of the page) or untick **Show this page when the app starts** (bottom); after that the app opens on **+ New run**. Tick the box again to bring it back. The choice is saved per user in the app's KV store, never in the browser. It never replaces a link straight into a run or page.
 * **Diagrams in Help.** Help has an animated diagram for each delivery method (Lake cache, Direct to Stream, Export to Lake, Export to Lakehouse, Search only), plus diagrams of the coordinator funnel, how chunks recover, and throughput tuning.
 * **Tour** in the menu opens the one-minute walkthrough of each page. It also opens from **Take the one-minute tour** on Welcome and from Help.
 * A small circled **?** next to each major area shows a short explanation as soon as you point at it or tab to it.
@@ -153,7 +153,7 @@ Search Splitter is a Cribl app for pulling back more data than a single search m
   * Activity log for every run, downloadable as text for the whole run or one chunk.
   * A Cleanup page (menu **Cleanup**) for everything the app may leave behind, in tabs: **Stream items** (its Routes, Output Routers and Cribl Lake Destinations in every Worker Group, with the run that added each and whether anything still uses it; delete a left-over one after a confirm, then commit and deploy), **Lake datasets** (the ones it created, each with **Open in Datasets to delete**; the app never deletes them), **Cache datasets**, **Alert searches** and **Other** (Cribl HTTP Sources a run turned on). See [Cleaning up](#cleaning-up).
   * Its Cache datasets tab lists every cache dataset, including ones the older Search Chunker app left (`SearchChunker_RunCache_…`), with when it was created and when Lake retention removes it. Its status is In use, Waiting to send, Run stopped (the run ended before sending), Kept, Orphaned (no run owns it, or it should have been deleted after sending and wasn't, with the reason) or Deleting. Delete one or all orphans from there.
-  * Built-in help: a Welcome page with an architecture diagram on first start, a Help page, a one-minute tour, and fast ? tips on every major area.
+  * Built-in help: a Welcome page with an architecture diagram at start (until Don't show again), a Help page, a one-minute tour, and fast ? tips on every major area.
 * Intended users: Analysts and platform owners moving data out of Cribl Search, and anyone running a backfill.
 * Works with: Cribl Search, and Cribl Stream through `send`. The Lake cache needs Cribl Lake on Cribl.Cloud. Background execution needs Cribl 4.20 or later with App backend functions enabled.
 
@@ -830,7 +830,7 @@ npm run package    # build and pack build/search-splitter-<version>.tgz (bumps t
 |---|---|
 | App Name | Search Splitter |
 | App ID | search-splitter |
-| Version | 1.3.45 |
+| Version | 1.3.46 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

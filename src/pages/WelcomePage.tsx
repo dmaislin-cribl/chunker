@@ -1,4 +1,4 @@
-import { Breadcrumb, Breadcrumbs, Button, ButtonLink, Card, Checkbox, PageHeader, Text } from '@capra/core';
+import { Breadcrumb, Breadcrumbs, Button, ButtonLink, Card, Checkbox, PageHeader, Text, Toast } from '@capra/core';
 import { Copilot, EyeOutlined, Lightbulb, Plus } from '@capra/icons';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -21,9 +21,8 @@ async function readPrefs(): Promise<{ user: string; prefs: UserPrefs }> {
 let decided = false;
 
 /**
- * Where the app opens (shared/store.ts startRedirect): the welcome page the first time a user starts
- * it, New run on later starts, and the welcome page every time if they ticked "Show this page when the
- * app starts". Saved per Cribl user in the KV store (prefs/<user>), never in the browser. Decided once
+ * Where the app opens (shared/store.ts startRedirect): the welcome page at every start until the user
+ * chooses Don't show again (or unticks "Show this page when the app starts"), then New run. Saved per Cribl user in the KV store (prefs/<user>), never in the browser. Decided once
  * per app load, only when it opened on its default page, and only if the user is still there when the
  * preferences arrive, so it never pulls anyone away from where they went.
  */
@@ -52,33 +51,57 @@ export default function WelcomePage({ onAsk }: { onAsk: () => void }) {
   const { open: openTour } = useTour();
   const [atStart, setAtStart] = useState<boolean | undefined>(undefined);
 
-  // Seeing the page once counts: it opens by itself only the first time unless the box is ticked.
+  // Remember the page was seen; the box shows whether it opens at start (until Don't show again).
   useEffect(() => {
     let live = true;
     void readPrefs()
       .then(async ({ user, prefs }) => {
-        if (live) setAtStart(!!prefs.welcomeAtStart);
+        if (live) setAtStart(prefs.welcomeAtStart !== false);
         if (!prefs.welcomeSeen) await store.saveUserPrefs(user, { ...prefs, welcomeSeen: true });
       })
-      .catch(() => live && setAtStart(false));
+      .catch(() => undefined); // unreadable: leave the choice disabled rather than guess
     return () => {
       live = false;
     };
   }, []);
 
-  const toggle = async (v: boolean) => {
-    setAtStart(v);
+  const navigate = useNavigate();
+  /** Saves "Show this page when the app starts". Never writes over preferences it couldn't read. */
+  const save = async (v: boolean): Promise<boolean> => {
     try {
       const { user, prefs } = await readPrefs();
       await store.saveUserPrefs(user, { ...prefs, welcomeSeen: true, welcomeAtStart: v });
+      return true;
     } catch {
-      // Not saved; the page simply keeps its previous start-up behaviour.
+      return false;
     }
+  };
+  const toggle = async (v: boolean) => {
+    const was = atStart;
+    setAtStart(v);
+    if (!(await save(v))) {
+      setAtStart(was);
+      Toast.error('Could not save that choice. Try again in a moment.');
+    }
+  };
+  /** Don't show again: from now on the app starts on New run. */
+  const hide = async () => {
+    setAtStart(false);
+    if (!(await save(false))) {
+      setAtStart(true);
+      Toast.error('Could not save that choice. Try again in a moment.');
+      return;
+    }
+    Toast.success('Search Splitter now starts on New run. Open Welcome any time from the menu.');
+    navigate('/runs/new');
   };
 
   return (
     <>
-      <PageHeader breadcrumbs={<Breadcrumbs><Breadcrumb>Welcome</Breadcrumb></Breadcrumbs>} />
+      <PageHeader
+        breadcrumbs={<Breadcrumbs><Breadcrumb>Welcome</Breadcrumb></Breadcrumbs>}
+        actions={atStart ? <Button variant="secondary" onClick={() => void hide()}>Don&apos;t show again</Button> : undefined}
+      />
       <div className="content">
         <section className="span-12 welcome-hero" aria-labelledby="welcome-title">
           <div className="stack-md">
@@ -130,7 +153,7 @@ export default function WelcomePage({ onAsk }: { onAsk: () => void }) {
           <Checkbox disabled={atStart === undefined} checked={!!atStart} onChange={(e) => void toggle(e.target.checked)}>
             Show this page when the app starts
           </Checkbox>
-          <Text variant="body-sm-normal" color="subtle">Open it again any time from Welcome in the menu. Help explains every feature in detail.</Text>
+          <Text variant="body-sm-normal" color="subtle">{atStart === false ? 'The app starts on New run. Tick this to see Welcome at start again, or open it any time from Welcome in the menu.' : 'Untick it, or choose Don\'t show again at the top, to start on New run instead. Open Welcome any time from the menu. Help explains every feature in detail.'}</Text>
         </div>
       </div>
     </>

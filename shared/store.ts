@@ -228,9 +228,10 @@ export interface TrackedJob {
 export interface UserPrefs {
   /** Older builds: the user chose "Don't show this again" on the tour (no longer read). */
   tourDismissed?: boolean;
-  /** The welcome page has been shown to this user (it opens by itself only the first time). */
+  /** The welcome page has been shown to this user. */
   welcomeSeen?: boolean;
-  /** The user ticked "Show this page when the app starts". */
+  /** "Show this page when the app starts" on Welcome. Before 1.3.46 Welcome opened only the first time
+   * unless this was ticked; now false (Don't show again, or unticked) is what keeps it closed. */
   welcomeAtStart?: boolean;
   /** Run alerts this user dismissed on the Runs page (run ids, newest last, at most 200). */
   dismissedAlerts?: string[];
@@ -244,15 +245,15 @@ export interface UserPrefs {
   mode?: 'easy' | 'expert';
 }
 
-/** Whether the welcome page opens by itself: the first time, then only if the user asked for it. */
+/** Whether the welcome page opens by itself: at every start until the user chooses Don't show again. */
 export function showWelcomeOnStart(prefs: UserPrefs, path: string): boolean {
-  return path === '/' && (!prefs.welcomeSeen || !!prefs.welcomeAtStart);
+  return path === '/' && prefs.welcomeAtStart !== false;
 }
 
 /**
- * Where the app opens: Welcome the first time (or every time, if the user ticked it), New run after
- * that. Only when the app opened on its default page (/) and the user is still there, so a link
- * straight into a page, or a click made before the preferences arrived, is never undone.
+ * Where the app opens: Welcome until the user chooses Don't show again, New run after that. Only when
+ * the app opened on its default page (/) and the user is still there, so a link straight into a page,
+ * or a click made before the preferences arrived, is never undone.
  */
 export function startRedirect(prefs: UserPrefs | undefined, startPath: string, currentPath: string): '/welcome' | '/runs/new' | undefined {
   if (startPath !== '/' || currentPath !== startPath) return undefined;
