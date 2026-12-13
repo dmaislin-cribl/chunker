@@ -309,6 +309,7 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
             </g>
           </svg>
         </div>
+        <StageTrack model={m} selected={selected} onSelect={onSelect} />
         {showSteps && <StepBars model={m} selected={selected} onSelect={onSelect} />}
       </>)}
     </figure>
@@ -340,6 +341,40 @@ export function StepBars({ model, selected, onSelect }: { model: FlowModel; sele
         return (
           <li key={s} className={`flow-steps-item${selected === s ? ' is-selected' : ''}`}>
             {onSelect ? <button type="button" className="flow-steps-btn" onClick={() => onSelect(s)} aria-pressed={selected === s}>{body}</button> : <div className="flow-steps-btn">{body}</div>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+const STAGE_MARK: Record<FlowStepState, string> = { idle: '○', active: '●', waiting: '‖', done: '✓', warning: '!', error: '×', skipped: '–' };
+
+/**
+ * Every stage this run really goes through, in order (FlowModel.stages, shared/runStages.ts): the six
+ * boxes above fold some of them together, so this track is the exact list, with only the stages the
+ * run uses. Each chip says its state in words for screen readers; with onSelect it opens the stage's tab.
+ */
+export function StageTrack({ model, selected, onSelect }: { model: FlowModel; selected?: FlowStepId; onSelect?: (s: FlowStepId) => void }) {
+  if (!model.stages.length) return null;
+  return (
+    <ol className="stage-track" aria-label="Every stage of this run, in order">
+      {model.stages.map((s, i) => {
+        const body = (
+          <>
+            <span className={`stage-mark is-${s.state}`} aria-hidden="true">{STAGE_MARK[s.state]}</span>
+            <span className="stage-text">
+              <span className="stage-title">{s.title}</span>
+              <span className="stage-state">{STATE_WORD[s.state]}{s.needsPerson && s.state !== 'done' && s.state !== 'skipped' ? ' · needs you' : ''}</span>
+            </span>
+          </>
+        );
+        const label = `${i + 1}. ${s.title}: ${STATE_WORD[s.state]}. ${s.detail}`;
+        return (
+          <li key={s.id} className={`stage-item is-${s.state}${selected === s.step ? ' is-selected' : ''}`}>
+            {onSelect
+              ? <button type="button" className="stage-chip" title={s.detail} aria-label={label} onClick={() => onSelect(s.step)}>{body}</button>
+              : <div className="stage-chip" title={s.detail} aria-label={label} role="group">{body}</div>}
           </li>
         );
       })}

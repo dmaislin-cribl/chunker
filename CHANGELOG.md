@@ -3,6 +3,23 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.47
+
+- **Leave it running and go to your meeting.** Run status on the run page now says what the run does **next** and
+  whether that will need you, shows **Needs you** when something does (an alert that didn't reach everyone, Lake missing
+  events, late data, a failed DDAA restore), says you can close the page when nothing needs you, and lists what the run
+  **handled** by itself: retried and split chunks, restarted searches, slowing down when Cribl is busy, Route checks,
+  confirmed counts and alerts. Ask Billy gets the same from `get_run`. Checked against a real run in a live workspace.
+- **The diagram shows every stage the run really has.** Under the six boxes, a stage track lists each stage in order,
+  with only the ones the run uses: Restore from DDAA, Approval, Stream Route, Search, Validate, Wait for Deliver, Deliver,
+  Lake arrival check, Late recount, Notify and Clean up, each with its state and whether it needs you. New run's preview
+  and Welcome's example show it for your settings.
+- **New run in three steps: Sources, Processing, Destinations.** Where the data comes from; how it is split, run and
+  checked; then where it goes and who hears about it, with Review and Start. All on one page has the same three sections.
+- **Clickable cards lift on hover**, following Cribl's design system (resting panels stay flat).
+- **Welcome** leads with "Start it, then go to your meeting".
+- Includes 1.3.46, which was not released on its own: Welcome's **Don't show again**, after which the app starts on New run.
+
 ## 1.3.46
 
 - **Welcome has Don't show again.** Welcome now opens each time the app starts until you choose **Don't show again** at

@@ -546,3 +546,47 @@ body.preview-on .shell {
   flex-direction: column;
   gap: token('spacing.sm');
 }
+
+/* Stage track (FlowDiagram StageTrack): every stage the run really goes through. Flat at rest; a
+   clickable chip lifts with Capra's low shadow on hover (Foundation/Shadows: low = hover/drag). */
+.stage-track { list-style: none; margin: token('spacing.md') 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: stretch; gap: token('spacing.xs'); }
+.stage-item { display: flex; align-items: center; gap: token('spacing.xs'); }
+.stage-item + .stage-item::before { content: '→'; color: token('color.foreground.subtle'); }
+.stage-chip {
+  display: flex; align-items: center; gap: token('spacing.sm'); padding: token('spacing.xs') token('spacing.sm');
+  border: 1px solid token('color.border.neutral.subtle'); border-radius: token('radius.xl'); background: token('color.background.panel.solid');
+  font: inherit; color: inherit; text-align: start; transition: box-shadow 120ms ease, transform 120ms ease;
+}
+button.stage-chip { cursor: pointer; }
+button.stage-chip:hover { box-shadow: token('shadow.low.down'); transform: translateY(-1px); }
+button.stage-chip:focus-visible { outline: 2px solid token('color.border.focus'); outline-offset: 2px; }
+.stage-item.is-selected .stage-chip { border-color: token('color.border.accent.strong'); background: token('color.background.accent.subtle'); }
+.stage-item.is-active .stage-chip { border-color: token('color.border.accent.strong'); }
+.stage-item.is-waiting .stage-chip { border-style: dashed; border-color: token('color.border.warning.default'); }
+.stage-item.is-error .stage-chip { border-color: token('color.border.danger.default'); }
+.stage-item.is-skipped .stage-chip { opacity: 0.6; border-style: dashed; }
+.stage-text { display: flex; flex-direction: column; line-height: 1.25; }
+.stage-title { font-size: 13px; font-weight: 600; }
+.stage-state { font-size: 12px; color: token('color.foreground.subtle'); }
+.stage-mark { inline-size: 20px; block-size: 20px; border-radius: token('radius.full'); display: grid; place-items: center; font-size: 12px; font-weight: 700; flex: none;
+  background: token('color.background.neutral.subtle'); color: token('color.foreground.subtle'); }
+.stage-mark.is-active { background: token('color.background.accent.solid.default'); color: token('color.foreground.accent.contrast'); animation: flow-blink 1.6s ease-in-out infinite; }
+.stage-mark.is-done { background: token('color.background.success.solid.default'); color: token('color.foreground.success.contrast'); }
+.stage-mark.is-waiting, .stage-mark.is-warning { background: token('color.background.warning.solid.default'); color: token('color.foreground.warning.contrast'); }
+.stage-mark.is-error { background: token('color.background.danger.solid.default'); color: token('color.foreground.danger.contrast'); }
+@media (prefers-reduced-motion: reduce) { .stage-mark.is-active { animation: none; } button.stage-chip:hover { transform: none; } }
+
+/* Run status strip (RunStatusStrip): NOW, NEXT, NEEDS YOU, and what the run handled by itself. */
+.status-strip { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: token('spacing.md'); row-gap: token('spacing.xs'); align-items: baseline; }
+.status-strip-key { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: token('color.foreground.subtle'); }
+.handled-list { list-style: none; margin: 0; padding: 0; display: grid; gap: token('spacing.xs'); }
+.handled-list li { display: flex; gap: token('spacing.sm'); align-items: baseline; }
+.handled-mark { color: token('color.foreground.success.default'); font-weight: 700; }
+
+/* Clickable cards lift on hover (Capra low shadow); resting cards stay flat. */
+.flow-steps-btn { transition: box-shadow 120ms ease; }
+button.flow-steps-btn:hover { box-shadow: token('shadow.low.down'); }
+
+/* New run's one-page form: Sources, Processing, Destinations headings. */
+.form-section-head { display: flex; gap: token('spacing.md'); align-items: center; margin-block-start: token('spacing.md'); }
+.form-section-title { margin: 0; font: inherit; }

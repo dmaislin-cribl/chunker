@@ -1,4 +1,4 @@
-// Easy mode's Chunks and timing: what the app chose and why, with nothing to set. Expert mode shows
+// Easy mode's Processing step (the chunks): what the app chose and why, with nothing to set. Expert mode shows
 // every control instead (NewRunPage timeA/timeB, runControls, limitsPanel).
 import { Button, Pill, Text } from '@capra/core';
 import type { ChunkExplanation } from '../../../shared/chunkExplain';

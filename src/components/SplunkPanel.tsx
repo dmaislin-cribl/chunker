@@ -447,7 +447,7 @@ export default function SplunkPanel({ draft, onChange, datasets, showErrors, onD
 
           {children}
 
-          <Text variant="body-sm-normal" color="subtle">Where the copy lands: step 3, Delivery and checks.</Text>
+          <Text variant="body-sm-normal" color="subtle">Where the copy lands: step 3, Destinations.</Text>
 
           <Collapse title="Advanced: how the app reads Splunk" headingLevel={3}>
             <div className="stack-sm">
@@ -468,7 +468,7 @@ export default function SplunkPanel({ draft, onChange, datasets, showErrors, onD
                     helperText={`At most ${SPLUNK_PAGE_MAX.toLocaleString('en-US')} (Splunk's maxresultrows).`} />
                 </div>
               )}
-              <Text variant="body-sm-normal" color="subtle">Splunk limits searches per role (srchJobsQuota), so keep parallel searches at a time (step 2) at or under it. Splunk Cloud: turn on REST API access and allow Cribl Cloud&apos;s addresses on port 8089.</Text>
+              <Text variant="body-sm-normal" color="subtle">Splunk limits searches per role (srchJobsQuota), so keep parallel searches at a time (step 2, Processing) at or under it. Splunk Cloud: turn on REST API access and allow Cribl Cloud&apos;s addresses on port 8089.</Text>
               <Checkbox checked={draft.ownDatasets} onChange={(e) => set({ ownDatasets: e.target.checked })}>Use Generic HTTP datasets I set up myself</Checkbox>
               {draft.ownDatasets && (
                 <div className="stack-sm">

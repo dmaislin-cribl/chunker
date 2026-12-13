@@ -614,7 +614,7 @@ export default function NewRunPage() {
   // (A Splunk job + pages run fills sid, offset and count itself.)
   const unsetProviderArgs = provAdvice && !splunkPaged ? provAdvice.missing.filter((m) => !provAdvice.params.some((x) => x.name === m && x.time)) : [];
   if (unsetProviderArgs.length) setupIssues.push({ step: 0, message: `Set ${unsetProviderArgs.join(' and ')} in the query (for example ${unsetProviderArgs.map((n) => `${n}='…'`).join(' ')}): the ${provAdvice?.datasetId} provider uses ${unsetProviderArgs.length > 1 ? 'them' : 'it'}, and Cribl fails the search without ${unsetProviderArgs.length > 1 ? 'them' : 'it'}.` });
-  if (eventTimeOn && !eventField.trim()) setupIssues.push({ step: 2, message: 'Partition time: choose the event\'s time field (Load an example event lists them), or use _time.' });
+  if (eventTimeOn && !eventField.trim()) setupIssues.push({ step: 1, message: 'Partition time: choose the event\'s time field (Load an example event lists them), or use _time.' });
   if (earliest === undefined && !hist) setupIssues.unshift({ step: 1, message: 'Enter a valid start date and time.' });
   if (latest === undefined && !hist) setupIssues.unshift({ step: 1, message: 'Enter a valid end date and time.' });
   // The name the new dataset gets if the run starts now (with the suffix, the current UTC hour).
@@ -633,13 +633,13 @@ export default function NewRunPage() {
       : [];
   setupIssues.push(...engineBlockers.map((message) => ({ message })));
   const findings = useMemo(() => scanConfig(config), [JSON.stringify(config.extraFields), JSON.stringify(config.tags?.templates), config.send?.url, config.alert?.send?.url]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (findings.length && !ackSecrets) setupIssues.push({ step: 3, message: 'Check the possible secrets or personal data in that warning, then tick its box.' });
+  if (findings.length && !ackSecrets) setupIssues.push({ step: 2, message: 'Check the possible secrets or personal data in that warning, then tick its box.' });
   const target = deliveryTarget(config);
   const overlaps = useMemo(
     () => (summaries && earliest !== undefined && latest !== undefined ? findOverlaps(config, summaries, target) : []),
     [summaries, target, earliest, latest, query, delivery], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  if (overlaps.length && !ackOverlap) setupIssues.push({ step: 3, message: 'Earlier runs delivered this time range to the same destination. To deliver it again, tick "Deliver them anyway" in that warning.' });
+  if (overlaps.length && !ackOverlap) setupIssues.push({ step: 2, message: 'Earlier runs delivered this time range to the same destination. To deliver it again, tick "Deliver them anyway" in that warning.' });
   const errors = setupIssues.map((i) => i.message);
   const n = hist ? historyChunks(hist).length : earliest !== undefined && latest !== undefined ? countChunks(earliest, latest, chunkSeconds) : 0;
   const parts = n > settings.maxChunks ? splitIntoParts(config, settings.maxChunks) : undefined;
@@ -1186,7 +1186,7 @@ export default function NewRunPage() {
             </div>
             {latest !== undefined && earliest !== undefined && latest > earliest && latest > nowSec() - SETTLE_SECONDS ? (
               <Alert appearance="warning" layout="inline" title="The range ends at or near now">
-                {`Events indexed after a chunk runs are missed, and the newest minutes are often still arriving. Ending the range ${SETTLE_SECONDS / 60} minutes ago avoids most of that; Recount late data (Delivery and checks) reports what was missed.`}
+                {`Events indexed after a chunk runs are missed, and the newest minutes are often still arriving. Ending the range ${SETTLE_SECONDS / 60} minutes ago avoids most of that; Recount late data (Processing) reports what was missed.`}
                 <div className="row-tight">
                   <Button size="sm" variant="primary" onClick={() => {
                     const end = Math.floor((nowSec() - SETTLE_SECONDS) / 60) * 60;
@@ -1197,7 +1197,7 @@ export default function NewRunPage() {
               </Alert>
             ) : settledNote && latest !== undefined ? (
               <Alert appearance="info" layout="inline" title={`Ends ${SETTLE_SECONDS / 60} minutes ago`}>
-                {`The range now ends at ${endText.replace('T', ' ')}, ${SETTLE_SECONDS / 60} minutes before you set it, because the newest events are often still arriving and a chunk that runs before they land misses them. To see anything that arrives later anyway, turn on Recount late data (Delivery and checks).`}
+                {`The range now ends at ${endText.replace('T', ' ')}, ${SETTLE_SECONDS / 60} minutes before you set it, because the newest events are often still arriving and a chunk that runs before they land misses them. To see anything that arrives later anyway, turn on Recount late data (Processing).`}
                 <div className="row-tight">
                   <Button size="sm" variant="tertiary" onClick={() => { setEndText(toInputValue(Math.floor(nowSec() / 60) * 60, tz)); setSettledNote(false); }}>End now instead</Button>
                 </div>
@@ -1876,12 +1876,11 @@ export default function NewRunPage() {
 
   // ---- Step-by-step wizard (Capra Setup template: Stepper, then one section per step).
   const WIZARD: Array<{ title: string; flow: FlowStepId; intro: string }> = [
-    { title: 'Data', flow: 'data', intro: splunkOn ? 'Connect to Splunk once, pick the indexes to copy and the time range, then check it with Test query.' : vendorOn ? `Connect to ${vendorName ?? 'the tool'} once, write the query in its own language and pick the time range, then check it with Test query.` : 'Pick the datasets, the time range and the query each chunk runs, then check it with Test query.' },
-    { title: 'Chunks and timing', flow: 'plan', intro: 'How to split the range, how many searches run at once, and when the run starts.' },
-    { title: 'Delivery and checks', flow: 'deliver', intro: 'Where the events go, and how the app proves they all arrived.' },
-    { title: 'Notify and review', flow: 'notify', intro: 'Who hears when the run ends, then check everything and start.' },
+    { title: 'Sources', flow: 'data', intro: splunkOn ? 'Where the data comes from: connect to Splunk once, pick the indexes to copy and the time range, then check it with Test query.' : vendorOn ? `Where the data comes from: connect to ${vendorName ?? 'the tool'} once, write the query in its own language and pick the time range, then check it with Test query.` : 'Where the data comes from: the datasets, the time range and the query each chunk runs. Check it with Test query.' },
+    { title: 'Processing', flow: 'plan', intro: 'How the work is split and checked: the chunks, how many searches run at once, when it starts, and how the app proves every event arrived.' },
+    { title: 'Destinations', flow: 'deliver', intro: 'Where the events go and who hears about it, then review everything and start.' },
   ];
-  const stepOfFlow: Record<FlowStepId, number> = { data: 0, plan: 1, run: 1, check: 2, deliver: 2, notify: 3 };
+  const stepOfFlow: Record<FlowStepId, number> = { data: 0, plan: 1, run: 1, check: 1, deliver: 2, notify: 2 };
   const goStep = (i: number) => {
     // Forward only past steps that are filled in properly: stop at the first one that isn't.
     if (i > wstep) {
@@ -1900,7 +1899,7 @@ export default function NewRunPage() {
   const onPreviewSelect = useCallback((f: FlowStepId) => {
     setWstep(stepOfFlow[f]);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const stepOk = [queryOk, timeOk, deliveryOk, !errors.length];
+  const stepOk = [queryOk, timeOk, deliveryOk && !errors.length];
   /** Step k still has something to fill in (its own problems, or its section isn't complete). */
   function stepBlocked(k: number): boolean {
     return setupIssues.some((x) => x.step === k) || (k < WIZARD.length - 1 && !stepOk[k]);
@@ -1910,8 +1909,7 @@ export default function NewRunPage() {
   const stepSub = [
     hist ? `${fmtNum(n)} saved ${n === 1 ? 'search' : 'searches'}` : queryOk ? (sourceSub ? (config.splunk && config.splunk.api !== 'xsiam' && !config.vendor ? `Splunk: ${sourceSub.sources.join(', ')}` : sourceSub.detail ?? sourceSub.sources.join(', ')) : queryDatasets.length > 1 ? `${queryDatasets.length} datasets` : queryDataset ?? 'Query ready') : splunkOn || vendorOn ? 'Connect and pick the data' : 'Pick datasets and a query',
     timeOk ? `${fmtNum(n)} ${n === 1 ? 'chunk' : 'chunks'} of ${config.chunkLabel}, ${concurrency} at a time` : 'Set a range and size',
-    DELIVERY_LABEL[choice],
-    errors.length ? `${errors.length} to fix` : 'Ready to start',
+    errors.length ? `${DELIVERY_LABEL[choice]} · ${errors.length} to fix` : `${DELIVERY_LABEL[choice]} · ready to start`,
   ];
   const wizardStepper = (
     <Stepper aria-label="Run setup">
@@ -1950,12 +1948,12 @@ export default function NewRunPage() {
   // The goal and template pickers belong to step 1 (Data); later steps show only the stepper.
   const onFirst = view === 'form' || wstep === 0;
   const reviewRows: Array<{ step: number; label: string; value: string }> = [
-    { step: 0, label: 'Data', value: `${queryDatasets.length ? queryDatasets.join(', ') : 'Your query'}: ${query.trim().slice(0, 140)}${query.trim().length > 140 ? '…' : ''}` },
-    { step: 1, label: 'Chunks', value: timeOk ? `${fmtNum(n)} chunks of ${config.chunkLabel}, ${tzLabel(tz)}${costLine ? `; ${costLine}` : ''}` : 'Not set yet' },
+    { step: 0, label: 'Sources', value: `${queryDatasets.length ? queryDatasets.join(', ') : 'Your query'}: ${query.trim().slice(0, 140)}${query.trim().length > 140 ? '…' : ''}` },
+    { step: 1, label: 'Chunks', value: timeOk ? `${fmtNum(n)} ${n === 1 ? 'chunk' : 'chunks'} of ${config.chunkLabel}, ${tzLabel(tz)}${costLine ? `; ${costLine}` : ''}` : 'Not set yet' },
     { step: 1, label: 'How it runs', value: `${concurrency} at a time${tune ? ', throughput tuning on' : ''}, ${retries} ${retries === 1 ? 'retry' : 'retries'} per chunk, timeout ${timeoutMin} minutes${stallMin > 0 ? `, restart after ${stallMin} minutes without progress` : ''}` },
-    { step: 2, label: 'Delivery and checks', value: `${destinationText(config)}${verifyCounts ? '; counts verified against the source' : ''}${lateRecount > 0 ? `; late data recounted after ${lateRecount} minutes` : ''}${stagedLake.length ? (lakeArrival ? `; Lake arrival checked ${waitText(lakeWait)}+ after the last send` : '; Lake arrival not checked') : ''}${tagsOn ? `; tags in ${tagField}` : ''}` },
+    { step: 2, label: 'Destinations', value: `${destinationText(config)}${verifyCounts ? '; counts verified against the source' : ''}${lateRecount > 0 ? `; late data recounted after ${lateRecount} minutes` : ''}${stagedLake.length ? (lakeArrival ? `; Lake arrival checked ${waitText(lakeWait)}+ after the last send` : '; Lake arrival not checked') : ''}${tagsOn ? `; tags in ${tagField}` : ''}` },
     { step: 1, label: 'Estimate', value: costLine ? `${costLine.charAt(0).toUpperCase()}${costLine.slice(1)}` : estimateMs !== undefined ? `At least ${fmtDuration(estimateMs)}, from the test search` : 'Run Test query for an estimate' },
-    { step: 3, label: 'Notify', value: config.alert ? `${alertWhenText(config.alert, !!config.lake)}, ${config.alert.notify?.length ? `in the app and to ${config.alert.notify.map(describeTarget).join(', ')}` : 'in the app'}` : 'In the app only' },
+    { step: 2, label: 'Notify', value: config.alert ? `${alertWhenText(config.alert, !!config.lake)}, ${config.alert.notify?.length ? `in the app and to ${config.alert.notify.map(describeTarget).join(', ')}` : 'in the app'}` : 'In the app only' },
   ];
   // Step 2 shows the range set in step 1 as one line, instead of a second set of fields.
   const rangeLine = (
@@ -1979,13 +1977,8 @@ export default function NewRunPage() {
           {hist ? historyTimePanel : <div className="panel stack-md">{rangeLine}{easy ? easyChunks : <>{timeA}{timeB}</>}</div>}
           {!easy && <div className="panel stack-md">{runIntro}{runControls}</div>}
           {!easy && limitsPanel}
-        </>
-      )}
-      {wstep === 2 && (
-        <>
-          {deliveryPanel}
           <div className="panel stack-md">
-            <HelpHeading help="How the app proves every event arrived.">Validate</HelpHeading>
+            <HelpHeading help="How the app proves every event arrived, for the delivery chosen under Destinations.">Validate</HelpHeading>
             <Text variant="body-sm-normal" color="subtle">
               {delivery === 'lake'
                 ? 'The Lake cache is counted and compared with what the chunks wrote before anything is delivered.'
@@ -2006,13 +1999,14 @@ export default function NewRunPage() {
           </div>
         </>
       )}
-      {wstep === 3 && (
+      {wstep === 2 && (
         <>
+          {deliveryPanel}
           {alertPanel}
           <div className="panel stack-md">
             <HelpHeading help="Everything this run will do. Change any step, then start it or save it as a schedule.">Review</HelpHeading>
             <dl className="review-list">
-              {reviewRows.map((r) => (
+              {[...reviewRows].sort((a, b) => a.step - b.step).map((r) => (
                 <div key={r.label} className="review-row">
                   <dt><span className={`flow-steps-n fs-${WIZARD[r.step].flow}`} aria-hidden="true">{r.step + 1}</span>{r.label}</dt>
                   <dd>{r.value}</dd>
@@ -2074,7 +2068,7 @@ export default function NewRunPage() {
               <div className="row-tight">
                 <Text variant="body-sm-semibold" color="subtle">Goal</Text>
                 <Text variant="body-sm-normal">{goalPicked.title}</Text>
-                <HelpTip label={goalPicked.title} text={goalPicked.migrate ? `${goalPicked.description} Choose where the data goes in step 3, Delivery and checks: a Lake dataset (selected to start with), Lakehouse, Stream, a Lake cache or Search only.` : `${goalPicked.description} It chose ${DELIVERY_LABEL[goalPicked.delivery]} for delivery (step 3); you can change anything.`} />
+                <HelpTip label={goalPicked.title} text={goalPicked.migrate ? `${goalPicked.description} Choose where the data goes in step 3, Destinations: a Lake dataset (selected to start with), Lakehouse, Stream, a Lake cache or Search only.` : `${goalPicked.description} It chose ${DELIVERY_LABEL[goalPicked.delivery]} for delivery (step 3); you can change anything.`} />
               </div>
               <Button size="sm" variant="tertiary" onClick={() => setGoalOpen(true)}>Change</Button>
             </div>
@@ -2109,7 +2103,9 @@ export default function NewRunPage() {
         <div className="span-8 stack-lg" ref={wizardTop}>
           {view === 'form' ? (
             <>
+              <FormSection n={1} step="data" title="Sources" text={WIZARD[0].intro} />
               {hist ? historyPanel : searchPanel}
+              <FormSection n={2} step="plan" title="Processing" text={WIZARD[1].intro} />
               <div className="panel stack-md">
                 {!hist && rangePicker}
                 {easy ? easyChunks : <>
@@ -2118,11 +2114,12 @@ export default function NewRunPage() {
                   {!hist && timeB}
                 </>}
               </div>
-              {deliveryPanel}
               {eventTimePanel}
               {tagsPanel}
-              {alertPanel}
               {!easy && limitsPanel}
+              <FormSection n={3} step="deliver" title="Destinations" text={WIZARD[2].intro} />
+              {deliveryPanel}
+              {alertPanel}
             </>
           ) : (
             wizardBody
@@ -2260,7 +2257,7 @@ export default function NewRunPage() {
                   existing={editing}
                   onSaved={() => { setScheduleOpen(false); navigate('/schedules'); }}
                 />
-                <Text variant="body-sm-normal" color="subtle">{view === 'form' || wstep === WIZARD.length - 1 ? 'Press Ctrl+Enter (⌘+Enter on Mac) to start.' : 'Start is on the last step, after Notify and review.'}</Text>
+                <Text variant="body-sm-normal" color="subtle">{view === 'form' || wstep === WIZARD.length - 1 ? 'Press Ctrl+Enter (⌘+Enter on Mac) to start.' : 'Start is on the last step, Destinations.'}</Text>
               </div>
             </Card.Content>
           </Card>
@@ -2278,5 +2275,18 @@ export default function NewRunPage() {
         </div>
       </div>
     </PendingEntries.Provider>
+  );
+}
+
+/** A section heading on the one-page form, numbered and coloured like the wizard's steps. */
+function FormSection({ n, step, title, text }: { n: number; step: FlowStepId; title: string; text: string }) {
+  return (
+    <div className="form-section-head">
+      <span className={`flow-steps-n wizard-n fs-${step}`} aria-hidden="true">{n}</span>
+      <div className="stack-xs">
+        <h2 className="form-section-title"><Text variant="heading-sm">{title}</Text></h2>
+        <Text variant="body-sm-normal" color="subtle">{text}</Text>
+      </div>
+    </div>
   );
 }

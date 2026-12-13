@@ -22,7 +22,7 @@ const MIGRATE = 'migrate-tool';
 
 /** A tool's short name for its tile ("Splunk", "Any API"). */
 /** A migration doesn't fix the destination: step 3 offers every delivery. */
-export const MIGRATE_TO = 'To Lake, Lakehouse, Stream or more: you choose in step 3';
+export const MIGRATE_TO = 'To Lake, Lakehouse, Stream or more: you choose in step 3, Destinations';
 const toolName = (t: Template) => (t.id === 'api' ? 'Any API' : t.title.replace(/^Migrate from /, ''));
 
 /**

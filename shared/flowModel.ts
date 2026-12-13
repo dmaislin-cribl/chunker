@@ -13,6 +13,7 @@ import { datasetsInQuery } from './query.js';
 import { waitProgress } from './progress.js';
 import { alertWhenText, normalizeRecipients, SYSTEM_MESSAGES_TARGET } from './notify.js';
 import { resolve as resolveVendor } from './vendors.js';
+import { runStages, type RunStage } from './runStages.js';
 import type { CacheDestination, Chunk, DeliveryBatch, NotifyTarget, Run, RunConfig, SendTarget } from './types.js';
 
 export type FlowMethod = 'direct' | 'lake' | 'export-lake' | 'export-search' | 'search';
@@ -49,7 +50,7 @@ export interface FlowModel {
   moreSources: number;
   /** The line under the sources: "one KQL query", "one Splunk search (SPL)"… */
   sourceNote: string;
-  /** New run: steps not chosen yet, with what to say instead ("Chosen in step 4: Delivery and checks"). */
+  /** New run: steps not chosen yet, with what to say instead ("Chosen in step 3, Destinations"). */
   pending?: Partial<Record<FlowStepId, string>>;
   rangeLabel: string;
   chunkLabel: string;
@@ -69,6 +70,8 @@ export interface FlowModel {
   /** Every target in full, for the box's tooltip (notifyLine may end in "+N more"). */
   notifyAll: string[];
   steps: Record<FlowStepId, FlowStep>;
+  /** Every stage the run really goes through, in order (shared/runStages.ts): the stage track. */
+  stages: RunStage[];
   events?: number;
   status?: Run['status'];
 }
@@ -390,6 +393,7 @@ export function modelFromRun(run: Run, opts: ModelOptions): FlowModel {
     notifyLine,
     notifyAll,
     steps,
+    stages: runStages(run, steps),
     events: started ? events : undefined,
     status: run.status,
   };

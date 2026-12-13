@@ -1,11 +1,12 @@
 import { latestActivity } from '../lib/activity';
-import { Button, Card, Pill, Progress, Text } from '@capra/core';
+import { Alert, Button, Card, Pill, Progress, Text } from '@capra/core';
 import { useMemo, type ReactNode } from 'react';
 import { flowLabels, FLOW_STEPS, modelFromRun, STEP_TITLE, type FlowStepId, type FlowStepState } from '../../shared/flowModel';
 import { alertEvents } from '../../shared/notify';
 import { leafChunks } from '../../shared/chunking';
 import { waitProgress } from '../../shared/progress';
 import { runStats } from '../../shared/stats';
+import { runOutlook } from '../../shared/runOutlook';
 import type { Run } from '../../shared/types';
 import { fmtAgo, fmtDuration, fmtNum, fmtStamp } from '../lib/format';
 import { STATE_WORD } from './flow/FlowDiagram';
@@ -107,6 +108,10 @@ export default function RunOverview({ run, next, onOpen }: { run: Run; next: Nex
   const model = useMemo(() => modelFromRun(run, flowLabels(run.config)), [run]);
   const stats = runStats(run, Date.now());
   const wait = waitProgress(run, Date.now());
+  const outlook = useMemo(() => runOutlook(run, Date.now()), [run]);
+  // NEEDS YOU from the outlook only when the sentence above isn't already asking for something.
+  const extraNeed = outlook.needsYou && (next.appearance === 'success' || next.appearance === 'info' || next.appearance === 'default') ? outlook.needsYou : undefined;
+  const unattended = run.engine === 'backend' && (run.status === 'running' || (run.status === 'waiting_to_send' && !!run.cache?.sendRequested)) && !outlook.needsYou && next.appearance === 'info';
   const leaves = leafChunks(run.chunks);
   const paused = run.status === 'paused';
   const going = run.status === 'running' || paused;
@@ -142,6 +147,7 @@ export default function RunOverview({ run, next, onOpen }: { run: Run; next: Nex
             <Text variant="body-md-semibold">{next.text}</Text>
             {next.action && <Button size="sm" variant="primary" pending={next.action.pending} onClick={next.action.onClick}>{next.action.label}</Button>}
           </div>
+          <RunOutlookLines next={unattended ? outlook.next?.replace(' Nothing needs you before it finishes.', '') : outlook.next} need={extraNeed} unattended={unattended} alerts={!!run.config.alert?.notify?.length} handled={outlook.handled.map((h) => h.text)} />
           <div className="status-kpis">
             <Kpi label="Progress" value={`${Math.round(stats.fraction * 100)}%`} hint={`${fmtNum(stats.completed)} of ${fmtNum(leaves.length)} chunks${stats.failed ? ` · ${fmtNum(stats.failed)} failed` : ''}${stats.running ? ` · ${stats.running} running` : ''}`}>
               <Progress size="sm" aria-label="Run progress" value={Math.round(stats.fraction * 100)} appearance={stats.failed ? 'error' : stats.fraction >= 1 ? 'success' : 'default'} />
@@ -172,5 +178,31 @@ export default function RunOverview({ run, next, onOpen }: { run: Run; next: Nex
         </div>
       </Card.Content>
     </Card>
+  );
+}
+
+/**
+ * Under the status sentence: NEXT (what the run does next and whether that needs you), NEEDS YOU
+ * when the sentence doesn't already ask, that the page can be closed when nothing needs anyone, and
+ * what the run sorted out by itself. From shared/runOutlook.ts.
+ */
+function RunOutlookLines({ next, need, unattended, alerts, handled }: { next?: string; need?: { title: string; text: string; tone: 'warning' | 'danger' }; unattended: boolean; alerts: boolean; handled: string[] }) {
+  if (!next && !need && !unattended && !handled.length) return null;
+  return (
+    <div className="stack-sm">
+      {need && <Alert appearance={need.tone} layout="inline" title={`Needs you: ${need.title}`}>{need.text}</Alert>}
+      <div className="status-strip">
+        {next && (<><span className="status-strip-key">NEXT</span><Text variant="body-sm-normal">{next}</Text></>)}
+        {unattended && (<><span className="status-strip-key">YOU</span><Text variant="body-sm-normal">{`Nothing needs you now. You can close this page: the run keeps going on Cribl${alerts ? ', and its alert tells you when it finishes or fails' : '. Check back here or on the Runs page'}.`}</Text></>)}
+        {handled.length > 0 && (
+          <>
+            <span className="status-strip-key">HANDLED</span>
+            <ul className="handled-list" aria-label="Handled for you">
+              {handled.map((h) => <li key={h}><span className="handled-mark" aria-hidden="true">✓</span><Text variant="body-sm-normal" color="subtle">{h}</Text></li>)}
+            </ul>
+          </>
+        )}
+      </div>
+    </div>
   );
 }

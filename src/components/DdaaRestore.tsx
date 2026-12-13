@@ -147,7 +147,7 @@ export default function DdaaRestore({ draft, onChange, indexes, range, host, con
   return (
     <div className="stack-sm">
       <Text variant="body-md-semibold">3. Restore from DDAA</Text>
-      <Text variant="body-sm-normal" color="subtle">{`Splunk Cloud restores archived data into the index itself for ${RESTORE_KEEP_DAYS} days. The run waits until it is searchable, sends a "restore ready" alert to the run's notification targets (step 4), then copies it with the delivery you pick in step 3.`}</Text>
+      <Text variant="body-sm-normal" color="subtle">{`Splunk Cloud restores archived data into the index itself for ${RESTORE_KEEP_DAYS} days. The run waits until it is searchable, sends a "restore ready" alert to the run's notification targets, then copies it with the delivery you pick; both are in step 3, Destinations.`}</Text>
 
       <Text variant="body-sm-semibold">Who starts the restore</Text>
       <RadioGroup name="ddaa-via" aria-label="Who starts the restore" value={draft.via} onChange={(e) => set({ via: e.target.value as RestoreDraft['via'], requestedAt: undefined, baseline: undefined })}>

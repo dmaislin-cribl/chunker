@@ -10,6 +10,7 @@ import { CriblApi, isTerminalJobStatus } from '../../shared/api.ts';
 import { driveRun } from '../../shared/driver.ts';
 import { readOnlyQuery, vtResultsQuery } from '../../shared/jobs.ts';
 import { createRun } from '../../shared/runs.ts';
+import { runOutlook, type RunOutlook } from '../../shared/runOutlook.ts';
 import { KvStore, RunStore, type TrackedJob } from '../../shared/store.ts';
 import { FakeCribl } from '../fakeCribl.ts';
 import { config } from '../helpers.ts';
@@ -48,11 +49,13 @@ describe.skipIf(!live)(`live Cribl.Cloud: ${DATASET}`, () => {
       );
       await store.saveRun(run);
       let r = run;
+      let mid: RunOutlook | undefined;
       const t0 = Date.now();
       while (r.status === 'running') {
         if (Date.now() - t0 > 240_000) throw new Error(`run still running after 4 minutes: ${JSON.stringify(r.chunks.map((c) => [c.id, c.status, c.jobStatus, c.error]))}`);
         await new Promise((res) => setTimeout(res, 2000));
         r = (await driveRun(run.id, { api, store, engine: 'browser' }))!;
+        if (!mid && r.status === 'running' && r.chunks.some((c) => c.status === 'running')) mid = runOutlook(r, Date.now());
       }
       for (const c of r.chunks) if (c.jobId) created.push(c.jobId);
       log('run', r.status, r.chunks.map((c) => `${c.id}:${c.status}:${c.eventCount}:${c.jobId}`).join(' '));
@@ -62,6 +65,24 @@ describe.skipIf(!live)(`live Cribl.Cloud: ${DATASET}`, () => {
       const events = r.chunks.reduce((n, c) => n + (c.eventCount ?? 0), 0);
       log('events counted', events);
       expect(events).toBeGreaterThan(0);
+
+      // 1b. The run page's stages, NOW and NEXT (shared/runOutlook.ts) from the real run document.
+      if (mid) {
+        log('outlook while running', JSON.stringify({ now: mid.now, next: mid.next, needsYou: mid.needsYou, stages: mid.stages.map((s) => `${s.id}:${s.state}`) }));
+        expect(mid.stages.map((s) => s.id)).toEqual(['search', 'check']);
+        expect(mid.stages[0].state).toBe('active');
+        expect(mid.now).toMatch(/^Search the chunks: /);
+        expect(mid.needsYou).toBeUndefined();
+      }
+      const end = runOutlook(r, Date.now());
+      log('outlook at the end', JSON.stringify({ now: end.now, next: end.next, needsYou: end.needsYou, handled: end.handled.map((h) => h.text), stages: end.stages.map((s) => `${s.id}:${s.state}`) }));
+      // Every chunk returns exactly rowLimit (1000) events, so each may be cut off at the results limit:
+      // Validate ends with a warning and NEEDS YOU says to check the counts, as the run page should.
+      expect(end.stages.map((s) => `${s.id}:${s.state}`)).toEqual(['search:done', 'check:warning']);
+      expect(end.now).toMatch(/^Finished at \d\d:\d\d UTC\. Every stage ran, with something to check\.$/);
+      expect(end.needsYou).toMatchObject({ tone: 'warning', title: 'Check the counts' });
+      expect(end.needsYou!.text).toMatch(/cut off at the row limit/);
+      expect(end.next).toBeUndefined();
 
       // 2. The jobs exist in Cribl Search history and the viewer can read them.
       const listed = await api.listJobs({ ids: created, limit: 50 });

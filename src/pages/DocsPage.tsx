@@ -171,14 +171,15 @@ export default function DocsPage() {
         </p>
         <h3>New run</h3>
         <p>
-          New run opens <strong>step by step</strong>: four steps (Data, Chunks and timing, Delivery and checks, Notify and
-          review), one section at a time, with <em>Previous</em> and <em>Next</em> at the bottom. Each step&apos;s purpose is one line
+          New run opens <strong>step by step</strong>: three steps, <em>Sources</em> (where the data comes from: datasets or another
+          tool, the time range and the query), <em>Processing</em> (the chunks, timing and the checks that prove every event arrived) and
+          <em>Destinations</em> (where the events go and who hears about it, then Review and Start), one section at a time, with <em>Previous</em> and <em>Next</em> at the bottom. Each step&apos;s purpose is one line
           under the steps. Once you pick a goal, its tiles fold to one line (<em>Goal: Migrate from Splunk</em>, <em>Change</em>), and
           step 3 shows the delivery the goal chose as one line until you choose <em>Change</em>. <em>Start from a template</em> sits
           under the goal tiles, with <em>Manage templates</em> for importing, exporting and deleting them. Migrating from Splunk, step 1
           is one card: once connected, the connection is one line (<em>Splunk Cloud · host · data in Splunk</em>, <em>Change</em>), and
           the SPL built from What to copy is one line with <em>Edit SPL</em>. Step 2 shows the time range from step 1 as one line. Partition
-          time shows in step 3 for day-partitioned sources and the re-partition goal; otherwise it waits, with Event tags, under
+          time shows in step 2 for day-partitioned sources and the re-partition goal; otherwise it waits, with Event tags, under
           <em> Advanced</em>. Below the step, a preview of the run (open to start with; <em>Minimize</em> folds it, and the app remembers)
           draws your datasets, chunk dates, parallel searches at a time and destinations, and plays the run as an animation, labelled
           <em> Preview</em> because nothing runs until you start it. Click any box in the preview to jump to its step. It fills in as you go: steps you haven&apos;t reached yet are drawn dashed, <em>Not chosen yet</em>, with the wizard step that sets them. <em>Pick the data</em> shows what the run reads: Splunk indexes from your SPL, or the tool and what it copies. The last step
@@ -208,12 +209,20 @@ export default function DocsPage() {
           <strong>How the data is moving</strong> shows the run&apos;s diagram live: running chunks pulse, data moves along the arrows
           into the step that is working, the count check and each destination fill as they progress, and a bar under every step shows
           how far it has got, with events, events a minute, parallel searches at a time and time left beside the title. Click a step to open its
-          detail (the Chunks, Validation, Activity or Results tab).
+          detail (the Chunks, Validation, Activity or Results tab). Under the boxes, the <em>stage track</em> lists every stage this run really
+          goes through, in order, with only the ones it uses: Restore from DDAA, Approval, Stream Route, Search the chunks, Validate (or Fill and
+          check the cache), Wait for Deliver, Deliver, Lake arrival check, Late recount, Notify and Clean up. Each says its state, and the ones that
+          need a person say so. New run&apos;s preview and Welcome&apos;s example show the same track for the settings you chose.
         </p>
         <p>
           <strong>Run status</strong>, at the top, shows the whole run on one screen. Its first line says what is happening and what, if
           anything, you need to do, with the button for it: <em>Deliver</em> when the cache is complete, <em>Show the steps</em> when Stream
-          needs a commit and deploy, <em>Resume</em> or <em>Retry unfinished</em>. Under it are the progress, events, time left and engine
+          needs a commit and deploy, <em>Resume</em> or <em>Retry unfinished</em>. Under it: <em>NEXT</em> says what the run does after that and
+          whether it will need you; <em>Needs you</em> appears when something does and the first line doesn&apos;t already say so (an alert that
+          didn&apos;t reach everyone, Lake missing events, late data, a failed DDAA restore, a run kept going by a browser tab); <em>You</em> says
+          you can close the page when nothing needs you and the run is on Cribl; and <em>Handled</em> lists what the run sorted out by itself:
+          retried and split chunks, restarted searches, slowing down when Cribl is busy, the throughput it settled on, Route checks, and counts
+          and alerts it confirmed. Under it are the progress, events, time left and engine
           heartbeat, then one tile per stage: the six steps (Pick the data, Plan the chunks, Run the searches, Validate, Deliver, Notify),
           then Stream for routed runs and the latest activity. A tile turns yellow when the run waits for you and red when a stage failed;
           click it for its detail. The header has Pause or Resume, Stop, Retry unfinished, Deliver (or Deliver N failed batches again; Send
@@ -772,7 +781,7 @@ export default function DocsPage() {
           <li>
             <strong>Lake data arrives about 5 minutes later.</strong> A Cribl Lake Destination stages events in files on the Worker
             Nodes and writes each file when it closes, after 300 seconds by default (<em>Max file open time</em>). The
-            <em> Lake arrival check</em> (on by default, under Delivery and checks) waits for it: at least 300 seconds after the last send,
+            <em> Lake arrival check</em> (on by default, under Processing) waits for it: at least 300 seconds after the last send,
             longer if you set <em>Wait after the last send</em> higher or the Destination keeps files open longer. Then it counts the
             run&apos;s events in each Lake dataset (by <code>sc_route</code>) once a minute, for up to 10 minutes, and compares them with
             what was sent. The run finishes as before, but its verdict stays <em>Not fully verified</em> until the count is in, and the

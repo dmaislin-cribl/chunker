@@ -33,6 +33,7 @@ import { chunkVerdicts, refreshableChunks, runVerdict, validateRun } from '../va
 import { approachAdvice, type Advice } from '../advice.js';
 import { activeLoad, DEFAULT_STAGGER_MINUTES, MAX_STAGGER_MINUTES, searchCapacity, startAdvice, type RunStart, type StartAdvice, type StartMode } from '../stagger.js';
 import { failureGroups, runStats } from '../stats.js';
+import { runOutlook } from '../runOutlook.js';
 import { deliveryTarget, needsEngine, type RunStore } from '../store.js';
 import {
   DEFAULT_WRITE_FACTOR,
@@ -890,7 +891,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'get_run',
     title: 'Run details and progress',
-    description: 'One run: status, progress, estimated time left, failures grouped by cause, the latest log lines. report: true adds the full Markdown run report.',
+    description: 'One run: status, what it is doing now, what it does next and whether it needs anyone (needsYou), every stage it goes through, what it handled by itself (retries, splits, slow-downs), progress, estimated time left, failures grouped by cause, the latest log lines. report: true adds the full Markdown run report.',
     readOnly: true,
     inputSchema: { type: 'object', required: ['runId'], properties: { runId: { type: 'string' }, report: { type: 'boolean' } } },
     async run(ctx, args) {
@@ -899,9 +900,15 @@ export const AGENT_TOOLS: AgentTool[] = [
       const now = nowMs(ctx);
       const st = runStats(run, now);
       const mins = (ms?: number) => (ms === undefined ? undefined : `${Math.round(ms / 60_000)} min`);
+      const o = runOutlook(run, now);
       return ok({
         runId: run.id,
         status: run.status,
+        now: o.now,
+        next: o.next,
+        needsYou: o.needsYou ? `${o.needsYou.title}: ${o.needsYou.text}` : undefined,
+        stages: o.stages.map((s) => `${s.title}: ${s.state}. ${s.detail}`),
+        handledByItself: o.handled.length ? o.handled.map((h) => h.text) : undefined,
         settings: configSummary(run.config),
         progress: { done: st.completed, running: st.running, pending: st.pending, failed: st.failed, canceled: st.canceled, total: st.total, percent: Math.round(st.fraction * 100), events: st.events },
         time: { elapsed: mins(st.elapsedMs), left: mins(st.etaMs), total: mins(st.totalMs) },

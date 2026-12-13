@@ -26,9 +26,10 @@ export function runIdFromDataset(datasetId: string): string | undefined {
   return datasetId.startsWith(CACHE_DATASET_PREFIX) ? datasetId.slice(CACHE_DATASET_PREFIX.length) || undefined : undefined;
 }
 
-/** New run's wizard steps, by index: Data, Chunks and timing, Delivery and checks, Notify and review. */
-export type SetupStep = 0 | 1 | 2 | 3;
-export const SETUP_STEPS = ['Data', 'Chunks and timing', 'Delivery and checks', 'Notify and review'] as const;
+/** New run's wizard steps, by index: Sources (the data), Processing (chunks, timing and the checks),
+ * Destinations (delivery and alerts, then review and start). */
+export type SetupStep = 0 | 1 | 2;
+export const SETUP_STEPS = ['Sources', 'Processing', 'Destinations'] as const;
 
 export interface SetupIssue {
   step: SetupStep;
@@ -70,7 +71,7 @@ export function validateSetup(config: RunConfig, settings: Settings): SetupIssue
     const e = validateExtraField(f);
     if (e) errors.push(e);
   }
-  step = 2;
+  step = 1;
   if (config.eventTime) {
     const e = validateEventTime(config.eventTime);
     if (e) errors.push(`Event time: ${e}`);
@@ -80,7 +81,7 @@ export function validateSetup(config: RunConfig, settings: Settings): SetupIssue
     if (e) errors.push(e);
     if (config.extraFields.some((f) => f.name === config.tags!.field)) errors.push(`"${config.tags.field}" is both an extra field and the tags field. Use one or the other.`);
   }
-  step = 3;
+  step = 2;
   if (config.alert?.send) {
     const e = validateSendTarget({ ...config.alert.send, tee: false });
     if (e) errors.push(`Alert: ${e}`);

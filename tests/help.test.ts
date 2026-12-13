@@ -70,6 +70,6 @@ describe('welcome page on start-up', () => {
     expect(WELCOME_LEAD).toMatch(/up to five destinations/);
     expect(WELCOME_STEPS).toHaveLength(5);
     const all = [WELCOME_LEAD, ...WELCOME_WHY.map((w) => w.body), ...WELCOME_STEPS.map((s) => s.body)].join(' ');
-    for (const w of ['Stream', 'Lake', 'Lakehouse', 'schedule', 'retried', 'notification', 'five destinations', 'Several datasets']) expect(all).toContain(w);
+    for (const w of ['Stream', 'Lake', 'Lakehouse', 'schedule', 'retried', 'notification', 'five destinations', 'Several datasets', 'whether it needs you', 'handled by itself']) expect(all).toContain(w);
   });
 });
