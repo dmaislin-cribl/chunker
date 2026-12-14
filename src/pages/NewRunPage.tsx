@@ -2105,26 +2105,32 @@ export default function NewRunPage() {
         <div className="span-8 stack-lg" ref={wizardTop}>
           {view === 'form' ? (
             <>
-              <FormSection n={1} step="data" title="Sources" text={WIZARD[0].intro} />
-              {hist ? historyPanel : searchPanel}
-              <FormSection n={2} step="plan" title="Processing" text={WIZARD[1].intro} />
-              <div className="panel stack-md">
-                {!hist && rangePicker}
-                {easy ? easyChunks : <>
-                  {!hist && timeA}
-                  {runControls}
-                  {!hist && timeB}
-                </>}
+              <div className="section-tone fs-data stack-lg">
+                <FormSection n={1} step="data" title="Sources" text={WIZARD[0].intro} />
+                {hist ? historyPanel : searchPanel}
               </div>
-              {eventTimePanel}
-              {tagsPanel}
-              {!easy && limitsPanel}
-              <FormSection n={3} step="deliver" title="Destinations" text={WIZARD[2].intro} />
-              {deliveryPanel}
-              {alertPanel}
+              <div className="section-tone fs-plan stack-lg">
+                <FormSection n={2} step="plan" title="Processing" text={WIZARD[1].intro} />
+                <div className="panel stack-md">
+                  {!hist && rangePicker}
+                  {easy ? easyChunks : <>
+                    {!hist && timeA}
+                    {runControls}
+                    {!hist && timeB}
+                  </>}
+                </div>
+                {eventTimePanel}
+                {tagsPanel}
+                {!easy && limitsPanel}
+              </div>
+              <div className="section-tone fs-deliver stack-lg">
+                <FormSection n={3} step="deliver" title="Destinations" text={WIZARD[2].intro} />
+                {deliveryPanel}
+                {alertPanel}
+              </div>
             </>
           ) : (
-            wizardBody
+            <div className={`section-tone fs-${WIZARD[wstep].flow} stack-lg`}>{wizardBody}</div>
           )}
         </div>
 

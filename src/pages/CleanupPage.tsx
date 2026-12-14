@@ -217,17 +217,19 @@ export default function CleanupPage() {
               {rows.length === 0 ? (
                 <EmptyState illustration="EmptyFolder" title="Nothing left in Stream" description="No Worker Group has a search_splitter_* Route, Output Router or Cribl Lake Destination." />
               ) : (
-                <Table
-                  aria-label="Stream items"
-                  columns={itemColumns}
-                  items={rows}
-                  visibleColumns={['name', 'kind', 'group', 'status', 'run', 'detail']}
-                  density="compact"
-                  renderActionColumn={(r) => {
-                    const i = r.item;
-                    return i.blocked ? <span /> : <IconButton icon={Trash} aria-label={`Delete ${i.id}`} variant="tertiary" size="sm" disabled={busy} onClick={() => confirmDelete(i)} />;
-                  }}
-                />
+                <div className="table-scroll">
+                  <Table
+                    aria-label="Stream items"
+                    columns={itemColumns}
+                    items={rows}
+                    visibleColumns={['name', 'kind', 'group', 'status', 'run', 'detail']}
+                    density="compact"
+                    renderActionColumn={(r) => {
+                      const i = r.item;
+                      return i.blocked ? <span /> : <IconButton icon={Trash} aria-label={`Delete ${i.id}`} variant="tertiary" size="sm" disabled={busy} onClick={() => confirmDelete(i)} />;
+                    }}
+                  />
+                </div>
               )}
             </div>
             <div className="span-12">
@@ -247,7 +249,7 @@ export default function CleanupPage() {
               </Text>
             </div>
             <div className="span-12">
-              <Table aria-label="Lake datasets the app created" columns={datasetColumns} items={datasetRows} visibleColumns={['id', 'why', 'run', 'state', 'link']} density="compact" />
+              <div className="table-scroll"><Table aria-label="Lake datasets the app created" columns={datasetColumns} items={datasetRows} visibleColumns={['id', 'why', 'run', 'state', 'link']} density="compact" /></div>
             </div>
             {data.runs.length >= MAX_RUN_READS && (
               <div className="span-12"><Text variant="body-sm-normal" color="subtle">{`Only the newest ${MAX_RUN_READS} runs are read; older runs' datasets are on the Datasets page.`}</Text></div>

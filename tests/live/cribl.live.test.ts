@@ -69,7 +69,7 @@ describe.skipIf(!live)(`live Cribl.Cloud: ${DATASET}`, () => {
       // 1b. The run page's stages, NOW and NEXT (shared/runOutlook.ts) from the real run document.
       if (mid) {
         log('outlook while running', JSON.stringify({ now: mid.now, next: mid.next, needsYou: mid.needsYou, stages: mid.stages.map((s) => `${s.id}:${s.state}`) }));
-        expect(mid.stages.map((s) => s.id)).toEqual(['search', 'check']);
+        expect(mid.stages.map((s) => s.id)).toEqual(['search']); // no Verify counts: no Validate stage or box
         expect(mid.stages[0].state).toBe('active');
         expect(mid.now).toMatch(/^Search the chunks: /);
         expect(mid.needsYou).toBeUndefined();
@@ -77,8 +77,8 @@ describe.skipIf(!live)(`live Cribl.Cloud: ${DATASET}`, () => {
       const end = runOutlook(r, Date.now());
       log('outlook at the end', JSON.stringify({ now: end.now, next: end.next, needsYou: end.needsYou, handled: end.handled.map((h) => h.text), stages: end.stages.map((s) => `${s.id}:${s.state}`) }));
       // Every chunk returns exactly rowLimit (1000) events, so each may be cut off at the results limit:
-      // Validate ends with a warning and NEEDS YOU says to check the counts, as the run page should.
-      expect(end.stages.map((s) => `${s.id}:${s.state}`)).toEqual(['search:done', 'check:warning']);
+      // The run doesn't validate, so the search stage carries the warning and NEEDS YOU says to check the counts.
+      expect(end.stages.map((s) => `${s.id}:${s.state}`)).toEqual(['search:warning']);
       expect(end.now).toMatch(/^Finished at \d\d:\d\d UTC\. Every stage ran, with something to check\.$/);
       expect(end.needsYou).toMatchObject({ tone: 'warning', title: 'Check the counts' });
       expect(end.needsYou!.text).toMatch(/cut off at the row limit/);

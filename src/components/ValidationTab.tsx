@@ -1,6 +1,7 @@
 import { Alert, Button, Card, EMPTY_CELL_PLACEHOLDER, Modal, Pill, Spinner, Table, Text, Toast, defineColumns } from '@capra/core';
 import { useEffect, useMemo, useState } from 'react';
 import { leafChunks } from '../../shared/chunking';
+import { TERMINAL as TERMINAL_RUN } from '../../shared/engine/chunks';
 import type { Chunk, Run } from '../../shared/types';
 import {
   chunkVerdicts, edgeQueries, edgeVerdict, EDGE_ROWS, logText, refreshableChunks, rerunAdvice, runVerdict, validateRun,
@@ -182,10 +183,10 @@ export default function ValidationTab({ run }: { run: Run }) {
           {`${verdict.text}${refreshable.length ? ` ${fmtNum(refreshable.length)} ${refreshable.length === 1 ? 'chunk has' : 'chunks have'} no recorded ${d === 'direct' ? 'send metrics' : 'counts'}; Refresh counts from Cribl reads them from the search jobs again, without rerunning anything.` : ''}`}
         </Alert>
       </div>
-      <div className="span-3"><Metric label="Chunks verified" value={`${fmtNum(verdict.verified)} of ${fmtNum(verdict.total)}`} /></div>
+      <div className="span-3"><Metric label="Chunks verified" tone={verdict.total && verdict.verified === verdict.total ? 'success' : verdict.verified < verdict.total && TERMINAL_RUN.has(run.status) ? 'warning' : undefined} value={`${fmtNum(verdict.verified)} of ${fmtNum(verdict.total)}`} /></div>
       <div className="span-3"><Metric label={d === 'lake' ? 'Events cached' : 'Events counted'} value={num(totals.counted)} /></div>
       <div className="span-3"><Metric label={d === 'export' ? 'Events written' : 'Events sent'} value={d === 'search' ? 'No send' : num(totals.sent)} /></div>
-      <div className="span-3"><Metric label="Events dropped" value={d === 'search' ? 'No send' : num(totals.dropped)} /></div>
+      <div className="span-3"><Metric label="Events dropped" tone={d === 'search' || totals.dropped === undefined ? undefined : totals.dropped > 0 ? 'danger' : 'success'} value={d === 'search' ? 'No send' : num(totals.dropped)} /></div>
 
       <div className="span-12 panel stack-md">
         <HelpHeading help="Run-wide checks: time coverage, completion, the row limit, dropped events and, when turned on, the source and late-data recounts.">Checks for the whole run</HelpHeading>
@@ -223,25 +224,27 @@ export default function ValidationTab({ run }: { run: Run }) {
             {`A re-run searches the chunk's window again and ${d === 'export' ? 'writes' : 'sends'} its events again, so the destination gets the ones it already has twice. The app asks before every re-run.`}
           </Alert>
         )}
-        <Table
-          aria-label="Chunk validation"
-          columns={columns}
-          items={rows}
-          visibleColumns={visible}
-          density="compact"
-          renderActionColumn={(r) => {
-            const c = leaves.find((x) => x.id === r.id);
-            if (!c) return <span />;
-            const canRerun = (c.status === 'completed' || c.status === 'failed' || c.status === 'canceled') && r.verdict !== 'verified';
-            return (
-              <div className="row-nowrap">
-                <Button size="sm" variant="tertiary" onClick={() => setDetails(c)}>Details</Button>
-                {canRerun && <Button size="sm" variant="tertiary" onClick={() => rerun([c.id])}>Re-run</Button>}
-                <Button size="sm" variant="tertiary" onClick={() => setEdges(c)}>First and last events</Button>
-              </div>
-            );
-          }}
-        />
+        <div className="table-scroll">
+          <Table
+            aria-label="Chunk validation"
+            columns={columns}
+            items={rows}
+            visibleColumns={visible}
+            density="compact"
+            renderActionColumn={(r) => {
+              const c = leaves.find((x) => x.id === r.id);
+              if (!c) return <span />;
+              const canRerun = (c.status === 'completed' || c.status === 'failed' || c.status === 'canceled') && r.verdict !== 'verified';
+              return (
+                <div className="row-nowrap">
+                  <Button size="sm" variant="tertiary" onClick={() => setDetails(c)}>Details</Button>
+                  {canRerun && <Button size="sm" variant="tertiary" onClick={() => rerun([c.id])}>Re-run</Button>}
+                  <Button size="sm" variant="tertiary" onClick={() => setEdges(c)}>First and last events</Button>
+                </div>
+              );
+            }}
+          />
+        </div>
       </div>
 
       <div className="span-12 panel stack-sm">

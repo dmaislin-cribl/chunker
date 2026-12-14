@@ -36,14 +36,16 @@ export default function ChangeLog() {
       ) : rows.length === 0 ? (
         <Text variant="body-sm-normal" color="subtle">No changes yet. Raising a Usage Group&apos;s Results limit from New run is recorded here.</Text>
       ) : (
-        <Table
-          aria-label="Change log"
-          columns={columns}
-          items={rows}
-          visibleColumns={['when', 'who', 'summary', 'state']}
-          density="compact"
-          renderActionColumn={(r) => (r.state === 'Applied' ? <Button size="sm" variant="tertiary" onClick={() => undoUsageGroupChange(r.entry, load)}>Undo</Button> : <Text variant="body-sm-normal" color="subtle">—</Text>)}
-        />
+        <div className="table-scroll">
+          <Table
+            aria-label="Change log"
+            columns={columns}
+            items={rows}
+            visibleColumns={['when', 'who', 'summary', 'state']}
+            density="compact"
+            renderActionColumn={(r) => (r.state === 'Applied' ? <Button size="sm" variant="tertiary" onClick={() => undoUsageGroupChange(r.entry, load)}>Undo</Button> : <Text variant="body-sm-normal" color="subtle">—</Text>)}
+          />
+        </div>
       )}
     </div>
   );

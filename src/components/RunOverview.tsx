@@ -1,7 +1,7 @@
 import { latestActivity } from '../lib/activity';
 import { Alert, Button, Card, Pill, Progress, Text } from '@capra/core';
 import { useMemo, type ReactNode } from 'react';
-import { flowLabels, FLOW_STEPS, modelFromRun, STEP_TITLE, type FlowStepId, type FlowStepState } from '../../shared/flowModel';
+import { flowLabels, modelFromRun, STEP_TITLE, type FlowStepId, type FlowStepState } from '../../shared/flowModel';
 import { alertEvents } from '../../shared/notify';
 import { leafChunks } from '../../shared/chunking';
 import { waitProgress } from '../../shared/progress';
@@ -111,13 +111,19 @@ export default function RunOverview({ run, next, onOpen }: { run: Run; next: Nex
   const outlook = useMemo(() => runOutlook(run, Date.now()), [run]);
   // NEEDS YOU from the outlook only when the sentence above isn't already asking for something.
   const extraNeed = outlook.needsYou && (next.appearance === 'success' || next.appearance === 'info' || next.appearance === 'default') ? outlook.needsYou : undefined;
+  // The band behind the status sentence: red when it stopped, yellow when someone has to act,
+  // green while it is healthy (or finished clean), plain otherwise.
+  const band: 'success' | 'warning' | 'danger' | 'neutral' = next.appearance === 'danger' || outlook.needsYou?.tone === 'danger'
+    ? 'danger'
+    : next.appearance === 'warning' || outlook.needsYou ? 'warning'
+      : outlook.healthy && run.status !== 'canceled' ? 'success' : 'neutral';
   const unattended = run.engine === 'backend' && (run.status === 'running' || (run.status === 'waiting_to_send' && !!run.cache?.sendRequested)) && !outlook.needsYou && next.appearance === 'info';
   const leaves = leafChunks(run.chunks);
   const paused = run.status === 'paused';
   const going = run.status === 'running' || paused;
   const lakeCache = run.config.delivery === 'lake';
 
-  const tiles: Tile[] = FLOW_STEPS.map((s, i) => {
+  const tiles: Tile[] = model.boxes.map((s, i) => {
     const st = model.steps[s];
     const extra: string[] = s === 'notify' && run.cacheAlerted
       ? [run.cacheAlerted.error ? `Cache-complete alert: ${run.cacheAlerted.error.slice(0, 80)}` : `Cache-complete alert sent ${fmtAgo(run.cacheAlerted.at)}`]
@@ -142,12 +148,14 @@ export default function RunOverview({ run, next, onOpen }: { run: Run; next: Nex
     <Card>
       <Card.Content>
         <div className="status-board-wrap">
-          <div className={`status-next is-${next.appearance}`} role="status" aria-live="polite">
-            <Pill variant="muted" appearance={next.appearance} inline>{run.status === 'running' ? 'Live' : run.status.replaceAll('_', ' ')}</Pill>
-            <Text variant="body-md-semibold">{next.text}</Text>
-            {next.action && <Button size="sm" variant="primary" pending={next.action.pending} onClick={next.action.onClick}>{next.action.label}</Button>}
+          <div className={`status-band tone-${band}`}>
+            <div className={`status-next is-${next.appearance}`} role="status" aria-live="polite">
+              <Pill variant="muted" appearance={next.appearance} inline>{run.status === 'running' ? 'Live' : run.status.replaceAll('_', ' ')}</Pill>
+              <Text variant="body-md-semibold">{next.text}</Text>
+              {next.action && <Button size="sm" variant="primary" pending={next.action.pending} onClick={next.action.onClick}>{next.action.label}</Button>}
+            </div>
+            <RunOutlookLines next={unattended ? outlook.next?.replace(' Nothing needs you before it finishes.', '') : outlook.next} need={extraNeed} unattended={unattended} alerts={!!run.config.alert?.notify?.length} handled={outlook.handled.map((h) => h.text)} />
           </div>
-          <RunOutlookLines next={unattended ? outlook.next?.replace(' Nothing needs you before it finishes.', '') : outlook.next} need={extraNeed} unattended={unattended} alerts={!!run.config.alert?.notify?.length} handled={outlook.handled.map((h) => h.text)} />
           <div className="status-kpis">
             <Kpi label="Progress" value={`${Math.round(stats.fraction * 100)}%`} hint={`${fmtNum(stats.completed)} of ${fmtNum(leaves.length)} chunks${stats.failed ? ` · ${fmtNum(stats.failed)} failed` : ''}${stats.running ? ` · ${stats.running} running` : ''}`}>
               <Progress size="sm" aria-label="Run progress" value={Math.round(stats.fraction * 100)} appearance={stats.failed ? 'error' : stats.fraction >= 1 ? 'success' : 'default'} />
@@ -158,7 +166,7 @@ export default function RunOverview({ run, next, onOpen }: { run: Run; next: Nex
           </div>
           <ol className="status-board" aria-label="Run stages">
             {tiles.map((t) => (
-              <li key={t.id} className={`status-tile is-${t.state}`}>
+              <li key={t.id} className={`status-tile is-${t.state}${t.n ? ` fs-${t.id}` : ''}`}>
                 <button type="button" className="flow-steps-btn" onClick={() => t.open && onOpen(t.open)}>
                   {t.n ? <span className={`flow-steps-n fs-${t.id}`} aria-hidden="true">{t.n}</span> : <span className="flow-steps-n status-extra" aria-hidden="true">•</span>}
                   <div className="stack-xs grow">

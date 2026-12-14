@@ -3,6 +3,22 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.49
+
+- **Validate shows only when the run validates.** A run without Verify counts, a Lake cache or a tagged export has no
+  Validate box in the diagram and no Validate stage: the other boxes widen and are numbered 1 to 5. A chunk that hits
+  the row limit or drops events still shows, on the search step, and Run status still says **Check the counts**.
+  Checked against a real run in a live workspace.
+- **Color that means something.** New run's three sections carry their diagram color as a band on the left of each
+  panel (Sources blue, Processing purple, Destinations green), and so do the run page's step tiles. The run's status
+  sentence, NEXT, YOU and HANDLED sit on a band that is green while the run is healthy, yellow when it needs you and
+  red when it stopped. Metric tiles whose number is good or bad get a colored top edge: Needs attention, Ready to send,
+  Running now, Source check, Validation, Delivered with drops, Chunks verified and Events dropped. All Cribl design
+  system colors, so dark mode follows.
+- **Tables fit narrow windows.** The Runs table drops Engine, Updated, Delivery and then Time range as the window
+  narrows, run names wrap after their underscores, and every table scrolls sideways inside its panel instead of
+  being cut off.
+
 ## 1.3.48
 
 - **See when Search v2 compute is asleep.** Pick a v2 dataset in New run, or open Fields for one, and a line says

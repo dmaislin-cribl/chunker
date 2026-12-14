@@ -33,7 +33,7 @@ const TERMINAL = new Set<Run['status']>(['completed', 'completed_with_errors', '
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 /** Every stage of the run, in order, with only the ones it uses. `steps` are the diagram's six boxes. */
-export function runStages(run: Run, steps: Record<FlowStepId, FlowStep>): RunStage[] {
+export function runStages(run: Run, steps: Record<FlowStepId, FlowStep>, validates = true): RunStage[] {
   const cfg = run.config;
   const out: RunStage[] = [];
   const ended = TERMINAL.has(run.status);
@@ -87,8 +87,10 @@ export function runStages(run: Run, steps: Record<FlowStepId, FlowStep>): RunSta
   }
 
   // ---- the searches
-  out.push({ id: 'search', title: 'Search the chunks', step: 'run', state: steps.run.state, detail: steps.run.detail, plan: 'runs the searches, chunk by chunk' });
-  out.push({ id: 'check', title: lake ? 'Fill and check the cache' : 'Validate', step: 'check', state: steps.check.state, detail: steps.check.detail, plan: lake ? 'checks the Lake cache holds every event' : 'checks every chunk\'s count' });
+  // Without a validation, each chunk's own count (row limit, drops) is part of the search stage.
+  const searchWarns = !validates && steps.check.state === 'warning';
+  out.push({ id: 'search', title: 'Search the chunks', step: 'run', state: searchWarns && steps.run.state === 'done' ? 'warning' : steps.run.state, detail: searchWarns ? `${steps.run.detail}; ${steps.check.detail}` : steps.run.detail, plan: 'runs the searches, chunk by chunk' });
+  if (validates) out.push({ id: 'check', title: lake ? 'Fill and check the cache' : 'Validate', step: 'check', state: steps.check.state, detail: steps.check.detail, plan: lake ? 'checks the Lake cache holds every event' : 'checks every chunk\'s count' });
 
   // ---- delivery
   if (lake && !cfg.lake?.autoSend) {
@@ -185,6 +187,7 @@ export function runStatusLine(run: Run, stages: RunStage[], now: number, etaMs?:
   else if (run.alerted?.confirm && confirmSummary(run.alerted.confirm).state === 'problem') needsYou = { tone: 'warning', title: 'The alert didn\'t reach everyone', text: `${confirmSummary(run.alerted.confirm).text}. Send alert can send it again, to the same or other targets.` };
   else if (by('arrival')?.state === 'error') needsYou = { tone: 'danger', title: 'Lake is missing events', text: by('arrival')!.detail };
   else if (by('check')?.state === 'warning') needsYou = { tone: 'warning', title: 'Check the counts', text: by('check')!.detail };
+  else if (!by('check') && by('search')?.state === 'warning') needsYou = { tone: 'warning', title: 'Check the counts', text: by('search')!.detail };
   else if (by('late')?.state === 'warning') needsYou = { tone: 'warning', title: 'Late data arrived', text: `${by('late')!.detail}. A new run over those windows picks them up.` };
 
   // ---- now

@@ -742,7 +742,7 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
                 {!!run.config.lake?.destinations?.length && (
                   <div className="stack-sm">
                     <HelpHeading help="Each destination is fed from the cache in batches of chunks. Counts come from each batch's search statistics: events sent to Stream, or written to the dataset.">Destinations</HelpHeading>
-                    <Table aria-label="Destinations" columns={destColumns} items={destRows(run)} density="compact" visibleColumns={['destination', 'state', 'batches', 'events', 'dropped', 'detail']} />
+                    <div className="table-scroll"><Table aria-label="Destinations" columns={destColumns} items={destRows(run)} density="compact" visibleColumns={['destination', 'state', 'batches', 'events', 'dropped', 'detail']} /></div>
                   </div>
                 )}
               </div>
@@ -770,8 +770,10 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
             </div>
           )}
         />
-        <Table aria-label="Chunks" columns={chunkColumns} items={rows} density="compact"
-          visibleColumns={['id', 'window', 'status', 'attempts', 'events', 'sent', ...(run.config.verifyCounts ? ['source' as const] : []), 'duration', 'jobId', 'detail']} />
+        <div className="table-scroll">
+          <Table aria-label="Chunks" columns={chunkColumns} items={rows} density="compact"
+            visibleColumns={['id', 'window', 'status', 'attempts', 'events', 'sent', ...(run.config.verifyCounts ? ['source' as const] : []), 'duration', 'jobId', 'detail']} />
+        </div>
         {!rows.length && <Text color="subtle">No chunks match these filters.</Text>}
       </div>
       )}

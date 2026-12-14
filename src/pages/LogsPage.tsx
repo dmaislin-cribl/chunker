@@ -208,18 +208,20 @@ export default function LogsPage() {
               {view.items.length === 0 ? (
                 <EmptyState illustration="EmptyFolder" title="No lines match" description="Change the filter or choose All." />
               ) : (
-                <Table
-                  aria-label="App logs"
-                  columns={columns}
-                  items={view.items}
-                  sortDescriptor={view.sortDescriptor}
-                  onSortChange={view.onSortChange}
-                  visibleColumns={['time', 'area', 'level', 'message', 'where']}
-                  density="compact"
-                  renderActionColumn={(r) => (
-                    <div className="row-tight">{(r.detail || r.note) && <Button size="sm" variant="tertiary" onClick={() => showDetail(r)}>Details</Button>}</div>
-                  )}
-                />
+                <div className="table-scroll">
+                  <Table
+                    aria-label="App logs"
+                    columns={columns}
+                    items={view.items}
+                    sortDescriptor={view.sortDescriptor}
+                    onSortChange={view.onSortChange}
+                    visibleColumns={['time', 'area', 'level', 'message', 'where']}
+                    density="compact"
+                    renderActionColumn={(r) => (
+                      <div className="row-tight">{(r.detail || r.note) && <Button size="sm" variant="tertiary" onClick={() => showDetail(r)}>Details</Button>}</div>
+                    )}
+                  />
+                </div>
               )}
               {rows.length >= 1000 && <Text variant="body-sm-normal" color="subtle">Showing the newest 1,000 lines. Pick a shorter range or a run to see older ones.</Text>}
             </>

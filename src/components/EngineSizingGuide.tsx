@@ -72,7 +72,7 @@ export default function EngineSizingGuide(p: {
             : 'No size estimate yet. Enter the query and time range so the app can estimate the data, or enter the data a day above.'}
         </Text>
       )}
-      <Table aria-label="Lakehouse engine sizes" columns={columns} items={rows} visibleColumns={['label', 'perDay', 'fits', 'pick']} density="compact" />
+      <div className="table-scroll"><Table aria-label="Lakehouse engine sizes" columns={columns} items={rows} visibleColumns={['label', 'perDay', 'fits', 'pick']} density="compact" /></div>
       <Text variant="body-sm-normal" color="subtle">
         Size is the raw data an engine takes in a day. A backfill or migration counts as ingest while it runs, so a fast run over a lot of data
         needs a bigger engine than the data alone suggests; fewer parallel searches at a time spreads it out. Engines are billed by size plus storage until

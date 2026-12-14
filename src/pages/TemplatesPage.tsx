@@ -155,19 +155,21 @@ export default function TemplatesPage() {
               description="Set up a run in New run, or open a run you want to repeat, and choose Save as template."
             />
           ) : rows ? (
-            <Table
-              aria-label="Templates"
-              columns={columns}
-              items={rows}
-              visibleColumns={['name', 'description', 'delivery', 'range', 'updated']}
-              density="compact"
-              renderActionColumn={(r) => (
-                <div className="row-tight">
-                  <Button size="sm" variant="secondary" onClick={() => use(r.t)}>Start a run</Button>
-                  <IconButton icon={Trash} size="sm" variant="tertiary" aria-label={`Delete template ${r.name}`} onClick={() => remove(r.t)} />
-                </div>
-              )}
-            />
+            <div className="table-scroll">
+              <Table
+                aria-label="Templates"
+                columns={columns}
+                items={rows}
+                visibleColumns={['name', 'description', 'delivery', 'range', 'updated']}
+                density="compact"
+                renderActionColumn={(r) => (
+                  <div className="row-tight">
+                    <Button size="sm" variant="secondary" onClick={() => use(r.t)}>Start a run</Button>
+                    <IconButton icon={Trash} size="sm" variant="tertiary" aria-label={`Delete template ${r.name}`} onClick={() => remove(r.t)} />
+                  </div>
+                )}
+              />
+            </div>
           ) : null}
         </div>
       </div>

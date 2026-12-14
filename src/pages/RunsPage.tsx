@@ -1,3 +1,4 @@
+import { useWidth } from '../lib/useWidth';
 import {
   Alert,
   BooleanPillter,
@@ -22,7 +23,7 @@ import {
   IconButton,
 } from '@capra/core';
 import { BellOutlined, Copy, Database, Lakehouse, PartitionOutlined, Plus, Search, Stream, Trash, Upload } from '@capra/icons';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Selection } from 'react-aria-components';
 import { useNavigate } from 'react-router-dom';
 import type { Run, RunStatus, RunSummary } from '../../shared/types';
@@ -83,7 +84,7 @@ const FILTERS: { id: Filter; label: string; test: (s: RunSummary) => boolean }[]
 ];
 
 const columns = defineColumns<Row>([
-  { id: 'name', label: 'Name', allowsHiding: false, allowsSorting: true, render: (v, r) => <Link href={`/runs/${r.id}`}>{String(v)}</Link> },
+  { id: 'name', label: 'Name', allowsHiding: false, allowsSorting: true, render: (v, r) => <Link href={`/runs/${r.id}`}>{breakAfterUnderscores(String(v))}</Link> },
   { id: 'status', label: 'Status', render: (v, r) => (
     <div className="stack-xs">
       <RunStatusPill status={v as RunStatus} />
@@ -103,12 +104,32 @@ const columns = defineColumns<Row>([
   { id: 'created', label: 'Updated' },
 ]);
 
+/** Run names are often one long word (Backfill_to_Stream_firewall_logs_202612131525): let them wrap
+ * after each underscore, so a narrow table keeps them readable instead of cutting mid-word. */
+function breakAfterUnderscores(name: string): ReactNode {
+  const parts = name.split(/(?<=_)/);
+  return parts.length < 2 ? name : parts.map((p, i) => <Fragment key={i}>{p}{i < parts.length - 1 && <wbr />}</Fragment>);
+}
+
+/** Columns that fit the table's width: the least needed go first as it narrows; the rest scroll. */
+function runColumnsFor(width?: number): Array<'name' | 'status' | 'progress' | 'engine' | 'delivery' | 'range' | 'events' | 'created'> {
+  const all = ['name', 'status', 'progress', 'engine', 'delivery', 'range', 'events', 'created'] as const;
+  const drop = new Set<string>([
+    ...(width !== undefined && width < 1150 ? ['engine'] : []),
+    ...(width !== undefined && width < 1000 ? ['created'] : []),
+    ...(width !== undefined && width < 960 ? ['delivery'] : []),
+    ...(width !== undefined && width < 800 ? ['range'] : []),
+  ]);
+  return all.filter((c) => !drop.has(c));
+}
+
 export default function RunsPage() {
   const navigate = useNavigate();
   const { data, error, loading, refresh } = useRuns();
   const [filter, setFilter] = useState<Filter>('all');
   const [text, setText] = useState('');
   const [selected, setSelected] = useState<Selection>(new Set());
+  const [tableRef, tableWidth] = useWidth<HTMLDivElement>();
   const [deleting, setDeleting] = useState<RunSummary[]>();
   const [resending, setResending] = useState<Run>();
   const [dismissed, setDismissed] = useState<string[]>();
@@ -235,14 +256,14 @@ export default function RunsPage() {
         {all.length > 0 && (
           <>
             <div className="span-3">
-              <Metric help="Runs with chunks still going. They run on Cribl, so they keep going when you close the app. Several runs can go at once." label="Running now" value={fmtNum(counts.active)} hint={counts.active ? `${fmtNum(chunksLeft)} chunks left · ${serverSide} server-side` : 'Nothing running'} />
+              <Metric help="Runs with chunks still going. They run on Cribl, so they keep going when you close the app. Several runs can go at once." label="Running now" tone={counts.active ? 'info' : undefined} value={fmtNum(counts.active)} hint={counts.active ? `${fmtNum(chunksLeft)} chunks left · ${serverSide} server-side` : 'Nothing running'} />
             </div>
             <div className="span-3">
-              <Metric help="Runs with failed chunks or a failed step. Open one and choose Retry unfinished or Retry failed now." label="Needs attention" value={fmtNum(counts.attention)} hint={counts.attention ? 'Failed chunks or steps, including running runs' : 'All clear'}
+              <Metric help="Runs with failed chunks or a failed step. Open one and choose Retry unfinished or Retry failed now." label="Needs attention" tone={counts.attention ? 'danger' : 'success'} value={fmtNum(counts.attention)} hint={counts.attention ? 'Failed chunks or steps, including running runs' : 'All clear'}
                 action={counts.attention ? <Button size="sm" variant="tertiary" onClick={() => setFilter('attention')}>Show</Button> : undefined} />
             </div>
             <div className="span-3">
-              <Metric help="Lake cache runs whose cache is filled and verified. Nothing is delivered until you choose Deliver on the run (Send to Stream on older runs)." label="Ready to send" value={fmtNum(counts.ready)} hint={counts.ready ? 'Lake cache runs waiting for you' : 'Nothing waiting'}
+              <Metric help="Lake cache runs whose cache is filled and verified. Nothing is delivered until you choose Deliver on the run (Send to Stream on older runs)." label="Ready to send" tone={counts.ready ? 'warning' : undefined} value={fmtNum(counts.ready)} hint={counts.ready ? 'Lake cache runs waiting for you' : 'Nothing waiting'}
                 action={counts.ready ? <Button size="sm" variant="tertiary" onClick={() => setFilter('ready')}>Show</Button> : undefined} />
             </div>
             <div className="span-3"><Metric help="Events delivered or written by all runs, as counted from Cribl Search job results." label="Events moved" value={fmtNum(moved)} hint={`Across ${fmtNum(all.length)} runs`} /></div>
@@ -317,28 +338,30 @@ export default function RunsPage() {
               {loading && !data ? (
                 <Spinner title="Loading" />
               ) : (
-                <Table
-                  aria-label="Runs"
-                  columns={columns}
-                  visibleColumns={['name', 'status', 'progress', 'engine', 'delivery', 'range', 'events', 'created']}
-                  items={rows}
-                  selectionMode="multiple"
-                  selectedKeys={selected}
-                  onSelectionChange={setSelected}
-                  density="compact"
-                  renderActionColumn={(r) => (
-                    <div className="row-tight nowrap">
-                      <Button size="sm" variant="tertiary" leadingIcon={Copy} onClick={() => void runAgain(r.id)}>Run again</Button>
-                      {r.status === 'running' && <Button size="sm" variant="tertiary" onClick={() => void stop(r.id, r.name)}>Stop</Button>}
-                      {canResend(r.id) && <Button size="sm" variant="tertiary" leadingIcon={BellOutlined} aria-label={`Send the alert for ${r.name}`} onClick={() => void resend(r.id, r.name)}>Send alert</Button>}
-                      {isActive(r) ? (
-                        <IconButton size="sm" variant="tertiary" icon={Trash} aria-label={`Stop ${r.name} before deleting it`} disabled />
-                      ) : (
-                        <IconButton size="sm" variant="tertiary" appearance="danger" icon={Trash} aria-label={`Delete ${r.name}`} onClick={() => setDeleting(all.filter((x) => x.id === r.id))} />
-                      )}
-                    </div>
-                  )}
-                />
+                <div className="table-scroll" ref={tableRef}>
+                  <Table
+                    aria-label="Runs"
+                    columns={columns}
+                    visibleColumns={runColumnsFor(tableWidth)}
+                    items={rows}
+                    selectionMode="multiple"
+                    selectedKeys={selected}
+                    onSelectionChange={setSelected}
+                    density="compact"
+                    renderActionColumn={(r) => (
+                      <div className="row-tight">
+                        <Button size="sm" variant="tertiary" leadingIcon={Copy} onClick={() => void runAgain(r.id)}>Run again</Button>
+                        {r.status === 'running' && <Button size="sm" variant="tertiary" onClick={() => void stop(r.id, r.name)}>Stop</Button>}
+                        {canResend(r.id) && <Button size="sm" variant="tertiary" leadingIcon={BellOutlined} aria-label={`Send the alert for ${r.name}`} onClick={() => void resend(r.id, r.name)}>Send alert</Button>}
+                        {isActive(r) ? (
+                          <IconButton size="sm" variant="tertiary" icon={Trash} aria-label={`Stop ${r.name} before deleting it`} disabled />
+                        ) : (
+                          <IconButton size="sm" variant="tertiary" appearance="danger" icon={Trash} aria-label={`Delete ${r.name}`} onClick={() => setDeleting(all.filter((x) => x.id === r.id))} />
+                        )}
+                      </div>
+                    )}
+                  />
+                </div>
               )}
               {!loading && !rows.length && <Text color="subtle">No runs match these filters.</Text>}
             </div>

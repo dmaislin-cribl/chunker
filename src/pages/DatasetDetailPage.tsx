@@ -216,7 +216,7 @@ function FieldsTab({ sample, loading }: { sample?: Sample; loading: boolean }) {
         {!loading && sample && rows.length === 0 ? (
           <EmptyState illustration="EmptyFolder" title="No events in this window" description="Choose a longer window and sample again." />
         ) : (
-          <Table aria-label="Fields" columns={fieldColumns} items={rows} isLoading={loading && !sample} visibleColumns={['name', 'type', 'coverage', 'distinct', 'role', 'top']} density="compact" />
+          <div className="table-scroll"><Table aria-label="Fields" columns={fieldColumns} items={rows} isLoading={loading && !sample} visibleColumns={['name', 'type', 'coverage', 'distinct', 'role', 'top']} density="compact" /></div>
         )}
       </div>
     </>
@@ -325,7 +325,7 @@ function PreviewTable({ rows }: { rows: Record<string, unknown>[] }) {
   // Columns come from the result, so they can't be typed statically.
   const cols = useMemo(() => defineColumns<R>(keys.map((k) => ({ id: k, label: k })) as never), [keys]);
   const items: R[] = rows.map((r, i) => ({ id: String(i), ...Object.fromEntries(keys.map((k) => [k, r[k] === undefined ? '—' : typeof r[k] === 'string' ? (r[k] as string) : JSON.stringify(r[k])])) }));
-  return <Table aria-label="Summary preview" columns={cols} items={items} visibleColumns={keys as never} density="compact" />;
+  return <div className="table-scroll"><Table aria-label="Summary preview" columns={cols} items={items} visibleColumns={keys as never} density="compact" /></div>;
 }
 
 function IntelligenceTab({ datasetId }: { datasetId: string }) {

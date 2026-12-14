@@ -104,40 +104,42 @@ export default function ExplorePage() {
               {view.items.length === 0 ? (
                 <EmptyState illustration="EmptyFolder" title="No datasets match" description="Change the filter or choose All." />
               ) : (
-              <Table
-                aria-label="Search datasets"
-                columns={columns}
-                items={view.items}
-                sortDescriptor={view.sortDescriptor}
-                onSortChange={view.onSortChange}
-                visibleColumns={['id', 'kind', 'type', 'partitions', 'description']}
-                density="compact"
-                renderActionColumn={(r) => {
-                  const ds = data?.find((d) => d.id === r.id);
-                  const can = ds ? del.check(ds) : undefined;
-                  return (
-                    // Two fixed slots on one line, so every row's buttons line up whichever ones it has.
-                    <div className="table-actions">
-                      <span className="table-actions-main">
-                        {r.coarse ? (
-                          <Button size="sm" variant="tertiary" leadingIcon={PartitionOutlined} onClick={() => navigate('/runs/new', { state: repartitionState(r.id) })}>
-                            Re-partition by hour
-                          </Button>
-                        ) : r.migratable && (
-                          <Button size="sm" variant="tertiary" leadingIcon={Lakehouse} onClick={() => navigate('/runs/new', { state: migrateState(r.id) })}>
-                            Migrate to Lakehouse
-                          </Button>
-                        )}
-                      </span>
-                      <span className="table-actions-icon">
-                        {ds && can?.ok && (
-                          <IconButton icon={Trash} size="sm" variant="tertiary" aria-label={`Delete dataset ${r.id}`} onClick={() => del.ask(ds)} />
-                        )}
-                      </span>
-                    </div>
-                  );
-                }}
-              />
+              <div className="table-scroll">
+                <Table
+                  aria-label="Search datasets"
+                  columns={columns}
+                  items={view.items}
+                  sortDescriptor={view.sortDescriptor}
+                  onSortChange={view.onSortChange}
+                  visibleColumns={['id', 'kind', 'type', 'partitions', 'description']}
+                  density="compact"
+                  renderActionColumn={(r) => {
+                    const ds = data?.find((d) => d.id === r.id);
+                    const can = ds ? del.check(ds) : undefined;
+                    return (
+                      // Two fixed slots on one line, so every row's buttons line up whichever ones it has.
+                      <div className="table-actions">
+                        <span className="table-actions-main">
+                          {r.coarse ? (
+                            <Button size="sm" variant="tertiary" leadingIcon={PartitionOutlined} onClick={() => navigate('/runs/new', { state: repartitionState(r.id) })}>
+                              Re-partition by hour
+                            </Button>
+                          ) : r.migratable && (
+                            <Button size="sm" variant="tertiary" leadingIcon={Lakehouse} onClick={() => navigate('/runs/new', { state: migrateState(r.id) })}>
+                              Migrate to Lakehouse
+                            </Button>
+                          )}
+                        </span>
+                        <span className="table-actions-icon">
+                          {ds && can?.ok && (
+                            <IconButton icon={Trash} size="sm" variant="tertiary" aria-label={`Delete dataset ${r.id}`} onClick={() => del.ask(ds)} />
+                          )}
+                        </span>
+                      </div>
+                    );
+                  }}
+                />
+              </div>
               )}
             </div>
           )}

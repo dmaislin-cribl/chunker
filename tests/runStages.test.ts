@@ -17,13 +17,28 @@ const stage = (r: Run, id: string) => modelFromRun(r, opts).stages.find((s) => s
 const finish = (r: Run) => { for (const c of r.chunks) Object.assign(c, { status: 'completed', attempts: 1, eventCount: 10, completedAt: T0 }); r.startedAt = T0; return r; };
 
 describe('the stages a run really goes through', () => {
-  it('a search-only run is just search and validate', () => {
-    expect(ids(run({}))).toEqual(['search', 'check']);
+  it('a search-only run without validation is just the search; Verify counts adds Validate', () => {
+    expect(ids(run({}))).toEqual(['search']);
+    expect(modelFromRun(run({}), opts).boxes).toEqual(['data', 'plan', 'run', 'deliver', 'notify']);
+    expect(ids(run({ verifyCounts: true }))).toEqual(['search', 'check']);
+    expect(modelFromRun(run({ verifyCounts: true }), opts).boxes).toContain('check');
+  });
+
+  it('without validation, a chunk at the row limit warns on the search stage and in NEEDS YOU', () => {
+    const r = finish(run({}));
+    r.status = 'completed';
+    r.finishedAt = T0;
+    r.chunks[0].maybeTruncated = true;
+    expect(stage(r, 'search')).toMatchObject({ state: 'warning' });
+    expect(stage(r, 'search').detail).toMatch(/row limit/);
+    const o = runOutlook(r, T0);
+    expect(o.needsYou).toMatchObject({ title: 'Check the counts' });
+    expect(o.now).toMatch(/with something to check/);
   });
 
   it('a routed direct run adds the Route, delivery and its cleanup; an alert adds Notify', () => {
     expect(ids(run({ delivery: 'direct', send: route, alert: { events: ['failure'], notify: [{ id: 'ops', type: 'slack' }] } })))
-      .toEqual(['route', 'search', 'check', 'deliver', 'notify', 'cleanup']);
+      .toEqual(['route', 'search', 'deliver', 'notify', 'cleanup']);
     // A kept Route has no cleanup stage.
     expect(ids(run({ delivery: 'direct', send: { ...route, routing: { ...route.routing, cleanup: 'keep' } } }))).not.toContain('cleanup');
   });
@@ -40,7 +55,7 @@ describe('the stages a run really goes through', () => {
   it('a DDAA restore comes first, a late recount after, and approval when there was one', () => {
     const r = run({ delivery: 'direct', send: { group: 'default', tee: false }, lateRecountMinutes: 60, splunk: { mode: 'oneshot', spl: 'index=fw', restore: { indexes: ['fw'], via: 'app', requestedAt: T0 } } as never });
     r.approval = { at: T0, by: 'dana', reasons: ['Reads about 2 TB'] };
-    expect(ids(r)).toEqual(['restore', 'approval', 'search', 'check', 'deliver', 'late']);
+    expect(ids(r)).toEqual(['restore', 'approval', 'search', 'deliver', 'late']);
     r.restore = { state: 'waiting', since: T0, checks: 3 } as Run['restore'];
     expect(stage(r, 'restore')).toMatchObject({ state: 'waiting' });
     expect(stage(r, 'restore').detail).toMatch(/checked 3 times/);
@@ -103,7 +118,8 @@ describe('NOW, NEXT and what it handled by itself', () => {
   it('a preview (simulated run) gets the same stages from its settings', async () => {
     const { simulatedRun } = await import('../shared/flowModel.ts');
     const sim = simulatedRun(config({ delivery: 'direct', send: route, lateRecountMinutes: 30 }), 0.5);
-    expect(ids(sim)).toEqual(['route', 'search', 'check', 'deliver', 'late', 'cleanup']);
+    expect(ids(sim)).toEqual(['route', 'search', 'deliver', 'late', 'cleanup']);
+    expect(ids(simulatedRun(config({ delivery: 'direct', send: route, verifyCounts: true }), 0.5))).toContain('check');
     // A Lake cache run's Routes come from its Stream destinations.
     const withRoute = simulatedRun(config({ delivery: 'lake', lake: { ...lake, destinations: [{ id: 'd1', kind: 'stream', send: route }] }, send: { group: 'default', tee: false } }), 0.5);
     expect(ids(withRoute)).toEqual(['route', 'search', 'check', 'hold', 'deliver', 'cleanup']);

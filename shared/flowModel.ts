@@ -46,6 +46,10 @@ export interface FlowDest {
 
 export interface FlowModel {
   method: FlowMethod;
+  /** The boxes this run has, in order. Validate is left out when the run checks nothing beyond each
+   * chunk's own count (no Verify counts, Lake cache or tagged export): its row-limit and drop warnings
+   * then sit on the Search stage. */
+  boxes: FlowStepId[];
   sources: string[];
   moreSources: number;
   /** The line under the sources: "one KQL query", "one Splunk search (SPL)"… */
@@ -396,7 +400,8 @@ export function modelFromRun(run: Run, opts: ModelOptions): FlowModel {
     notifyLine,
     notifyAll,
     steps,
-    stages: runStages(run, steps),
+    boxes: check.kind === 'chunk' ? FLOW_STEPS.filter((s) => s !== 'check') : [...FLOW_STEPS],
+    stages: runStages(run, steps, check.kind !== 'chunk'),
     events: started ? events : undefined,
     status: run.status,
   };

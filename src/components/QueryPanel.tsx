@@ -150,7 +150,7 @@ export function ResultsTable({ rows, total, ms, columns, hideSummary }: { rows: 
       {rows.length === 0 ? (
         <Text color="subtle">No rows. Try a wider time range.</Text>
       ) : (
-        <Table aria-label="Query results" columns={cols} items={items} visibleColumns={keys.map((_, i) => `c${i}`) as never} density="compact" />
+        <div className="table-scroll"><Table aria-label="Query results" columns={cols} items={items} visibleColumns={keys.map((_, i) => `c${i}`) as never} density="compact" /></div>
       )}
     </div>
   );

@@ -170,18 +170,20 @@ export default function CacheDatasetsTab() {
               {view.items.length === 0 ? (
                 <EmptyState illustration="EmptyFolder" title="No cache datasets match" description="Change the filter or choose All." />
               ) : (
-              <Table
-                aria-label="Cache datasets"
-                columns={columns}
-                items={view.items}
-                sortDescriptor={view.sortDescriptor}
-                onSortChange={view.onSortChange}
-                visibleColumns={['id', 'status', 'run', 'created', 'expires', 'detail']}
-                density="compact"
-                renderActionColumn={(r) =>
-                  deletable(r) ? <IconButton icon={Trash} aria-label={`Delete ${r.id}`} variant="tertiary" size="sm" onClick={() => confirm([r])} /> : <span />
-                }
-              />
+              <div className="table-scroll">
+                <Table
+                  aria-label="Cache datasets"
+                  columns={columns}
+                  items={view.items}
+                  sortDescriptor={view.sortDescriptor}
+                  onSortChange={view.onSortChange}
+                  visibleColumns={['id', 'status', 'run', 'created', 'expires', 'detail']}
+                  density="compact"
+                  renderActionColumn={(r) =>
+                    deletable(r) ? <IconButton icon={Trash} aria-label={`Delete ${r.id}`} variant="tertiary" size="sm" onClick={() => confirm([r])} /> : <span />
+                  }
+                />
+              </div>
               )}
             </div>
           )}

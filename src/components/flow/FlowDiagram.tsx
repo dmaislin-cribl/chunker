@@ -2,7 +2,7 @@ import { Button, Progress, Text, ToggleButtonGroup } from '@capra/core';
 import { PANEL_SIZES, PANEL_WIDTH, isPreset, sizeToWidth, widthToSize, type PanelSize } from '../../lib/collapse';
 import { ArrowUpRightFromSquare, ChevronDown, ChevronUp } from '@capra/icons';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { FLOW_STEPS, METHOD_LABEL, STEP_TITLE, notifyLines, type FlowCell, type FlowModel, type FlowStepId, type FlowStepState } from '../../../shared/flowModel';
+import { METHOD_LABEL, STEP_TITLE, notifyLines, type FlowCell, type FlowModel, type FlowStepId, type FlowStepState } from '../../../shared/flowModel';
 import { fmtNum } from '../../lib/format';
 
 /**
@@ -33,12 +33,21 @@ interface Props {
   onPopOut?: () => void;
 }
 
-const BOX: Record<Exclude<FlowStepId, 'notify'>, { x: number; w: number }> = {
+type BoxId = Exclude<FlowStepId, 'notify'>;
+const BOX_ALL: Record<BoxId, { x: number; w: number }> = {
   data: { x: 16, w: 180 },
   plan: { x: 236, w: 180 },
   run: { x: 456, w: 210 },
   check: { x: 706, w: 180 },
   deliver: { x: 926, w: 198 },
+};
+/** Without Validate the other four share its space (same row, same gaps). */
+const BOX_NO_CHECK: Record<BoxId, { x: number; w: number }> = {
+  data: { x: 16, w: 220 },
+  plan: { x: 276, w: 220 },
+  run: { x: 536, w: 270 },
+  check: { x: 846, w: 0 },
+  deliver: { x: 846, w: 278 },
 };
 const TOP = 56;
 const H = 272;
@@ -82,8 +91,11 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
         }
       : {};
   // Each box is named by an SVG <title> that starts with its visible title (WCAG 2.5.3) and also shows on hover; the drawing inside is hidden.
+  const BOX = m.boxes.includes('check') ? BOX_ALL : BOX_NO_CHECK;
+  /** Box numbers count only the boxes the run has. */
+  const numberOf = (step: FlowStepId) => m.boxes.indexOf(step) + 1;
   const pending = (step: FlowStepId) => m.pending?.[step];
-  const label = (step: FlowStepId) => pending(step) ? `${STEP_TITLE[step]}, step ${FLOW_STEPS.indexOf(step) + 1}: not chosen yet. ${pending(step)}.` : `${STEP_TITLE[step]}, step ${FLOW_STEPS.indexOf(step) + 1}: ${STATE_WORD[m.steps[step].state]}. ${m.steps[step].detail}`;
+  const label = (step: FlowStepId) => pending(step) ? `${STEP_TITLE[step]}, step ${numberOf(step)}: not chosen yet. ${pending(step)}.` : `${STEP_TITLE[step]}, step ${numberOf(step)}: ${STATE_WORD[m.steps[step].state]}. ${m.steps[step].detail}`;
   const stepClass = (step: FlowStepId) =>
     `flow-step fs-${step} is-${m.steps[step].state}${pending(step) ? ' is-pending' : ''}${selected === step ? ' is-selected' : ''}${interactive ? ' is-button' : ''}`;
   const live = (step: FlowStepId) => !pending(step) && m.steps[step].state === 'active';
@@ -92,7 +104,7 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
   const frame = (step: Exclude<FlowStepId, 'notify'>, children: ReactNode) => {
     const { x, w } = BOX[step];
     const s = m.steps[step];
-    const n = FLOW_STEPS.indexOf(step) + 1;
+    const n = numberOf(step);
     const p = s.progress;
     return (
       <g className={stepClass(step)} {...btn(step)}>
@@ -233,7 +245,7 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
               {m.events !== undefined && <text className="flow-small" x={BOX.run.x + BOX.run.w - 14} y={TOP + 212} textAnchor="end">{`${fmtShort(m.events)} events`}</text>}
             </>)}
   
-            {frame('check', <>
+            {m.boxes.includes('check') && frame('check', <>
               {ck.kind === 'cache' && (
                 <g aria-hidden="true">
                   <ellipse className="flow-can" cx={BOX.check.x + 34} cy={TOP + 66} rx={18} ry={6} />
@@ -300,16 +312,15 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
   
             {arrow('data', 'plan')}
             {arrow('plan', 'run')}
-            {arrow('run', 'check')}
-            {arrow('check', 'deliver')}
+            {m.boxes.includes('check') ? <>{arrow('run', 'check')}{arrow('check', 'deliver')}</> : arrow('run', 'deliver')}
   
             <g className={stepClass('notify')} {...btn('notify')}>
               <title>{`${label('notify')}${m.notifyAll.length > 0 ? `. Notify: ${m.notifyAll.join('; ')}` : ''}`}</title>
-              <line className="flow-line" x1={BOX.deliver.x + 99} y1={TOP + H + 2} x2={BOX.deliver.x + 99} y2={NOTIFY_Y - 6} markerEnd="url(#flow-arrow)" aria-hidden="true" />
+              <line className="flow-line" x1={BOX.deliver.x + BOX.deliver.w / 2} y1={TOP + H + 2} x2={BOX.deliver.x + BOX.deliver.w / 2} y2={NOTIFY_Y - 6} markerEnd="url(#flow-arrow)" aria-hidden="true" />
               <rect className="flow-ring" x={BOX.plan.x - 5} y={NOTIFY_Y - 5} width={BOX.deliver.x + BOX.deliver.w - BOX.plan.x + 10} height={54 + notifyExtra} rx={14} />
               <rect className="flow-box" x={BOX.plan.x} y={NOTIFY_Y} width={BOX.deliver.x + BOX.deliver.w - BOX.plan.x} height={44 + notifyExtra} rx={10} />
               <circle className="flow-badge" cx={BOX.plan.x + 24} cy={NOTIFY_Y + 22} r={12} />
-              <text className="flow-badge-n" aria-hidden="true" x={BOX.plan.x + 24} y={NOTIFY_Y + 26.5} textAnchor="middle">{pending('notify') ? 6 : (BADGE_MARK[m.steps.notify.state] ?? 6)}</text>
+              <text className="flow-badge-n" aria-hidden="true" x={BOX.plan.x + 24} y={NOTIFY_Y + 26.5} textAnchor="middle">{pending('notify') ? numberOf('notify') : (BADGE_MARK[m.steps.notify.state] ?? numberOf('notify'))}</text>
               <text className="flow-pill-text" aria-hidden="true" x={BOX.plan.x + 46} y={NOTIFY_Y + 27}>
                 {notifyRows.map((row, i) => <tspan key={i} x={BOX.plan.x + 46} dy={i ? NOTIFY_LINE_H : 0}>{row}</tspan>)}
               </text>
@@ -327,7 +338,7 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
 export function StepBars({ model, selected, onSelect }: { model: FlowModel; selected?: FlowStepId; onSelect?: (s: FlowStepId) => void }) {
   return (
     <ol className="flow-steps">
-      {FLOW_STEPS.map((s, i) => {
+      {model.boxes.map((s, i) => {
         const st = model.steps[s];
         const body = (
           <>

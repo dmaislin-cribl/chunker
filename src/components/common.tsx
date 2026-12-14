@@ -56,8 +56,11 @@ export function EnginePill({ engine }: { engine: 'backend' | 'browser' }) {
   );
 }
 
-export function Metric({ label, value, hint, action, help }: { label: string; value: ReactNode; hint?: string; action?: ReactNode; help?: string }) {
-  return (
+/** What a metric's number means: a thin top edge in that color (none for neutral numbers). */
+export type MetricTone = 'success' | 'warning' | 'danger' | 'info';
+
+export function Metric({ label, value, hint, action, help, tone }: { label: string; value: ReactNode; hint?: string; action?: ReactNode; help?: string; tone?: MetricTone }) {
+  const card = (
     <Card>
       <Card.Header>
         <div className="row-between">
@@ -73,6 +76,7 @@ export function Metric({ label, value, hint, action, help }: { label: string; va
       </Card.Content>
     </Card>
   );
+  return tone ? <div className={`metric-tone tone-${tone}`}>{card}</div> : card;
 }
 
 export function RunProgress({ done, total, failed }: { done: number; total: number; failed: number }) {

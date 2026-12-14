@@ -81,8 +81,9 @@ export default function DocsPage() {
 
         <h2 id="how-it-flows">How each delivery moves data</h2>
         <p>
-          Every run goes through the same six steps: pick the data, plan the chunks, run the searches, validate (check the counts), deliver,
-          and notify. What happens at the check and delivery steps depends on the delivery you choose. Each diagram below plays an
+          A run goes through up to six steps: pick the data, plan the chunks, run the searches, validate (check the counts), deliver,
+          and notify. Validate is there only when the run validates (Verify counts, a Lake cache or a tagged export); without it the
+          diagram has five, and a chunk that hits the row limit or drops events shows on the search step instead. What happens at the check and delivery steps depends on the delivery you choose. Each diagram below plays an
           example run with made-up data (nothing touches your Cribl data); click a step to read what it does. New run shows the
           same diagram for the run you are setting up, and every run page shows it live. The Notify box (all of it, wrapping onto more lines when it is long) says when the run notifies and
           what each target gets: email to its recipients, a Slack message, a PagerDuty incident, a webhook call, an Amazon SNS message
@@ -223,7 +224,7 @@ export default function DocsPage() {
           you can close the page when nothing needs you and the run is on Cribl; and <em>Handled</em> lists what the run sorted out by itself:
           retried and split chunks, restarted searches, slowing down when Cribl is busy, the throughput it settled on, Route checks, and counts
           and alerts it confirmed. Under it are the progress, events, time left and engine
-          heartbeat, then one tile per stage: the six steps (Pick the data, Plan the chunks, Run the searches, Validate, Deliver, Notify),
+          heartbeat, then one tile per stage: the steps the run has (Pick the data, Plan the chunks, Run the searches, Validate when it validates, Deliver, Notify), each with its diagram color on the left,
           then Stream for routed runs and the latest activity. A tile turns yellow when the run waits for you and red when a stage failed;
           click it for its detail. The header has Pause or Resume, Stop, Retry unfinished, Deliver (or Deliver N failed batches again; Send
           to Stream on older Lake cache runs) and Run again. Under Run status come the timeline (the whole range; select a segment to

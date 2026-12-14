@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/search-splitter/releases/download/v1.3.48/search-splitter-1.3.48.tgz
+https://github.com/dmaislin-cribl/search-splitter/releases/download/v1.3.49/search-splitter-1.3.49.tgz
 ```
 
-That link installs version 1.3.48. Every release on the [Releases](https://github.com/dmaislin-cribl/search-splitter/releases) page has its own link, under **Assets**.
+That link installs version 1.3.49. Every release on the [Releases](https://github.com/dmaislin-cribl/search-splitter/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [search-splitter-app](https://github.com/dmaislin
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/search-splitter/releases/latest).
-2. Under **Assets**, download `search-splitter-1.3.48.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `search-splitter-1.3.49.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c search-splitter-1.3.48.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c search-splitter-1.3.49.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -83,7 +83,8 @@ Search Splitter is a Cribl app for pulling back more data than a single search m
 * Key capabilities:
   * Preview mode. Choose **Preview mode** in the menu to try the whole app with made-up data: nothing runs in Cribl or Splunk, and nothing is saved in your workspace. Every connection is already set up (Splunk Cloud with DDAA restores, the other tools, Lake, Lakehouse, Stream), Test query, Recommended chunks, Splunk's index list and the restore steps answer with made-up results, and runs finish in a minute or two. See [Preview mode](#preview-mode).
   * Step-by-step New run. New run is a four-step wizard (Data, Chunks and timing, Delivery and checks, Notify and review) with **Previous** and **Next**, so only one section shows at a time. Once you pick a goal, the goal tiles fold to one line (**Goal: Migrate from Splunk · Change**), and step 3 shows the delivery the goal chose as one line until you choose **Change** (a migration from another tool shows every delivery method instead, because you choose where the data goes). Below the step, a preview (open to start with; **Minimize** folds it, and the app remembers) draws the run you are setting up (your datasets, chunk dates, parallel searches at a time, check and destinations) and plays it as an animation, labelled Preview because nothing runs until you start it; click any box to jump to that step. It fills in as you go: a step you haven't reached yet is drawn dashed with **Not chosen yet** and the wizard step that sets it, instead of the defaults. **Pick the data** names what the run reads: the Splunk indexes from your SPL (`index=_audit`), or the tool and what it copies, with the kind of query (one Splunk search, one XQL query…). The last step lists every choice with **Change** links before **Start run** or **Schedule…**. **Still needed** in the Summary groups what blocks Start by the step it is fixed on, with the step's number and a **Go to step** link: the current step's first, then later steps ("Nothing more on this step. Later steps still need:"). **Next** is blocked until the step on screen is complete; it then says **Finish this step before going on** and lists what is missing. A Lake dataset or Stream destination you picked but didn't add (**Add Lake dataset**, **Add Stream destination**, **Add Lakehouse dataset**) counts as missing, so it isn't silently left out. **All on one page** shows every setting at once; both layouts edit the same run.
-  * Live flow on every run. A run's page shows the same diagram live: running chunks pulse, data moves into the step that is working, the count check and each destination fill, and a progress bar under each step shows how far it has got, next to events, events a minute, parallel searches at a time and time left. Click a step to open its detail. The Notify box names each alert target and what it gets, for example "email someuser@co.com via system_email; a Slack message via slack_soc" (the whole text, on two or more lines when it is long).
+  * Color that means something. New run's sections carry their diagram color on the left of each panel (Sources blue, Processing purple, Destinations green), as do the run page's step tiles; the run's status band is green while healthy, yellow when it needs you, red when it stopped; and metric tiles whose number is good or bad (Needs attention, Validation, Events dropped…) get a colored top edge. On a narrow window the Runs table hides Engine, Updated, Delivery and then Time range, and every table scrolls sideways inside its panel.
+  * Live flow on every run. A run's page shows the same diagram live (Validate appears only when the run validates: Verify counts, a Lake cache or a tagged export; otherwise row-limit and drop warnings show on the search step): running chunks pulse, data moves into the step that is working, the count check and each destination fill, and a progress bar under each step shows how far it has got, next to events, events a minute, parallel searches at a time and time left. Click a step to open its detail. The Notify box names each alert target and what it gets, for example "email someuser@co.com via system_email; a Slack message via slack_soc" (the whole text, on two or more lines when it is long).
   * Background execution. Runs always execute on Cribl: a backend function advances them every minute with no browser open. New runs can't start until backend functions are available.
   * True parallelism. Run 1 to 8 parallel searches at a time (configurable), with automatic back-off when Cribl Search throttles new searches. Parallel searches at a time warns when it is above your Usage Group's concurrent-search limit. The server-side engine has 25 Cribl calls a minute, so it starts every free slot in one step with one save (1.3.21; before, a run set to 3 at a time could run only 1 when its searches took about a minute). On **How it runs**, **Room to start now** shows what running runs are set to use and how many searches are running right now; it updates every 15 seconds while the step is open, and **Refresh** reads it at once.
   * Throughput tuning (on by default for new runs). Every export, and any send after a `sort`, `summarize`, `join` or `limit`, goes through the Search coordinator, so past a point more parallel searches at a time just queue behind one node. The run starts at about half your parallel searches at a time and adds one while events delivered per minute keep rising by at least 10%; when one more stops helping, it steps back, holds for 15 minutes and tries again. It never runs more than you set, and the run page's **N of up to M at a time** shows where tuning is now. Turn tuning off to run your number from the start. Chunks also start at least 10 seconds apart on average (configurable): a step can start one chunk per 10 seconds since the last start, so a step a minute later fills every free slot.
@@ -833,7 +834,7 @@ npm run package    # build and pack build/search-splitter-<version>.tgz (bumps t
 |---|---|
 | App Name | Search Splitter |
 | App ID | search-splitter |
-| Version | 1.3.48 |
+| Version | 1.3.49 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

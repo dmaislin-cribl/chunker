@@ -163,7 +163,7 @@ export default function HealthPage() {
               </div>
             )}
             <div className="span-12">
-              <Table aria-label="Cribl API calls by area" columns={columns} items={rows} visibleColumns={['area', 'calls', 'errors', 'throttled', 'last']} density="compact" />
+              <div className="table-scroll"><Table aria-label="Cribl API calls by area" columns={columns} items={rows} visibleColumns={['area', 'calls', 'errors', 'throttled', 'last']} density="compact" /></div>
             </div>
             <div className="span-12">
               <Card>

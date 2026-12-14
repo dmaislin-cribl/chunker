@@ -81,10 +81,10 @@ export default function RunTotals({ runs }: { runs: RunSummary[] }) {
         <Metric label="Events found" help="Events the searches returned: results kept for Search only, written for exports, sent to Stream, or counted in the Lake cache." value={fmtNum(t.found)} hint={t.chunks ? `${fmtNum(Math.round(t.found / Math.max(1, t.done)))} per chunk on average` : '—'} />
       </div>
       <div className="span-3">
-        <Metric label="Delivered" help="Events sent to Stream, written to a dataset, or sent from a Lake cache, and events the send or export operator dropped." value={fmtNum(t.delivered)} hint={t.dropped ? `${fmtNum(t.dropped)} dropped` : 'None dropped'} />
+        <Metric label="Delivered" tone={t.dropped ? 'danger' : undefined} help="Events sent to Stream, written to a dataset, or sent from a Lake cache, and events the send or export operator dropped." value={fmtNum(t.delivered)} hint={t.dropped ? `${fmtNum(t.dropped)} dropped` : 'None dropped'} />
       </div>
       <div className="span-3">
-        <Metric label="Source check" help="Runs with Verify counts count each window again at the source. This compares that count with what the same runs found."
+        <Metric label="Source check" tone={t.sourceRuns ? (diff === 0 ? 'success' : 'danger') : undefined} help="Runs with Verify counts count each window again at the source. This compares that count with what the same runs found."
           value={t.sourceRuns ? (diff === 0 ? 'Matches' : `${diff > 0 ? '+' : '−'}${fmtNum(Math.abs(diff))}`) : '—'}
           hint={t.sourceRuns ? `${fmtNum(t.source)} at the source, ${fmtNum(t.foundWhereCounted)} found, in ${plural(t.sourceRuns, 'run')}` : 'No run counted the source again'} />
       </div>
@@ -97,7 +97,7 @@ export default function RunTotals({ runs }: { runs: RunSummary[] }) {
           hint={t.done ? `${fmtDuration(t.searchMs / t.done)} per chunk${t.slowest?.searchMs ? ` · longest: ${t.slowest.name}` : ''}` : '—'} />
       </div>
       <div className="span-3">
-        <Metric label="Validation" help="Finished runs by their Validation verdict. Open a run's Validation tab for the chunks behind it." value={finished ? `${fmtNum(passed)} of ${fmtNum(finished)} passed` : '—'}
+        <Metric label="Validation" tone={!finished ? undefined : t.verdicts.review ? 'warning' : passed === finished ? 'success' : undefined} help="Finished runs by their Validation verdict. Open a run's Validation tab for the chunks behind it." value={finished ? `${fmtNum(passed)} of ${fmtNum(finished)} passed` : '—'}
           hint={[t.verdicts.review ? `${fmtNum(t.verdicts.review)} need review` : '', t.verdicts.unchecked ? `${fmtNum(t.verdicts.unchecked)} not verified` : '', t.verdicts.running ? `${fmtNum(t.verdicts.running)} not finished` : ''].filter(Boolean).join(' · ') || 'Nothing to review'} />
       </div>
     </>

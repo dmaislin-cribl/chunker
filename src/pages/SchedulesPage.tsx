@@ -192,27 +192,29 @@ export default function SchedulesPage() {
               description="Set up a run in New run, then choose Schedule… to start it later or repeat it every few hours, days or weeks."
             />
           ) : rows ? (
-            <Table
-              aria-label="Schedules"
-              columns={columns}
-              items={rows}
-              visibleColumns={['name', 'when', 'status', 'next', 'last', 'runs']}
-              density="compact"
-              renderActionColumn={(r) => (
-                <div className="row-tight">
-                  <Switch
-                    size="sm"
-                    aria-label={`Turn "${r.name}" ${r.s.enabled ? 'off' : 'on'}`}
-                    checked={r.s.enabled}
-                    disabled={!r.s.enabled && r.s.nextAt === undefined}
-                    onChange={(e) => toggle(r.s, e.target.checked)}
-                  />
-                  <Button size="sm" variant="tertiary" onClick={() => setEdit(r.s)}>Edit</Button>
-                  <Button size="sm" variant="tertiary" onClick={() => navigate('/runs/new', { state: { from: r.s.config, scheduleId: r.s.id } })}>Edit run settings</Button>
-                  <IconButton icon={Trash} size="sm" variant="tertiary" aria-label={`Delete schedule ${r.name}`} onClick={() => remove(r.s)} />
-                </div>
-              )}
-            />
+            <div className="table-scroll">
+              <Table
+                aria-label="Schedules"
+                columns={columns}
+                items={rows}
+                visibleColumns={['name', 'when', 'status', 'next', 'last', 'runs']}
+                density="compact"
+                renderActionColumn={(r) => (
+                  <div className="row-tight">
+                    <Switch
+                      size="sm"
+                      aria-label={`Turn "${r.name}" ${r.s.enabled ? 'off' : 'on'}`}
+                      checked={r.s.enabled}
+                      disabled={!r.s.enabled && r.s.nextAt === undefined}
+                      onChange={(e) => toggle(r.s, e.target.checked)}
+                    />
+                    <Button size="sm" variant="tertiary" onClick={() => setEdit(r.s)}>Edit</Button>
+                    <Button size="sm" variant="tertiary" onClick={() => navigate('/runs/new', { state: { from: r.s.config, scheduleId: r.s.id } })}>Edit run settings</Button>
+                    <IconButton icon={Trash} size="sm" variant="tertiary" aria-label={`Delete schedule ${r.name}`} onClick={() => remove(r.s)} />
+                  </div>
+                )}
+              />
+            </div>
           ) : null}
         </div>
       </div>
