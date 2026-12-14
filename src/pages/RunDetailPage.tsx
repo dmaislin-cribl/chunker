@@ -200,6 +200,20 @@ export default function RunDetailPage() {
     else if (run.status === 'failed') Toast.error(`"${run.config.name}" failed.`);
   }, [run]);
 
+  // A run that no longer exists (deleted, or preview's Start over) sends you to Runs and replaces the
+  // address, so the Cribl shell can't reopen the dead page. A load error stays, with a way back.
+  useEffect(() => {
+    if (loading || run || error) return;
+    let live = true;
+    // Ask once more, so one empty answer during a refresh never bounces you off a real run.
+    store.getRun(id).then((again) => {
+      if (!live || again) return;
+      Toast.info('That run no longer exists, so you are back on Runs.');
+      navigate('/', { replace: true });
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [loading, run, error, id, navigate]);
+
   const tab = pathname.endsWith('/validation') ? 'validation' : pathname.endsWith('/activity') ? 'activity' : pathname.endsWith('/results') ? 'results' : 'chunks';
 
   if (loading && !run) return <div className="content"><div className="span-12"><Spinner title="Loading run" /></div></div>;
@@ -207,7 +221,7 @@ export default function RunDetailPage() {
     return (
       <>
         <PageHeader breadcrumbs={<Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb>Not found</Breadcrumb></Breadcrumbs>} />
-        <div className="content"><div className="span-12"><Alert appearance="danger" title="Run not found">{error ?? 'This run was deleted or never existed.'}</Alert></div></div>
+        <div className="content"><div className="span-12"><Alert appearance="danger" title="Run not found" action={{ label: 'Back to Runs', onClick: () => navigate('/', { replace: true }) }}>{error ?? 'This run was deleted or never existed.'}</Alert></div></div>
       </>
     );
   }

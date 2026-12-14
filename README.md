@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/search-splitter/releases/download/v1.3.50/search-splitter-1.3.50.tgz
+https://github.com/dmaislin-cribl/search-splitter/releases/download/v1.3.51/search-splitter-1.3.51.tgz
 ```
 
-That link installs version 1.3.50. Every release on the [Releases](https://github.com/dmaislin-cribl/search-splitter/releases) page has its own link, under **Assets**.
+That link installs version 1.3.51. Every release on the [Releases](https://github.com/dmaislin-cribl/search-splitter/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [search-splitter-app](https://github.com/dmaislin
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/search-splitter/releases/latest).
-2. Under **Assets**, download `search-splitter-1.3.50.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `search-splitter-1.3.51.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c search-splitter-1.3.50.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c search-splitter-1.3.51.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -233,7 +233,7 @@ Preview mode lets you, or someone you are showing the app to, go through the who
 * **Jobs and logs** works as it does for real: **Cancel** and **Delete** stop and remove searches, running ones too, and they stay gone after a reload.
 * Test query, Fields, Recommended chunks, Splunk's index list, Check size, Restore and Restore status answer with made-up results. Counts always add up, so Verify counts matches.
 * Runs are driven in the browser tab every 2 seconds, so they finish in a minute or two. A DDAA restore is ready within seconds. Alerts are shown on the run page but never sent. Commit and deploy in Stream is pretended too.
-* Preview runs, schedules and templates stay in that browser tab (its session storage) until you choose **Leave preview** or close the tab. **Start over** goes back to the sample setup. Nothing is written to Cribl's KV store, and your real runs and settings are untouched; they come back when you leave preview.
+* Preview runs, schedules and templates stay in that browser tab (its session storage) until you choose **Leave preview** or close the tab. **Start over** goes back to the sample setup, starting from Welcome. Opening a run that no longer exists takes you to Runs with a short notice. Nothing is written to Cribl's KV store, and your real runs and settings are untouched; they come back when you leave preview.
 * Ask Billy isn't available in preview mode.
 
 ### Exporting to a Lake or Search dataset
@@ -834,7 +834,7 @@ npm run package    # build and pack build/search-splitter-<version>.tgz (bumps t
 |---|---|
 | App Name | Search Splitter |
 | App ID | search-splitter |
-| Version | 1.3.50 |
+| Version | 1.3.51 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

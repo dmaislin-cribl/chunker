@@ -122,7 +122,7 @@ export default function DocsPage() {
           <code>cloudtrail_archive</code>); the app&apos;s own connection datasets (<code>search_splitter_…</code>) are hidden from the lists.
           Cancel and Delete in Jobs and logs work, running searches too. A banner that stays at the top of every page,
           <strong>PREVIEW MODE: made-up data, nothing is real</strong>, and an orange frame around the app say you are in preview,
-          with <em>Start over</em> (back to the sample setup) and <em>Leave preview</em>. Preview runs stay in that browser tab until you
+          with <em>Start over</em> (back to the sample setup, starting from Welcome) and <em>Leave preview</em>. Preview runs stay in that browser tab until you
           leave preview or close it; your real runs and settings are untouched.
         </p>
         <h2>Pages</h2>

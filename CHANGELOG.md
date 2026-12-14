@@ -3,6 +3,13 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.51
+
+- **No more stuck "Run not found".** Opening a run that no longer exists (deleted, or gone after preview's **Start
+  over**) now checks once more, then takes you to Runs with a short notice and replaces the address, so the Cribl
+  shell can't reopen the dead page. If the run couldn't be read for another reason, the error stays with **Back to
+  Runs**. **Start over** in preview now lands on the fresh sample setup instead of reloading the page you were on.
+
 ## 1.3.50
 
 - **Chunk size options fit narrow windows.** In Expert mode the table of smaller and larger sizes measures itself and

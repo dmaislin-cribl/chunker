@@ -2,6 +2,7 @@
 import { Alert, Button, Text, VerticalNavigation } from '@capra/core';
 import { EyeOutlined } from '@capra/icons';
 import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { PREVIEW_TEXT } from '../../shared/preview';
 import { confirmWarning } from '../lib/confirm';
 import { previewOn, resetPreview, setPreview } from '../lib/preview';
@@ -39,6 +40,8 @@ export function PreviewNavItem() {
 
 export function PreviewBanner() {
   const on = previewOn();
+  // Start over wipes the pretend runs, so it lands on Runs rather than reloading a run page that is gone.
+  const navigate = useNavigate();
   // A coloured frame around the whole app while preview is on (App.css .preview-on), so no page looks real.
   useEffect(() => {
     document.body.classList.toggle('preview-on', on);
@@ -51,7 +54,7 @@ export function PreviewBanner() {
         <div className="row-between">
           <Text variant="body-sm-normal">{`${PREVIEW_TEXT} Runs, connections and results on every page are pretend; your real runs and settings are untouched.`}</Text>
           <div className="row-tight">
-            <Button size="sm" variant="secondary" onClick={() => resetPreview()}>Start over</Button>
+            <Button size="sm" variant="secondary" onClick={() => { navigate('/', { replace: true }); resetPreview(); }}>Start over</Button>
             <Button size="sm" variant="primary" onClick={() => setPreview(false)}>Leave preview</Button>
           </div>
         </div>
