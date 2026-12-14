@@ -161,6 +161,26 @@ describe('plan_run and start_run', () => {
     expect(run!.config.send).toMatchObject({ group: 'prod' });
   });
 
+  it('plans and starts a Stream Replay (collect) run without a query', async () => {
+    const { ctx, store } = setup();
+    const bad: any = await callTool(ctx, 'plan_run', { spec: { earliest: '-1d', chunk: '1h', delivery: 'collect', collect: { group: 'default', source: { kind: 's3', bucket: 'B!' } } } });
+    expect(bad).toMatchObject({ status: 'error', error: expect.stringMatching(/S3 bucket name/) });
+    const spec = { name: 'replay', earliest: '-1d', chunk: '1h', delivery: 'collect', collect: { group: 'default', source: { kind: 'lake', dataset: 'windows_xml' }, output: 'devnull' } };
+    const plan: any = await callTool(ctx, 'plan_run', { spec });
+    expect(plan.status, JSON.stringify(plan)).toBe('ok');
+    expect(plan.result.problems ?? []).toEqual([]);
+    expect(plan.result.warnings.join(' ')).toMatch(/saves Collector search_splitter_lake_windows_xml in Worker Group default.*commits only that change and deploys default/);
+    expect(plan.result.estimate.note).toMatch(/Stream Replay runs no search/);
+    const done: any = await callTool(ctx, 'start_run', { spec, events: 1000 }, true);
+    expect(done.status, JSON.stringify(done)).toBe('ok');
+    const run = await store.getRun(done.result.runId);
+    expect(run!.config).toMatchObject({ delivery: 'collect', query: '', collect: { group: 'default', output: 'devnull' } });
+    expect(run!.config.stallMinutes).toBeUndefined();
+    expect(run!.collect).toEqual({ state: 'pending' });
+    const groups: any = await callTool(ctx, 'list_stream_destinations', { group: 'default' });
+    expect(groups.result.collectors.map((c: { id: string }) => c.id)).toContain('Windows');
+  });
+
   it('refuses a run with problems, even with confirm', async () => {
     const { ctx, store } = setup();
     const out = await callTool(ctx, 'start_run', { spec: { ...SPEC, query: 'dataset="fw" | send' }, events: 1 }, true);

@@ -1,0 +1,166 @@
+// Stream Replay in the engine: the Collector setup before any chunk runs (check the Destination,
+// save the app's Collector, commit and deploy it), and the job adapter that lets the chunk loop
+// run Collector jobs in Stream the way it runs searches.
+import { ApiError, type CriblApi } from '../api.js';
+import { buildCollector, collectStatus, collectorId, isJobsFile, runBody, sameCollector } from '../collect.js';
+import { DEPLOY_WAIT_MS, shortFiles, statusPaths, undeployedChanges } from '../streamRouting.js';
+import type { CollectConfig, Run } from '../types.js';
+import { CREATE_RETRY_MS, type EngineDeps, backoffMs, errMessage, isTransient, log, permissionHint } from './core.js';
+import { setFinal } from './step.js';
+
+class Refused extends Error {}
+
+/** Stream Replay runs whose Collector isn't ready yet. */
+export function collectPending(run: Run): boolean {
+  return run.config.delivery === 'collect' && run.collect?.state === 'pending';
+}
+
+const sameVersion = (a: string | undefined, b: string | undefined) => !!a && !!b && (a.startsWith(b) || b.startsWith(a));
+
+/**
+ * Gets the run's Collector ready. A saved Collector of the user's is only checked. For a Lake
+ * dataset or S3 bucket the app saves its own Collector (reused as it is when one already reads the
+ * same thing), commits only that change and deploys the group, then waits for the group to run it.
+ * It refuses, before writing anything, when the group has someone else's changes that a deploy
+ * would also make live. Returns true when chunks may run.
+ */
+export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean> {
+  const cfg = run.config.collect;
+  const s = (run.collect ??= { state: 'pending' });
+  if (s.state === 'ready') return true;
+  if (s.state === 'failed') return false;
+  const now = deps.now();
+  if ((s.retryAt ?? 0) > now) return false;
+  try {
+    if (!cfg) throw new Refused('This Stream Replay run has no Collector set.');
+    const g = cfg.group;
+    if (s.deployedAt) {
+      const live = await deps.api.groupConfigVersion(g);
+      if (sameVersion(live, s.commit)) {
+        ready(run, now, `Worker Group ${g} is running Collector ${s.jobId}.`);
+      } else if (now - s.deployedAt > DEPLOY_WAIT_MS) {
+        ready(run, now, `Worker Group ${g} has not reported version ${s.commit?.slice(0, 7)} after ${DEPLOY_WAIT_MS / 60_000} minutes (it reports ${live ?? 'nothing'}). Starting anyway.`, 'warn');
+      }
+      return (s.state as string) === 'ready';
+    }
+    // Where the events go must exist first.
+    if (cfg.output) {
+      const outputs = new Set((await deps.api.streamOutputs(g)).map((o) => String(o.id)));
+      if (!outputs.has(cfg.output)) throw new Refused(`Worker Group ${g} has no Destination ${cfg.output}.`);
+      if (cfg.pipeline && !(await deps.api.streamPipelineExists(g, cfg.pipeline))) throw new Refused(`Worker Group ${g} has no Pipeline ${cfg.pipeline}.`);
+    }
+    const id = collectorId(cfg.source);
+    s.jobId = id;
+    const have = await deps.api.savedCollector(g, id);
+    if (cfg.source.kind === 'saved') {
+      if (!have) throw new Refused(`Worker Group ${g} has no saved Collector ${id}.`);
+      if (have.type !== 'collection') throw new Refused(`${id} in Worker Group ${g} is not a Collector.`);
+      ready(run, now, `Using Collector ${id} (${(have.collector as { type?: string } | undefined)?.type ?? 'collector'}) in Worker Group ${g}${target(cfg)}. Nothing changed in Stream.`);
+      return true;
+    }
+    const want = buildCollector(cfg.source, `Saved by the Search Splitter app for Stream Replay (first used by run ${run.config.name}).`);
+    if (have && sameCollector(have, want)) {
+      ready(run, now, `Using Collector ${id}, saved by an earlier run, in Worker Group ${g}${target(cfg)}. Nothing changed in Stream.`);
+      return true;
+    }
+    // Before writing: nothing of anyone else's may go live with the deploy, or sit in the same file.
+    const before = await deps.api.versionStatus(g);
+    const theirs = (before ? statusPaths(before) : []).filter((p) => p.startsWith(`groups/${g}/`));
+    if (theirs.some(isJobsFile)) throw new Refused(`Worker Group ${g} has someone else's uncommitted Collector changes (${shortFiles(theirs.filter(isJobsFile), g)}). Commit or undo them in Stream, then start again: the app commits and deploys only its own Collector.`);
+    s.baseVersion = await deps.api.groupConfigVersion(g);
+    const changed = s.baseVersion ? await deps.api.filesChangedSince(g, s.baseVersion).catch(() => undefined) : undefined;
+    const others = undeployedChanges(g, changed, before);
+    if (others.length) throw new Refused(`Worker Group ${g} has changes committed but not deployed (${shortFiles(others, g)}). Deploying the Collector would make those live too, so the app didn't. Deploy or revert them in Stream, then start again.`);
+    await deps.api.saveCollector(g, want, !!have);
+    s.saved = true;
+    await deps.checkpoint?.(run);
+    const after = await deps.api.versionStatus(g);
+    const ours = (after ? statusPaths(after) : []).filter((p) => p.startsWith(`groups/${g}/`) && !theirs.includes(p));
+    log(run, deps.now(), 'info', `${have ? 'Updated' : 'Saved'} Collector ${id} in Worker Group ${g} (${cfg.source.kind === 'lake' ? `Cribl Lake dataset ${cfg.source.dataset}` : `S3 bucket ${cfg.source.bucket}${cfg.source.path ? `, path ${cfg.source.path}` : ''}, ${cfg.source.assumeRoleArn ? 'assuming the role you gave' : "with the Workers' IAM role"}`}).`);
+    if (!ours.length) {
+      ready(run, deps.now(), `Collector ${id} has nothing to commit in Worker Group ${g}; starting now.`);
+      return true;
+    }
+    const commit = await deps.api.commitFiles(g, ours, `Search Splitter: Collector ${id} for Stream Replay run ${run.config.name}`);
+    if (!commit) {
+      ready(run, deps.now(), `Collector ${id} was already committed in Worker Group ${g}; starting now.`);
+      return true;
+    }
+    await deps.api.deployGroup(g, commit);
+    s.commit = commit;
+    s.deployedAt = deps.now();
+    delete s.error;
+    delete s.errorSince;
+    delete s.retries;
+    log(run, deps.now(), 'info', `Committed ${shortFiles(ours, g)} and deployed Worker Group ${g} (${commit.slice(0, 7)}). The run starts once the group runs it.`);
+    return false;
+  } catch (e) {
+    if (!(e instanceof Refused) && isTransient(e)) {
+      s.errorSince ??= now;
+      if (now - s.errorSince <= CREATE_RETRY_MS) {
+        const tries = (s.retries = (s.retries ?? 0) + 1);
+        s.error = `Trying again (attempt ${tries + 1}): ${errMessage(e)}`;
+        s.retryAt = now + backoffMs(tries, 5_000, 120_000);
+        if (tries === 1) log(run, now, 'warn', `Could not set up the Collector yet (${errMessage(e)}). Trying again for up to ${CREATE_RETRY_MS / 60_000} minutes.`);
+        return false;
+      }
+    }
+    s.state = 'failed';
+    s.error = e instanceof Refused ? e.message : `Could not set up the Collector: ${permissionHint(errMessage(e)) ?? errMessage(e)}`;
+    setFinal(run, 'failed', now);
+    log(run, now, 'error', s.error);
+    return false;
+  }
+}
+
+function target(cfg: CollectConfig): string {
+  return cfg.output ? `, sending straight to Destination ${cfg.output}${cfg.pipeline && cfg.pipeline !== 'passthru' ? ` through Pipeline ${cfg.pipeline}` : ''}` : ", sending through the group's Routes";
+}
+
+function ready(run: Run, now: number, message: string, level: 'info' | 'warn' = 'info'): void {
+  const s = run.collect!;
+  s.state = 'ready';
+  delete s.error;
+  delete s.errorSince;
+  delete s.retries;
+  delete s.retryAt;
+  log(run, now, level, message);
+}
+
+/**
+ * The chunk loop's job calls, for a Stream Replay run: a "job" is a Collector run in Stream over the
+ * chunk's window. Search-only calls (results, progress) report nothing. Everything else is the API.
+ */
+export function collectApi(api: CriblApi, run: Run): CriblApi {
+  const cfg = run.config.collect!;
+  const g = cfg.group;
+  const a = Object.create(api) as CriblApi;
+  const jobId = () => run.collect?.jobId ?? collectorId(cfg.source);
+  a.createJob = async (_query, earliest, latest) => {
+    // Read fresh each time and never stored: a saved Collector may carry its own auth.
+    const job = await api.savedCollector(g, jobId());
+    if (!job) throw new ApiError(404, `Worker Group ${g} has no saved Collector ${jobId()} any more.`);
+    return api.runCollectJob(g, runBody(job, cfg, Number(earliest), Number(latest)));
+  };
+  a.jobState = async (id) => ({ status: collectStatus(await api.collectJob(g, id)) });
+  a.jobFailure = async (id) => {
+    const info = await api.collectJob(g, id).catch(() => undefined);
+    const errors = await api.collectJobErrors(g, id);
+    const t = info?.tasks;
+    const counts = t && (t.failed || t.orphaned) ? ` ${t.failed ?? 0} of ${t.count ?? '?'} tasks failed${t.orphaned ? `, ${t.orphaned} orphaned` : ''}.` : '';
+    return { reason: `The Collector job ${info?.state ?? 'failed'} in Worker Group ${g}.${counts}${errors ? ` ${errors}` : info?.reason ? ` ${info.reason}` : ''}`, provisioning: false };
+  };
+  a.cancelJob = (id) => api.cancelCollectJob(g, id);
+  a.jobProgress = async () => undefined;
+  a.resultCount = async () => undefined;
+  a.sendMetrics = async (id) => {
+    const info = await api.collectJob(g, id);
+    const nothing = (info.tasks?.finished ?? 0) === 0 && !info.events;
+    return { sent: info.events ?? (nothing ? 0 : undefined), dropped: nothing ? 0 : undefined, bytesIn: info.bytes, eventsIn: info.events };
+  };
+  a.readStats = async (id) => {
+    const info = await api.collectJob(g, id).catch(() => undefined);
+    return { bytes: info?.bytes, events: info?.events };
+  };
+  return a;
+}

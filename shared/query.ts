@@ -389,6 +389,8 @@ export function resultsLimitPrefix(maxResults: number | undefined): string {
 
 /** The query one chunk runs. */
 export function chunkQuery(config: RunConfig, runId: string, cacheTag?: string, chunk?: Pick<Chunk, 'sourceJobId' | 'splunk'>): string {
+  // Stream Replay: a Collector in Stream reads the data; there is no search.
+  if (config.delivery === 'collect') return '';
   // Migrate from Splunk, paged: creating the chunk's Splunk job or reading its status delivers nothing.
   if (chunk && isSplunkControl(config, chunk)) return pagedSourceQuery(config, chunk);
   return resultsLimitPrefix(config.maxResults) + chunkStages(config, runId, cacheTag, chunk);
@@ -398,6 +400,7 @@ function chunkStages(config: RunConfig, runId: string, cacheTag?: string, chunk?
   const base = withExtraFields(chunkSourceQuery(config, chunk), config.extraFields, config.tags, config.eventTime);
   switch (config.delivery) {
     case 'search':
+    case 'collect':
       return base;
     case 'direct':
       if (!config.send) throw new Error('Direct to Stream needs a send target.');
@@ -439,7 +442,7 @@ export function alertQuery(run: Pick<Run, 'id' | 'status' | 'config' | 'chunks' 
 /** True when a chunk writes events somewhere as it runs, so an interrupted or partly failed attempt
  * may already have delivered some of them. */
 export function writesAsItRuns(delivery: RunConfig['delivery']): boolean {
-  return delivery === 'direct' || delivery === 'export';
+  return delivery === 'direct' || delivery === 'export' || delivery === 'collect';
 }
 
 /** Export runs: counts every attempt this run wrote, so the app can count each chunk exactly and

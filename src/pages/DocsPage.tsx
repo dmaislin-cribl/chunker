@@ -60,7 +60,8 @@ export default function DocsPage() {
         <h2>What you can do</h2>
         <ul>
           <li><strong>Search a long range without hitting limits.</strong> Split months of data into chunks that each fit the row limit, run a few at a time, and retry the ones that fail.</li>
-          <li><strong>Backfill or replay to Stream.</strong> Send each chunk to a Stream Worker Group with <code>| send</code>.</li>
+          <li><strong>Stream Replay.</strong> Replay archived data through Cribl Stream: a Collector in a Worker Group reads each chunk&apos;s window (a saved Collector, a Cribl Lake dataset or an S3 bucket) and Stream sends it to a Destination or through its Routes. No search runs.</li>
+          <li><strong>Send to Stream.</strong> Search each chunk and send the results to a Stream Worker Group with <code>| send</code>.</li>
           <li><strong>Collect, check, then deliver.</strong> Stage every chunk in a temporary Cribl Lake dataset, verify the totals, then deliver once, with no duplicates, to one or more destinations at the same time.</li>
           <li><strong>Export to a dataset you keep.</strong> Write events to a Cribl Lake dataset or a Lakehouse (Search) dataset, existing or new, with exact per-chunk counts.</li>
           <li><strong>Migrate to Lakehouse.</strong> Copy a Cribl Lake or Amazon S3 dataset into a Lakehouse dataset, chunk by chunk, creating the engine and dataset if needed.</li>
@@ -93,10 +94,15 @@ export default function DocsPage() {
         <p>Best when the totals must be proven before anything lands, or when one read should feed several destinations.</p>
         <DeliveryExplainer method="lake" />
         <div className="flow-demo-card"><FlowDemo method="lake" fixed /></div>
+        <h3 id="flow-collect">Stream Replay: a Collector in Stream</h3>
+        <p>For replaying archived data through Stream when no search is needed: each chunk is one Collector run in the Worker Group,
+          and Stream sends the events on (see <a href="#stream-replay-collector">Stream Replay</a>).</p>
+        <DeliveryExplainer method="collect" />
+        <div className="flow-demo-card"><FlowDemo method="collect" fixed /></div>
         <h3 id="flow-direct">Direct to Stream</h3>
-        <p>Fastest for big replays: every Search executor sends in parallel, and Stream routes the events wherever they need to go (Lake,
+        <p>Fastest search-based way to Stream: every Search executor sends in parallel, and Stream routes the events wherever they need to go (Lake,
           Lakehouse, a SIEM or any other Destination). New run checks the Worker Group has room, and the run slows down when Stream backs up
-          (see <a href="#stream-replay">Stream Replay</a>).</p>
+          (see <a href="#stream-replay">Stream capacity</a>).</p>
         <DeliveryExplainer method="direct" />
         <div className="flow-demo-card"><FlowDemo method="direct" fixed /></div>
         <h3 id="flow-export-lake">Export to a Lake dataset</h3>
@@ -214,7 +220,7 @@ export default function DocsPage() {
           how far it has got, with events, events a minute, parallel searches at a time and time left beside the title. Click a step to open its
           detail (the Chunks, Validation, Activity or Results tab). Under the boxes, the <em>stage track</em> lists every stage this run really
           goes through, in order, with only the ones it uses: Restore from DDAA, Approval, Stream Route, Search the chunks, Validate (or Fill and
-          check the cache), Wait for Deliver, Deliver, Lake arrival check, Late recount, Notify and Clean up. Each says its state, and the ones that
+          check the cache; for Stream Replay, Collector and Run the Collectors instead of the search), Wait for Deliver, Deliver, Lake arrival check, Late recount, Notify and Clean up. Each says its state, and the ones that
           need a person say so. New run&apos;s preview and Welcome&apos;s example show the same track for the settings you chose.
         </p>
         <p>
@@ -717,18 +723,60 @@ export default function DocsPage() {
           letter case.
         </p>
 
-        <h3 id="stream-replay">Stream Replay: will it fit, and slowing down when Stream backs up</h3>
+        <h3 id="stream-replay-collector">Stream Replay: a Collector in Stream, chunk by chunk</h3>
         <p>
-          A big replay through a Worker Group shares its Workers with the live data already flowing there. Start from the{' '}
-          <em>Replay to Stream</em> goal (or choose Direct to Stream) and the Destinations step shows a <em>Stream capacity</em> card for
-          the group you send to. It changes nothing in Stream; it reads:
+          Start from the <em>Stream Replay</em> goal. Nothing is searched: each chunk is one run of a Collector in a Cribl Stream Worker
+          Group over the chunk&apos;s own window, and the group sends what it collects on. In <em>Sources</em>, pick the Worker Group and
+          where the Collector reads:
+        </p>
+        <ul>
+          <li><strong>A saved Collector.</strong> Any Collector already saved in the group: S3, Cribl Lake, Azure Blob, Google Cloud
+            Storage, REST and so on. It keeps its own sign-in in Stream; the app only sets each run&apos;s time range, and changes nothing
+            in Stream. Use this for access keys or any setting the app doesn&apos;t offer.</li>
+          <li><strong>A Cribl Lake dataset.</strong> The app saves a Cribl Lake Collector for it. No credentials are needed.</li>
+          <li><strong>An S3 bucket.</strong> Bucket, optional path, region and a role to assume. The Collector signs in with the
+            Workers&apos; own IAM role, and assumes the role you give on top of it. The app never takes access keys. A path with time
+            tokens, such as <code>/fw/{'${_time:%Y}'}/{'${_time:%m}'}/{'${_time:%d}'}/</code>, makes each chunk list only its own
+            folders, which makes long replays much faster.</li>
+        </ul>
+        <p>
+          In <em>Destinations</em>, choose <em>Straight to a Destination</em> (any Destination in the group: Cribl Lake, Lakehouse, a SIEM,
+          S3; through passthru or a Pipeline you pick; the group&apos;s Routes are left as they are) or <em>Through the group&apos;s
+          Routes</em>, which decide, like any other data in that group.
+        </p>
+        <p>
+          <strong>Commit and deploy.</strong> For a Lake dataset or an S3 bucket, at Start the app saves its own Collector
+          (<code>search_splitter_lake_&lt;dataset&gt;</code> or <code>search_splitter_s3_&lt;bucket_path&gt;</code>; a later run for the
+          same data reuses it with nothing to write), commits only that change (<code>jobs.yml</code>) and deploys the group, then waits
+          until the group runs that version before the first chunk. This is the one place the app commits and deploys by itself, because
+          you chose it in New run. It stops first, writing nothing, when the group has someone else&apos;s uncommitted Collector changes,
+          or changes committed but not deployed that the deploy would make live too: deploy or revert those in Stream, then start again.
+          A saved Collector needs no commit or deploy. The Collector stays in the group for later runs.
+        </p>
+        <p>
+          <strong>While it runs.</strong> The run page lists each chunk&apos;s Collector job and what it collected and sent. When the group
+          is at its limit of Collector jobs, the run waits and tries again. A chunk whose Collector failed after sending some events is
+          not re-run, because it would send them twice; one that failed before sending anything is retried. Stop cancels the running
+          Collector jobs in Stream. Stream Replay isn&apos;t sized before it runs: there is no search to count with, and each Collector
+          run reports what it read.
+        </p>
+        <StreamReplayDiagram collector />
+
+        <h3 id="stream-replay">Stream capacity: will it fit, and slowing down when Stream backs up</h3>
+        <p>
+          A big replay through a Worker Group shares its Workers with the live data already flowing there. For <em>Stream Replay</em>{' '}
+          and <em>Send to Stream</em> (or Direct to Stream), the Destinations step shows a <em>Stream capacity</em> card for
+          the group. It changes nothing in Stream; it reads:
         </p>
         <ul>
           <li><strong>The group&apos;s size.</strong> Its connected Workers and Worker Processes, ARM or x86, and whether it is Cribl-managed.
-            By Cribl&apos;s rule of thumb a Worker Process handles about 480 GB a day in and out on ARM and 200 on x86.</li>
+            A Cribl-managed group is sized by ingest: its size runs from about 12 MB/s (1 TB a day) to 180 MB/s, so the
+            replay counts once, against ingest. For a hybrid group, Cribl&apos;s rule of thumb is that a Worker Process handles
+            about 480 GB a day in and out on ARM and 200 on x86, so the replay counts once in and once per Destination.</li>
           <li><strong>Its load.</strong> The bytes in and out over the last 15 minutes.</li>
           <li><strong>This replay.</strong> What Stream will receive (the size estimate) over the run&apos;s expected time, once for the
-            Source and once for each Destination it routes to.</li>
+            Source and, for a hybrid group, once for each Destination it routes to. When a managed group is tight, the card
+            names the size that would fit.</li>
         </ul>
         <p>
           It then says <em>Fits</em> (green), <em>Tight</em> (above 70% with the replay on top: live data may slow) or <em>Stream is the
@@ -739,7 +787,7 @@ export default function DocsPage() {
         <p>
           <strong>Slow down when Stream backs up</strong> (on by default, also for a Lake cache delivered to Stream) watches the group while
           the run sends. Every 2 minutes it reads the group&apos;s metrics. While a Destination the run routes to (or, when Stream&apos;s own
-          Routes decide, any Destination) or the Cribl HTTP Source backs up, the run starts one fewer search at a time, down to one; after 6
+          Routes decide, any Destination) or the Cribl HTTP Source backs up, the run starts one fewer search (or Collector run) at a time, down to one; after 6
           minutes clear it adds one back until it is at your setting again. Destinations that were already red before the run started are
           ignored. Run status shows it under <em>Handled</em>, the Deliver step turns yellow with <em>Stream is backing up</em>, and the
           run&apos;s log says what backed up. Searches already running are never interrupted. If the app can&apos;t read the metrics (they need
@@ -1268,7 +1316,10 @@ export default function DocsPage() {
           run&apos;s Route, its Output Router and Cribl Lake Destinations, plus a new Lake dataset when you name one and the Cribl HTTP Source when you
           asked to turn it on. It commits and deploys only when you press <em>Commit and deploy</em> after reviewing the diff, with grants for <code>version/diff</code>, <code>version/commit</code> and the group deploy; the engine never calls them. Cribl policies can&apos;t limit a grant to an id prefix, so the Destinations grant covers the whole
           group; the app&apos;s code refuses to change any Destination it didn&apos;t create. Alerts to notification targets need the grants to list and create notification
-          targets and to create saved searches and their notifications. Stream Replay reads the Workers list and queries the
+          targets and to create saved searches and their notifications. Stream Replay lists, reads and saves Collectors
+          (<code>/m/&lt;group&gt;/lib/jobs</code>; it writes only <code>search_splitter_*</code> ones, never with credentials), runs, reads
+          and cancels Collector jobs (<code>/m/&lt;group&gt;/jobs</code>), and commits and deploys the Collector it saved. The Stream capacity
+          card reads the Workers list and queries the
           workspace&apos;s metrics (<code>/master/workers</code>, <code>/system/metrics/query</code>; the query is a POST but changes
           nothing) and never changes a Worker Group. If one is missing, the chunk or step fails and its error
           names the grant.

@@ -31,6 +31,7 @@ import type { Chunk, ChunkStatus, CommandType, Run } from '../../shared/types';
 import { failureGroups, runStats, type Segment } from '../../shared/stats';
 import RunTimeline from '../components/RunTimeline';
 import RunQuery from '../components/RunQuery';
+import { collectText } from '../../shared/collect';
 import LiveFlow from '../components/flow/LiveFlow';
 import LateDataCard from '../components/LateDataCard';
 import { canDrive, NEWER_RUN_TEXT } from '../../shared/migrate';
@@ -139,6 +140,9 @@ const chunkColumns = defineColumns<ChunkRow>([
   { id: 'jobId', label: 'Search job', render: (v) => (v ? <JobLink jobId={String(v)} /> : EMPTY_CELL_PLACEHOLDER) },
   { id: 'detail', label: 'Detail', render: (v) => (v ? <Text variant="body-sm-normal">{String(v)}</Text> : EMPTY_CELL_PLACEHOLDER) },
 ]);
+
+/** Stream Replay: each chunk is a Collector job in Stream, which the Search job viewer can't open. */
+const collectColumns = chunkColumns.map((c) => (c.id === 'jobId' ? { ...c, label: 'Collector job', render: (v: unknown) => (v ? <code>{String(v)}</code> : EMPTY_CELL_PLACEHOLDER) } : c)) as typeof chunkColumns;
 
 export default function RunDetailPage() {
   const { id = '' } = useParams();
@@ -785,17 +789,26 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
           )}
         />
         <div className="table-scroll">
-          <Table aria-label="Chunks" columns={chunkColumns} items={rows} density="compact"
+          <Table aria-label="Chunks" columns={run.config.delivery === 'collect' ? collectColumns : chunkColumns} items={rows} density="compact"
             visibleColumns={['id', 'window', 'status', 'attempts', 'events', 'sent', ...(run.config.verifyCounts ? ['source' as const] : []), 'duration', 'jobId', 'detail']} />
         </div>
         {!rows.length && <Text color="subtle">No chunks match these filters.</Text>}
       </div>
       )}
       <div className="span-12 panel stack-sm">
-        <HelpHeading help="The query as the run sent it to each chunk, with the delivery stage the app added.">Query</HelpHeading>
-        <RunQuery config={run.config} />
+        {run.config.delivery === 'collect' ? (
+          <>
+            <HelpHeading help="Stream Replay runs no search: each chunk is one run of this Collector in Cribl Stream over the chunk's own time window.">Collector</HelpHeading>
+            <div className="mono">{collectText(run.config.collect)}</div>
+          </>
+        ) : (
+          <>
+            <HelpHeading help="The query as the run sent it to each chunk, with the delivery stage the app added.">Query</HelpHeading>
+            <RunQuery config={run.config} />
+          </>
+        )}
         <Text variant="body-sm-normal" color="subtle">
-          {run.config.chunkLabel} chunks · {run.flow ? `${Math.min(run.flow.limit, run.throttle?.limit ?? Infinity)} of up to ${run.config.concurrency} at a time (tuned to throughput)` : run.throttle ? `${run.throttle.limit} of ${run.config.concurrency} at a time (Cribl is throttling)` : `${run.config.concurrency} at a time`}{inFlight > run.config.concurrency ? ` (${inFlight} running now; no new search starts until fewer than ${run.config.concurrency} are)` : ''} · {run.config.order === 'newest' ? 'newest first' : 'oldest first'} · {tzLabel(run.config.timeZone)} · row limit {fmtNum(run.config.rowLimit)}
+          {run.config.chunkLabel} chunks · {run.flow ? `${Math.min(run.flow.limit, run.throttle?.limit ?? Infinity)} of up to ${run.config.concurrency} at a time (tuned to throughput)` : run.throttle ? `${run.throttle.limit} of ${run.config.concurrency} at a time (Cribl is throttling)` : `${run.config.concurrency} at a time`}{inFlight > run.config.concurrency ? ` (${inFlight} running now; no new ${run.config.delivery === 'collect' ? 'Collector run' : 'search'} starts until fewer than ${run.config.concurrency} are)` : ''} · {run.config.order === 'newest' ? 'newest first' : 'oldest first'} · {tzLabel(run.config.timeZone)}{run.config.delivery === 'collect' ? '' : ` · row limit ${fmtNum(run.config.rowLimit)}`}
           {run.config.autoSplit ? ' · auto-split on' : ''} · {run.config.retries} retries · created by {run.createdBy ?? 'unknown'}
         </Text>
       </div>

@@ -1,3 +1,4 @@
+import { validateCollect, validateCollectTarget } from './collect.js';
 import { linkRuns, type StartMode } from './stagger.js';
 import { asHistoryRun, historyChunks, validateHistory } from './historySource.js';
 import { validateNotify } from './notify.js';
@@ -49,7 +50,9 @@ export function validateSetup(config: RunConfig, settings: Settings): SetupIssue
   if (!config.name.trim()) errors.push('Give the run a name.');
   // Migrate from Splunk builds the query; until its datasets are chosen, splunkProblems says what's missing.
   if (config.vendor) errors.push(...vendorProblems(config.vendor).filter((m) => !(config.splunk && /XQL|connect/.test(m))));
-  if (!(config.splunk && !config.query.trim()) && !(config.vendor && !config.vendor.provider)) for (const i of checkQuery(config.query, config.delivery)) if (i.level === 'error') errors.push(i.message);
+  // Stream Replay reads with a Collector in Stream: there is no query, only the Collector to check.
+  if (config.delivery === 'collect') errors.push(...validateCollect(config.collect));
+  else if (!(config.splunk && !config.query.trim()) && !(config.vendor && !config.vendor.provider)) for (const i of checkQuery(config.query, config.delivery)) if (i.level === 'error') errors.push(i.message);
   errors.push(...validateHistory(config));
   if (config.splunk) {
     errors.push(...splunkProblems(config.splunk, { verifyCounts: config.verifyCounts }));
@@ -82,6 +85,7 @@ export function validateSetup(config: RunConfig, settings: Settings): SetupIssue
     if (config.extraFields.some((f) => f.name === config.tags!.field)) errors.push(`"${config.tags.field}" is both an extra field and the tags field. Use one or the other.`);
   }
   step = 2;
+  if (config.delivery === 'collect') errors.push(...validateCollectTarget(config.collect));
   if (config.alert?.send) {
     const e = validateSendTarget({ ...config.alert.send, tee: false });
     if (e) errors.push(`Alert: ${e}`);
@@ -154,6 +158,8 @@ export function createRun(config: RunConfig, engine: EngineKind, id: string, now
       const streamSetup = plannedSetups(id, config);
       return streamSetup.length ? { streamSetup } : {};
     })(),
+    // Stream Replay: the Collector is set up (and committed and deployed, when the app saves it) first.
+    ...(config.delivery === 'collect' ? { collect: { state: 'pending' as const } } : {}),
     createdAt: now,
     createdBy,
     updatedAt: now,

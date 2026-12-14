@@ -16,6 +16,7 @@ import { createExportDataset, verifyExport } from './exports.js';
 import { lateRecountDue, runLateRecount, scheduleLateRecount } from './late.js';
 import { arrivalDue, runArrival, scheduleArrival } from './arrival.js';
 import { restoreChoreDue, restoreChores, restoreHolding, stepRestore } from './restore.js';
+import { collectApi, collectPending, setupCollect } from './collect.js';
 import { checkCleanupLive, cleanupStreamRouting, routingCleanupDue, routingPending, setupStreamRouting, watchRouting } from './stream.js';
 
 export interface StepResult {
@@ -44,8 +45,15 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
   const now = deps.now();
   run.startedAt ??= now;
 
+  // Stream Replay: chunks run Collector jobs in Stream instead of searches.
+  const jobs: EngineDeps = run.config.delivery === 'collect' && run.config.collect ? { ...deps, api: collectApi(deps.api, run) } : deps;
   try {
-    await retryCancels(run, deps);
+    await retryCancels(run, jobs);
+    if (run.status === 'running' && collectPending(run) && !waitingToStart(run, now)) {
+      // The Collector is saved, committed and deployed before any chunk runs.
+      const ready = await setupCollect(run, deps);
+      if (!ready) return (run.status as RunStatus) === 'failed' ? finishAfterAlert(run, before, now, deps) : finish(run, before, now, deps);
+    }
     if ((run.status === 'running' || (run.status === 'waiting_to_send' && run.cache?.sendRequested)) && routingPending(run).length && !waitingToStart(run, now) && !restoreHolding(run)) {
       // Stream Routes go live before any chunk or delivery sends.
       const ready = await setupStreamRouting(run, deps);
@@ -77,7 +85,7 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
         if (!ok) return finishAfterAlert(run, before, now, deps);
       }
       if (run.status === 'running' && run.cache && newEngineDestinations(run.config.lake?.destinations).length) await requestDestinationEngines(run, deps);
-      await pollChunks(run, deps);
+      await pollChunks(run, jobs);
       if (run.status === 'running' || run.status === 'paused') {
         const note = await trackSearchLoad(run, deps.now(), deps.api, deps.canSpend);
         if (note) log(run, deps.now(), note.level, note.message);
@@ -85,7 +93,7 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
       if (run.status === 'running') await watchStream(run, deps);
       if (run.config.adaptive) adaptChunks(run, now);
       // Paused: running chunks are checked until they finish, but nothing new starts.
-      if (run.engine === deps.engine && run.status === 'running') await launchChunks(run, deps);
+      if (run.engine === deps.engine && run.status === 'running') await launchChunks(run, jobs);
       if (progressDue(run, deps.now())) await raiseProgressAlert(run, deps);
       const leaves = leafChunks(run.chunks);
       if (leaves.every(isChunkTerminal)) {

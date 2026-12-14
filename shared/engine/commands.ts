@@ -1,4 +1,5 @@
 // User commands (pause, resume, stop, retry, resize, deliver…) applied to a saved run.
+import { collectApi } from './collect.js';
 import { leafChunks, replanUnstarted } from '../chunking.js';
 import { needsEngine } from '../store.js';
 import { describeTarget, normalizeRecipients, validateNotify } from '../notify.js';
@@ -25,6 +26,8 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
   // would cancel every chunk of a retried run seconds after it restarts.
   if (input.appliedCommands?.includes(cmd.id)) return input;
   const run = clone(input);
+  // Stream Replay: a chunk's job is a Collector job in Stream, canceled there.
+  if (run.config.delivery === 'collect' && run.config.collect) deps = { ...deps, api: collectApi(deps.api, run) };
   run.appliedCommands = [...(run.appliedCommands ?? []), cmd.id].slice(-50);
   if (cmd.type === 'stop' && cmd.at < (run.activatedAt ?? run.createdAt)) {
     log(run, now, 'info', `Ignored a stop requested at ${new Date(cmd.at).toISOString()}, before the run was last started.`);
@@ -122,6 +125,8 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
     case 'retry': {
       // A restore that failed or timed out waits again from now; a ready one stays ready.
       if (run.restore?.state === 'failed') run.restore = { state: 'waiting', since: now, checks: 0 };
+      // A Collector setup that failed (refused or errored) is checked again from the start.
+      if (run.collect?.state === 'failed') run.collect = { state: 'pending' };
       if (run.restore) delete run.restore.clearReminded;
       let n = 0;
       for (const c of run.chunks) {

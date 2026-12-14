@@ -13,6 +13,7 @@ export const SEND_OVERHEAD_BYTES = 64;
 /** How many copies of the data go to Stream: one for Direct, one per Stream destination for Lake delivery. */
 export function streamCopies(config: Pick<RunConfig, 'delivery' | 'send' | 'lake'>): number {
   if (config.delivery === 'direct') return config.send ? 1 : 0;
+  if (config.delivery === 'collect') return 1;
   if (config.delivery === 'lake') return (config.lake?.destinations ?? []).filter((d) => d.kind === 'stream').length;
   return 0;
 }

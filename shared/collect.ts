@@ -1,0 +1,162 @@
+// Stream Replay: a Collector in Cribl Stream reads the data and sends it on through the Worker
+// Group. Each chunk is one Collector run over the chunk's time window.
+//
+// Read from Cribl (live 2026-12-14, demo workspace):
+// - GET /m/<group>/lib/jobs lists saved jobs; a Collector is `type: 'collection'` with
+//   `collector: {type, conf}` and `input: {type: 'collection', sendToRoutes, output?, pipeline?, …}`.
+//   A cribl_lake Collector's conf is {storageLocationId: 'cribl_lake', dataset}.
+// - POST /m/<group>/jobs with the whole job body and `run: {mode, timeRangeType: 'absolute',
+//   earliest, latest}` (epoch seconds) runs it and returns {items: [jobId]}, for example
+//   "1797265783.575.adhoc.Windows". mode 'list' only discovers; 'run' collects and sends.
+// - GET /m/<group>/jobs/<id> gives {id, args, status: {state, reason?}, stats: {tasks: {finished,
+//   failed, cancelled, orphaned, inFlight, count}, discoveryComplete, state: {<state>: epoch ms}}}.
+//   States: initializing, pending, running, paused, finished, failed, cancelled, orphaned, unknown.
+// - POST /m/<group>/jobs/<id>/cancel, GET /m/<group>/jobs/<id>/errors (task errors). A 429 on
+//   create means the group's job limit is reached (docs.cribl.io Stream API, Jobs).
+import type { CollectConfig, CollectSource } from './types.js';
+
+export const COLLECTOR_PREFIX = 'search_splitter_';
+
+/** The saved Collector a run uses: the user's own, or the app's for that Lake dataset or bucket. */
+export function collectorId(source: CollectSource): string {
+  if (source.kind === 'saved') return source.id;
+  const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+  return source.kind === 'lake' ? `${COLLECTOR_PREFIX}lake_${slug(source.dataset)}` : `${COLLECTOR_PREFIX}s3_${slug(`${source.bucket}_${source.path ?? ''}`)}`;
+}
+
+/** Quotes a value as the JavaScript string expression Cribl's S3 bucket field expects. */
+const jsString = (t: string) => `'${t.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+
+/** The Collector the app saves for a Lake dataset or an S3 bucket. Carries no credentials. */
+export function buildCollector(source: Exclude<CollectSource, { kind: 'saved' }>, description: string): Record<string, unknown> {
+  const collector = source.kind === 'lake'
+    ? { type: 'cribl_lake', conf: { storageLocationId: 'cribl_lake', dataset: source.dataset }, destructive: false }
+    : {
+      type: 's3',
+      conf: {
+        bucket: jsString(source.bucket),
+        path: source.path ?? '',
+        ...(source.region ? { region: source.region } : {}),
+        // The Workers' own IAM role (auto); with an ARN, Stream assumes that role on top of it.
+        awsAuthenticationMethod: 'auto',
+        ...(source.assumeRoleArn ? { enableAssumeRole: true, assumeRoleArn: source.assumeRoleArn } : {}),
+        recurse: true,
+      },
+      destructive: false,
+    };
+  return {
+    id: collectorId(source),
+    type: 'collection',
+    description,
+    ttl: '4h',
+    ignoreGroupJobsLimit: false,
+    removeFields: [],
+    resumeOnBoot: false,
+    schedule: {},
+    streamtags: ['search_splitter'],
+    workerAffinity: false,
+    collector,
+    input: { type: 'collection', staleChannelFlushMs: 10000, sendToRoutes: true, preprocess: { disabled: true }, throttleRatePerSec: '0' },
+  };
+}
+
+/** Whether a saved Collector already reads what `want` would (same type and conf), so nothing needs writing. */
+export function sameCollector(have: Record<string, unknown> | undefined, want: Record<string, unknown>): boolean {
+  const a = have?.collector as { type?: string; conf?: Record<string, unknown> } | undefined;
+  const b = want.collector as { type: string; conf: Record<string, unknown> };
+  if (!a || a.type !== b.type) return false;
+  return Object.entries(b.conf).every(([k, v]) => JSON.stringify(a.conf?.[k]) === JSON.stringify(v));
+}
+
+/**
+ * The body that runs a saved Collector over one chunk: the job as saved, collecting (mode 'run')
+ * over [earliest, latest), and, when the run names a Destination, straight to it instead of Routes.
+ */
+export function runBody(job: Record<string, unknown>, cfg: Pick<CollectConfig, 'output' | 'pipeline'>, earliest: number, latest: number): Record<string, unknown> {
+  const { history: _h, savedState: _s, ...rest } = job;
+  const input = { ...(job.input as Record<string, unknown> | undefined) };
+  if (cfg.output) {
+    input.sendToRoutes = false;
+    input.output = cfg.output;
+    input.pipeline = cfg.pipeline ?? 'passthru';
+  }
+  return { ...rest, input, run: { ...(job.run as Record<string, unknown> | undefined), mode: 'run', timeRangeType: 'absolute', earliest, latest } };
+}
+
+export interface CollectJobInfo {
+  state: string;
+  tasks?: { finished?: number; failed?: number; cancelled?: number; orphaned?: number; inFlight?: number; count?: number };
+  /** Numbers Stream reports for the job, when it does (events and bytes collected). */
+  events?: number;
+  bytes?: number;
+  reason?: string;
+}
+
+/** Reads a job's events and bytes from its stats, whichever names this Cribl uses for them. */
+export function readCollectStats(stats: Record<string, unknown> | undefined): { events?: number; bytes?: number } {
+  const out: { events?: number; bytes?: number } = {};
+  const walk = (o: unknown, path: string) => {
+    if (!o || typeof o !== 'object') return;
+    for (const [k, v] of Object.entries(o)) {
+      const name = `${path}${k}`.toLowerCase();
+      if (typeof v === 'number') {
+        if (out.events === undefined && /event/.test(name) && !/discover|fail|drop/.test(name)) out.events = v;
+        if (out.bytes === undefined && /bytes/.test(name) && !/discover|fail|drop/.test(name)) out.bytes = v;
+      } else if (k !== 'state' && k !== 'tasks') walk(v, `${name}.`);
+    }
+  };
+  walk(stats, '');
+  return out;
+}
+
+/** The engine's job status for a Collector job ('running', 'completed', 'failed', 'canceled'). */
+export function collectStatus(info: CollectJobInfo): string {
+  switch (info.state) {
+    case 'finished':
+      return (info.tasks?.failed ?? 0) > 0 || (info.tasks?.orphaned ?? 0) > 0 ? 'failed' : 'completed';
+    case 'cancelled':
+      return 'canceled';
+    case 'failed':
+    case 'orphaned':
+      return 'failed';
+    default:
+      return 'running';
+  }
+}
+
+/** Files a saved Collector lives in, for telling them apart in the group's git status. */
+export const isJobsFile = (path: string) => /(^|\/)jobs\.yml$/.test(path);
+
+/** Where a Stream Replay run reads and sends, in one line. */
+export function collectText(cfg: CollectConfig | undefined): string {
+  if (!cfg) return 'Stream Replay (no Collector set)';
+  const from = cfg.source.kind === 'saved' ? `Collector ${cfg.source.id}` : cfg.source.kind === 'lake' ? `Lake dataset ${cfg.source.dataset}` : `S3 bucket ${cfg.source.bucket}${cfg.source.path ? cfg.source.path.startsWith('/') ? cfg.source.path : `/${cfg.source.path}` : ''}`;
+  return `${from} through Stream group ${cfg.group}, ${cfg.output ? `to Destination ${cfg.output}` : "by the group's Routes"}`;
+}
+
+const ROLE_ARN = /^arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@/-]+$/;
+const BUCKET = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+
+/** What's missing or wrong in a Stream Replay source, as messages for New run (empty when ready). */
+export function validateCollect(cfg: CollectConfig | undefined): string[] {
+  if (!cfg) return ['Stream Replay: choose the Worker Group and the Collector.'];
+  const out: string[] = [];
+  if (!cfg.group || cfg.group === '__url__') out.push('Stream Replay: choose the Worker Group that runs the Collector.');
+  const s = cfg.source;
+  if (s.kind === 'saved' && !s.id.trim()) out.push('Stream Replay: choose a saved Collector.');
+  if (s.kind === 'lake' && !s.dataset.trim()) out.push('Stream Replay: choose the Cribl Lake dataset to replay.');
+  if (s.kind === 's3') {
+    if (!BUCKET.test(s.bucket.trim())) out.push('Stream Replay: enter the S3 bucket name (3 to 63 lowercase letters, numbers, dots or hyphens).');
+    if (s.assumeRoleArn?.trim() && !ROLE_ARN.test(s.assumeRoleArn.trim())) out.push('Stream Replay: the role to assume must be an IAM role ARN, like arn:aws:iam::123456789012:role/replay.');
+  }
+  return out;
+}
+
+/** What's missing in where a Stream Replay run sends (New run's Destinations step). */
+export function validateCollectTarget(cfg: CollectConfig | undefined): string[] {
+  if (!cfg) return [];
+  const out: string[] = [];
+  if (cfg.output === '') out.push('Stream Replay: choose the Destination, or send through the group\'s Routes.');
+  if (cfg.pipeline && !cfg.output) out.push('Stream Replay: a Pipeline needs a Destination to send to.');
+  return out;
+}

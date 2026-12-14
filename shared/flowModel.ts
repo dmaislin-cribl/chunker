@@ -16,7 +16,7 @@ import { resolve as resolveVendor } from './vendors.js';
 import { runStages, type RunStage } from './runStages.js';
 import type { CacheDestination, Chunk, DeliveryBatch, NotifyTarget, Run, RunConfig, SendTarget } from './types.js';
 
-export type FlowMethod = 'direct' | 'lake' | 'export-lake' | 'export-search' | 'search';
+export type FlowMethod = 'collect' | 'direct' | 'lake' | 'export-lake' | 'export-search' | 'search';
 export const FLOW_STEPS = ['data', 'plan', 'run', 'check', 'deliver', 'notify'] as const;
 export type FlowStepId = (typeof FLOW_STEPS)[number];
 export type FlowStepState = 'idle' | 'active' | 'waiting' | 'done' | 'warning' | 'error' | 'skipped';
@@ -81,12 +81,18 @@ export interface FlowModel {
 }
 
 export const METHOD_LABEL: Record<FlowMethod, string> = {
+  collect: 'Stream Replay',
   direct: 'Direct to Stream',
   lake: 'Lake cache',
   'export-lake': 'Export to Lake',
   'export-search': 'Export to Lakehouse',
   search: 'Search only',
 };
+
+/** A step's title for a run's method: Stream Replay runs Collectors, not searches. */
+export function stepTitle(step: FlowStepId, method?: FlowMethod): string {
+  return step === 'run' && method === 'collect' ? 'Run the Collectors' : STEP_TITLE[step];
+}
 
 export const STEP_TITLE: Record<FlowStepId, string> = {
   data: 'Pick the data',
@@ -112,7 +118,13 @@ const clamp = (x: number) => Math.min(1, Math.max(0, x));
  * What the run reads, as the Pick the data box shows it: Splunk indexes from the SPL, the tool and
  * what it copies for other migrations, else the datasets in the KQL. Pure; tested in flowModel.test.ts.
  */
-export function flowSources(cfg: Pick<RunConfig, 'query' | 'splunk' | 'vendor'>): { sources: string[]; note: string; detail?: string } {
+export function flowSources(cfg: Pick<RunConfig, 'query' | 'splunk' | 'vendor'> & Partial<Pick<RunConfig, 'delivery' | 'collect'>>): { sources: string[]; note: string; detail?: string } {
+  // Stream Replay: a Collector in Stream reads the data; there is no query.
+  if (cfg.delivery === 'collect') {
+    const s = cfg.collect?.source;
+    const what = !s ? 'Collector' : s.kind === 'saved' ? s.id || 'Collector' : s.kind === 'lake' ? s.dataset || 'Lake dataset' : s.bucket ? `s3://${s.bucket}` : 'S3 bucket';
+    return { sources: [what], note: 'read by a Stream Collector', detail: `${what}, read by a Collector in Stream group ${cfg.collect?.group ?? 'default'}` };
+  }
   if (cfg.splunk && !cfg.vendor) {
     if (cfg.splunk.api === 'xsiam') return { sources: ['Cortex XSIAM'], note: 'one XQL query', detail: 'Cortex XSIAM, with your XQL query' };
     const idx = [...new Set([...cfg.splunk.spl.matchAll(/\bindex\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s()|"']+))/gi)].map((m) => m[1] ?? m[2] ?? m[3]))];
@@ -246,7 +258,7 @@ export function modelFromRun(run: Run, opts: ModelOptions): FlowModel {
   const ds = datasetsInQuery(cfg.query);
   const src = flowSources(cfg);
   // A migration reads its tool (the query's dataset is only the app's connection to it).
-  const shown = cfg.splunk || cfg.vendor ? src.sources : ds;
+  const shown = cfg.splunk || cfg.vendor || cfg.delivery === 'collect' ? src.sources : ds;
   const { cells, perCell } = chunkCells(leaves);
 
   // ---- run
@@ -256,7 +268,7 @@ export function modelFromRun(run: Run, opts: ModelOptions): FlowModel {
       ? failed ? 'warning' : 'done'
       : halted ? 'error' : run.status === 'paused' ? 'waiting' : 'active';
   const runDetail = !started
-    ? `${total.toLocaleString()} ${total === 1 ? 'search' : 'searches'}, ${cfg.concurrency} at a time`
+    ? `${total.toLocaleString()} ${cfg.delivery === 'collect' ? (total === 1 ? 'Collector run' : 'Collector runs') : total === 1 ? 'search' : 'searches'}, ${cfg.concurrency} at a time`
     : `${finishedChunks.toLocaleString()} of ${total.toLocaleString()} done${running ? `, ${running} running` : ''}${failed ? `, ${failed} failed` : ''}${run.status === 'paused' ? ', paused' : ''}`;
 
   // ---- check
@@ -330,13 +342,15 @@ export function modelFromRun(run: Run, opts: ModelOptions): FlowModel {
     };
   } else {
     const d: FlowDest =
-      method === 'direct'
+      method === 'collect'
+        ? { label: cfg.collect?.output ? `Stream: ${cfg.collect.output}` : `Stream: ${cfg.collect?.group ?? 'default'} Routes`, kind: 'stream', progress: runProgress, state: runState }
+        : method === 'direct'
         ? { label: streamLabel(cfg.send), kind: 'stream', progress: runProgress, state: runState }
         : method === 'search'
           ? { label: 'Search history', kind: 'history', progress: runProgress, state: runState }
           : { label: `${method === 'export-lake' ? 'Lake' : 'Lakehouse'}: ${cfg.export?.datasetId || 'new dataset'}`, kind: method === 'export-lake' ? 'lake' : 'search', progress: runProgress, state: runState };
     destinations = [d];
-    const verb = method === 'direct' ? 'sent to Stream' : method === 'search' ? 'kept in Search' : 'written to the dataset';
+    const verb = method === 'collect' ? 'collected and sent by Stream' : method === 'direct' ? 'sent to Stream' : method === 'search' ? 'kept in Search' : 'written to the dataset';
     deliverStep = {
       state: runState,
       progress: runProgress,
@@ -526,6 +540,7 @@ export function demoConfig(c: DemoChoices): RunConfig {
     concurrency: c.concurrency,
     delivery,
     send: delivery === 'direct' ? { group: 'siem_replay', tee: false } : undefined,
+    collect: delivery === 'collect' ? { group: 'siem_replay', source: { kind: 'lake', dataset: c.datasets[0] ?? 'firewall' }, output: 'splunk_siem' } : undefined,
     export: delivery === 'export' ? { kind: c.method === 'export-search' ? 'search' : 'lake', datasetId: c.method === 'export-search' ? 'fw_lakehouse' : 'fw_archive', tag: true } : undefined,
     lake: delivery === 'lake'
       ? {
@@ -572,22 +587,28 @@ export function demoModel(c: DemoChoices, t: number): FlowModel {
 export function stepExplanation(step: FlowStepId, method: FlowMethod): string {
   switch (step) {
     case 'data':
+      if (method === 'collect') return 'A Collector in Cribl Stream reads the data: one saved in the Worker Group (S3, Cribl Lake, Azure Blob, Google Cloud Storage, REST…), or one the app saves for a Cribl Lake dataset or an S3 bucket, then commits and deploys after you confirm at Start. No search runs.';
       return 'Pick one or more datasets (Cribl Lake, Lakehouse, Amazon S3 or any federated source Cribl Search can read) and write the query. Several datasets are read together in one search per chunk.';
     case 'plan':
       return 'The range is split into back-to-back chunks with no gaps or overlaps. Size them by time window (minutes to weeks) or by how many results each search should return, or let Recommended chunks measure the data and choose.';
     case 'run':
+      if (method === 'collect') return 'Each chunk is one Collector run in Stream over its own window, several at a time, oldest or newest first, now or on a schedule. When the group is at its limit of Collector jobs the run waits and tries again, and you can pause, resume or resize.';
       return 'Chunks run on Cribl Search several at a time, oldest or newest first, now or on a schedule. Failed chunks retry, stalled ones restart, throughput tuning finds how many at a time move the most data, and you can pause, resume or resize.';
     case 'check':
       return method === 'lake'
         ? 'Every chunk is saved to a temporary Lake dataset. The app counts the cache until the total settles and checks it against what the chunks wrote, before anything is delivered.'
         : method === 'export-lake' || method === 'export-search'
           ? 'Events are tagged with sc_run and sc_try, so the app counts each chunk exactly in the dataset afterwards and reports anything left by retried attempts. Verify counts can also recount the source.'
+          : method === 'collect'
+            ? 'Each Collector run reports its tasks and what it read. A run whose tasks failed after sending some events is not run again on its own, so nothing is sent twice; one that sent nothing runs again.'
           : method === 'direct'
             ? 'Each chunk reports what it sent and dropped. Verify counts can recount the source for every chunk afterwards and compare.'
             : 'Each chunk is counted, and chunks that reach the row limit are split and run again. Verify counts can recount the source afterwards.';
     case 'deliver':
       return method === 'lake'
         ? 'The verified cache is delivered once to up to five destinations in any mix (Stream groups or URLs, Lake datasets, Lakehouse datasets) in batches, so the source is read only once.'
+        : method === 'collect'
+          ? 'Stream sends what each Collector run reads straight to the Destination you picked (Lake, Lakehouse, a SIEM, S3…) or by the group\'s Routes. New run checks the group has room first, and while a Destination backs up the run runs one fewer Collector at a time (this box turns yellow), then adds one back when it catches up.'
         : method === 'direct'
           ? 'Each chunk sends its events to a Stream Worker Group as it finishes, on every Search executor in parallel, and the group\'s Route takes them to Lake, Lakehouse, a SIEM or any other Destination. New run checks the group has room first, and while Stream backs up the run runs one fewer search at a time (this box turns yellow), then adds one back when it catches up.'
           : method === 'export-lake'

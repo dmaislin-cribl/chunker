@@ -22,7 +22,7 @@ export const TOUR_STEPS: TourStep[] = [
     to: '/',
     body: [
       'The Runs page shows what is running, what needs attention, what is ready to send and how many events have moved.',
-      'Start from a goal (for example, Replay to Stream or migrate to Lakehouse), or migrate from another tool (Splunk, Exabeam, Datadog, Elastic and more), to open New run with the delivery already chosen; New run explains what that delivery does, why to pick it and what it leaves behind. Select runs to delete them, or open one to follow it.',
+      'Start from a goal (for example, Stream Replay, Send to Stream or migrate to Lakehouse), or migrate from another tool (Splunk, Exabeam, Datadog, Elastic and more), to open New run with the delivery already chosen; New run explains what that delivery does, why to pick it and what it leaves behind. Select runs to delete them, or open one to follow it.',
     ],
   },
   {
@@ -47,6 +47,7 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Delivery: where the events go',
     to: '/runs/new',
     body: [
+      'Stream Replay runs no search: each chunk is one Collector run in a Worker Group (a saved Collector, a Cribl Lake dataset or an S3 bucket), sending to one Destination or through the group\'s Routes. For a Lake dataset or bucket the app saves its own Collector, commits only that and deploys the group at Start, and stops first if the group has someone else\'s undeployed changes.',
       'Direct to Stream sends each chunk to a Worker Group, and its Route takes them on to Lake, Lakehouse or any other Destination. The Stream capacity card says whether the replay fits the group (its Workers, its last 15 minutes of load) and offers fewer searches at a time when it won\'t; while the run sends, it slows down when Stream backs up so live data keeps flowing. Lake cache saves everything first and sends once you confirm. Export writes to a Lake or Lakehouse (Search) dataset you keep. Search only leaves the results in Cribl Search.',
       'For Stream, Route to Destinations uses a reusable Route by default (one commit and deploy the first time, none after), or a Route just for this run; either sends only the app\'s events, through passthru or a Pipeline you pick, to the Destinations or Cribl Lake datasets you pick. Start lists exactly what changes in each Worker Group. The run holds until its changes are committed and deployed: press Review, commit and deploy on the run page (it shows the exact files and diff and commits only the app\'s files) or do it in Stream. Then it starts by itself. A Route just for this run is taken out when the run ends, and you commit and deploy once more.',
       'Exports and sends keep their results in Cribl Search history (tee=true) by default. New Lake datasets are type v2 unless you choose v1. For big exports a Recommended approach card explains when Direct to Stream would be faster; nothing changes unless you choose it.',

@@ -12,7 +12,8 @@
 //
 // The catalog is published in MCP tool shape (name, description, inputSchema, annotations).
 
-import { fitText, fmtRate, streamFit } from '../streamLoad.js';
+import { collectText } from '../collect.js';
+import { fitText, fmtRate, ingestOf, sizeText, streamFit } from '../streamLoad.js';
 import { loadText } from '../searchLoad.js';
 import { arrivalApplies, arrivalDelayText, arrivalWaitSeconds, stagedLakeOutputs } from '../arrival.js';
 import { partitionAdvice } from '../partitions.js';
@@ -53,6 +54,7 @@ import { httpDatasetCheck, httpDatasets } from './httpCheck.js';
 import { engineSizingGuide, recommendEngineSize } from '../engineSizing.js';
 import { ENGINE_ID } from '../query.js';
 import { SPLUNK_ONESHOT_LIMIT, splunkRunQuery } from '../splunk.js';
+import { collectorId, validateCollect, validateCollectTarget } from '../collect.js';
 import { connectedConfig, splunkDatasetId } from '../splunkSetup.js';
 import { VENDORS, datasetIdFor, providerId, resolve as resolveVendor, vendorProblems, vendorRunParts } from '../vendors.js';
 import { ENGINE_SIZES, ENGINE_SIZE_INFO, type EngineSize } from '../types.js';
@@ -98,6 +100,8 @@ export interface AgentTool {
 
 function destination(c: RunConfig): string {
   switch (c.delivery) {
+    case 'collect':
+      return `Stream Replay: ${collectText(c.collect)}`;
     case 'search':
       return 'results stay in Cribl Search';
     case 'direct':
@@ -148,7 +152,18 @@ const SPEC_SCHEMA: Json = {
     query: { type: 'string', description: 'KQL, e.g. dataset="cribl_logs" | where level=="error". No time range, export or send: the app adds those.' },
     earliest: { type: 'string', description: 'ISO time (2026-11-01T00:00:00Z), epoch seconds, or relative: -30d, -12h, -90m, -2w.' },
     latest: { type: 'string', description: 'Same formats; default now.' },
-    delivery: { type: 'string', enum: SPEC_DELIVERIES, description: 'search (results stay in Search), direct (send each chunk to Stream), lake (stage in Lake, verify, then deliver to one or more destinations), export-lake, export-search (write to a dataset you keep).' },
+    delivery: { type: 'string', enum: SPEC_DELIVERIES, description: 'search (results stay in Search), direct (send each chunk to Stream), lake (stage in Lake, verify, then deliver to one or more destinations), export-lake, export-search (write to a dataset you keep), collect (Stream Replay, a Collector in Stream; give collect, no query).' },
+    collect: {
+      type: 'object',
+      description: 'Stream Replay. source: {kind saved, id}, {kind lake, dataset} or {kind s3, bucket, path?, region?, assumeRoleArn?} (no keys). output: a Destination; none = Routes.',
+      properties: {
+        group: { type: 'string' },
+        source: { type: 'object', required: ['kind'] },
+        output: { type: 'string' },
+        pipeline: { type: 'string' },
+      },
+      required: ['group', 'source'],
+    },
     chunk: { type: 'string', description: '15m, 1h, 1d, 1w. Leave out to use the recommended size.' },
     targetEvents: { type: 'number', description: 'Size chunks for about this many events each instead.' },
     concurrency: { type: 'number', description: 'Parallel searches at a time.' },
@@ -174,7 +189,7 @@ const SPEC_SCHEMA: Json = {
           kind: { type: 'string', enum: ['stream', 'lake', 'search'] },
           group: { type: 'string', description: 'stream: Worker Group id.' },
           url: { type: 'string', description: 'stream: URL of a Cribl HTTP Source instead.' },
-          routeTo: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'Route the events to these Stream Destinations (ids from list_stream_destinations): the run adds ONE passthru Route at the top of the group\'s Routing table that matches only its events (sc_route), to the Destination or, with several, through one Output Router. The engine never commits or deploys on its own: the run holds until the user commits and deploys the group (Review, commit and deploy on the run page, which shows the diff and commits only the app\'s files, or in Stream), then starts by itself. When the run ends the app takes out what it added, and that needs another commit and deploy. Leave out to let Stream\'s own Routes decide.' },
+          routeTo: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'stream: route to these Stream Destinations, as spec.routeTo (one Route, held until the user commits and deploys).' },
           routeCleanup: { type: 'string', enum: ['remove', 'disable', 'keep'], description: 'routeTo: what happens to the Route when the run ends. Default remove.' },
           enableSource: { type: 'boolean', description: 'routeTo: turn the group\'s Cribl HTTP Source in_cribl_http on if it is off (only with the user\'s agreement).' },
           routeReuse: { type: 'boolean', description: 'routeTo: true (the default) uses one reusable Route per Worker Group, Destination set and Pipeline, kept between runs, so later runs start without another commit and deploy (routeCleanup does not apply). false: a Route just for this run, removed after it (two commits and deploys).' },
@@ -358,10 +373,16 @@ async function planRun(ctx: ToolContext, args: Json): Promise<Plan | ToolOutcome
     const parts = vendorRunParts(v);
     spec = { ...spec, vendor: v, query: parts.query, ...(parts.splunk ? { splunk: parts.splunk } : {}), sourceLimit: parts.sourceLimit };
   }
+  if (spec && typeof spec === 'object' && spec.delivery === 'collect') {
+    const problems = [...validateCollect(spec.collect), ...validateCollectTarget(spec.collect)];
+    if (problems.length) return fail(problems.join(' '));
+    spec = { ...spec, query: '' };
+  }
   if (!spec || typeof spec !== 'object' || typeof spec.query !== 'string') return fail('Give spec with at least query and earliest.');
   // Generic HTTP API sources: Cribl doesn't fill the API's time arguments, so add the provider's
   // missing ones as {{earliest}}/{{latest}} before anything measures (each chunk then asks for its own window).
-  const http = spec.splunk || spec.vendor ? [] : await httpDatasets(ctx, spec.query);
+  const collecting = spec.delivery === 'collect';
+  const http = spec.splunk || spec.vendor || collecting ? [] : await httpDatasets(ctx, spec.query);
   let timeArgsAdded: string | undefined;
   for (const d of http) {
     const a = await httpDatasetCheck(ctx, d, spec.query);
@@ -378,12 +399,14 @@ async function planRun(ctx: ToolContext, args: Json): Promise<Plan | ToolOutcome
 
   let est: Estimate | undefined;
   let estimateNote: string | undefined;
-  const queryErrors = checkQuery(spec.query, delivery === 'export-lake' || delivery === 'export-search' ? 'export' : delivery === 'direct' || delivery === 'lake' ? delivery : 'search').filter((i) => i.level === 'error');
+  const queryErrors = collecting ? [] : checkQuery(spec.query, delivery === 'export-lake' || delivery === 'export-search' ? 'export' : delivery === 'direct' || delivery === 'lake' ? delivery : 'search').filter((i) => i.level === 'error');
   if (earliest !== undefined && latest !== undefined && latest > earliest && !queryErrors.length) {
     const range = latest - earliest;
     if (typeof args.events === 'number' && args.events >= 0) {
       est = { rate: args.events / range, events: args.events, bytes: typeof args.bytes === 'number' ? args.bytes : undefined, peak: 1, coverage: 1 };
       estimateNote = 'Using the event count you gave.';
+    } else if (collecting) {
+      estimateNote = 'Not estimated: Stream Replay runs no search, and each Collector run reports what it read and sent. Give events or bytes (from the source\'s own size) for an estimate and a Stream capacity check.';
     } else if (spec.vendor) {
       estimateNote = `Not estimated: each sample would call ${spec.vendor.vendor}'s API. Give events (from the tool's own count) to size chunks under its per-call limit; chunks that reach it are split.`;
     } else if (spec.splunk) {
@@ -455,6 +478,13 @@ async function planRun(ctx: ToolContext, args: Json): Promise<Plan | ToolOutcome
       ? `Chunks are sized so the busiest stays at half of the API's ${num(sourceLimit)} events per request; a chunk that returns ${num(sourceLimit)} is marked as cut off by the API${built.config && retrySafe({ config: built.config }) ? ' and split' : ''}.`
       : `${http.map((d) => d.id).join(', ')} ${http.length > 1 ? 'are Generic HTTP API datasets' : 'is a Generic HTTP API dataset'}. If the API returns at most N events per call and can't page (Exabeam's Search API: 3,000), give spec.sourceLimit so chunks stay under it; otherwise the API silently cuts chunks off. Search time isn't estimated for HTTP APIs.`);
   }
+  if (collecting && spec.collect) {
+    const c = spec.collect;
+    plan.warnings.push(c.source.kind === 'saved'
+      ? `Stream Replay: each chunk runs Collector ${c.source.id} in Worker Group ${c.group} over its own window; nothing changes in Stream. ${collectText(c)}.`
+      : `Stream Replay: at Start the app saves Collector ${collectorId(c.source)} in Worker Group ${c.group} (or reuses one an earlier run saved), commits only that change and deploys ${c.group}, then runs it once per chunk. Tell the user before start_run. It stops instead if ${c.group} has someone else's undeployed changes. ${collectText(c)}.`);
+    plan.warnings.push('A Collector run that failed after sending is not re-run (it may have sent some events); one that sent nothing is retried.');
+  }
   if (spec.vendor) {
     const r = resolveVendor(spec.vendor);
     plan.warnings.push(`Migrate from ${r.vendor?.name}: ${r.stream?.note ?? ''} The query was built from the user's ${r.stream?.query?.label ?? 'settings'}; it was not run against ${r.vendor?.name} yet, so suggest Test query in New run (or a short run) first.`);
@@ -484,7 +514,7 @@ async function assessPlan(
   let approach: Advice[] = [];
   if (config) {
     errors.push(...validateConfig(config, settings));
-    for (const i of checkQuery(config.query, config.delivery)) if (i.level !== 'error') warnings.push(i.message);
+    if (config.delivery !== 'collect') for (const i of checkQuery(config.query, config.delivery)) if (i.level !== 'error') warnings.push(i.message);
     chunks = countChunks(config.earliest, config.latest, config.chunkSeconds);
     if (chunks > settings.maxChunks) parts = splitIntoParts(config, settings.maxChunks);
     secrets = scanConfig(config).map((f) => ({ where: f.where, kind: f.kind, sample: f.sample }));
@@ -991,7 +1021,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'stream_capacity',
     title: 'Check a Worker Group\'s capacity for a replay',
-    description: 'Stream Replay: a Worker Group\'s size (Workers, Worker Processes, ARM or x86, Cribl-managed), its rule-of-thumb capacity (480 GB/day in+out per ARM process, 200 per x86), its load over the last 15 minutes, and its Destinations\' health. Give bytes (what Stream receives, e.g. plan_run\'s streamBytes) and seconds (the run\'s duration) to get a fit: fits, tight (over 70%) or over (Stream is the bottleneck) with a suggested parallel searches at a time. Read-only; it never changes the group. Runs that send to Stream also slow down on their own while the group backs up (streamPressure, on unless false).',
+    description: 'A Worker Group\'s size (Workers, Worker Processes, ARM or x86, Cribl-managed), capacity (managed: its size\'s ingest; hybrid: 480 GB/day in+out per ARM process, 200 per x86), last 15 minutes of load and Destination health. With bytes (plan_run\'s streamBytes) and seconds: fits, tight (over 70%) or over, a suggested concurrency and, managed, nextSize. Read-only. Runs to Stream also slow down while the group backs up (streamPressure).',
     readOnly: true,
     inputSchema: {
       type: 'object',
@@ -1011,8 +1041,9 @@ export const AGENT_TOOLS: AgentTool[] = [
       const f = streamFit(size, load, typeof args.bytes === 'number' ? args.bytes : undefined, typeof args.seconds === 'number' ? args.seconds : undefined, typeof args.destinations === 'number' ? args.destinations : 1, concurrency);
       return ok({
         size,
-        capacity: size?.capacity ? fmtRate(size.capacity) : undefined,
-        load: load ? { inOut: fmtRate(load.inRate + load.outRate), busyDestinations: load.outputs.filter((o) => o.blocked > 0 || o.backpressure > 0 || o.health >= 1).map((o) => o.id), sourceHealth: load.source } : undefined,
+        capacity: size?.capacity ? sizeText(size) : undefined,
+        nextSize: f.nextRate ? { estimatedIngestRate: f.nextRate, ingest: fmtRate(ingestOf(f.nextRate)) } : undefined,
+        load: load ? { ingest: fmtRate(load.inRate), inOut: fmtRate(load.inRate + load.outRate), busyDestinations: load.outputs.filter((o) => o.blocked > 0 || o.backpressure > 0 || o.health >= 1).map((o) => o.id), sourceHealth: load.source } : undefined,
         fit: f,
         summary: fitText(group, size, f, concurrency),
       });
@@ -1021,15 +1052,16 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'list_stream_destinations',
     title: 'Check a Worker Group for routing',
-    description: 'For one Worker Group: whether its Cribl HTTP Source (in_cribl_http, where send delivers) is on and sends to Routes, the Destinations a run can route to with routeTo, its Pipelines (for routePipeline), and a pre-flight of its config: uncommitted files, and committed but undeployed changes that a deploy would make live too.',
+    description: 'For one Worker Group: whether its Cribl HTTP Source (in_cribl_http, where send delivers) is on and sends to Routes, the Destinations a run can route to with routeTo, its Pipelines (for routePipeline), its saved Collectors, and a pre-flight of its config: uncommitted files, and committed but undeployed changes that a deploy would make live too.',
     readOnly: true,
     inputSchema: { type: 'object', required: ['group'], properties: { group: { type: 'string', description: 'Worker Group id (list_worker_groups).' } } },
     async run(ctx, args) {
       const group = str(args.group) ?? 'default';
-      const [input, outputs, pipelines, preflight] = await Promise.all([
+      const [input, outputs, pipelines, collectors, preflight] = await Promise.all([
         ctx.api.streamInput(group, CRIBL_HTTP_ID),
         ctx.api.streamOutputs(group),
         ctx.api.streamPipelines(group).catch(() => undefined),
+        ctx.api.savedCollectors(group).catch(() => undefined),
         readPreflight(ctx.api, group).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })),
       ]);
       return ok({
@@ -1037,6 +1069,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         criblHttpSource: checkCriblHttp(input),
         destinations: pickableOutputs(outputs),
         pipelines,
+        collectors,
         // uncommitted: files with someone's uncommitted edits (the user's commit of the run's files would include them).
         // undeployed: committed changes the user's deploy would make live too.
         preflight,

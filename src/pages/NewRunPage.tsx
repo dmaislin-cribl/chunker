@@ -42,7 +42,7 @@ import { LAKE_ARRIVAL_MAX_SECONDS, LAKE_ARRIVAL_MIN_SECONDS, arrivalDelayText, a
 import { rowLimitApplies } from '../../shared/limits';
 import { lakeNameConflict } from '../../shared/datasets';
 import { cacheDatasetId, newRunId, validateSetup, withDatasetSuffix, type SetupIssue } from '../../shared/runs';
-import { CACHE_DATASET_PREFIX, ENGINE_SIZE_INFO, type AlertEvent, type CacheDestination, type ChunkOrder, type EngineSize, type DeliveryMode, type EngineKind, type ExportKind, type EventTimeUnit, type ExtraField, type LakeFormat, type LakeSearchVersion, type HistorySource, type NotifyTarget, type RunAlert, type RunConfig, type StreamRouting, type TimeZoneMode } from '../../shared/types';
+import { CACHE_DATASET_PREFIX, ENGINE_SIZE_INFO, type AlertEvent, type CacheDestination, type CollectConfig, type ChunkOrder, type EngineSize, type DeliveryMode, type EngineKind, type ExportKind, type EventTimeUnit, type ExtraField, type LakeFormat, type LakeSearchVersion, type HistorySource, type NotifyTarget, type RunAlert, type RunConfig, type StreamRouting, type TimeZoneMode } from '../../shared/types';
 import EngineBanner from '../components/EngineBanner';
 import LakehouseTarget, { NEW_ENGINE } from '../components/LakehouseTarget';
 import FieldsDrawer from '../components/FieldsDrawer';
@@ -75,6 +75,8 @@ import { DEFAULT_TAG_FIELD, suggestTags } from '../../shared/tags';
 import { capacityOf } from '../../shared/stagger';
 import { effectiveResultsLimit, groupFor, type UsageGroup } from '../../shared/usageGroups';
 import BillyDrawer from '../components/BillyDrawer';
+import { CollectSourcePanel, CollectTargetPanel, DEFAULT_COLLECT } from '../components/newrun/CollectPanel';
+import { collectorId, validateCollect, validateCollectTarget } from '../../shared/collect';
 import StreamCapacity from '../components/newrun/StreamCapacity';
 import { cachedFieldNames } from '../components/FieldsDrawer';
 import { queryTips } from '../../shared/optimize';
@@ -276,6 +278,8 @@ export default function NewRunPage() {
   const [stallMin, setStallMin] = useState(from ? from.stallMinutes ?? 0 : DEFAULT_STALL_MINUTES);
   const [tune, setTune] = useState(from ? !!from.tuneConcurrency : true);
   const [streamPressure, setStreamPressure] = useState(from?.streamPressure !== false);
+  /** Stream Replay: the Collector and where Stream sends what it reads. */
+  const [collect, setCollect] = useState<CollectConfig>(from?.collect ?? DEFAULT_COLLECT);
   const [launchGap, setLaunchGap] = useState(from ? from.launchGapSeconds ?? 0 : DEFAULT_LAUNCH_GAP_SECONDS);
   const [alertEvs, setAlertEvs] = useState<AlertEvent[]>(alertEvents(from?.alert));
   const [alertCadence, setAlertCadence] = useState<Pick<RunAlert, 'progressEveryJobs' | 'progressEveryMinutes'>>({ progressEveryJobs: from?.alert?.progressEveryJobs, progressEveryMinutes: from?.alert?.progressEveryMinutes });
@@ -477,7 +481,9 @@ export default function NewRunPage() {
   const simpleQuery = !!builtBy && !!sourceQuery && queryView === 'simple';
   // Test query's window (Step 1): the first chunk's by default, or a recent span, or one you type.
   const [testOver, setTestOver] = useState<TestOver>('range');
-  const nameBase = defaultRunBase(TEMPLATES.find((t) => t.id === goalId)?.title, datasetsInQuery(query));
+  // Stream Replay names itself after what the Collector reads (its dataset, bucket or Collector id).
+  const replayFrom = delivery === 'collect' ? (collect.source.kind === 'lake' ? collect.source.dataset : collect.source.kind === 's3' ? collect.source.bucket : collect.source.id) : undefined;
+  const nameBase = defaultRunBase(TEMPLATES.find((t) => t.id === goalId)?.title, delivery === 'collect' ? (replayFrom ? [replayFrom] : []) : datasetsInQuery(query));
   useEffect(() => {
     if (!nameTyped) setName(defaultRunName(nameBase, nameStamp));
   }, [nameTyped, nameBase, nameStamp]);
@@ -495,9 +501,11 @@ export default function NewRunPage() {
 
   // A Generic HTTP API dataset in the query: its time arguments and limit per call need care (SEARCH-15283).
   const httpSource = !hist && datasetsInQuery(query).some((id) => searchDatasets?.find((d) => d.id === id)?.type === HTTP_DATASET_TYPE);
+  const collecting = delivery === 'collect';
   const baseConfig: RunConfig = {
     name: name.trim() || `Run ${new Date().toLocaleString()}`,
-    query,
+    // Stream Replay: a Collector reads the data in Stream, so there is no query (nor fields or tags to add to it).
+    query: collecting ? '' : query,
     earliest: earliest ?? 0,
     latest: latest ?? 0,
     chunkSeconds,
@@ -506,6 +514,7 @@ export default function NewRunPage() {
     concurrency,
     delivery,
     send: delivery === 'direct' ? { group, url: group === CUSTOM_URL_GROUP ? url : undefined, tee, routing } : undefined,
+    collect: collecting ? collect : undefined,
     export:
       delivery === 'export'
         ? {
@@ -552,19 +561,20 @@ export default function NewRunPage() {
     retries,
     jobTimeoutMinutes: timeoutMin,
     timeZone: tz,
-    extraFields: fields.filter((f) => f.name.trim()),
-    tags: tagsOn && tagTemplates.length ? { field: tagField.trim(), templates: tagTemplates, values: [] } : undefined,
-    eventTime: eventTimeOn && eventField.trim() ? { field: eventField.trim(), unit: eventUnit } : undefined,
+    extraFields: collecting ? [] : fields.filter((f) => f.name.trim()),
+    tags: !collecting && tagsOn && tagTemplates.length ? { field: tagField.trim(), templates: tagTemplates, values: [] } : undefined,
+    eventTime: !collecting && eventTimeOn && eventField.trim() ? { field: eventField.trim(), unit: eventUnit } : undefined,
     maxResults,
     targetEvents: sizeBy === 'events' ? targetEvents : undefined,
     adaptive: adaptive || undefined,
-    stallMinutes: stallMin > 0 ? stallMin : undefined,
+    // Stall detection reads Search job metrics; a Collector job has none, so it is off for Stream Replay.
+    stallMinutes: !collecting && stallMin > 0 ? stallMin : undefined,
     tuneConcurrency: tune || undefined,
     streamPressure: streamPressure ? undefined : false,
     launchGapSeconds: launchGap > 0 ? launchGap : undefined,
     alert: alertFrom(alertEvs, delivery === 'lake', alertNotify, alertCadence),
     stageMessages: stageMsgs,
-    verifyCounts: verifyCounts || undefined,
+    verifyCounts: (!collecting && verifyCounts) || undefined,
     lateRecountMinutes: lateRecount > 0 ? lateRecount : undefined,
   };
   const config = hist ? asHistoryRun(baseConfig, hist.jobs, hist.from) : baseConfig;
@@ -653,10 +663,12 @@ export default function NewRunPage() {
   );
 
   // Section status for the progress stepper and the summary.
-  const queryOk = hist ? hist.jobs.length > 0 : !!query.trim() && !issues.some((i) => i.level === 'error');
+  const queryOk = hist ? hist.jobs.length > 0 : collecting ? !validateCollect(collect).length : !!query.trim() && !issues.some((i) => i.level === 'error');
   const timeOk = hist ? n > 0 : earliest !== undefined && latest !== undefined && latest > earliest && n > 0 && n <= settings.maxChunks;
   const deliveryOk =
-    delivery === 'export'
+    collecting
+      ? !validateCollectTarget(collect).length
+      : delivery === 'export'
       ? !!config.export && !validateExportTarget(config.export)
       : delivery === 'search'
         ? true
@@ -1033,7 +1045,8 @@ export default function NewRunPage() {
       Toast.info('Throughput tuning is on.');
     }
   };
-  const costLine = [
+  // Stream Replay has no search to estimate from: Stream reports what each Collector run read.
+  const costLine = collecting ? '' : [
     cost.events !== undefined ? `about ${fmtNum(cost.events)} events` : undefined,
     cost.bytes !== undefined ? `${fmtTB(cost.bytes)} read` : undefined,
     cost.chunks ? `${fmtNum(cost.chunks)} ${cost.chunks === 1 ? 'search' : 'searches'}` : undefined,
@@ -1348,6 +1361,9 @@ export default function NewRunPage() {
               </div>
             )}
     </>
+  );
+  const collectSourcePanel = (
+    <CollectSourcePanel value={collect} onChange={setCollect} groupItems={groupItems.filter((g) => g.id !== CUSTOM_URL_GROUP)} lakeId={settings.lakeId} showErr={showErr} />
   );
   const searchPanel = (
         <>
@@ -1669,6 +1685,20 @@ export default function NewRunPage() {
               </div>
             )}
 
+            {collecting && (
+              <div className="stack-md">
+                <CollectTargetPanel value={collect} onChange={setCollect} showErr={showErr} />
+                <StreamCapacity
+                  group={collect.group || 'default'}
+                  collector
+                  destinations={1}
+                  concurrency={concurrency}
+                  onUseConcurrency={(n) => { manualSize(); setConcurrency(n); Toast.info(`${n} Collector runs at a time, so Stream keeps up.`); }}
+                  pressure={streamPressure}
+                  onPressure={setStreamPressure}
+                />
+              </div>
+            )}
             {(delivery === 'direct' || delivery === 'lake') && (
               <div className="stack-md">
                 {delivery === 'direct' && (<>
@@ -1893,7 +1923,7 @@ export default function NewRunPage() {
 
   // ---- Step-by-step wizard (Capra Setup template: Stepper, then one section per step).
   const WIZARD: Array<{ title: string; flow: FlowStepId; intro: string }> = [
-    { title: 'Sources', flow: 'data', intro: splunkOn ? 'Where the data comes from: connect to Splunk once, pick the indexes to copy and the time range, then check it with Test query.' : vendorOn ? `Where the data comes from: connect to ${vendorName ?? 'the tool'} once, write the query in its own language and pick the time range, then check it with Test query.` : 'Where the data comes from: the datasets, the time range and the query each chunk runs. Check it with Test query.' },
+    { title: 'Sources', flow: 'data', intro: collecting ? 'Where the data comes from: the Worker Group, the Collector that reads it in Stream, and the time range. Each chunk is one Collector run over its own window.' : splunkOn ? 'Where the data comes from: connect to Splunk once, pick the indexes to copy and the time range, then check it with Test query.' : vendorOn ? `Where the data comes from: connect to ${vendorName ?? 'the tool'} once, write the query in its own language and pick the time range, then check it with Test query.` : 'Where the data comes from: the datasets, the time range and the query each chunk runs. Check it with Test query.' },
     { title: 'Processing', flow: 'plan', intro: 'How the work is split and checked: the chunks, how many searches run at once, when it starts, and how the app proves every event arrived.' },
     { title: 'Destinations', flow: 'deliver', intro: 'Where the events go and who hears about it, then review everything and start.' },
   ];
@@ -1924,7 +1954,7 @@ export default function NewRunPage() {
   // Migrations name the source (Splunk: index=fw), not the app's connection dataset.
   const sourceSub = splunkOn || vendorOn ? flowSources(config) : undefined;
   const stepSub = [
-    hist ? `${fmtNum(n)} saved ${n === 1 ? 'search' : 'searches'}` : queryOk ? (sourceSub ? (config.splunk && config.splunk.api !== 'xsiam' && !config.vendor ? `Splunk: ${sourceSub.sources.join(', ')}` : sourceSub.detail ?? sourceSub.sources.join(', ')) : queryDatasets.length > 1 ? `${queryDatasets.length} datasets` : queryDataset ?? 'Query ready') : splunkOn || vendorOn ? 'Connect and pick the data' : 'Pick datasets and a query',
+    collecting ? (queryOk ? flowSources(config).detail ?? 'Collector' : 'Choose the Collector') : hist ? `${fmtNum(n)} saved ${n === 1 ? 'search' : 'searches'}` : queryOk ? (sourceSub ? (config.splunk && config.splunk.api !== 'xsiam' && !config.vendor ? `Splunk: ${sourceSub.sources.join(', ')}` : sourceSub.detail ?? sourceSub.sources.join(', ')) : queryDatasets.length > 1 ? `${queryDatasets.length} datasets` : queryDataset ?? 'Query ready') : splunkOn || vendorOn ? 'Connect and pick the data' : 'Pick datasets and a query',
     timeOk ? `${fmtNum(n)} ${n === 1 ? 'chunk' : 'chunks'} of ${config.chunkLabel}, ${concurrency} at a time` : 'Set a range and size',
     errors.length ? `${DELIVERY_LABEL[choice]} · ${errors.length} to fix` : `${DELIVERY_LABEL[choice]} · ready to start`,
   ];
@@ -1936,7 +1966,9 @@ export default function NewRunPage() {
       ))}
     </Stepper>
   );
-  const howItRuns = `${fmtNum(n)} ${n === 1 ? 'search' : 'searches'} run on Cribl, ${concurrency} at a time${tune ? ' (tuned to throughput, starting at ' + flowStartLimit(concurrency) + ')' : ''}. Failed chunks retry ${retries} ${retries === 1 ? 'time' : 'times'}${stallMin > 0 ? `, a chunk with no progress for ${stallMin} minutes restarts` : ''}, and you can pause, resume or resize the run while it goes.`;
+  const howItRuns = collecting
+    ? `${fmtNum(n)} Collector ${n === 1 ? 'run' : 'runs'} in Worker Group ${collect.group}, ${concurrency} at a time. A Collector run that fails having sent nothing runs again (up to ${retries} ${retries === 1 ? 'time' : 'times'}); one that sent part of its window is left for you to check and Retry, so nothing is sent twice.`
+    : `${fmtNum(n)} ${n === 1 ? 'search' : 'searches'} run on Cribl, ${concurrency} at a time${tune ? ' (tuned to throughput, starting at ' + flowStartLimit(concurrency) + ')' : ''}. Failed chunks retry ${retries} ${retries === 1 ? 'time' : 'times'}${stallMin > 0 ? `, a chunk with no progress for ${stallMin} minutes restarts` : ''}, and you can pause, resume or resize the run while it goes.`;
   const runIntro = (
     <div className="stack-sm">
       <HelpHeading help="Parallel searches at a time, when the run starts, and the safeguards that keep it moving.">How it runs</HelpHeading>
@@ -1965,11 +1997,11 @@ export default function NewRunPage() {
   // The goal and template pickers belong to step 1 (Data); later steps show only the stepper.
   const onFirst = view === 'form' || wstep === 0;
   const reviewRows: Array<{ step: number; label: string; value: string }> = [
-    { step: 0, label: 'Sources', value: `${queryDatasets.length ? queryDatasets.join(', ') : 'Your query'}: ${query.trim().slice(0, 140)}${query.trim().length > 140 ? '…' : ''}` },
+    { step: 0, label: 'Sources', value: collecting ? `${flowSources(config).detail ?? 'No Collector chosen yet'}` : `${queryDatasets.length ? queryDatasets.join(', ') : 'Your query'}: ${query.trim().slice(0, 140)}${query.trim().length > 140 ? '…' : ''}` },
     { step: 1, label: 'Chunks', value: timeOk ? `${fmtNum(n)} ${n === 1 ? 'chunk' : 'chunks'} of ${config.chunkLabel}, ${tzLabel(tz)}${costLine ? `; ${costLine}` : ''}` : 'Not set yet' },
-    { step: 1, label: 'How it runs', value: `${concurrency} at a time${tune ? ', throughput tuning on' : ''}, ${retries} ${retries === 1 ? 'retry' : 'retries'} per chunk, timeout ${timeoutMin} minutes${stallMin > 0 ? `, restart after ${stallMin} minutes without progress` : ''}` },
+    { step: 1, label: 'How it runs', value: `${concurrency} at a time${tune ? ', throughput tuning on' : ''}, ${retries} ${retries === 1 ? 'retry' : 'retries'} per chunk, timeout ${timeoutMin} minutes${!collecting && stallMin > 0 ? `, restart after ${stallMin} minutes without progress` : ''}` },
     { step: 2, label: 'Destinations', value: `${destinationText(config)}${verifyCounts ? '; counts verified against the source' : ''}${lateRecount > 0 ? `; late data recounted after ${lateRecount} minutes` : ''}${stagedLake.length ? (lakeArrival ? `; Lake arrival checked ${waitText(lakeWait)}+ after the last send` : '; Lake arrival not checked') : ''}${tagsOn ? `; tags in ${tagField}` : ''}` },
-    { step: 1, label: 'Estimate', value: costLine ? `${costLine.charAt(0).toUpperCase()}${costLine.slice(1)}` : estimateMs !== undefined ? `At least ${fmtDuration(estimateMs)}, from the test search` : 'Run Test query for an estimate' },
+    { step: 1, label: 'Estimate', value: collecting ? 'Each Collector run reports what it read and sent; Stream Replay has no estimate before it runs.' : costLine ? `${costLine.charAt(0).toUpperCase()}${costLine.slice(1)}` : estimateMs !== undefined ? `At least ${fmtDuration(estimateMs)}, from the test search` : 'Run Test query for an estimate' },
     { step: 2, label: 'Notify', value: config.alert ? `${alertWhenText(config.alert, !!config.lake)}, ${config.alert.notify?.length ? `in the app and to ${config.alert.notify.map(describeTarget).join(', ')}` : 'in the app'}` : 'In the app only' },
   ];
   // Step 2 shows the range set in step 1 as one line, instead of a second set of fields.
@@ -1988,7 +2020,7 @@ export default function NewRunPage() {
   const showEventTime = view === 'form' || goalId === 'repartition' || eventTimeOn || !!srcAdvice?.coarse;
   const wizardBody = (
     <div className="stack-lg">
-      {wstep === 0 && (hist ? historyPanel : searchPanel)}
+      {wstep === 0 && (hist ? historyPanel : collecting ? collectSourcePanel : searchPanel)}
       {wstep === 1 && (
         <>
           {hist ? historyTimePanel : <div className="panel stack-md">{rangeLine}{easy ? easyChunks : <>{timeA}{timeB}</>}</div>}
@@ -2044,8 +2076,8 @@ export default function NewRunPage() {
             <Button variant="primary" onClick={() => goStep(wstep + 1)}>{`Next: ${WIZARD[wstep + 1].title}`}</Button>
           ) : (
             <>
-              <Button variant="tertiary" leadingIcon={Bookmark} onClick={() => setTemplateOpen(true)} disabled={!query.trim()}>Save as template</Button>
-              <Button variant="secondary" leadingIcon={ClockOutlined} onClick={() => setScheduleOpen(true)} disabled={!query.trim()}>{editing ? 'Update schedule…' : 'Schedule…'}</Button>
+              <Button variant="tertiary" leadingIcon={Bookmark} onClick={() => setTemplateOpen(true)} disabled={!queryOk}>Save as template</Button>
+              <Button variant="secondary" leadingIcon={ClockOutlined} onClick={() => setScheduleOpen(true)} disabled={!queryOk}>{editing ? 'Update schedule…' : 'Schedule…'}</Button>
               <Button id="start-run" variant="primary" leadingIcon={Play} onClick={() => onStart()} pending={starting}>Start run</Button>
             </>
           )}
@@ -2073,7 +2105,7 @@ export default function NewRunPage() {
         <div className="span-12 panel stack-md">
           <div className="stepper-fit">{view === 'wizard' ? wizardStepper : (
           <Stepper aria-label="Run setup">
-            <Step title="Query" subtitle={queryOk ? (queryDatasets.length > 1 ? `${queryDatasets.length} datasets` : (queryDataset ?? 'Ready')) : 'Enter a KQL query'} variant={stepVariant(queryOk, !!query)} />
+            <Step title={collecting ? 'Collector' : 'Query'} subtitle={collecting ? (queryOk ? collectorId(collect.source) : 'Choose the Collector') : queryOk ? (queryDatasets.length > 1 ? `${queryDatasets.length} datasets` : (queryDataset ?? 'Ready')) : 'Enter a KQL query'} variant={stepVariant(queryOk, !!query)} />
             <Step title="Time and chunks" subtitle={timeOk ? `${fmtNum(n)} chunks of ${config.chunkLabel}` : 'Set a range and size'} variant={stepVariant(timeOk, true)} />
             <Step title="Delivery" subtitle={DELIVERY_LABEL[choice]} variant={stepVariant(deliveryOk, delivery !== 'direct')} />
             <Step title="Start" subtitle={errors.length ? `${errors.length} to fix` : 'Ready'} variant={!errors.length ? 'current' : 'waiting'} />
@@ -2122,7 +2154,7 @@ export default function NewRunPage() {
             <>
               <div className="section-tone fs-data stack-lg">
                 <FormSection n={1} step="data" title="Sources" text={WIZARD[0].intro} />
-                {hist ? historyPanel : searchPanel}
+                {hist ? historyPanel : collecting ? collectSourcePanel : searchPanel}
               </div>
               <div className="section-tone fs-plan stack-lg">
                 <FormSection n={2} step="plan" title="Processing" text={WIZARD[1].intro} />
@@ -2182,17 +2214,17 @@ export default function NewRunPage() {
               <div className="stack-md">
                 {reviewing && <Text variant="body-sm-normal" color="subtle">Review, on the left, lists every setting with a Change button for its step.</Text>}
                 {!reviewing && <dl className="summary">
-                  <dt>Searches</dt>
+                  <dt>{collecting ? 'Collector runs' : 'Searches'}</dt>
                   <dd>{timeOk ? `${fmtNum(n)} × ${config.chunkLabel}, ${concurrency} at a time` : '—'}</dd>
                   <dt>Destination</dt>
                   <dd>{destinationText(config)}</dd>
-                  <dt>Fields</dt>
-                  <dd>{projected ? `${fmtNum(projected.length)}: ${projected.slice(0, 4).join(', ')}${projected.length > 4 ? '…' : ''}` : 'All fields'}</dd>
+                  {!collecting && <><dt>Fields</dt>
+                  <dd>{projected ? `${fmtNum(projected.length)}: ${projected.slice(0, 4).join(', ')}${projected.length > 4 ? '…' : ''}` : 'All fields'}</dd></>}
                   <dt>Runs on</dt>
                   <dd>Cribl (server-side), with the app&apos;s approved permissions. You can close the app.</dd>
                   <dt>Estimate</dt>
                   <dd>
-                    {costLine
+                    {collecting ? 'Reported by each Collector run' : costLine
                       ? `${costLine.charAt(0).toUpperCase()}${costLine.slice(1)}`
                       : estimateMs !== undefined
                         ? `At least ${fmtDuration(estimateMs)}, from the test search`
@@ -2211,12 +2243,12 @@ export default function NewRunPage() {
                 {view === 'form' && (
                 <div className="row-end">
                   <Button variant="secondary" onClick={() => navigate('/')}>Cancel</Button>
-                  <Button variant="tertiary" leadingIcon={Bookmark} onClick={() => setTemplateOpen(true)} disabled={!query.trim()}>Save as template</Button>
-              <Button variant="secondary" leadingIcon={ClockOutlined} onClick={() => setScheduleOpen(true)} disabled={!query.trim()}>{editing ? 'Update schedule…' : 'Schedule…'}</Button>
+                  <Button variant="tertiary" leadingIcon={Bookmark} onClick={() => setTemplateOpen(true)} disabled={!queryOk}>Save as template</Button>
+              <Button variant="secondary" leadingIcon={ClockOutlined} onClick={() => setScheduleOpen(true)} disabled={!queryOk}>{editing ? 'Update schedule…' : 'Schedule…'}</Button>
                   <Button id="start-run" variant="primary" leadingIcon={Play} onClick={() => onStart()} pending={starting}>Start run</Button>
                 </div>
                 )}
-                {timeOk && (
+                {timeOk && !collecting && (
                   <div><Button size="sm" variant="tertiary" onClick={() => setQueriesOpen(true)}>{`Show the query each chunk runs (${fmtNum(n)})`}</Button></div>
                 )}
                 <ChunkQueriesDrawer isOpen={queriesOpen} onClose={() => setQueriesOpen(false)} config={config} runId={runIdPreview} chunks={plan} tz={tz} />

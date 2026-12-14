@@ -20,6 +20,7 @@ import { ApiError, type CallBudget, type FetchFn } from './api.js';
 import { leafChunks } from './chunking.js';
 import { runStats } from './runStats.js';
 import { destinationKey } from './deliver.js';
+import { collectorId } from './collect.js';
 import type { AuditEntry } from './audit.js';
 import { migrateRun } from './migrate.js';
 import { alertEvents } from './notify.js';
@@ -118,6 +119,7 @@ export function deliveryTarget(c: RunConfig): string | undefined {
     return keys.length ? keys.join(TARGET_SEP) : undefined;
   }
   if ((c.delivery === 'direct' || c.delivery === 'lake') && c.send) return `send:${c.send.url ? `url:${c.send.url}` : `group:${c.send.group}`}`;
+  if (c.delivery === 'collect' && c.collect) return `collect:${c.collect.group}:${collectorId(c.collect.source)}:${c.collect.output ? `output:${c.collect.output}` : 'routes'}`;
   if (c.delivery === 'export' && c.export) return `export:${c.export.kind}:${c.export.create?.baseId ?? c.export.datasetId}`;
   return undefined;
 }

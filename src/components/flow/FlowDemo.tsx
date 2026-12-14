@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import GoalTiles from '../GoalTiles';
 import { TEMPLATES, type Template } from '../../lib/templates';
 import {
-  DEMO_DATASETS, DEMO_DEFAULTS, demoModel, METHOD_LABEL, STEP_TITLE, stepExplanation, type DemoChoices, type FlowMethod, type FlowStepId,
+  DEMO_DATASETS, DEMO_DEFAULTS, demoModel, METHOD_LABEL, stepExplanation, stepTitle, type DemoChoices, type FlowMethod, type FlowStepId,
 } from '../../../shared/flowModel';
 import FlowDiagram from './FlowDiagram';
 import DeliveryExplainer, { DeliveryTiles } from '../DeliveryExplainer';
@@ -136,7 +136,7 @@ export default function FlowDemo({ method = DEMO_DEFAULTS.method, fixed, control
       <PopoutHost pop={pop} inline={diagram(false)} out={diagram(true)} />
       {!collapsed && (
         <div className={`flow-explain fs-${step}`} aria-live="polite">
-          <Text variant="body-md-semibold">{STEP_TITLE[step]}</Text>
+          <Text variant="body-md-semibold">{stepTitle(step, c.method)}</Text>
           <Text variant="body-sm-normal">{stepExplanation(step, c.method)}</Text>
           <Text variant="body-sm-normal" color="subtle">{model.steps[step].detail}</Text>
         </div>

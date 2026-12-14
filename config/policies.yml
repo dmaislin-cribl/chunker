@@ -113,6 +113,21 @@ policies:
     actions: ['GET', 'POST']
   - object: '/m/*/system/outputs/*'
     actions: ['GET', 'PATCH', 'DELETE']
+  # Stream Replay (shared/collect.ts): the group's saved Collectors (the picker, and the one a run
+  # uses), saving the app's own Lake or S3 Collector, and running, checking and canceling one
+  # Collector job per chunk with its task errors.
+  - object: '/m/*/lib/jobs'
+    actions: ['GET', 'POST']
+  - object: '/m/*/lib/jobs/*'
+    actions: ['GET', 'PATCH']
+  - object: '/m/*/jobs'
+    actions: ['POST']
+  - object: '/m/*/jobs/*'
+    actions: ['GET']
+  - object: '/m/*/jobs/*/cancel'
+    actions: ['POST']
+  - object: '/m/*/jobs/*/errors'
+    actions: ['GET']
   # Pipelines: the list for the Route's Pipeline picker, and one Pipeline to check it exists.
   - object: '/m/*/pipelines'
     actions: ['GET']
@@ -138,7 +153,8 @@ policies:
   # The review before Commit and deploy: each file's uncommitted diff (git diff HEAD -- file).
   - object: '/m/*/version/diff'
     actions: ['GET']
-  # Commit and deploy (run page, after review and confirmation only). Commits go to the Leader with
+  # Commit and deploy (run page, after review and confirmation only; Stream Replay commits and deploys
+  # only the Collector the app saved, after the user confirms Start in New run). Commits go to the Leader with
   # the group named in the body ({message, group, effective, files}); the group path is for older Leaders.
   - object: '/version/commit'
     actions: ['POST']

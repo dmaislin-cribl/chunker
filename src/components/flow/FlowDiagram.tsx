@@ -2,7 +2,7 @@ import { Button, Progress, Text, ToggleButtonGroup } from '@capra/core';
 import { PANEL_SIZES, PANEL_WIDTH, isPreset, sizeToWidth, widthToSize, type PanelSize } from '../../lib/collapse';
 import { ArrowUpRightFromSquare, ChevronDown, ChevronUp } from '@capra/icons';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { METHOD_LABEL, STEP_TITLE, notifyLines, type FlowCell, type FlowModel, type FlowStepId, type FlowStepState } from '../../../shared/flowModel';
+import { METHOD_LABEL, notifyLines, stepTitle, type FlowCell, type FlowModel, type FlowStepId, type FlowStepState } from '../../../shared/flowModel';
 import { fmtNum } from '../../lib/format';
 
 /**
@@ -95,7 +95,7 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
   /** Box numbers count only the boxes the run has. */
   const numberOf = (step: FlowStepId) => m.boxes.indexOf(step) + 1;
   const pending = (step: FlowStepId) => m.pending?.[step];
-  const label = (step: FlowStepId) => pending(step) ? `${STEP_TITLE[step]}, step ${numberOf(step)}: not chosen yet. ${pending(step)}.` : `${STEP_TITLE[step]}, step ${numberOf(step)}: ${STATE_WORD[m.steps[step].state]}. ${m.steps[step].detail}`;
+  const label = (step: FlowStepId) => pending(step) ? `${stepTitle(step, m.method)}, step ${numberOf(step)}: not chosen yet. ${pending(step)}.` : `${stepTitle(step, m.method)}, step ${numberOf(step)}: ${STATE_WORD[m.steps[step].state]}. ${m.steps[step].detail}`;
   const stepClass = (step: FlowStepId) =>
     `flow-step fs-${step} is-${m.steps[step].state}${pending(step) ? ' is-pending' : ''}${selected === step ? ' is-selected' : ''}${interactive ? ' is-button' : ''}`;
   const live = (step: FlowStepId) => !pending(step) && m.steps[step].state === 'active';
@@ -115,7 +115,7 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
         <rect className="flow-head" x={x} y={TOP + 30} width={w} height={14} />
         <circle className="flow-badge" cx={x + 22} cy={TOP + 22} r={12} />
         <text className="flow-badge-n" aria-hidden="true" x={x + 22} y={TOP + 26.5} textAnchor="middle">{pending(step) ? n : (BADGE_MARK[s.state] ?? n)}</text>
-        <text className="flow-head-text" x={x + 42} y={TOP + 27}>{STEP_TITLE[step]}</text>
+        <text className="flow-head-text" x={x + 42} y={TOP + 27}>{stepTitle(step, m.method)}</text>
         {/* The drawing inside repeats what the label says (state and detail), so it is hidden from the accessible name. */}
         <g aria-hidden="true">{pending(step) ? (
           <>
@@ -345,11 +345,11 @@ export function StepBars({ model, selected, onSelect }: { model: FlowModel; sele
             <span className={`flow-steps-n fs-${s}`} aria-hidden="true">{i + 1}</span>
             <div className="stack-xs grow">
               <div className="row-between">
-                <Text variant="body-sm-semibold">{STEP_TITLE[s]}</Text>
+                <Text variant="body-sm-semibold">{stepTitle(s, model.method)}</Text>
                 <Text variant="body-sm-normal" color="subtle">{STATE_WORD[st.state]}</Text>
               </div>
               {st.progress !== undefined && st.state !== 'skipped' && (
-                <Progress size="sm" aria-label={`${STEP_TITLE[s]} progress`} value={Math.round(st.progress * 100)}
+                <Progress size="sm" aria-label={`${stepTitle(s, model.method)} progress`} value={Math.round(st.progress * 100)}
                   appearance={st.state === 'error' ? 'error' : st.state === 'done' && st.progress >= 1 ? 'success' : 'default'} />
               )}
               <Text variant="body-sm-normal" color="subtle">{st.detail}</Text>

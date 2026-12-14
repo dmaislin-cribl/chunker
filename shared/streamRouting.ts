@@ -274,7 +274,7 @@ export function configFiles(group: string, opts: { router?: boolean; input?: boo
   return [`${dir}/pipelines/route.yml`, ...(opts.router ? [`${dir}/outputs.yml`] : []), ...(opts.input ? [`${dir}/inputs.yml`] : [])];
 }
 
-function statusPaths(st: GitStatus): string[] {
+export function statusPaths(st: GitStatus): string[] {
   const renamed = (st.renamed ?? []).flatMap((r) => (typeof r === 'string' ? [r] : [r.from, r.to].filter((x): x is string => !!x)));
   return [...(st.modified ?? []), ...(st.created ?? []), ...(st.deleted ?? []), ...(st.not_added ?? []), ...(st.staged ?? []), ...(st.conflicted ?? []), ...renamed];
 }

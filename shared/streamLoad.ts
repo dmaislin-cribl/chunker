@@ -8,13 +8,23 @@
 //   latest}: earliest/latest must be epoch seconds (relative strings match nothing). The group is the
 //   __worker_group dimension; health.outputs / health.inputs are 0 green, 1 yellow, 2 red, per
 //   `output` / `input` ("type:id"). Per-Worker CPU is not exposed for Cribl-managed Workers.
-// Sizing: Cribl's rule of thumb is 480 GB/day in+out per vCPU on ARM and 200 on x86
-// (docs.cribl.io/stream/scaling); a Worker Process is about one vCPU.
+// Sizing: a Cribl-managed group's estimatedIngestRate is its size in GB of ingest a day, one of
+// MANAGED_RATES (1024 ≈ 12 MB/s … 15360 ≈ 180 MB/s; confirmed live 2026-12-14, and the sizes Cribl
+// Power Tools offers). PATCH /products/stream/groups/:id takes the whole group back with a new rate
+// (a partial body is rejected: "name" attribute is read-only). A new group gets no Workers until it
+// is provisioned, which is a Cribl.Cloud management-plane call the app can't make. For hybrid groups
+// the rule of thumb is 480 GB/day in+out per vCPU on ARM and 200 on x86 (docs.cribl.io/stream/scaling);
+// a Worker Process is about one vCPU.
 import type { Run, RunConfig } from './types.js';
 
 export const GB_PER_DAY_PER_PROCESS = { arm: 480, x86: 200 } as const;
+/** Cribl-managed Worker Group sizes, as estimatedIngestRate (GB of ingest a day). */
+export const MANAGED_RATES = [1024, 2048, 3072, 4096, 5120, 7168, 10240, 13312, 15360] as const;
 const GB = 1e9;
 const DAY = 86_400;
+
+/** Bytes per second of ingest for a managed size (estimatedIngestRate, GB a day). */
+export const ingestOf = (rate: number) => (rate * GB) / DAY;
 
 export interface GroupSize {
   id: string;
@@ -26,6 +36,8 @@ export interface GroupSize {
   arm: boolean;
   /** Rule-of-thumb capacity, bytes per second in+out. 0 when no Worker is connected. */
   capacity: number;
+  /** Cribl-managed: the size's ingest limit, bytes per second (from estimatedIngestRate). */
+  ingestLimit?: number;
 }
 
 export interface OutputHealth {
@@ -58,15 +70,22 @@ export function fmtRate(bps: number): string {
   return `${perSec} (${perDay})`;
 }
 
-/** The Worker Groups a run sends to (Send to Stream, or Stream destinations of a Lake cache). */
-export function streamGroupsOf(config: Pick<RunConfig, 'delivery' | 'send' | 'lake'>): Array<{ group: string; outputs: string[] }> {
-  const out: Array<{ group: string; outputs: string[] }> = [];
-  const add = (group: string | undefined, outputs: string[] = []) => {
+/**
+ * The Worker Groups a run sends to (Send to Stream, Stream destinations of a Lake cache, or Stream
+ * Replay's Collector group). `http`: events arrive through the group's Cribl HTTP Source (not for a
+ * Collector, which reads inside Stream), so that Source's health counts too.
+ */
+export function streamGroupsOf(config: Pick<RunConfig, 'delivery' | 'send' | 'lake' | 'collect'>): Array<{ group: string; outputs: string[]; http: boolean }> {
+  const out: Array<{ group: string; outputs: string[]; http: boolean }> = [];
+  const add = (group: string | undefined, outputs: string[] = [], http = true) => {
     if (!group || group === '__url__') return;
     const have = out.find((g) => g.group === group);
-    if (have) have.outputs = [...new Set([...have.outputs, ...outputs])];
-    else out.push({ group, outputs: [...outputs] });
+    if (have) {
+      have.outputs = [...new Set([...have.outputs, ...outputs])];
+      have.http ||= http;
+    } else out.push({ group, outputs: [...outputs], http });
   };
+  if (config.delivery === 'collect') add(config.collect?.group, config.collect?.output ? [config.collect.output] : [], false);
   if (config.delivery === 'direct') add(config.send?.group, config.send?.routing?.mode === 'route' ? config.send.routing.outputs : []);
   if (config.delivery === 'lake') {
     for (const d of config.lake?.destinations ?? []) if (d.kind === 'stream') add(d.send?.group, d.send?.routing?.mode === 'route' ? d.send.routing.outputs : []);
@@ -84,38 +103,55 @@ export interface StreamFit {
   share?: number;
   /** Parallel searches that keep the group under FIT_TIGHT, when the plan would go over it. */
   suggested?: number;
+  /** What `replay` and `share` measure: ingest against a managed size, or in+out against the rule of thumb. */
+  basis?: 'ingest' | 'throughput';
+  /** Cribl-managed and not 'fits': the smallest size (estimatedIngestRate) that keeps it under FIT_TIGHT. */
+  nextRate?: number;
 }
 
 /** Above this share of capacity the group is tight; above 1 the replay will make Stream the bottleneck. */
 export const FIT_TIGHT = 0.7;
 
 /**
- * Whether a replay fits a group. `bytes` is what Stream receives (the plan's streamBytes); each
- * Destination writes it out again, so in+out = bytes × (1 + destinations).
+ * Whether a replay fits a group. `bytes` is what Stream receives (the plan's streamBytes). A
+ * Cribl-managed group is sized by ingest, so the replay's bytes a second go against its size on top
+ * of today's ingest. Otherwise each Destination writes the bytes out again, so in+out =
+ * bytes × (1 + destinations) goes against the rule-of-thumb capacity.
  */
 export function streamFit(size: GroupSize | undefined, load: GroupLoad | undefined, bytes: number | undefined, seconds: number | undefined, destinations: number, concurrency: number): StreamFit {
-  const replay = bytes && seconds && seconds > 0 ? (bytes * (1 + Math.max(1, destinations))) / seconds : 0;
-  if (!size || !size.capacity || !replay) return { fit: 'unknown', replay };
-  const busy = load ? load.inRate + load.outRate : 0;
-  const share = (busy + replay) / size.capacity;
+  const ingest = !!size?.ingestLimit;
+  const basis = ingest ? 'ingest' : 'throughput';
+  const replay = bytes && seconds && seconds > 0 ? (bytes * (ingest ? 1 : 1 + Math.max(1, destinations))) / seconds : 0;
+  const limit = ingest ? size!.ingestLimit! : size?.capacity;
+  if (!size || !size.capacity || !limit || !replay) return { fit: 'unknown', replay, basis };
+  const busy = load ? (ingest ? load.inRate : load.inRate + load.outRate) : 0;
+  const share = (busy + replay) / limit;
   const fit: Fit = share > 1 ? 'over' : share > FIT_TIGHT ? 'tight' : 'fits';
-  if (fit === 'fits') return { fit, replay, share };
+  if (fit === 'fits') return { fit, replay, share, basis };
   // Each parallel search adds about replay / concurrency; keep busy + n × that under FIT_TIGHT.
-  const room = Math.max(0, size.capacity * FIT_TIGHT - busy);
+  const room = Math.max(0, limit * FIT_TIGHT - busy);
   const suggested = Math.max(1, Math.min(concurrency - 1, Math.floor(room / (replay / Math.max(1, concurrency)))));
-  return { fit, replay, share, suggested: concurrency > 1 ? suggested : undefined };
+  const nextRate = ingest ? MANAGED_RATES.find((r) => r > (size.estimatedIngestRate ?? 0) && (busy + replay) / ingestOf(r) <= FIT_TIGHT) : undefined;
+  return { fit, replay, share, basis, suggested: concurrency > 1 ? suggested : undefined, nextRate };
+}
+
+/** A group's size in words: "12 MB/s (1.0 TB a day) of ingest" or "33 MB/s (2.9 TB a day) in and out". */
+export function sizeText(size: GroupSize): string {
+  return size.ingestLimit ? `${fmtRate(size.ingestLimit)} of ingest` : `${fmtRate(size.capacity)} in and out`;
 }
 
 /** One sentence per fit, for New run and the run page. */
 export function fitText(group: string, size: GroupSize | undefined, f: StreamFit, concurrency: number): string {
   if (!size) return `The app could not read Worker Group ${group}'s size, so it can't tell whether this replay fits.`;
   if (!size.capacity) return `Worker Group ${group} has no connected Workers right now, so nothing would be received.`;
-  if (f.fit === 'unknown') return `Worker Group ${group} handles about ${fmtRate(size.capacity)} in and out. Run Test query or Recommended chunks to compare this replay with it.`;
+  if (f.fit === 'unknown') return `Worker Group ${group} handles about ${sizeText(size)}. Run Test query or Recommended chunks to compare this replay with it.`;
   const pct = `${Math.round((f.share ?? 0) * 100)}%`;
-  if (f.fit === 'fits') return `This replay adds about ${fmtRate(f.replay)} in and out, ${pct} of what ${group} handles with today's load.`;
+  const adds = `This replay adds about ${fmtRate(f.replay)} ${f.basis === 'ingest' ? 'of ingest' : 'in and out'}, ${pct} of what ${group} handles with today's load`;
+  if (f.fit === 'fits') return `${adds}.`;
   const slow = f.suggested ? ` ${f.suggested} at a time keeps it under ${Math.round(FIT_TIGHT * 100)}%.` : '';
-  if (f.fit === 'tight') return `This replay adds about ${fmtRate(f.replay)} in and out, ${pct} of what ${group} handles with today's load, so live data may slow while it runs.${slow}`;
-  return `At ${concurrency} at a time this replay needs about ${pct} of what ${group} handles with today's load. The run slows down when Stream backs up, so it takes longer than planned and live data in ${group} slows too.${slow}`;
+  const bigger = f.nextRate ? ` The ${fmtRate(ingestOf(f.nextRate))} size would fit.` : '';
+  if (f.fit === 'tight') return `${adds}, so live data may slow while it runs.${slow}${bigger}`;
+  return `At ${concurrency} at a time this replay needs about ${pct} of what ${group} handles with today's load. The run slows down when Stream backs up, so it takes longer than planned and live data in ${group} slows too.${slow}${bigger}`;
 }
 
 // ---- Engine: the Stream pressure check -----------------------------------------------------------
@@ -180,7 +216,7 @@ export async function trackStreamPressure(run: Run, now: number, api: LoadApi, i
     if (first) baseline.push(...load.outputs.filter((o) => o.blocked > 0 || o.health >= 2).map((o) => `${g.group}/${o.id}`));
     const p = pressured(load, g.outputs, (w.baseline ?? baseline).filter((b) => b.startsWith(`${g.group}/`)).map((b) => b.slice(g.group.length + 1)));
     if (p.names.length) hit.push(`Destination ${p.names.join(', ')} in ${g.group}`);
-    if (p.source) hit.push(`the Cribl HTTP Source in ${g.group}`);
+    if (p.source && g.http) hit.push(`the Cribl HTTP Source in ${g.group}`);
   }
   if (first) w.baseline = baseline;
   const max = run.config.concurrency;
@@ -191,7 +227,8 @@ export async function trackStreamPressure(run: Run, now: number, api: LoadApi, i
     const next = Math.max(1, from - (w.limit === undefined && from < max ? 0 : 1));
     if (w.limit === undefined || next < w.limit) {
       w.limit = next;
-      notes.push({ level: 'warn', message: `Stream is backing up (${w.reason}), so the run is running at most ${next} ${next === 1 ? 'search' : 'searches'} at a time to keep live data flowing. It raises it again when Stream catches up.` });
+      const what = run.config.delivery === 'collect' ? (next === 1 ? 'Collector run' : 'Collector runs') : next === 1 ? 'search' : 'searches';
+      notes.push({ level: 'warn', message: `Stream is backing up (${w.reason}), so the run is running at most ${next} ${what} at a time to keep live data flowing. It raises it again when Stream catches up.` });
     }
     return notes;
   }

@@ -5,14 +5,14 @@ import { defaultRange, type RunTemplate } from '../../shared/templates';
 import { DEDICATED, GENERIC } from '../../shared/vendors';
 import type { ExportKind, HistorySource, Run, RunConfig } from '../../shared/types';
 
-export type TemplateId = 'backfill' | 'stage' | 'migrate' | 'splunk' | 'exabeam' | 'grafana' | 'elastic' | 'datadog' | 'databricks' | 'xsiam' | 'api' | 'repartition' | 'export-lake' | 'summarize' | 'search';
+export type TemplateId = 'replay' | 'backfill' | 'stage' | 'migrate' | 'splunk' | 'exabeam' | 'grafana' | 'elastic' | 'datadog' | 'databricks' | 'xsiam' | 'api' | 'repartition' | 'export-lake' | 'summarize' | 'search';
 
 export interface Template {
   id: TemplateId;
   title: string;
   description: string;
   /** What the New run page pre-selects. */
-  delivery: 'direct' | 'lake' | 'search' | 'export-lake' | 'export-search';
+  delivery: 'collect' | 'direct' | 'lake' | 'search' | 'export-lake' | 'export-search';
   query?: string;
   /** Migrate from another tool: the tool (shared/vendors.ts), or 'api' for any API. */
   vendor?: string;
@@ -21,7 +21,8 @@ export interface Template {
 }
 
 export const TEMPLATES: Template[] = [
-  { id: 'backfill', title: 'Replay to Stream', description: 'Replay a long time range into a Stream Worker Group and on to its Destinations (Lake, Lakehouse or any other). Checks the group has room first and slows down when Stream backs up, so live data keeps flowing.', delivery: 'direct' },
+  { id: 'replay', title: 'Stream Replay', description: 'Replay archived data from S3 or a Cribl Lake dataset with a Collector in Cribl Stream, one chunk of time per Collector run, to any Destination (Lake, Lakehouse, a SIEM). No search runs. Checks the Worker Group has room and slows down when Stream backs up.', delivery: 'collect' },
+  { id: 'backfill', title: 'Send to Stream', description: 'Search a long time range, filter or reshape it, and send what matches into a Stream Worker Group and on to its Destinations. Checks the group has room first and slows down when Stream backs up, so live data keeps flowing.', delivery: 'direct' },
   { id: 'stage', title: 'Collect, check, then deliver', description: 'Stage every chunk in Cribl Lake, verify the totals, then deliver once to one or more destinations. No duplicates.', delivery: 'lake' },
   { id: 'migrate', title: 'Migrate to Lakehouse', description: 'Copy a Cribl Lake or S3 dataset into a Lakehouse dataset, chunk by chunk.', delivery: 'export-search' },
   { id: 'splunk', migrate: true, title: 'Migrate from Splunk', description: 'Copy data out of Splunk, chunk by chunk: straight from Splunk Cloud or Splunk Enterprise through Splunk\'s search API (Splunk Cloud archives can be restored first), or from archived buckets on S3. Search head runs are checked against Splunk\'s own counts.', delivery: 'export-lake' },

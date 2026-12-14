@@ -153,17 +153,19 @@ export function TuningDiagram() {
 }
 
 /**
- * Stream Replay: the run's searches send to a Worker Group that routes to Lake, Lakehouse and a
- * SIEM. When a Destination backs up, the run drops to one fewer search at a time, then adds one back
- * once Stream catches up (shared/streamLoad.ts).
+ * Stream to Lake, Lakehouse and a SIEM, and slowing down when a Destination backs up
+ * (shared/streamLoad.ts). `collector`: Stream Replay, where the app starts Collector runs in the
+ * group and the Collector reads the archive; otherwise Send to Stream, where searches send to the
+ * group's Cribl HTTP Source and a Route.
  */
-export function StreamReplayDiagram() {
+export function StreamReplayDiagram({ collector = false }: { collector?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const clock = useFlowClock(ref, 12000, 0.1);
   const t = clock.t;
   const lanes = t < 0.25 ? 4 : t < 0.42 ? 3 : t < 0.65 ? 2 : t < 0.82 ? 3 : 4;
   const busy = t >= 0.18 && t < 0.6;
-  const note = busy ? 'SIEM backs up: one fewer search' : t >= 0.6 && lanes < 4 ? 'Stream caught up: one more after 6 min' : 'Stream has room: full speed';
+  const unit = collector ? 'Collector run' : 'search';
+  const note = busy ? `SIEM backs up: one fewer ${unit}` : t >= 0.6 && lanes < 4 ? 'Stream caught up: one more after 6 min' : 'Stream has room: full speed';
   const packet = (k: number, x1: number, y1: number, x2: number, y2: number, offset: number, cls: string) => {
     const p = (t * 6 + offset) % 1;
     return <circle key={k} className={cls} cx={lerp(x1, x2, p)} cy={lerp(y1, y2, p)} r={5} />;
@@ -171,32 +173,48 @@ export function StreamReplayDiagram() {
   const dests = [{ n: 'Lake', y: 56 }, { n: 'Lakehouse', y: 116 }, { n: 'SIEM', y: 176 }];
   return (
     <div ref={ref}>
-      <Frame clock={clock} title="Stream Replay: check the room, then slow down when Stream backs up"
-        desc="Before the run, New run compares the replay's rate with the Worker Group's size (480 GB a day in and out per ARM Worker Process, 200 per x86) and its last 15 minutes of load, and offers fewer searches at a time when it won't fit. While the run sends, it reads the group's metrics every 2 minutes: when a Destination it sends to, or the Cribl HTTP Source, backs up, it runs one fewer search at a time; after 6 minutes clear it adds one back. Live data in the group keeps flowing.">
-        <svg viewBox="0 0 1000 284" className="flow-svg concept-svg" role="img" aria-label={`Search Splitter sends ${lanes} searches at a time to a Stream Worker Group that routes to Lake, Lakehouse and a SIEM. ${note}.`}>
+      <Frame clock={clock} title={collector ? 'Stream Replay: a Collector per chunk, slowing down when Stream backs up' : 'Send to Stream: check the room, then slow down when Stream backs up'}
+        desc={collector
+          ? "The app starts one Collector run in the Worker Group per chunk, each over its own window. The Collector reads the archive (S3, Cribl Lake or any saved Collector's source) and the group sends the events to the Destination you chose, or through its Routes. While the run goes, it reads the group's metrics every 2 minutes: when a Destination it sends to backs up, it runs one fewer Collector at a time; after 6 minutes clear it adds one back. Live data in the group keeps flowing."
+          : "Before the run, New run compares the replay's rate with the Worker Group's size (a Cribl-managed group by its ingest a day; a hybrid group by 480 GB a day in and out per ARM Worker Process, 200 per x86) and its last 15 minutes of load, and offers fewer searches at a time when it won't fit. While the run sends, it reads the group's metrics every 2 minutes: when a Destination it sends to, or the Cribl HTTP Source, backs up, it runs one fewer search at a time; after 6 minutes clear it adds one back. Live data in the group keeps flowing."}>
+        <svg viewBox="0 0 1000 284" className="flow-svg concept-svg" role="img" aria-label={collector
+          ? `Search Splitter starts ${lanes} Collector runs at a time in a Stream Worker Group; the Collector reads the archive and the group sends to Lake, Lakehouse and a SIEM. ${note}.`
+          : `Search Splitter sends ${lanes} searches at a time to a Stream Worker Group that routes to Lake, Lakehouse and a SIEM. ${note}.`}>
           <rect className="cc-exec" x={20} y={86} width={170} height={90} rx={10} />
           <text className="flow-small" x={105} y={114} textAnchor="middle">Search Splitter</text>
           <text className="flow-metric" x={105} y={148} textAnchor="middle">{lanes}</text>
-          <text className="flow-small flow-subtle" x={105} y={166} textAnchor="middle">searches at a time</text>
+          <text className="flow-small flow-subtle" x={105} y={166} textAnchor="middle">{collector ? 'Collector runs at a time' : 'searches at a time'}</text>
           {[0, 1, 2, 3].map((i) => {
             const y = 96 + i * 22;
             const on = i < lanes;
             return (
               <g key={i} style={{ opacity: on ? 1 : 0.2 }}>
                 <line className="flow-line" x1={190} y1={y} x2={300} y2={131} />
-                {on && packet(i, 190, y, 300, 131, i * 0.25, 'cc-packet-fast')}
+                {on && !collector && packet(i, 190, y, 300, 131, i * 0.25, 'cc-packet-fast')}
               </g>
             );
           })}
           <rect className="cc-stream" x={300} y={30} width={300} height={200} rx={12} />
           <text className="flow-head-text" x={450} y={56} textAnchor="middle">Stream Worker Group</text>
           <rect className="flow-pill" x={320} y={110} width={120} height={42} rx={8} />
-          <text className="flow-small" x={380} y={130} textAnchor="middle">Cribl HTTP</text>
-          <text className="flow-small" x={380} y={145} textAnchor="middle">Source</text>
+          <text className="flow-small" x={380} y={collector ? 136 : 130} textAnchor="middle">{collector ? 'Collector' : 'Cribl HTTP'}</text>
+          {!collector && <text className="flow-small" x={380} y={145} textAnchor="middle">Source</text>}
           <line className="flow-line" x1={440} y1={131} x2={480} y2={131} markerEnd="url(#sr-arrow)" />
           <rect className="flow-pill" x={480} y={110} width={100} height={42} rx={8} />
-          <text className="flow-small" x={530} y={136} textAnchor="middle">Route</text>
-          <text className="flow-small flow-subtle" x={450} y={196} textAnchor="middle">size and load checked before the run</text>
+          <text className="flow-small" x={530} y={collector ? 130 : 136} textAnchor="middle">{collector ? 'Destination' : 'Route'}</text>
+          {collector && <text className="flow-small" x={530} y={145} textAnchor="middle">or Routes</text>}
+          {collector ? (
+            <>
+              <rect className="cc-exec" x={320} y={176} width={120} height={40} rx={8} />
+              <text className="flow-small" x={380} y={194} textAnchor="middle">Archive</text>
+              <text className="flow-small flow-subtle" x={380} y={208} textAnchor="middle">S3, Cribl Lake…</text>
+              <line className="flow-line" x1={380} y1={176} x2={380} y2={152} markerEnd="url(#sr-arrow)" />
+              {packet(20, 380, 176, 380, 152, 0, 'cc-packet-fast')}
+              <text className="flow-small flow-subtle" x={520} y={200} textAnchor="middle">one window per run</text>
+            </>
+          ) : (
+            <text className="flow-small flow-subtle" x={450} y={196} textAnchor="middle">size and load checked before the run</text>
+          )}
           {dests.map((d, i) => {
             const hot = busy && d.n === 'SIEM';
             return (

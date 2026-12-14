@@ -1,3 +1,4 @@
+import { collectText } from '../../../shared/collect';
 import { describeDestination, routedText, runDestinations } from '../../../shared/deliver';
 import type { Key } from 'react-aria-components';
 import {
@@ -151,9 +152,10 @@ export function ChunkOptionsTable({ options, selected, onUse }: { options: Chunk
   );
 }
 
-export type DeliveryChoice = 'direct' | 'lake' | 'search' | 'export-lake' | 'export-search';
+export type DeliveryChoice = 'collect' | 'direct' | 'lake' | 'search' | 'export-lake' | 'export-search';
 
 export const DELIVERY_LABEL: Record<DeliveryChoice, string> = {
+  collect: 'Stream Replay',
   direct: 'Direct to Stream',
   lake: 'Lake cache, then Stream',
   search: 'Search only',
@@ -163,6 +165,8 @@ export const DELIVERY_LABEL: Record<DeliveryChoice, string> = {
 
 export function destinationText(c: RunConfig): string {
   switch (c.delivery) {
+    case 'collect':
+      return collectText(c.collect);
     case 'search':
       return 'Cribl Search history';
     case 'direct':

@@ -17,7 +17,7 @@ const NAMED_DATASETS = 3;
 
 /**
  * What the run does and what it reads: the goal's title, then the datasets chosen (up to three, then
- * "and_N_more"), e.g. Replay_to_Stream_firewall_logs. Either alone when there is only one;
+ * "and_N_more"), e.g. Stream_Replay_firewall_logs. Either alone when there is only one;
  * Search_Splitter when there is neither.
  */
 export function defaultRunBase(goalTitle: string | undefined, datasets: readonly string[]): string {

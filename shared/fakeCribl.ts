@@ -66,6 +66,17 @@ export interface FakeStreamGroup {
   /** configVersion keeps reporting the previous version for this many polls after a deploy. */
   deployLag: number;
   lagPolls: number;
+  /** Stream Replay: saved jobs (Collectors) and Collector job runs. */
+  savedJobs: Map<string, Record<string, any>>;
+  collectRuns: Map<string, FakeCollectRun>;
+}
+
+export interface FakeCollectRun {
+  id: string;
+  body: Record<string, any>;
+  polls: number;
+  state: string;
+  plan: { polls: number; final: 'finished' | 'failed'; failedTasks?: number; events: number; bytes: number };
 }
 
 export function newStreamGroup(): FakeStreamGroup {
@@ -96,8 +107,13 @@ export function newStreamGroup(): FakeStreamGroup {
     previous: '1cce210',
     deployLag: 0,
     lagPolls: 0,
+    savedJobs: new Map([['Windows', { id: 'Windows', type: 'collection', ttl: '4h', collector: { type: 'cribl_lake', conf: { storageLocationId: 'cribl_lake', dataset: 'windows_xml' }, destructive: false }, input: { type: 'collection', sendToRoutes: true }, history: [{ id: 'old' }] }]]),
+    collectRuns: new Map(),
   };
 }
+
+/** A commit of the app's own Collector only (Stream Replay), which the engine may commit and deploy. */
+const onlyJobs = (files: unknown) => Array.isArray(files) && files.length > 0 && files.every((f) => /\/jobs\.yml$/.test(String(f)));
 
 export class FakeCribl {
   /** Orders commits across groups, for the git log dates. */
@@ -136,7 +152,7 @@ export class FakeCribl {
     const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } });
     const files: string[] = b.files ?? [...g.pending];
     // Like Cribl's git: a path that is neither a config file nor changed fails the whole commit.
-    const bad = files.find((f) => !g.pending.has(f) && !/^groups\/[^/]+\/local\/cribl\/(pipelines\/route\.yml|outputs\.yml|inputs\.yml|pipelines\/[^/]+\/conf\.yml)$/.test(f));
+    const bad = files.find((f) => !g.pending.has(f) && !/^groups\/[^/]+\/local\/cribl\/(pipelines\/route\.yml|outputs\.yml|inputs\.yml|jobs\.yml|pipelines\/[^/]+\/conf\.yml)$/.test(f));
     if (bad) return new Response(JSON.stringify({ status: 'error', message: `fatal: pathspec '${bad}' did not match any files` }), { status: 500, headers: { 'content-type': 'application/json' } });
     const touched = files.filter((f) => g.pending.has(f));
     if (!touched.length) return json({ count: 1, items: [{ commit: '', files: {} }] });
@@ -163,6 +179,10 @@ export class FakeCribl {
   calls: string[] = [];
   /** Respond 429 to the next N job creations. */
   throttleNext = 0;
+  /** Stream Replay: 429 to the next N Collector runs; how each Collector run goes. */
+  collectThrottleNext = 0;
+  collectSeq = 0;
+  collectPlanner?: (body: Record<string, any>) => FakeCollectRun['plan'];
   /** Stream Replay: each group's Workers and load (shared/streamLoad.ts). `pressure` lists Destination
    * ids that report backpressure; `metricsStatus` answers the metrics query with that status instead. */
   streamWorkers: Record<string, Array<{ processes: number; arm: boolean }>> = { default: [{ processes: 3, arm: true }, { processes: 3, arm: true }], prod: [{ processes: 4, arm: false }] };
@@ -246,6 +266,10 @@ export class FakeCribl {
     const om = rest.match(/^\/system\/outputs\/([^/]+)$/);
     if (om && !APP_ID.test(decodeURIComponent(om[1]))) return `${method === 'DELETE' ? 'deleted' : 'changed'} Destination ${decodeURIComponent(om[1])}`;
     if (rest === '/routes/default' && method === 'PATCH' && otherRoutes(parsed()) !== otherRoutes(g.routes)) return "changed another Route's content or order";
+    // Stream Replay: the app saves only its own Collectors (search_splitter_…), and never with keys.
+    const lj = rest === '/lib/jobs' ? String(parsed().id) : rest.match(/^\/lib\/jobs\/([^/]+)$/)?.[1];
+    if (lj !== undefined && method !== 'GET' && !String(decodeURIComponent(lj)).startsWith('search_splitter_')) return `changed Collector ${lj}`;
+    if (lj !== undefined && /secret|accessKey|awsApiKey/i.test(body ?? '')) return 'saved a Collector with credentials';
     return undefined;
   }
 
@@ -517,6 +541,51 @@ export class FakeCribl {
           return json({ count: 1, items: [g.inputs.get(id)] });
         }
       }
+      // Stream Replay: saved Collectors and Collector job runs.
+      if (rest === '/lib/jobs' && method === 'GET') return json({ count: g.savedJobs.size, items: [...g.savedJobs.values()] });
+      if (rest === '/lib/jobs' && method === 'POST') {
+        const j = JSON.parse(body ?? '{}');
+        if (g.savedJobs.has(j.id)) return json({ status: 'error', message: `Job ${j.id} already exists` }, 409);
+        g.savedJobs.set(j.id, j);
+        g.pending.add(`${dir}/jobs.yml`);
+        return json({ count: 1, items: [j] });
+      }
+      const lj = rest.match(/^\/lib\/jobs\/([^/]+)$/);
+      if (lj) {
+        const id = decodeURIComponent(lj[1]);
+        if (!g.savedJobs.has(id)) return json({ status: 'error', message: 'not found' }, 404);
+        if (method === 'PATCH') {
+          g.savedJobs.set(id, JSON.parse(body ?? '{}'));
+          g.pending.add(`${dir}/jobs.yml`);
+        }
+        return json({ count: 1, items: [g.savedJobs.get(id)] });
+      }
+      if (rest === '/jobs' && method === 'POST') {
+        if (this.collectThrottleNext > 0) {
+          this.collectThrottleNext--;
+          return json({ status: 'error', message: 'Job concurrency limit reached' }, 429);
+        }
+        const b = JSON.parse(body ?? '{}');
+        if (b.run?.mode !== 'run' || typeof b.run?.earliest !== 'number' || typeof b.run?.latest !== 'number') return json({ status: 'error', message: 'fake: expected run mode with an absolute range' }, 400);
+        const id = `${Math.floor(this.clock / 1)}.${++this.collectSeq}.adhoc.${b.id ?? 'job'}`;
+        const plan = this.collectPlanner?.(b) ?? { polls: 1, final: 'finished' as const, events: 100, bytes: 50_000 };
+        g.collectRuns.set(id, { id, body: b, polls: 0, state: 'pending', plan });
+        return json({ count: 1, items: [id] });
+      }
+      const cj = rest.match(/^\/jobs\/([^/]+)(\/cancel|\/errors)?$/);
+      if (cj) {
+        const r = g.collectRuns.get(decodeURIComponent(cj[1]));
+        if (!r) return json({ status: 'error', message: 'Job not found' }, 404);
+        if (cj[2] === '/cancel' && method === 'POST') {
+          r.state = 'cancelled';
+          return json({ count: 1, items: [r.id] });
+        }
+        if (cj[2] === '/errors') return json({ count: 1, items: r.plan.final === 'failed' ? [{ taskId: 't1', timestamp: 0, error: { message: 'fake: AccessDenied reading the bucket' } }] : [] });
+        if (!['cancelled', 'finished', 'failed'].includes(r.state)) r.state = ++r.polls > r.plan.polls ? r.plan.final : 'running';
+        const done = r.state === 'finished' || r.state === 'failed';
+        const failed = r.plan.final === 'failed' ? (r.plan.failedTasks ?? 1) : 0;
+        return json({ count: 1, items: [{ id: r.id, args: r.body, status: { state: r.state }, stats: { tasks: { finished: done ? 2 - (done ? failed : 0) : 0, failed: done ? failed : 0, cancelled: 0, orphaned: 0, inFlight: done ? 0 : 2, count: 2 }, discoveryComplete: 1, ...(done ? { collectedEvents: r.plan.events, collectedBytes: r.plan.bytes } : {}), state: {} } }] });
+      }
       if (rest === '/system/outputs' && method === 'GET') return json({ count: g.outputs.size, items: [...g.outputs.values()].map((o) => ({ ...o, status: {} })) });
       if (rest === '/system/outputs' && method === 'POST') {
         const o = JSON.parse(body ?? '{}');
@@ -560,7 +629,7 @@ export class FakeCribl {
       if (rest === '/version' && method === 'GET') return json({ count: 0, items: this.groupLog(g) });
       if (rest === '/version/status' && method === 'GET') return json({ count: 1, items: [{ modified: [...g.pending], created: [], deleted: [], not_added: [], conflicted: [], renamed: [], staged: [], files: [] }] });
       if (rest === '/version/commit' && method === 'POST') {
-        if (!this.userApproved) GUARD_VIOLATIONS.push(`${method} ${path}: the engine must never commit (only a person, after review)`);
+        if (!this.userApproved && !onlyJobs(JSON.parse(body ?? '{}').files)) GUARD_VIOLATIONS.push(`${method} ${path}: the engine must never commit (only a person, after review)`);
         const b = JSON.parse(body ?? '{}');
         // Like Cribl: effective commits need the group named in the body.
         if (b.effective && !b.group) return json({ status: 'error', message: '"effective" param must be used with "group"' }, 400);
@@ -573,7 +642,7 @@ export class FakeCribl {
       return json({ count: 0, items: [...all, ...initial].sort((a, b) => b.at - a.at).map((x) => ({ ...x.e, refs: '' })) });
     }
     if (path === '/version/commit' && method === 'POST') {
-      if (!this.userApproved) GUARD_VIOLATIONS.push(`${method} ${path}: the engine must never commit (only a person, after review)`);
+      if (!this.userApproved && !onlyJobs(JSON.parse(body ?? '{}').files)) GUARD_VIOLATIONS.push(`${method} ${path}: the engine must never commit (only a person, after review)`);
       const b = JSON.parse(body ?? '{}');
       if (b.effective && !b.group) return json({ status: 'error', message: '"effective" param must be used with "group"' }, 400);
       const g = this.stream.get(String(b.group));
@@ -585,8 +654,10 @@ export class FakeCribl {
       const g = this.stream.get(decodeURIComponent(dg[1]));
       if (!g) return json({ message: 'no such group' }, 404);
       if (dg[2] === 'deploy' && (method === 'POST' || method === 'PATCH')) {
-        if (!this.userApproved) GUARD_VIOLATIONS.push(`${method} ${path}: the engine must never deploy (only a person, after review)`);
         const v = JSON.parse(body ?? '{}').version;
+        // Stream Replay may deploy exactly the commit of its own Collector (confirmed at Start in New run).
+        const jobsCommit = g.commits.find((c) => c.commit === v && onlyJobs(c.files));
+        if (!this.userApproved && !jobsCommit) GUARD_VIOLATIONS.push(`${method} ${path}: the engine must never deploy (only a person, after review)`);
         g.deploys.push({ version: v, method });
         g.deployed = v;
         g.lagPolls = g.deployLag;

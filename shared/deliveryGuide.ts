@@ -2,7 +2,7 @@
 // New run's goals and its Delivery choice all show the same text, so the screens explain the
 // options the same way (and Help can say the same).
 
-export type DeliveryKey = 'direct' | 'lake' | 'export-lake' | 'export-search' | 'search';
+export type DeliveryKey = 'collect' | 'direct' | 'lake' | 'export-lake' | 'export-search' | 'search';
 
 export interface DeliveryGuide {
   label: string;
@@ -18,9 +18,17 @@ export interface DeliveryGuide {
   after: string;
 }
 
-export const DELIVERY_ORDER: DeliveryKey[] = ['lake', 'direct', 'export-lake', 'export-search', 'search'];
+export const DELIVERY_ORDER: DeliveryKey[] = ['lake', 'direct', 'collect', 'export-lake', 'export-search', 'search'];
 
 export const DELIVERY_GUIDE: Record<DeliveryKey, DeliveryGuide> = {
+  collect: {
+    label: 'Stream Replay',
+    bestFor: 'Replay S3 or Lake through Stream',
+    what: 'A Collector in Cribl Stream reads the data straight from S3 or a Cribl Lake dataset, one chunk of time per Collector run, and sends it through the Worker Group to a Destination you pick or by its Routes. No search runs.',
+    why: 'To replay archived data into a SIEM, Lake, Lakehouse or any other Destination, using Stream’s own Collectors, at a pace the Worker Group can take. Each chunk is a separate Collector run, so a failed one can be run again on its own.',
+    watch: 'When the app saves a Collector for you it commits only that change and deploys the Worker Group, after you confirm at Start; it refuses if the group has someone else’s changes waiting. A chunk that fails part-way may have sent some events, so it is not re-run on its own. S3 Collectors use the Workers’ IAM role or a role to assume, never keys.',
+    after: 'The events in their Destination. The Collector stays in the Worker Group for later runs.',
+  },
   direct: {
     label: 'Direct to Stream',
     bestFor: 'Fastest replay into Stream',

@@ -149,6 +149,8 @@ describe.skipIf(!live)(`live Stream Replay: Worker Group ${GROUP} size and load 
     expect(size?.workers).toBeGreaterThan(0);
     expect(size?.processes).toBeGreaterThanOrEqual(size?.workers ?? 0);
     expect(size?.capacity).toBeGreaterThan(0);
+    // A Cribl-managed group is sized by ingest: estimatedIngestRate GB a day.
+    if (size?.managed) expect(size.ingestLimit).toBeCloseTo(((size.estimatedIngestRate ?? 0) * 1e9) / 86_400, 0);
     const load = await c.api.streamGroupLoad(GROUP, 900);
     log('streamGroupLoad', { inRate: Math.round(load.inRate), outRate: Math.round(load.outRate), outputs: load.outputs.length, unhealthy: load.outputs.filter((o) => o.health > 0).map((o) => `${o.id}:${o.health}`), source: load.source });
     expect(load.outputs.length).toBeGreaterThan(0);

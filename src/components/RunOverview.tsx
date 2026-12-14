@@ -1,7 +1,7 @@
 import { latestActivity } from '../lib/activity';
 import { Alert, Button, Card, Pill, Progress, Text } from '@capra/core';
 import { useMemo, type ReactNode } from 'react';
-import { flowLabels, modelFromRun, STEP_TITLE, type FlowStepId, type FlowStepState } from '../../shared/flowModel';
+import { flowLabels, methodOf, modelFromRun, stepTitle, type FlowStepId, type FlowStepState } from '../../shared/flowModel';
 import { alertEvents } from '../../shared/notify';
 import { leafChunks } from '../../shared/chunking';
 import { waitProgress } from '../../shared/progress';
@@ -139,7 +139,7 @@ export default function RunOverview({ run, next, onOpen }: { run: Run; next: Nex
       else if (c.send === 'completed') extra.push(run.config.lake?.deleteAfterSend ? 'Deleting the cache' : 'Cache kept');
     }
     const state = v?.worse && (st.state === 'done' || st.state === 'idle') ? v.worse : st.state;
-    return { id: s, n: i + 1, title: STEP_TITLE[s], state, progress: st.state === 'skipped' ? undefined : st.progress, lines: [st.detail, ...extra, ...(v?.lines.filter((l) => l !== st.detail) ?? [])], open: STEP_OPEN[s] };
+    return { id: s, n: i + 1, title: stepTitle(s, methodOf(run.config)), state, progress: st.state === 'skipped' ? undefined : st.progress, lines: [st.detail, ...extra, ...(v?.lines.filter((l) => l !== st.detail) ?? [])], open: STEP_OPEN[s] };
   });
   for (const t of [streamTile(run), activityTile(run)]) if (t) tiles.push(t);
   tiles[4] = { ...tiles[4], open: run.cache ? 'cache' : run.config.delivery === 'search' ? 'results' : 'chunks' };

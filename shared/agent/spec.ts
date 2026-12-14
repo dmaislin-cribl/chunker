@@ -12,10 +12,10 @@ import { cacheDatasetId } from '../runs.js';
 import { DEFAULT_TAG_FIELD } from '../tags.js';
 import { splunkRunQuery, type SplunkConfig } from '../splunk.js';
 import type { VendorConfig } from '../vendors.js';
-import { ENGINE_SIZES, type CacheDestination, type EngineSize, type EventTimeUnit, type ExtraField, type LakeFormat, type LakeSearchVersion, type RunConfig, type Settings, type StreamRouting, type TimeZoneMode } from '../types.js';
+import { ENGINE_SIZES, type CacheDestination, type CollectConfig, type EngineSize, type EventTimeUnit, type ExtraField, type LakeFormat, type LakeSearchVersion, type RunConfig, type Settings, type StreamRouting, type TimeZoneMode } from '../types.js';
 
-export type SpecDelivery = 'search' | 'direct' | 'lake' | 'export-lake' | 'export-search';
-export const SPEC_DELIVERIES: SpecDelivery[] = ['search', 'direct', 'lake', 'export-lake', 'export-search'];
+export type SpecDelivery = 'search' | 'direct' | 'lake' | 'export-lake' | 'export-search' | 'collect';
+export const SPEC_DELIVERIES: SpecDelivery[] = ['search', 'direct', 'lake', 'export-lake', 'export-search', 'collect'];
 
 export interface SpecDestination {
   kind: 'stream' | 'lake' | 'search';
@@ -113,6 +113,8 @@ export interface RunSpec {
   earliest: string | number;
   latest?: string | number;
   delivery?: SpecDelivery;
+  /** collect (Stream Replay): the Worker Group, the Collector source and where Stream sends. No query. */
+  collect?: CollectConfig;
   /** Chunk size such as `15m`, `1h`, `1d`. Leave out to use the recommended size. */
   chunk?: string;
   /** Size chunks for about this many events each (needs an estimate). */
@@ -264,6 +266,7 @@ export function configFromSpec(spec: RunSpec, settings: Settings, opts: { runId:
   if (errors.length) return { errors };
 
   const sends = delivery === 'direct' || delivery === 'lake';
+  const collecting = delivery === 'collect';
   const group = spec.sendUrl ? CUSTOM_URL_GROUP : spec.sendGroup ?? settings.sendGroup;
   const exportKind = delivery === 'export-lake' ? 'lake' : delivery === 'export-search' ? 'search' : undefined;
   const tee = spec.tee ?? true;
@@ -285,7 +288,8 @@ export function configFromSpec(spec: RunSpec, settings: Settings, opts: { runId:
 
   const config: RunConfig = {
     name: spec.name?.trim() || `Run ${new Date(opts.nowSec * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`,
-    query: spec.splunk ? splunkRunQuery(spec.splunk) : spec.query ?? '',
+    query: collecting ? '' : spec.splunk ? splunkRunQuery(spec.splunk) : spec.query ?? '',
+    ...(collecting ? { collect: spec.collect } : {}),
     ...(spec.splunk ? { splunk: spec.splunk } : {}),
     ...(spec.vendor ? { vendor: spec.vendor } : {}),
     earliest: earliest!,
@@ -294,7 +298,7 @@ export function configFromSpec(spec: RunSpec, settings: Settings, opts: { runId:
     chunkLabel: chunkLabel(size!.amount, size!.unit),
     order: spec.order ?? 'oldest',
     concurrency: spec.concurrency ?? settings.defaultConcurrency,
-    delivery: sends ? delivery : exportKind ? 'export' : 'search',
+    delivery: collecting ? 'collect' : sends ? delivery : exportKind ? 'export' : 'search',
     send: sends && !(delivery === 'lake' && spec.destinations?.length) ? { group, url: group === CUSTOM_URL_GROUP ? spec.sendUrl?.trim() : undefined, tee, routing: delivery === 'direct' ? routingFromSpec(spec) : undefined } : undefined,
     export: exportKind
       ? {
@@ -330,20 +334,20 @@ export function configFromSpec(spec: RunSpec, settings: Settings, opts: { runId:
     retries: spec.retries ?? settings.retries,
     jobTimeoutMinutes: spec.timeoutMinutes ?? settings.jobTimeoutMinutes,
     timeZone: spec.timeZone ?? settings.defaultTimeZone,
-    extraFields: (spec.extraFields ?? []).filter((f) => f?.name?.trim()),
-    tags: spec.tags?.length ? { field: DEFAULT_TAG_FIELD, templates: spec.tags, values: [] } : undefined,
-    eventTime: spec.eventTimeField?.trim() ? { field: spec.eventTimeField.trim(), unit: spec.eventTimeUnit ?? 'auto' } : undefined,
+    extraFields: collecting ? [] : (spec.extraFields ?? []).filter((f) => f?.name?.trim()),
+    tags: !collecting && spec.tags?.length ? { field: DEFAULT_TAG_FIELD, templates: spec.tags, values: [] } : undefined,
+    eventTime: !collecting && spec.eventTimeField?.trim() ? { field: spec.eventTimeField.trim(), unit: spec.eventTimeUnit ?? 'auto' } : undefined,
     maxResults: spec.maxResults,
     ...(spec.sourceLimit && spec.sourceLimit > 0 && spec.splunk?.mode !== 'paged' ? { sourceLimit: Math.round(spec.sourceLimit) } : {}),
     targetEvents: spec.chunk ? undefined : spec.targetEvents,
     adaptive: spec.adaptive ?? true,
-    stallMinutes: (spec.stallMinutes ?? DEFAULT_STALL_MINUTES) || undefined,
+    stallMinutes: collecting ? undefined : (spec.stallMinutes ?? DEFAULT_STALL_MINUTES) || undefined,
     tuneConcurrency: (spec.tuneConcurrency ?? true) || undefined,
     streamPressure: spec.streamPressure === false ? false : undefined,
     launchGapSeconds: (spec.launchGapSeconds ?? DEFAULT_LAUNCH_GAP_SECONDS) || undefined,
     alert,
     stageMessages: spec.stageMessages ?? true,
-    verifyCounts: spec.verifyCounts || undefined,
+    verifyCounts: (!collecting && spec.verifyCounts) || undefined,
     lateRecountMinutes: spec.lateRecountMinutes || undefined,
   };
   if (stagedLakeOutputs(config).length) {

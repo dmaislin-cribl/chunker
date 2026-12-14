@@ -3,6 +3,34 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.53
+
+- **Stream Replay is now a Collector in Cribl Stream.** The **Stream Replay** goal runs no search: each chunk is one
+  run of a Collector in a Worker Group over the chunk's own window, and Stream sends the events on, straight to a
+  Destination you pick (through passthru or a Pipeline) or through the group's Routes.
+  - Read from **a saved Collector** (any type saved in the group; it keeps its own sign-in, and nothing changes in
+    Stream), **a Cribl Lake dataset** (no credentials) or **an S3 bucket** (the Workers' IAM role, or a role to assume;
+    never access keys).
+  - For a Lake dataset or S3 bucket the app saves its own Collector (`search_splitter_lake_<dataset>`,
+    `search_splitter_s3_<bucket_path>`, reused by later runs), **commits only that change and deploys the group** at
+    Start, and waits for the group to run it. It refuses, before writing anything, when the group has someone else's
+    uncommitted Collector changes or committed but undeployed changes.
+  - The Collector job limit is handled like Search throttling; Stop cancels the Collector jobs in Stream; a chunk whose
+    Collector failed after sending some events isn't re-run, one that sent nothing is.
+  - The run page lists each chunk's Collector job and shows the Collector instead of a query; the stage track shows
+    Collector and Run the Collectors; Stream capacity and Slow down when Stream backs up apply to it too.
+  - Ask Billy plans and starts one with `delivery: "collect"`, and `list_stream_destinations` lists a group's saved
+    Collectors.
+  - New grants: `/m/*/lib/jobs` GET, POST; `/m/*/lib/jobs/*` GET, PATCH; `/m/*/jobs` POST; `/m/*/jobs/*` GET;
+    `/m/*/jobs/*/cancel` POST; `/m/*/jobs/*/errors` GET.
+  - Not yet run against a live Worker Group: proven on the in-memory Cribl and in preview mode.
+- **Send to Stream.** The 1.3.52 search-then-send goal (Replay to Stream) is named **Send to Stream** again.
+- **Stream capacity sizes Cribl-managed groups by their size.** A managed group's size is its ingest a day (Cribl's
+  `estimatedIngestRate`: the smallest is about 12 MB/s, the largest about 180 MB/s), so the card and Ask Billy's
+  `stream_capacity` now compare the replay's ingest with that, instead of the in-and-out rule of thumb, which overstated
+  a managed group's room almost threefold. When a managed group is tight, they name the size that would fit. Hybrid
+  groups keep the rule of thumb.
+
 ## 1.3.52
 
 - **Stream Replay.** The **Backfill to Stream** goal is now **Replay to Stream**, and Direct to Stream checks the Worker

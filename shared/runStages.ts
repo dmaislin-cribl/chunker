@@ -5,6 +5,7 @@
 // arrival check, the late recount, cleanup) and drops the ones the run doesn't use, so the stage
 // track under the diagram matches the run exactly. Pure; tested in tests/runStages.test.ts.
 
+import { collectorId } from './collect.js';
 import { arrivalApplies, arrivalState } from './arrival.js';
 import { leafChunks } from './chunking.js';
 import type { FlowStep, FlowStepId, FlowStepState } from './flowModel.js';
@@ -12,7 +13,7 @@ import { confirmSummary } from './alertConfirm.js';
 import { plannedSetups, routedTargets } from './streamRouting.js';
 import type { Run } from './types.js';
 
-export type StageId = 'restore' | 'approval' | 'route' | 'search' | 'check' | 'hold' | 'deliver' | 'arrival' | 'late' | 'notify' | 'cleanup';
+export type StageId = 'restore' | 'approval' | 'collector' | 'route' | 'search' | 'check' | 'hold' | 'deliver' | 'arrival' | 'late' | 'notify' | 'cleanup';
 
 export interface RunStage {
   id: StageId;
@@ -86,10 +87,28 @@ export function runStages(run: Run, steps: Record<FlowStepId, FlowStep>, validat
     });
   }
 
+  // ---- Stream Replay: the Collector, saved, committed and deployed (when the app saves it) before any chunk runs
+  if (cfg.delivery === 'collect') {
+    const c = run.collect;
+    const id = c?.jobId ?? (cfg.collect ? collectorId(cfg.collect.source) : 'the Collector');
+    const g = cfg.collect?.group ?? 'default';
+    const app = cfg.collect?.source.kind !== 'saved';
+    out.push({
+      id: 'collector', title: 'Collector', step: 'data',
+      state: c?.state === 'failed' ? 'error' : c?.state === 'ready' ? 'done' : halted ? 'skipped' : started ? 'active' : 'idle',
+      detail: c?.state === 'failed' ? `Could not set up Collector ${id}: ${c.error ?? 'see Activity'}`
+        : c?.state === 'ready' ? `Collector ${id} ready in ${g}${c.commit ? ` (deployed ${c.commit.slice(0, 7)})` : ''}`
+          : c?.deployedAt ? `Deployed ${g}; waiting for its Workers to run the new version`
+            : app ? `Saves Collector ${id} in ${g}, commits only it and deploys ${g}` : `Checks Collector ${id} in ${g}`,
+      plan: app ? `saves Collector ${id} in ${g}, then commits and deploys it` : `uses Collector ${id} in ${g}`,
+    });
+  }
+
   // ---- the searches
   // Without a validation, each chunk's own count (row limit, drops) is part of the search stage.
   const searchWarns = !validates && steps.check.state === 'warning';
-  out.push({ id: 'search', title: 'Search the chunks', step: 'run', state: searchWarns && steps.run.state === 'done' ? 'warning' : steps.run.state, detail: searchWarns ? `${steps.run.detail}; ${steps.check.detail}` : steps.run.detail, plan: 'runs the searches, chunk by chunk' });
+  const collecting = cfg.delivery === 'collect';
+  out.push({ id: 'search', title: collecting ? 'Run the Collectors' : 'Search the chunks', step: 'run', state: searchWarns && steps.run.state === 'done' ? 'warning' : steps.run.state, detail: searchWarns ? `${steps.run.detail}; ${steps.check.detail}` : steps.run.detail, plan: collecting ? 'runs the Collector in Stream, chunk by chunk, sending as each finishes' : 'runs the searches, chunk by chunk' });
   if (validates) out.push({ id: 'check', title: lake ? 'Fill and check the cache' : 'Validate', step: 'check', state: steps.check.state, detail: steps.check.detail, plan: lake ? 'checks the Lake cache holds every event' : 'checks every chunk\'s count' });
 
   // ---- delivery
@@ -103,7 +122,7 @@ export function runStages(run: Run, steps: Record<FlowStepId, FlowStep>, validat
     });
   }
   if (cfg.delivery !== 'search') {
-    out.push({ id: 'deliver', title: 'Deliver', step: 'deliver', state: steps.deliver.state, detail: steps.deliver.detail, plan: lake ? 'delivers the cache to its destinations' : cfg.delivery === 'direct' ? 'sends each chunk to Stream as it finishes' : 'writes each chunk to the dataset as it finishes' });
+    out.push({ id: 'deliver', title: 'Deliver', step: 'deliver', state: steps.deliver.state, detail: steps.deliver.detail, plan: lake ? 'delivers the cache to its destinations' : cfg.delivery === 'direct' ? 'sends each chunk to Stream as it finishes' : collecting ? `sends each chunk on from Stream ${cfg.collect?.output ? `to ${cfg.collect.output}` : 'by its Routes'} as its Collector run reads it` : 'writes each chunk to the dataset as it finishes' });
   }
 
   // ---- after delivery

@@ -3,7 +3,7 @@ import { CriblApi } from '../shared/api.ts';
 import { driveRun } from '../shared/driver.ts';
 import { createRun } from '../shared/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
-import { STREAM_CHECK_MS, STREAM_RECOVER_MS, capacityOf, fitText, fmtRate, pressured, streamFit, streamGroupsOf, trackStreamPressure, type GroupLoad, type GroupSize } from '../shared/streamLoad.ts';
+import { MANAGED_RATES, STREAM_CHECK_MS, STREAM_RECOVER_MS, capacityOf, ingestOf, fitText, fmtRate, pressured, streamFit, streamGroupsOf, trackStreamPressure, type GroupLoad, type GroupSize } from '../shared/streamLoad.ts';
 import type { Run, RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
@@ -38,6 +38,24 @@ describe('Stream Replay: size and fit', () => {
     expect(fitText('default', s, over, 8)).toMatch(/at a time keeps it under 70%/);
   });
 
+  it('sizes a Cribl-managed group by its ingest size and names the size that would fit', () => {
+    // estimatedIngestRate is GB of ingest a day: 1024 is the 12 MB/s size, 15360 the 180 MB/s one.
+    expect(Math.round(ingestOf(1024) / 1e6)).toBe(12);
+    expect(Math.round(ingestOf(15360) / 1e6)).toBe(178);
+    expect(MANAGED_RATES).toHaveLength(9);
+    const m = size({ estimatedIngestRate: 1024, ingestLimit: ingestOf(1024) });
+    // 2 MB/s live ingest + 1 GB/hour: well inside 12 MB/s; Destinations don't count against ingest.
+    const small = streamFit(m, { ...idle, inRate: 2e6, outRate: 9e6 }, 1e9, 3600, 3, 4);
+    expect(small).toMatchObject({ fit: 'fits', basis: 'ingest' });
+    expect(Math.round(small.replay)).toBe(277_778);
+    // 7 MB/s of replay on 2 MB/s live is about 76% of 12 MB/s: tight; 24 MB/s is 38%, so that size fits.
+    const big = streamFit(m, { ...idle, inRate: 2e6 }, 7e6 * 3600, 3600, 1, 4);
+    expect(big.fit).toBe('tight');
+    expect(big.nextRate).toBe(2048);
+    expect(fitText('default', m, big, 4)).toMatch(/of ingest, \d+% of what default handles.*The 24 MB\/s \(2\.0 TB a day\) size would fit\./);
+    expect(streamFit(m, idle, 2000e6 * 3600, 3600, 1, 4).nextRate).toBeUndefined();
+  });
+
   it('cannot judge without a size, Workers or an estimate', () => {
     expect(streamFit(undefined, idle, 1e9, 60, 1, 2).fit).toBe('unknown');
     expect(fitText('default', size({ capacity: 0, workers: 0 }), streamFit(size({ capacity: 0 }), idle, 1e9, 60, 1, 2), 2)).toMatch(/no connected Workers/);
@@ -45,7 +63,9 @@ describe('Stream Replay: size and fit', () => {
   });
 
   it('finds the groups a run sends to, with the Destinations it routes to', () => {
-    expect(streamGroupsOf(config({ delivery: 'direct', send: { group: 'default', tee: false, routing: { mode: 'route', outputs: ['siem'], cleanup: 'remove' } } }))).toEqual([{ group: 'default', outputs: ['siem'] }]);
+    expect(streamGroupsOf(config({ delivery: 'direct', send: { group: 'default', tee: false, routing: { mode: 'route', outputs: ['siem'], cleanup: 'remove' } } }))).toEqual([{ group: 'default', outputs: ['siem'], http: true }]);
+    // Stream Replay: the Collector's group and Destination; no Cribl HTTP Source involved.
+    expect(streamGroupsOf(config({ delivery: 'collect', collect: { group: 'replay', source: { kind: 'saved', id: 'x' }, output: 'siem' } }))).toEqual([{ group: 'replay', outputs: ['siem'], http: false }]);
     expect(streamGroupsOf(config({ delivery: 'direct', send: { group: '__url__', url: 'https://x', tee: false } }))).toEqual([]);
     expect(streamGroupsOf(config({ delivery: 'search' }))).toEqual([]);
   });
@@ -65,6 +85,7 @@ describe('Stream Replay: reading Cribl', () => {
     const api = new CriblApi((u, i) => cribl.fetch(u, i), '/api/v1');
     const s = await api.groupSize('default');
     expect(s).toMatchObject({ managed: true, workers: 2, processes: 6, arm: true, estimatedIngestRate: 1024 });
+    expect(Math.round(s!.ingestLimit! / 1e6)).toBe(12);
     cribl.streamLoad.default.pressure = ['siem'];
     const l = await api.streamGroupLoad('default', 300);
     expect(Math.round(l.inRate)).toBe(5_000_000);

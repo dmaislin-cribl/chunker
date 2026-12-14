@@ -5,9 +5,10 @@ import type { UsageGroup } from './usageGroups.js';
 //   - in tests:        a fake fetch
 // Every path used here must be declared in config/policies.yml (policiesOnly / Strict mode).
 
-import { capacityOf, type GroupLoad, type GroupSize, type OutputHealth } from './streamLoad.js';
+import { capacityOf, ingestOf, type GroupLoad, type GroupSize, type OutputHealth } from './streamLoad.js';
 import type { LakeLayout, LakeSearchVersion } from './types.js';
 import type { GitStatus, RoutesTable } from './streamRouting.js';
+import { readCollectStats, type CollectJobInfo } from './collect.js';
 import { ALERT_SEARCH_PREFIX, assertAppId, CRIBL_HTTP_ID } from './ids.js';
 import { fillTimeTokens } from './query.js';
 import { readProvider, type HttpProvider } from './httpProvider.js';
@@ -636,10 +637,13 @@ export class CriblApi {
         processes: Math.max(1, Number(w.workerProcesses ?? w.info?.cpus ?? 1)),
         arm: /arm|aarch/i.test(String(w.info?.architecture ?? '')),
       }));
+    const managed = g.provisioned === true && !g.onPrem;
+    const rate = typeof g.estimatedIngestRate === 'number' ? g.estimatedIngestRate : undefined;
     return {
       id: group,
-      managed: g.provisioned === true && !g.onPrem,
-      estimatedIngestRate: typeof g.estimatedIngestRate === 'number' ? g.estimatedIngestRate : undefined,
+      managed,
+      estimatedIngestRate: rate,
+      ingestLimit: managed && rate ? ingestOf(rate) : undefined,
       workers: workers.length,
       processes: workers.reduce((n: number, w: { processes: number }) => n + w.processes, 0),
       arm: workers.length > 0 && workers.every((w: { arm: boolean }) => w.arm),
@@ -718,6 +722,72 @@ export class CriblApi {
       body: JSON.stringify(input),
     });
     if (!res.ok) return toError(res);
+  }
+
+  // ---- Stream Replay: Collectors (shared/collect.ts) ----
+
+  /** The group's saved Collectors (saved jobs of type collection). */
+  async savedCollectors(group: string): Promise<Array<{ id: string; type?: string; description?: string; output?: string }>> {
+    const res = await this.call(this.gp(group, '/lib/jobs'));
+    if (!res.ok) return toError(res);
+    return ((await res.json())?.items ?? [])
+      .filter((j: Record<string, unknown>) => j.type === 'collection')
+      .map((j: { id: string; description?: string; collector?: { type?: string }; input?: { output?: string; sendToRoutes?: boolean } }) => ({
+        id: j.id, type: j.collector?.type, description: j.description, output: j.input?.sendToRoutes === false ? j.input.output : undefined,
+      }));
+  }
+
+  /** One saved Collector as Stream keeps it, or undefined when there is none by that id. Never stored by the app: it may carry the Collector's own auth. */
+  async savedCollector(group: string, id: string): Promise<Record<string, unknown> | undefined> {
+    const res = await this.call(this.gp(group, `/lib/jobs/${encodeURIComponent(id)}`));
+    if (res.status === 404) return undefined;
+    if (!res.ok) return toError(res);
+    return (await res.json())?.items?.[0];
+  }
+
+  /** Saves a Collector: creates it, or updates the one with the same id. */
+  async saveCollector(group: string, job: Record<string, unknown>, exists: boolean): Promise<void> {
+    const init = { headers: { 'content-type': 'application/json' }, body: JSON.stringify(job) };
+    const res = exists
+      ? await this.call(this.gp(group, `/lib/jobs/${encodeURIComponent(String(job.id))}`), { method: 'PATCH', ...init })
+      : await this.call(this.gp(group, '/lib/jobs'), { method: 'POST', ...init });
+    if (!res.ok) return toError(res);
+  }
+
+  /** Runs a Collector job body (shared/collect.ts runBody); returns the job id. 429: the group's job limit is reached. */
+  async runCollectJob(group: string, body: Record<string, unknown>): Promise<string> {
+    const res = await this.call(this.gp(group, '/jobs'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res.ok) return toError(res);
+    const id = (await res.json())?.items?.[0];
+    if (typeof id !== 'string' || !id) throw new Error('Cribl Stream did not return a job id for the Collector run.');
+    return id;
+  }
+
+  async collectJob(group: string, id: string): Promise<CollectJobInfo> {
+    const res = await this.call(this.gp(group, `/jobs/${encodeURIComponent(id)}`));
+    if (!res.ok) return toError(res);
+    const j = (await res.json())?.items?.[0] ?? {};
+    const stats = j.stats as Record<string, unknown> | undefined;
+    const reason = j.status?.reason;
+    return { state: String(j.status?.state ?? 'unknown'), tasks: stats?.tasks as CollectJobInfo['tasks'], ...readCollectStats(stats), reason: reason ? String(reason.message ?? reason) : undefined };
+  }
+
+  /** The first task errors of a Collector job, as text. */
+  async collectJobErrors(group: string, id: string): Promise<string | undefined> {
+    const res = await this.call(this.gp(group, `/jobs/${encodeURIComponent(id)}/errors`)).catch(() => undefined);
+    if (!res?.ok) return undefined;
+    const items = ((await res.json())?.items ?? []) as Array<{ error?: { message?: string; reason?: { message?: string } } }>;
+    const msgs = [...new Set(items.map((e) => e.error?.reason?.message ?? e.error?.message).filter(Boolean))] as string[];
+    return msgs.length ? msgs.slice(0, 3).join('; ') : undefined;
+  }
+
+  async cancelCollectJob(group: string, id: string): Promise<boolean> {
+    try {
+      const res = await this.call(this.gp(group, `/jobs/${encodeURIComponent(id)}/cancel`), { method: 'POST' });
+      return res.ok || res.status === 404 || res.status === 409;
+    } catch {
+      return false;
+    }
   }
 
   async streamOutputs(group: string): Promise<Array<Record<string, unknown>>> {

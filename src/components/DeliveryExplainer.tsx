@@ -1,9 +1,10 @@
 import { Card, RadioGroup, RadioTile, Text } from '@capra/core';
-import { Database, Lakehouse, Search, Stream, Upload } from '@capra/icons';
+import { Collector, Database, Lakehouse, Search, Stream, Upload } from '@capra/icons';
 import type { ReactNode } from 'react';
 import { DELIVERY_GUIDE, DELIVERY_ORDER, type DeliveryKey } from '../../shared/deliveryGuide';
 
 export const DELIVERY_ICON: Record<DeliveryKey, ReactNode> = {
+  collect: <Collector />,
   direct: <Stream />,
   lake: <Database />,
   'export-lake': <Upload />,
@@ -13,7 +14,7 @@ export const DELIVERY_ICON: Record<DeliveryKey, ReactNode> = {
 
 interface Props {
   method: DeliveryKey;
-  /** Shown first, when the method was picked through a goal ("Replay to Stream"). */
+  /** Shown first, when the method was picked through a goal ("Stream Replay"). */
   goal?: { title: string; description: string };
 }
 

@@ -16,7 +16,46 @@ export type EngineKind = 'backend' | 'browser';
  * staged in a temporary Lake dataset, then sent once. export: each chunk writes to a Lake or Search
  * dataset that you keep.
  */
-export type DeliveryMode = 'search' | 'direct' | 'lake' | 'export';
+export type DeliveryMode = 'search' | 'direct' | 'lake' | 'export' | 'collect';
+
+/**
+ * Stream Replay: a Collector in Cribl Stream reads the data (S3, Cribl Lake, …) and sends it on
+ * through the Worker Group. Each chunk is one Collector run over its time window (shared/collect.ts).
+ */
+export type CollectSource =
+  /** A Collector already saved in the group; its own auth stays in Stream. */
+  | { kind: 'saved'; id: string }
+  /** A Cribl Lake dataset: the app saves a cribl_lake Collector for it. */
+  | { kind: 'lake'; dataset: string }
+  /** An S3 bucket: the app saves an S3 Collector that signs in with the Workers' IAM role or an
+   * AssumeRole ARN. Never access keys: the app stores no credentials. */
+  | { kind: 's3'; bucket: string; path?: string; region?: string; assumeRoleArn?: string };
+
+export interface CollectConfig {
+  group: string;
+  source: CollectSource;
+  /** Straight to this Destination (through `pipeline`, passthru when unset). Unset: the group's Routes decide. */
+  output?: string;
+  pipeline?: string;
+}
+
+/** Stream Replay setup: the Collector the chunks run, and the commit and deploy that make it live. */
+export interface CollectSetup {
+  state: 'pending' | 'ready' | 'failed';
+  /** The saved Collector each chunk runs (the user's, or the one the app saved). */
+  jobId?: string;
+  /** The app saved (or updated) the Collector for this run. */
+  saved?: boolean;
+  /** The group's version before the app wrote anything, and the commit it deployed. */
+  baseVersion?: string;
+  commit?: string;
+  deployedAt?: number;
+  error?: string;
+  /** Transient errors: when to try again, and since when it has been failing. */
+  retryAt?: number;
+  errorSince?: number;
+  retries?: number;
+}
 
 export type TimeZoneMode = 'local' | 'utc';
 
@@ -513,6 +552,8 @@ export interface RunConfig {
   /** Migrate from Splunk (shared/splunk.ts): the SPL and the Generic HTTP datasets that read Splunk.
    * oneshot runs use `query` as built from it; paged runs read each chunk's Splunk job a page at a time. */
   splunk?: SplunkConfig;
+  /** delivery 'collect' (Stream Replay): the Collector and where its events go. */
+  collect?: CollectConfig;
   /** Migrate from another tool (shared/vendors.ts): the tool, the kind of data and its query. `query`
    * (and sourceLimit, or splunk for XSIAM XQL) are built from it; kept to show and re-open the run. */
   vendor?: VendorConfig;
@@ -750,6 +791,8 @@ export interface Run {
   handedOff?: { at: number; reason: string };
   /** Stream Routes the run set up (SendTarget.routing mode 'route'), and their cleanup. */
   streamSetup?: StreamSetup[];
+  /** delivery 'collect' (Stream Replay): the Collector setup, done before any chunk runs. */
+  collect?: CollectSetup;
   log: LogEntry[];
 }
 

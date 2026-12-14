@@ -211,7 +211,10 @@ describe('stream routing: engine', () => {
   it('the engine never commits or deploys by itself; only a person, after review, through shared/streamCommit', async () => {
     const files = import.meta.glob(['../shared/engine/*.ts', '../shared/driver.ts', '../shared/engine.ts', '../backend/*.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
     expect(Object.keys(files).length).toBeGreaterThan(5);
-    for (const [f, text] of Object.entries(files)) expect(text, f).not.toMatch(/commitFiles\(|deployGroup\(|streamCommit/);
+    // The one exception: Stream Replay commits and deploys only the Collector the app saved, after the
+    // user confirms Start in New run (shared/engine/collect.ts; tests/collect.test.ts checks it commits
+    // nothing else and refuses when someone else's changes would go live too).
+    for (const [f, text] of Object.entries(files)) if (!f.endsWith('/engine/collect.ts')) expect(text, f).not.toMatch(/commitFiles\(|deployGroup\(|streamCommit/);
   });
 
   it('the Routing table lives in pipelines/route.yml (the file the user commits)', () => {

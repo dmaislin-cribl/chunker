@@ -110,7 +110,7 @@ export async function pollChunks(run: Run, deps: EngineDeps): Promise<void> {
         failAttempt(run, c, now, reason, true);
       } else {
         // A direct or export job failed part-way: retry on its own only if it delivered nothing.
-        const m = run.config.delivery === 'direct' ? await deps.api.sendMetrics(c.jobId).catch(() => undefined) : undefined;
+        const m = run.config.delivery === 'direct' || run.config.delivery === 'collect' ? await deps.api.sendMetrics(c.jobId).catch(() => undefined) : undefined;
         const nothingSent = !!m && (m.sent ?? 0) === 0 && (m.dropped ?? 0) === 0;
         failAttempt(
           run, c, now,
@@ -166,7 +166,14 @@ async function completeChunk(run: Run, c: Chunk, deps: EngineDeps): Promise<void
   }
   // A page: count this page alone, then add it to the chunk's total (splunkPageDone).
   if (paged && c.splunk) for (const k of PAGE_FIELDS) delete c[k];
-  if (delivery === 'direct') {
+  if (delivery === 'collect') {
+    // Stream Replay: what the Collector job reports collecting (shared/engine/collect.ts).
+    const m = await deps.api.sendMetrics(c.jobId!).catch(() => undefined);
+    if (m?.bytesIn !== undefined) c.bytesRead = m.bytesIn;
+    if (m?.eventsIn !== undefined) c.eventsScanned = m.eventsIn;
+    c.sentCount = m?.sent;
+    c.eventCount = m?.sent;
+  } else if (delivery === 'direct') {
     const m = await deps.api.sendMetrics(c.jobId!);
     if (m?.bytesIn !== undefined) c.bytesRead = m.bytesIn;
     if (m?.eventsIn !== undefined) c.eventsScanned = m.eventsIn;
@@ -386,7 +393,9 @@ export function throttle(run: Run, c: PollErrors, now: number, inFlight: number,
   const lowered = Math.max(1, Math.min(run.throttle?.limit ?? run.config.concurrency, inFlight || 1) - (inFlight > 1 ? 1 : 0));
   if (!run.throttle || lowered < run.throttle.limit) {
     run.throttle = { limit: lowered, at: now };
-    log(run, now, 'warn', `${reason ? `${reason} ` : ''}Cribl Search is throttling new searches; running at most ${lowered} at a time for now, and raising it again as searches are accepted.`, c.id);
+    log(run, now, 'warn', run.config.delivery === 'collect'
+      ? `${reason ? `${reason} ` : ''}Worker Group ${run.config.collect?.group} reached its limit of Collector jobs at once; running at most ${lowered} at a time for now, and raising it again as Stream accepts them.`
+      : `${reason ? `${reason} ` : ''}Cribl Search is throttling new searches; running at most ${lowered} at a time for now, and raising it again as searches are accepted.`, c.id);
   } else run.throttle.at = now;
 }
 
@@ -440,7 +449,7 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
     run.throttle = { limit: run.throttle.limit + 1, at: now0 };
     if (run.throttle.limit >= run.config.concurrency) {
       delete run.throttle;
-      log(run, now0, 'info', `Cribl Search stopped throttling; back to ${run.config.concurrency} at a time.`);
+      log(run, now0, 'info', run.config.delivery === 'collect' ? `Stream is taking Collector jobs again; back to ${run.config.concurrency} at a time.` : `Cribl Search stopped throttling; back to ${run.config.concurrency} at a time.`);
     }
   }
   const pending = run.chunks.some((c) => c.status === 'pending');
