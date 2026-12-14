@@ -228,7 +228,7 @@ function fmtLeft(ms: number): string {
 }
 
 export interface HandledItem {
-  kind: 'retry' | 'split' | 'stall' | 'throttle' | 'queue' | 'tune' | 'route' | 'counts' | 'restore' | 'alert' | 'arrival';
+  kind: 'retry' | 'split' | 'stall' | 'throttle' | 'stream' | 'queue' | 'tune' | 'route' | 'counts' | 'restore' | 'alert' | 'arrival';
   text: string;
 }
 
@@ -247,6 +247,7 @@ export function handledForYou(run: Run): HandledItem[] {
   const stalls = run.chunks.reduce((n, c) => n + (c.stalls ?? 0), 0);
   if (stalls) out.push({ kind: 'stall', text: `${plural(stalls, 'search', 'searches')} stopped making progress and ${stalls === 1 ? 'was' : 'were'} restarted.` });
   if (run.throttle) out.push({ kind: 'throttle', text: `Cribl was busy, so it lowered to ${run.throttle.limit} searches at a time; it raises it again as launches succeed.` });
+  if (run.stream?.limit !== undefined) out.push({ kind: 'stream', text: `Stream was backing up (${run.stream.reason ?? 'a Destination'}), so it lowered to ${run.stream.limit} searches at a time to keep live data flowing; it raises it again as Stream catches up.` });
   if (run.load && run.status === 'running') out.push({ kind: 'queue', text: 'Some searches are waiting in Cribl\'s search queue; they start as soon as Cribl has room.' });
   if (run.flow && Object.keys(run.flow.rates).length > 1) out.push({ kind: 'tune', text: `Tried ${Object.keys(run.flow.rates).length} speeds and settled on ${run.flow.limit} searches at a time, the fastest.` });
   const watched = (run.streamSetup ?? []).filter((s) => s.state === 'ready' && s.watchAt && !s.broken);

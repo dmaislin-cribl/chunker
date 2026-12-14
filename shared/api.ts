@@ -5,6 +5,7 @@ import type { UsageGroup } from './usageGroups.js';
 //   - in tests:        a fake fetch
 // Every path used here must be declared in config/policies.yml (policiesOnly / Strict mode).
 
+import { capacityOf, type GroupLoad, type GroupSize, type OutputHealth } from './streamLoad.js';
 import type { LakeLayout, LakeSearchVersion } from './types.js';
 import type { GitStatus, RoutesTable } from './streamRouting.js';
 import { ALERT_SEARCH_PREFIX, assertAppId, CRIBL_HTTP_ID } from './ids.js';
@@ -618,6 +619,77 @@ export class CriblApi {
       // Hybrid (on-prem) groups can't be targeted by `send group=`; users pick a custom URL for those.
       .filter((g) => g.id && !g.isFleet && !g.isSearch && !g.onPrem)
       .map((g) => ({ id: String(g.id), name: String(g.name || g.id) }));
+  }
+
+  // ---- Stream Replay: a Worker Group's size and load (shared/streamLoad.ts) ----------------------
+
+  /** A Worker Group's size: Cribl-managed or not, its connected Workers and their processes. */
+  async groupSize(group: string): Promise<GroupSize | undefined> {
+    const [gr, wr] = await Promise.all([this.call('/products/stream/groups'), this.call('/master/workers')]);
+    if (!gr.ok) return toError(gr);
+    if (!wr.ok) return toError(wr);
+    const g = ((await gr.json())?.items ?? []).find((x: Record<string, unknown>) => x.id === group) as Record<string, unknown> | undefined;
+    if (!g) return undefined;
+    const workers = ((await wr.json())?.items ?? [])
+      .filter((w: Record<string, unknown>) => w.group === group && !w.disconnected && w.status !== 'shutting down')
+      .map((w: { workerProcesses?: number; info?: { architecture?: string; cpus?: number } }) => ({
+        processes: Math.max(1, Number(w.workerProcesses ?? w.info?.cpus ?? 1)),
+        arm: /arm|aarch/i.test(String(w.info?.architecture ?? '')),
+      }));
+    return {
+      id: group,
+      managed: g.provisioned === true && !g.onPrem,
+      estimatedIngestRate: typeof g.estimatedIngestRate === 'number' ? g.estimatedIngestRate : undefined,
+      workers: workers.length,
+      processes: workers.reduce((n: number, w: { processes: number }) => n + w.processes, 0),
+      arm: workers.length > 0 && workers.every((w: { arm: boolean }) => w.arm),
+      capacity: capacityOf(workers),
+    };
+  }
+
+  /** A Worker Group's throughput and its Destinations' and Cribl HTTP Source's health over the last `seconds`. */
+  async streamGroupLoad(group: string, seconds: number): Promise<GroupLoad> {
+    const latest = Math.floor(Date.now() / 1000);
+    const q = (aggregations: string[], splitBys: string[]) => this.call('/system/metrics/query', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      // earliest/latest must be epoch seconds: relative strings ("-5m") match nothing.
+      body: JSON.stringify({ where: `__worker_group==${JSON.stringify(group)}`, aggs: { aggregations, splitBys, timeWindowSeconds: seconds }, earliest: latest - seconds, latest }),
+    });
+    // Two reads: splitting by output or input drops the group's totals (live 2026-12-14).
+    const [tr, hr] = await Promise.all([
+      q(['sum("total.in_bytes").as("inBytes")', 'sum("total.out_bytes").as("outBytes")'], ['__worker_group']),
+      q(['max("health.outputs").as("h")', 'sum("backpressure.outputs").as("bp")', 'sum("blocked.outputs").as("bl")', 'max("health.inputs").as("hi")'], ['__worker_group', 'output', 'input']),
+    ]);
+    if (!tr.ok) return toError(tr);
+    if (!hr.ok) return toError(hr);
+    const totals: Array<Record<string, unknown>> = (await tr.json())?.results ?? [];
+    const rows: Array<Record<string, unknown>> = (await hr.json())?.results ?? [];
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+    // Buckets are aligned to the window, so the read spans parts of two: divide by the time covered.
+    const covered = (rs: Array<Record<string, unknown>>) => {
+      const s = Math.max(latest - seconds, Math.min(...rs.map((r) => num(r.starttime))));
+      const e = Math.min(latest, Math.max(...rs.map((r) => num(r.endtime))));
+      return Number.isFinite(s) && Number.isFinite(e) && e > s ? e - s : seconds;
+    };
+    const span = totals.length ? covered(totals) : seconds;
+    const inBytes = totals.reduce((n, r) => n + num(r.inBytes), 0);
+    const outBytes = totals.reduce((n, r) => n + num(r.outBytes), 0);
+    let source: number | undefined;
+    const outputs = new Map<string, OutputHealth>();
+    for (const r of rows) {
+      if (typeof r.output === 'string') {
+        const [type, ...rest] = r.output.split(':');
+        const id = rest.join(':') || type;
+        const o = outputs.get(id) ?? { id, type, health: 0, backpressure: 0, blocked: 0 };
+        o.health = Math.max(o.health, num(r.h));
+        o.backpressure += num(r.bp);
+        o.blocked += num(r.bl);
+        outputs.set(id, o);
+      }
+      if (r.input === `cribl_http:${CRIBL_HTTP_ID}`) source = Math.max(source ?? 0, num(r.hi));
+    }
+    return { inRate: inBytes / span, outRate: outBytes / span, outputs: [...outputs.values()], source };
   }
 
   // ---- Stream: Cribl HTTP Source, Destinations, Routes, commit and deploy (shared/streamRouting.ts)

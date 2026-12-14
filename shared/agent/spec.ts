@@ -174,6 +174,8 @@ export interface RunSpec {
   stallMinutes?: number;
   /** Tune parallel searches at a time to throughput. Default true. */
   tuneConcurrency?: boolean;
+  /** Runs that send to Stream: lower parallel searches while the Worker Group backs up. Default true. */
+  streamPressure?: boolean;
   /** Seconds between chunk starts. Default 10. */
   launchGapSeconds?: number;
   extraFields?: ExtraField[];
@@ -337,6 +339,7 @@ export function configFromSpec(spec: RunSpec, settings: Settings, opts: { runId:
     adaptive: spec.adaptive ?? true,
     stallMinutes: (spec.stallMinutes ?? DEFAULT_STALL_MINUTES) || undefined,
     tuneConcurrency: (spec.tuneConcurrency ?? true) || undefined,
+    streamPressure: spec.streamPressure === false ? false : undefined,
     launchGapSeconds: (spec.launchGapSeconds ?? DEFAULT_LAUNCH_GAP_SECONDS) || undefined,
     alert,
     stageMessages: spec.stageMessages ?? true,

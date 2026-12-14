@@ -644,3 +644,7 @@ body.dark .panel .panel, body.dark .panel .mono { background: token('color.backg
 /* Capra's own stripe (neutral.subtle) is near-invisible on a white panel; one step stronger reads. */
 [data-appearance='zebra'] [role='rowgroup'] > [role='row']:nth-child(2n) { background-color: token('color.background.neutral.default'); }
 [role='row']:has(.total-cell) > * { background: token('color.background.neutral.hover'); border-block-start: 2px solid token('color.border.neutral.strong'); }
+
+/* Stream Replay diagram (ConceptDiagrams StreamReplayDiagram): the feedback loop from Stream back to the run. */
+.cc-feedback { fill: none; stroke: token('color.foreground.subtle'); stroke-width: 2; stroke-dasharray: 6 5; }
+.cc-feedback.is-busy { stroke: token('color.border.warning.strong'); }

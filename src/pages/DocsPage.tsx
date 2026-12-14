@@ -7,7 +7,7 @@ import { CACHE_DATASET_PREFIX, ENGINE_SIZES } from '../../shared/types';
 import SKILL from '../../skills/search-splitter/SKILL.md?raw';
 import FlowDemo from '../components/flow/FlowDemo';
 import DeliveryExplainer from '../components/DeliveryExplainer';
-import { CoordinatorDiagram, RecoveryDiagram, TuningDiagram } from '../components/flow/ConceptDiagrams';
+import { CoordinatorDiagram, RecoveryDiagram, StreamReplayDiagram, TuningDiagram } from '../components/flow/ConceptDiagrams';
 
 async function copySkill() {
   try {
@@ -94,7 +94,9 @@ export default function DocsPage() {
         <DeliveryExplainer method="lake" />
         <div className="flow-demo-card"><FlowDemo method="lake" fixed /></div>
         <h3 id="flow-direct">Direct to Stream</h3>
-        <p>Fastest for big replays: every Search executor sends in parallel, and Stream routes the events wherever they need to go.</p>
+        <p>Fastest for big replays: every Search executor sends in parallel, and Stream routes the events wherever they need to go (Lake,
+          Lakehouse, a SIEM or any other Destination). New run checks the Worker Group has room, and the run slows down when Stream backs up
+          (see <a href="#stream-replay">Stream Replay</a>).</p>
         <DeliveryExplainer method="direct" />
         <div className="flow-demo-card"><FlowDemo method="direct" fixed /></div>
         <h3 id="flow-export-lake">Export to a Lake dataset</h3>
@@ -174,7 +176,7 @@ export default function DocsPage() {
         <p>
           New run opens <strong>step by step</strong>: three steps, <em>Sources</em> (where the data comes from: datasets or another
           tool, the time range and the query), <em>Processing</em> (the chunks, timing and the checks that prove every event arrived) and
-          <em>Destinations</em> (where the events go and who hears about it, then Review and Start), one section at a time, with <em>Previous</em> and <em>Next</em> at the bottom. In Sources, <em>Run name</em> comes after <em>Datasets</em> and names itself after the goal and the datasets you pick (for example <code>Backfill_to_Stream_firewall_logs_202612131525</code>) until you type your own. Each step&apos;s purpose is one line
+          <em>Destinations</em> (where the events go and who hears about it, then Review and Start), one section at a time, with <em>Previous</em> and <em>Next</em> at the bottom. In Sources, <em>Run name</em> comes after <em>Datasets</em> and names itself after the goal and the datasets you pick (for example <code>Replay_to_Stream_firewall_logs_202612131525</code>) until you type your own. Each step&apos;s purpose is one line
           under the steps. Once you pick a goal, its tiles fold to one line (<em>Goal: Migrate from Splunk</em>, <em>Change</em>), and
           step 3 shows the delivery the goal chose as one line until you choose <em>Change</em>. <em>Start from a template</em> sits
           under the goal tiles, with <em>Manage templates</em> for importing, exporting and deleting them. Migrating from Splunk, step 1
@@ -715,6 +717,36 @@ export default function DocsPage() {
           letter case.
         </p>
 
+        <h3 id="stream-replay">Stream Replay: will it fit, and slowing down when Stream backs up</h3>
+        <p>
+          A big replay through a Worker Group shares its Workers with the live data already flowing there. Start from the{' '}
+          <em>Replay to Stream</em> goal (or choose Direct to Stream) and the Destinations step shows a <em>Stream capacity</em> card for
+          the group you send to. It changes nothing in Stream; it reads:
+        </p>
+        <ul>
+          <li><strong>The group&apos;s size.</strong> Its connected Workers and Worker Processes, ARM or x86, and whether it is Cribl-managed.
+            By Cribl&apos;s rule of thumb a Worker Process handles about 480 GB a day in and out on ARM and 200 on x86.</li>
+          <li><strong>Its load.</strong> The bytes in and out over the last 15 minutes.</li>
+          <li><strong>This replay.</strong> What Stream will receive (the size estimate) over the run&apos;s expected time, once for the
+            Source and once for each Destination it routes to.</li>
+        </ul>
+        <p>
+          It then says <em>Fits</em> (green), <em>Tight</em> (above 70% with the replay on top: live data may slow) or <em>Stream is the
+          bottleneck</em> (above 100%). For the last two it offers <em>Use N at a time</em>, the parallel searches that keep the group under
+          70%. For more room without slowing the replay, give the group a bigger size, or add a Worker Group just for the replay, in Cribl
+          Stream under Worker Groups; Cribl.Cloud takes about 30 minutes to provision a new size.
+        </p>
+        <p>
+          <strong>Slow down when Stream backs up</strong> (on by default, also for a Lake cache delivered to Stream) watches the group while
+          the run sends. Every 2 minutes it reads the group&apos;s metrics. While a Destination the run routes to (or, when Stream&apos;s own
+          Routes decide, any Destination) or the Cribl HTTP Source backs up, the run starts one fewer search at a time, down to one; after 6
+          minutes clear it adds one back until it is at your setting again. Destinations that were already red before the run started are
+          ignored. Run status shows it under <em>Handled</em>, the Deliver step turns yellow with <em>Stream is backing up</em>, and the
+          run&apos;s log says what backed up. Searches already running are never interrupted. If the app can&apos;t read the metrics (they need
+          the workspace&apos;s metrics API), the run says so once and carries on at your setting. Ask Billy can check a group too
+          (&quot;will a 2 TB replay fit default?&quot;).
+        </p>
+        <StreamReplayDiagram />
         <h3 id="stream-routing">Stream routing: Search → Cribl HTTP → Route → Destinations</h3>
         <p>
           <code>send</code> delivers to the Worker Group&apos;s Cribl HTTP Source (<code>in_cribl_http</code>, port 10200). From there,
@@ -1236,7 +1268,9 @@ export default function DocsPage() {
           run&apos;s Route, its Output Router and Cribl Lake Destinations, plus a new Lake dataset when you name one and the Cribl HTTP Source when you
           asked to turn it on. It commits and deploys only when you press <em>Commit and deploy</em> after reviewing the diff, with grants for <code>version/diff</code>, <code>version/commit</code> and the group deploy; the engine never calls them. Cribl policies can&apos;t limit a grant to an id prefix, so the Destinations grant covers the whole
           group; the app&apos;s code refuses to change any Destination it didn&apos;t create. Alerts to notification targets need the grants to list and create notification
-          targets and to create saved searches and their notifications. If one is missing, the chunk or step fails and its error
+          targets and to create saved searches and their notifications. Stream Replay reads the Workers list and queries the
+          workspace&apos;s metrics (<code>/master/workers</code>, <code>/system/metrics/query</code>; the query is a POST but changes
+          nothing) and never changes a Worker Group. If one is missing, the chunk or step fails and its error
           names the grant.
           Lakehouse engine sizes are {ENGINE_SIZES.join(', ')}; engines are billed by size until you delete them.
         </p>

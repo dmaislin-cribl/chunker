@@ -75,6 +75,7 @@ import { DEFAULT_TAG_FIELD, suggestTags } from '../../shared/tags';
 import { capacityOf } from '../../shared/stagger';
 import { effectiveResultsLimit, groupFor, type UsageGroup } from '../../shared/usageGroups';
 import BillyDrawer from '../components/BillyDrawer';
+import StreamCapacity from '../components/newrun/StreamCapacity';
 import { cachedFieldNames } from '../components/FieldsDrawer';
 import { queryTips } from '../../shared/optimize';
 import { chunkToSeconds, type AdvisorContext, type Recommendation } from '../../shared/billy';
@@ -274,6 +275,7 @@ export default function NewRunPage() {
   // Coordinator safeguards (shared/flow.ts): on for new runs; Run again keeps the earlier run's choice.
   const [stallMin, setStallMin] = useState(from ? from.stallMinutes ?? 0 : DEFAULT_STALL_MINUTES);
   const [tune, setTune] = useState(from ? !!from.tuneConcurrency : true);
+  const [streamPressure, setStreamPressure] = useState(from?.streamPressure !== false);
   const [launchGap, setLaunchGap] = useState(from ? from.launchGapSeconds ?? 0 : DEFAULT_LAUNCH_GAP_SECONDS);
   const [alertEvs, setAlertEvs] = useState<AlertEvent[]>(alertEvents(from?.alert));
   const [alertCadence, setAlertCadence] = useState<Pick<RunAlert, 'progressEveryJobs' | 'progressEveryMinutes'>>({ progressEveryJobs: from?.alert?.progressEveryJobs, progressEveryMinutes: from?.alert?.progressEveryMinutes });
@@ -558,6 +560,7 @@ export default function NewRunPage() {
     adaptive: adaptive || undefined,
     stallMinutes: stallMin > 0 ? stallMin : undefined,
     tuneConcurrency: tune || undefined,
+    streamPressure: streamPressure ? undefined : false,
     launchGapSeconds: launchGap > 0 ? launchGap : undefined,
     alert: alertFrom(alertEvs, delivery === 'lake', alertNotify, alertCadence),
     stageMessages: stageMsgs,
@@ -1689,6 +1692,18 @@ export default function NewRunPage() {
                     appearance={showErr(!url.trim()) ? 'danger' : 'default'} />
                 )}
                 <StreamTargetPanel group={group} routing={routing} onChange={setRouting} runId={runIdPreview} targetKey="send" showErr={showErr} />
+                {group !== CUSTOM_URL_GROUP && (
+                  <StreamCapacity
+                    group={group || 'default'}
+                    bytes={cost.streamBytes}
+                    seconds={cost.totalSeconds}
+                    destinations={routing.mode === 'route' ? Math.max(1, routing.outputs.length) : 1}
+                    concurrency={concurrency}
+                    onUseConcurrency={(n) => { manualSize(); setConcurrency(n); Toast.info(`${n} parallel searches at a time, so Stream keeps up.`); }}
+                    pressure={streamPressure}
+                    onPressure={setStreamPressure}
+                  />
+                )}
                 </>)}
                 <Checkbox checked={tee} onChange={(e) => { setTeeTouched(true); setTeeNote(undefined); setTee(e.target.checked); }}>Keep the results in Cribl Search history (tee=true)</Checkbox>
                 <Text variant="body-sm-normal" color="subtle">

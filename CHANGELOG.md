@@ -3,6 +3,26 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.52
+
+- **Stream Replay.** The **Backfill to Stream** goal is now **Replay to Stream**, and Direct to Stream checks the Worker
+  Group before and during the run:
+  - **Stream capacity** in New run's Destinations step: the group's Workers and Worker Processes (ARM or x86,
+    Cribl-managed or not), what it handles by Cribl's rule of thumb (480 GB a day in and out per ARM Worker Process, 200
+    per x86), its last 15 minutes of load, and whether this replay **fits**, is **tight** (above 70%: live data may
+    slow) or makes **Stream the bottleneck**, with **Use N at a time** to stay under 70%.
+  - **Slow down when Stream backs up** (on by default, also for a Lake cache delivered to Stream): every 2 minutes the
+    run reads the group's metrics; while a Destination it sends to, or the Cribl HTTP Source, backs up, it runs one
+    fewer search at a time, and after 6 minutes clear it adds one back. Destinations already red before the run are
+    ignored. Run status lists it under Handled, the Deliver step turns yellow, and the log says what backed up. If the
+    metrics can't be read, the run says so once and carries on.
+  - The app never changes a Worker Group. For more room, give it a bigger size or add a Worker Group for the replay in
+    Cribl Stream (about 30 minutes to provision on Cribl.Cloud).
+  - Ask Billy can check a group's room (`stream_capacity`), and run specs take `streamPressure`.
+  - Help has a Stream Replay section and diagram; the Tour, Welcome, the Deliver step's explanation and the skill
+    describe it. New read-only grants: `GET /master/workers`, `POST /system/metrics/query` (the POST only runs a query).
+  - Checked against a live workspace (read-only): the Worker and metrics shapes, and the two-query load read.
+
 ## 1.3.51
 
 - **No more stuck "Run not found".** Opening a run that no longer exists (deleted, or gone after preview's **Start

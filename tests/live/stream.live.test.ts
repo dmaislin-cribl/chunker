@@ -141,6 +141,22 @@ async function expectRouteFileIn(api: CriblApi, commit: string | undefined) {
   expect(files.some((f) => f.endsWith('pipelines/route.yml'))).toBe(true);
 }
 
+describe.skipIf(!live)(`live Stream Replay: Worker Group ${GROUP} size and load (read-only)`, () => {
+  it('reads the group\'s Workers and its metrics with the app\'s own client', async () => {
+    const c = await connect();
+    const size = await c.api.groupSize(GROUP);
+    log('groupSize', size);
+    expect(size?.workers).toBeGreaterThan(0);
+    expect(size?.processes).toBeGreaterThanOrEqual(size?.workers ?? 0);
+    expect(size?.capacity).toBeGreaterThan(0);
+    const load = await c.api.streamGroupLoad(GROUP, 900);
+    log('streamGroupLoad', { inRate: Math.round(load.inRate), outRate: Math.round(load.outRate), outputs: load.outputs.length, unhealthy: load.outputs.filter((o) => o.health > 0).map((o) => `${o.id}:${o.health}`), source: load.source });
+    expect(load.outputs.length).toBeGreaterThan(0);
+    expect(load.inRate).toBeGreaterThanOrEqual(0);
+    expect(load.source).not.toBeUndefined();
+  });
+});
+
 describe.skipIf(!writes)(`live Stream: route to devnull on ${GROUP} (WRITES: the test commits and deploys ${GROUP} as the user)`, () => {
   beforeAll(async () => {
     const c = await connect();

@@ -13,7 +13,7 @@ export const DELIVERY_ICON: Record<DeliveryKey, ReactNode> = {
 
 interface Props {
   method: DeliveryKey;
-  /** Shown first, when the method was picked through a goal ("Backfill to Stream"). */
+  /** Shown first, when the method was picked through a goal ("Replay to Stream"). */
   goal?: { title: string; description: string };
 }
 

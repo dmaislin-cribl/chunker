@@ -221,7 +221,7 @@ export async function deliverAll(run: Run, deps: EngineDeps): Promise<void> {
 
   // 2) Launch pending batches, up to the run's searches at a time.
   let running = cache.deliveries.filter((b) => b.status === 'running').length;
-  const limit = Math.max(1, Math.min(run.config.concurrency, run.throttle?.limit ?? Infinity));
+  const limit = Math.max(1, Math.min(run.config.concurrency, run.throttle?.limit ?? Infinity, run.stream?.limit ?? Infinity));
   const checked = new Map<string, boolean>();
   for (const b of cache.deliveries) {
     if (running >= limit) break;

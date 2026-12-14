@@ -12,6 +12,7 @@
 //
 // The catalog is published in MCP tool shape (name, description, inputSchema, annotations).
 
+import { fitText, fmtRate, streamFit } from '../streamLoad.js';
 import { loadText } from '../searchLoad.js';
 import { arrivalApplies, arrivalDelayText, arrivalWaitSeconds, stagedLakeOutputs } from '../arrival.js';
 import { partitionAdvice } from '../partitions.js';
@@ -125,6 +126,7 @@ function configSummary(c: RunConfig) {
     adaptive: !!c.adaptive,
     stallMinutes: c.stallMinutes ?? 0,
     tuneConcurrency: !!c.tuneConcurrency,
+    ...(c.delivery === 'direct' || c.lake?.destinations?.some((d) => d.kind === 'stream') ? { streamPressure: c.streamPressure !== false } : {}),
     alertEvents: alertEvents(c.alert),
     ...(alertEvents(c.alert).includes('progress') ? { progressEveryJobs: c.alert?.progressEveryJobs, progressEveryMinutes: c.alert?.progressEveryMinutes } : {}),
     alertTargets: c.alert?.notify?.map((t) => t.id),
@@ -234,6 +236,7 @@ const SPEC_SCHEMA: Json = {
     adaptive: { type: 'boolean', description: 'Split unstarted chunks that look too big. Default true.' },
     stallMinutes: { type: 'number', description: 'Cancel and retry a running chunk whose search makes no progress for this many minutes (split it if it stalls twice). 0 = off. Default 15.' },
     tuneConcurrency: { type: 'boolean', description: 'Start at about half of concurrency and add one chunk at a time while events per minute rise; step back when they stop (coordinator saturated). Default true.' },
+    streamPressure: { type: 'boolean', description: 'Runs that send to Stream: read the Worker Group\'s metrics every 2 minutes and run one fewer search at a time while a Destination it sends to, or the Cribl HTTP Source, backs up; add one back after 6 minutes clear. Default true. Check room first with stream_capacity.' },
     launchGapSeconds: { type: 'number', description: 'Start chunks at least this many seconds apart. Default 10.' },
     extraFields: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, value: { type: 'string' } } } },
     tags: { type: 'array', items: { type: 'string' }, description: 'Tags written to ss_tags; tokens {YYmmddHH} {YYYYmmdd} {run}.' },
@@ -983,6 +986,36 @@ export const AGENT_TOOLS: AgentTool[] = [
     inputSchema: { type: 'object', properties: {} },
     async run(ctx) {
       return ok(await ctx.api.workerGroups());
+    },
+  },
+  {
+    name: 'stream_capacity',
+    title: 'Check a Worker Group\'s capacity for a replay',
+    description: 'Stream Replay: a Worker Group\'s size (Workers, Worker Processes, ARM or x86, Cribl-managed), its rule-of-thumb capacity (480 GB/day in+out per ARM process, 200 per x86), its load over the last 15 minutes, and its Destinations\' health. Give bytes (what Stream receives, e.g. plan_run\'s streamBytes) and seconds (the run\'s duration) to get a fit: fits, tight (over 70%) or over (Stream is the bottleneck) with a suggested parallel searches at a time. Read-only; it never changes the group. Runs that send to Stream also slow down on their own while the group backs up (streamPressure, on unless false).',
+    readOnly: true,
+    inputSchema: {
+      type: 'object',
+      required: ['group'],
+      properties: {
+        group: { type: 'string', description: 'Worker Group id (list_worker_groups).' },
+        bytes: { type: 'number', description: 'Bytes Stream would receive.' },
+        seconds: { type: 'number', description: 'How long the run takes, start to finish.' },
+        destinations: { type: 'number', description: 'Destinations each event goes to (default 1).' },
+        concurrency: { type: 'number', description: 'Parallel searches at a time (default 1).' },
+      },
+    },
+    async run(ctx, args) {
+      const group = str(args.group) ?? 'default';
+      const [size, load] = await Promise.all([ctx.api.groupSize(group), ctx.api.streamGroupLoad(group, 900).catch(() => undefined)]);
+      const concurrency = typeof args.concurrency === 'number' && args.concurrency >= 1 ? Math.floor(args.concurrency) : 1;
+      const f = streamFit(size, load, typeof args.bytes === 'number' ? args.bytes : undefined, typeof args.seconds === 'number' ? args.seconds : undefined, typeof args.destinations === 'number' ? args.destinations : 1, concurrency);
+      return ok({
+        size,
+        capacity: size?.capacity ? fmtRate(size.capacity) : undefined,
+        load: load ? { inOut: fmtRate(load.inRate + load.outRate), busyDestinations: load.outputs.filter((o) => o.blocked > 0 || o.backpressure > 0 || o.health >= 1).map((o) => o.id), sourceHealth: load.source } : undefined,
+        fit: f,
+        summary: fitText(group, size, f, concurrency),
+      });
     },
   },
   {

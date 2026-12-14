@@ -142,6 +142,7 @@ export function waitingReason(run: Run, now: number): string | undefined {
   }
   const cleanup = (run.streamSetup ?? []).find((s) => s.cleanupUncommitted && s.cleanup === 'completed');
   if (cleanup && run.status !== 'running' && run.status !== 'paused' && run.status !== 'waiting_to_send') return `Cleanup: commit and deploy Worker Group ${cleanup.group} in Stream to make the cleanup live.`;
+  if (run.stream?.limit !== undefined && run.stream.limit < run.config.concurrency) return `Stream is backing up (${run.stream.reason ?? 'a Destination'}): running ${run.stream.limit} of ${run.config.concurrency} parallel searches at a time until it catches up.`;
   if (run.throttle && run.throttle.limit < run.config.concurrency) return `Cribl Search is throttling: running ${run.throttle.limit} of ${run.config.concurrency} parallel searches at a time.`;
   if (run.status === 'running' && run.heartbeat && now - run.heartbeat.at > 10 * 60_000) return 'No engine pass for over 10 minutes.';
   return undefined;

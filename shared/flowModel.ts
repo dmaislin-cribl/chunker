@@ -344,6 +344,11 @@ export function modelFromRun(run: Run, opts: ModelOptions): FlowModel {
     };
   }
 
+  // Stream Replay: while the target group backs up, the Deliver box says so (shared/streamLoad.ts).
+  if (run.stream?.limit !== undefined && !ended && deliverStep.state !== 'error') {
+    deliverStep = { ...deliverStep, state: 'warning', detail: `Stream is backing up: ${run.stream.limit} at a time until it catches up` };
+  }
+
   // ---- notify
   const alert = cfg.alert;
   const notify = alert ? (alert.notify?.length ? alert.notify.map((t) => short(t.id, 18)) : ['In the app']) : [];
@@ -392,7 +397,7 @@ export function modelFromRun(run: Run, opts: ModelOptions): FlowModel {
     cells,
     perCell,
     rows: exampleRows(leaves, opts.fmtRow),
-    lanes: run.flow?.limit ?? run.throttle?.limit ?? cfg.concurrency,
+    lanes: Math.min(run.flow?.limit ?? run.throttle?.limit ?? cfg.concurrency, run.stream?.limit ?? Infinity),
     check,
     destinations: destinations.slice(0, MAX_DESTS).map((d) => ({ ...d, label: short(d.label, 24) })),
     moreDestinations: Math.max(0, destinations.length - MAX_DESTS),
@@ -584,7 +589,7 @@ export function stepExplanation(step: FlowStepId, method: FlowMethod): string {
       return method === 'lake'
         ? 'The verified cache is delivered once to up to five destinations in any mix (Stream groups or URLs, Lake datasets, Lakehouse datasets) in batches, so the source is read only once.'
         : method === 'direct'
-          ? 'Each chunk sends its events to a Stream Worker Group as it finishes, on every Search executor in parallel. Stream routes can then fan them out to Lake, S3, a SIEM or anywhere else.'
+          ? 'Each chunk sends its events to a Stream Worker Group as it finishes, on every Search executor in parallel, and the group\'s Route takes them to Lake, Lakehouse, a SIEM or any other Destination. New run checks the group has room first, and while Stream backs up the run runs one fewer search at a time (this box turns yellow), then adds one back when it catches up.'
           : method === 'export-lake'
             ? 'Each chunk writes its events into a Cribl Lake dataset you keep, new or existing.'
             : method === 'export-search'

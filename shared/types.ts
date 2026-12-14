@@ -2,6 +2,7 @@
 // so the browser and the server-side engine always agree on the shape of a run.
 
 import type { AlertConfirm } from './alertConfirm.js';
+import type { StreamWatch } from './streamLoad.js';
 import type { SplunkChunk, SplunkConfig } from './splunk.js';
 import type { VendorConfig } from './vendors.js';
 import type { RestoreState } from './ddaa.js';
@@ -502,6 +503,9 @@ export interface RunConfig {
   lake?: LakeCacheConfig;
   export?: ExportTarget;
   rowLimit: number;
+  /** Runs that send to Stream: lower parallel searches while the Worker Group backs up (shared/streamLoad.ts).
+   * Missing = on. */
+  streamPressure?: boolean;
   /** Most events the data source returns per request, for APIs that cap a call and can't page (a
    * Generic HTTP API such as Exabeam's Search API, 3,000 by default). A chunk that returns this many
    * was probably cut off by the API, whatever the delivery (shared/limits.ts `sourceCapped`). */
@@ -706,6 +710,8 @@ export interface Run {
   estimate?: { totalSeconds?: number; events?: number; bytes?: number; searchSeconds?: number; searches?: number; streamBytes?: number };
   /** Launch limit lowered after Cribl throttled new searches; raised again as launches succeed. */
   throttle?: { limit: number; at: number };
+  /** Stream pressure check for runs that send to Stream (shared/streamLoad.ts). */
+  stream?: StreamWatch;
   /** Set while some of the run's searches wait in the Cribl Search queue (shared/searchLoad.ts). */
   load?: SearchLoad;
   /** Throughput tuning (RunConfig.tuneConcurrency): the current limit and what each limit delivered. */

@@ -163,6 +163,11 @@ export class FakeCribl {
   calls: string[] = [];
   /** Respond 429 to the next N job creations. */
   throttleNext = 0;
+  /** Stream Replay: each group's Workers and load (shared/streamLoad.ts). `pressure` lists Destination
+   * ids that report backpressure; `metricsStatus` answers the metrics query with that status instead. */
+  streamWorkers: Record<string, Array<{ processes: number; arm: boolean }>> = { default: [{ processes: 3, arm: true }, { processes: 3, arm: true }], prod: [{ processes: 4, arm: false }] };
+  streamLoad: Record<string, { inBytes: number; outBytes: number; pressure: string[]; sourceHealth?: number }> = { default: { inBytes: 1.5e9, outBytes: 1.5e9, pressure: [] } };
+  metricsStatus?: number;
   /** Lake: how many verify polls a newly exported count stays invisible for (data settling). */
   seq = 0;
   planner: Planner = () => ({ polls: 1, final: 'completed', count: 10 });
@@ -596,7 +601,25 @@ export class FakeCribl {
         return json({ count: 1, items: [g.deployed.slice(0, 7)] });
       }
     }
-    if (path === '/products/stream/groups') return json({ items: [{ id: 'default' }, { id: 'prod', name: 'Prod' }, { id: 'edge', isFleet: true }] });
+    if (path === '/products/stream/groups') return json({ items: [{ id: 'default', provisioned: true, estimatedIngestRate: 1024 }, { id: 'prod', name: 'Prod' }, { id: 'edge', isFleet: true }] });
+    if (path === '/master/workers' && method === 'GET') {
+      const items = Object.entries(this.streamWorkers).flatMap(([group, ws]) => ws.map((w, i) => ({ id: `${group}-w${i}`, group, status: 'healthy', workerProcesses: w.processes, info: { architecture: w.arm ? 'arm64' : 'x64', cpus: w.processes + 1 } })));
+      return json({ items, count: items.length });
+    }
+    if (path === '/system/metrics/query' && method === 'POST') {
+      if (this.metricsStatus) return json({ status: 'error', message: 'fake: metrics refused' }, this.metricsStatus);
+      const b = JSON.parse(String(init?.body ?? '{}'));
+      const group = String(b.where ?? '').match(/__worker_group=="([^"]+)"/)?.[1] ?? '';
+      const l = this.streamLoad[group] ?? { inBytes: 0, outBytes: 0, pressure: [] };
+      const span = { starttime: b.earliest, endtime: b.latest };
+      const split: string[] = b.aggs?.splitBys ?? [];
+      if (!split.includes('output')) return json({ results: [{ __worker_group: group, inBytes: l.inBytes, outBytes: l.outBytes, ...span }] });
+      const outs = new Set([...(this.stream.get(group)?.outputs.keys() ?? []), ...l.pressure, 'devnull']);
+      return json({ results: [
+        ...[...outs].map((id) => ({ __worker_group: group, output: `${id === 'devnull' ? 'devnull' : 'webhook'}:${id}`, h: l.pressure.includes(id) ? 1 : 0, bp: l.pressure.includes(id) ? 3 : 0, bl: 0, ...span })),
+        { __worker_group: group, input: 'cribl_http:in_cribl_http', hi: l.sourceHealth ?? 0, ...span },
+      ] });
+    }
     return json({ message: `fake: no route for ${method} ${path}` }, 501);
   };
 

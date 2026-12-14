@@ -71,6 +71,16 @@ policies:
   - object: '/products/stream/groups'
     actions: ['GET']
 
+  # Stream Replay (shared/streamLoad.ts), read-only. Workers: each connected Worker's processes and
+  # architecture, for a group's rule-of-thumb capacity. Metrics query (POST is how Cribl's metrics
+  # API takes a query; it changes nothing): a target group's bytes in and out and its Destinations'
+  # and Cribl HTTP Source's health, read every 2 minutes while a run sends to Stream, so the run can
+  # run fewer searches at a time while the group backs up.
+  - object: '/master/workers'
+    actions: ['GET']
+  - object: '/system/metrics/query'
+    actions: ['POST']
+
   # Stream routing (shared/streamRouting.ts), for runs that choose "Route to Destinations".
   # Read: the group's Cribl HTTP Source (is it on, does it send to Routes), its Destinations (the
   # picker), its Pipelines (the Route sends through passthru unless the run picks another), the Routing table, uncommitted changes and the deployed version.

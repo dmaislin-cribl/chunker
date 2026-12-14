@@ -446,7 +446,7 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
   const pending = run.chunks.some((c) => c.status === 'pending');
   const flow = tuneFlow(run, now0, pending);
   if (flow.message) log(run, now0, 'info', flow.message);
-  const limit = Math.min(run.config.concurrency, run.throttle?.limit ?? Infinity, flow.limit);
+  const limit = Math.min(run.config.concurrency, run.throttle?.limit ?? Infinity, flow.limit, run.stream?.limit ?? Infinity);
   let slots = Math.max(0, limit - inFlight);
   if (!slots) return;
   const gapMs = (run.config.launchGapSeconds ?? 0) * 1000;

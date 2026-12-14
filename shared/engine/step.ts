@@ -7,6 +7,7 @@ import { alertConfirmDue, cacheAlertDue, resendAlert, checkAlertSent, checkAlert
 import { postStageMessage } from './stages.js';
 import { createCache, finalize, verifyCache } from './cache.js';
 import { trackSearchLoad } from '../searchLoad.js';
+import { trackStreamPressure } from '../streamLoad.js';
 import { TERMINAL, adaptChunks, launchChunks, pollChunks, retryCancels } from './chunks.js';
 import { type EngineDeps, QUERY_ERROR, clone, errMessage, isChunkTerminal, log } from './core.js';
 import { checkCounts } from './counts.js';
@@ -81,6 +82,7 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
         const note = await trackSearchLoad(run, deps.now(), deps.api, deps.canSpend);
         if (note) log(run, deps.now(), note.level, note.message);
       } else delete run.load;
+      if (run.status === 'running') await watchStream(run, deps);
       if (run.config.adaptive) adaptChunks(run, now);
       // Paused: running chunks are checked until they finish, but nothing new starts.
       if (run.engine === deps.engine && run.status === 'running') await launchChunks(run, deps);
@@ -109,7 +111,10 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
     }
     if (cacheAlertDue(run)) await raiseCacheAlert(run, deps);
     if (run.status === 'waiting_to_send' && run.cache?.sendRequested) {
-      if (run.config.lake?.destinations?.length) await deliverAll(run, deps);
+      if (run.config.lake?.destinations?.length) {
+        await watchStream(run, deps);
+        await deliverAll(run, deps);
+      }
       else await sendAndCleanup(run, deps);
     }
     // Routed to a Lake Destination: count the events in Lake once Stream has closed its files.
@@ -181,4 +186,10 @@ export async function cleanupAndFinish(run: Run, deps: EngineDeps, now: number):
   }
   cache.sendRequested = false;
   setFinal(run, cache.sendDropped ? 'completed_with_errors' : 'completed', now);
+}
+
+/** Stream pressure check (shared/streamLoad.ts): lowers the launch limit while a target Worker Group backs up. */
+async function watchStream(run: Run, deps: EngineDeps): Promise<void> {
+  const inFlight = run.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length + (run.cache?.deliveries ?? []).filter((b) => b.status === 'running').length;
+  for (const n of await trackStreamPressure(run, deps.now(), deps.api, inFlight, deps.canSpend)) log(run, deps.now(), n.level, n.message);
 }

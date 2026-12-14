@@ -39,7 +39,7 @@ const AWAY_MS = 30 * 60_000;
 const STARTERS = [
   { label: 'What is running right now?', prompt: 'What runs are going right now, and how far along are they?' },
   { label: 'Is everything healthy?', prompt: 'Is the app healthy? Check the engine, API errors, runs waiting on someone and the search queue.' },
-  { label: 'Backfill to Stream', prompt: 'Help me backfill the last 30 days of a dataset to a Stream Worker Group.' },
+  { label: 'Replay to Stream', prompt: 'Help me replay the last 30 days of a dataset to a Stream Worker Group. Check the group has room first.' },
   { label: 'Migrate to Lakehouse', prompt: 'Help me migrate a Lake dataset into a new Lakehouse dataset. Which engine size do I need?' },
   { label: 'Schedule a daily run', prompt: 'Set up a schedule that sends yesterday\'s data to Stream every day.' },
   { label: 'Why did a run fail?', prompt: 'Look at my most recent failed run and tell me why it failed and what to do.' },

@@ -104,7 +104,7 @@ const columns = defineColumns<Row>([
   { id: 'created', label: 'Updated' },
 ]);
 
-/** Run names are often one long word (Backfill_to_Stream_firewall_logs_202612131525): let them wrap
+/** Run names are often one long word (Replay_to_Stream_firewall_logs_202612131525): let them wrap
  * after each underscore, so a narrow table keeps them readable instead of cutting mid-word. */
 function breakAfterUnderscores(name: string): ReactNode {
   const parts = name.split(/(?<=_)/);

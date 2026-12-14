@@ -7,7 +7,7 @@ describe('default run name', () => {
     expect(defaultRunName('Migrate_from_Splunk', new Date(2026, 11, 10, 15, 30))).toBe('Migrate_from_Splunk_202612101530');
   });
   it('names it after the goal and the datasets it reads, else the app', () => {
-    expect(defaultRunBase('Backfill to Stream', ['firewall_logs'])).toBe('Backfill_to_Stream_firewall_logs');
+    expect(defaultRunBase('Replay to Stream', ['firewall_logs'])).toBe('Replay_to_Stream_firewall_logs');
     expect(defaultRunBase('Re-partition by hour', [])).toBe('Re_partition_by_hour');
     expect(defaultRunBase(undefined, ['web_logs'])).toBe('web_logs');
     expect(defaultRunBase(undefined, ['fw.logs'])).toBe('fw_logs');
