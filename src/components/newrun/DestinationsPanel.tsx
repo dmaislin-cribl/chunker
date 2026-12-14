@@ -205,7 +205,7 @@ export default function DestinationsPanel({ value, onChange, groupItems, runId, 
           )}
           {d.kind !== 'stream' && (
             <Checkbox checked={!!d.export?.tag} onChange={(e) => set(i, { ...d, export: { ...d.export!, tag: e.target.checked } })}>
-              Tag events with sc_run and sc_try (recommended: a batch that failed part-way can be found and excluded)
+              Tag events with sc_run and sc_try (<span className="rec-tag">recommended</span>: a batch that failed part-way can be found and excluded)
             </Checkbox>
           )}
         </div>

@@ -17,6 +17,7 @@ import { ENGINE_SIZE_INFO, type LakeSearchVersion, type RunConfig, type TimeZone
 import { type QueryTip } from '../../../shared/optimize';
 import { fmtNum, fmtTime } from '../../lib/format';
 import { WithHelp } from '../HelpTip';
+import { useWidth } from '../../lib/useWidth';
 
 export function PlanRow({ index, from, to, tz, gap }: { index: number; from: number; to: number; tz: TimeZoneMode; gap: boolean }) {
   return (
@@ -97,8 +98,8 @@ export function EstimateSummary({
   );
 }
 
-export const VERDICT: Record<ChunkOption['verdict'], [string, 'success' | 'info' | 'warning' | 'danger' | 'default']> = {
-  recommended: ['Recommended', 'success'],
+export const VERDICT: Record<ChunkOption['verdict'], [string, 'success' | 'info' | 'warning' | 'danger' | 'default' | 'highlight']> = {
+  recommended: ['Recommended', 'highlight'],
   ok: ['Good', 'info'],
   slow: ['Slow to retry', 'warning'],
   risky: ['Risky', 'warning'],
@@ -107,7 +108,7 @@ export const VERDICT: Record<ChunkOption['verdict'], [string, 'success' | 'info'
 
 export type OptionRow = ChunkOption & { id: string; selected: boolean };
 export const optionColumns = defineColumns<OptionRow>([
-  { id: 'label', label: 'Chunk size', allowsHiding: false, render: (v, r) => (r.selected ? <strong>{`${String(v)} (selected)`}</strong> : String(v)) },
+  { id: 'label', label: 'Chunk size', allowsHiding: false, render: (v, r) => <span className={r.verdict === 'recommended' ? 'opt-recommended' : undefined}>{r.selected ? <strong>{`${String(v)} (selected)`}</strong> : String(v)}</span> },
   { id: 'chunks', label: 'Searches', render: (v) => fmtNum(Number(v)) },
   { id: 'perChunk', label: 'Events per chunk', render: (v) => (v === undefined ? '—' : fmtNum(Number(v))) },
   { id: 'chunkSearchSeconds', label: 'Time per search', render: (v) => (v === undefined ? '—' : fmtEstimate(Number(v))) },
@@ -116,20 +117,32 @@ export const optionColumns = defineColumns<OptionRow>([
   { id: 'note', label: 'What to expect', render: (v) => <Text variant="body-sm-normal">{String(v)}</Text> },
 ]);
 
+/** The option columns that fit: on a narrow panel the estimates go first, so Use always shows. */
+export function optionColumnsFor(width?: number): Array<'label' | 'chunks' | 'perChunk' | 'chunkSearchSeconds' | 'totalSeconds' | 'verdict' | 'note'> {
+  const all = ['label', 'chunks', 'perChunk', 'chunkSearchSeconds', 'totalSeconds', 'verdict', 'note'] as const;
+  const drop = new Set<string>([
+    ...(width !== undefined && width < 1050 ? ['chunkSearchSeconds'] : []),
+    ...(width !== undefined && width < 920 ? ['perChunk'] : []),
+    ...(width !== undefined && width < 780 ? ['totalSeconds'] : []),
+  ]);
+  return all.filter((c) => !drop.has(c));
+}
+
 /** Chunk sizes around the recommendation and what each would mean, with a button to use one. */
 export function ChunkOptionsTable({ options, selected, onUse }: { options: ChunkOption[]; selected: number; onUse: (o: ChunkOption) => void }) {
   const rows: OptionRow[] = options.map((o) => ({ ...o, id: String(o.seconds), selected: o.seconds === selected }));
+  const [tableRef, tableWidth] = useWidth<HTMLDivElement>();
   return (
     <div className="stack-sm">
       <WithHelp label="Chunk size options" help="Smaller chunks mean more searches, each quick and cheap to retry. Larger chunks mean fewer searches with less overhead, but a failure redoes more, and they can reach the row limit or the chunk timeout. Times are estimates from the count or samples, assuming writes take twice as long as a count.">
         <Text variant="body-sm-semibold">Chunk size options</Text>
       </WithHelp>
-      <div className="table-scroll">
+      <div className="table-scroll" ref={tableRef}>
       <Table
         aria-label="Chunk size options"
         columns={optionColumns}
         items={rows}
-        visibleColumns={['label', 'chunks', 'perChunk', 'chunkSearchSeconds', 'totalSeconds', 'verdict', 'note']}
+        visibleColumns={optionColumnsFor(tableWidth)}
         density="compact"
         renderActionColumn={(r) => (r.selected ? <Text variant="body-sm-normal" color="subtle">Current</Text> : <Button size="sm" variant="tertiary" disabled={r.verdict === 'blocked'} onClick={() => onUse(r)}>Use</Button>)}
       />

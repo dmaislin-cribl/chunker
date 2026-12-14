@@ -53,6 +53,9 @@ const num = (v?: number) => (v === undefined ? '—' : fmtNum(v));
  * verdict with its evidence. Refresh counts from Cribl reads missing figures from the search jobs
  * again; First and last events checks a chunk's events fall inside its window.
  */
+/** The Total row's cells are bold; the marker class lets CSS tint the whole row. */
+const totalCell = (v: unknown, r: Row) => (r.verdict === 'total' ? <strong className="total-cell">{String(v)}</strong> : String(v));
+
 export default function ValidationTab({ run }: { run: Run }) {
   const checks = useMemo(() => validateRun(run), [run]);
   const chunks = useMemo(() => chunkVerdicts(run), [run]);
@@ -105,12 +108,12 @@ export default function ValidationTab({ run }: { run: Run }) {
     });
   }
   const columns = defineColumns<Row>([
-    { id: 'id', label: 'Chunk', allowsHiding: false },
-    { id: 'window', label: 'Time window' },
-    { id: 'counted', label: d === 'lake' ? 'Events cached' : 'Events' },
-    { id: 'sent', label: d === 'export' ? 'Events written' : 'Events sent' },
-    { id: 'dropped', label: 'Dropped' },
-    { id: 'limit', label: 'Row limit' },
+    { id: 'id', label: 'Chunk', allowsHiding: false, render: totalCell },
+    { id: 'window', label: 'Time window', render: totalCell },
+    { id: 'counted', label: d === 'lake' ? 'Events cached' : 'Events', render: totalCell },
+    { id: 'sent', label: d === 'export' ? 'Events written' : 'Events sent', render: totalCell },
+    { id: 'dropped', label: 'Dropped', render: totalCell },
+    { id: 'limit', label: 'Row limit', render: totalCell },
     { id: 'verdict', label: 'Result', render: (v) => (v === 'total' ? EMPTY_CELL_PLACEHOLDER : <Pill variant="muted" appearance={VERDICT[v as Verdict][0]} inline>{VERDICT[v as Verdict][1]}</Pill>) },
     { id: 'why', label: 'Details', render: (v) => <Text variant="body-sm-normal">{String(v)}</Text> },
     { id: 'jobId', label: 'Search job', render: (v) => (v ? <JobLink jobId={String(v)} /> : EMPTY_CELL_PLACEHOLDER) },

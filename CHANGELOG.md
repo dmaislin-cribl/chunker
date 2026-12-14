@@ -3,6 +3,19 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.50
+
+- **Chunk size options fit narrow windows.** In Expert mode the table of smaller and larger sizes measures itself and
+  hides Time per search, then Events per chunk, then Whole run as the panel narrows, so **Use** is never cut off.
+- **Layers.** In light mode the page sits on a soft gray so the white panels stand out, and groups inside a panel are a
+  shade darker. Dark mode keeps Cribl's own darker page.
+- **Billy's colors.** Both Ask Billy drawers carry Cribl's AI gradient along the top, and the queries and code Billy
+  writes have the same gradient down their left edge.
+- **Recommended, highlighted.** What the app recommends is purple, the Cribl highlight color: the Recommended row and pill
+  in Chunk size options, and "recommended" on Tag events with sc_run and sc_try.
+- **Tables.** Row stripes are one shade stronger so they can be seen on a white panel, and the chunk-by-chunk **Total** row
+  is bold on a darker band with a heavier line above it.
+
 ## 1.3.49
 
 - **Validate shows only when the run validates.** A run without Verify counts, a Lake cache or a tagged export has no

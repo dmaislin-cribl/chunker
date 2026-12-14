@@ -367,7 +367,8 @@ export default function DocsPage() {
           Below the recommendation, a table shows a few smaller and larger sizes. For each it gives the number of searches, the
           events in each, how long each search and the whole run should take, and an outcome: <em>Recommended</em>, <em>OK</em>,
           <em>Slower</em> (more, shorter searches), <em>Risky</em> (long searches, near the timeout or the row limit) or
-          <em>Blocked</em> (too many chunks). These are estimates from the samples; <em>Test query</em> gives a
+          <em>Blocked</em> (too many chunks). The recommended row is purple. On a narrow window the table hides how long each search
+          takes, then the events in each, then the whole run, so <em>Use</em> is never cut off. These are estimates from the samples; <em>Test query</em> gives a
           measured time. Change the size yourself and the recommendation turns off; <em>Use recommended chunks</em> turns it back
           on. Run again keeps the earlier run&apos;s sizing.
         </p>
@@ -515,6 +516,8 @@ export default function DocsPage() {
           <em>Ask Billy</em> in New run opens a conversation with Billy, the Cribl AI Copilot. Billy is told what the app can do, the current
           query, datasets, time range, delivery and chunks, the size estimate and the query tips, so you can just describe the goal, for
           example &quot;replay last month of firewall denies to our SIEM without duplicates&quot;. Billy can ask questions back.
+          The drawer and the queries and code Billy writes carry Cribl&apos;s AI gradient (teal to purple), so you can tell what the AI
+          wrote from what the app shows.
         </p>
         <ul>
           <li><code>/query</code> followed by a description writes KQL with Billy&apos;s KQL assistant. <em>Use this query</em> puts it in the query box.</li>
@@ -1112,7 +1115,7 @@ export default function DocsPage() {
         </p>
         <p>
           <strong>Chunk by chunk</strong> gives each chunk a verdict (<em>Verified</em>, <em>Needs review</em> or <em>Not verified</em>) with
-          its reason: the row limit, dropped events, a source count that differs, late data, or a count Cribl didn&apos;t report. A <em>Total</em> row at the bottom adds up each column and says how many chunks were verified.
+          its reason: the row limit, dropped events, a source count that differs, late data, or a count Cribl didn&apos;t report. A <em>Total</em> row at the bottom, bold on a darker band, adds up each column and says how many chunks were verified.
           <strong> First and last events</strong> on a row runs two read-only searches over that chunk&apos;s window (the run&apos;s query
           without its send or export, sorted by <code>_time</code> each way, 5 events each) and says whether the events fall inside the
           window, start included and end excluded. Events outside it point to a time-zone or <code>_time</code> problem. Nothing is sent.

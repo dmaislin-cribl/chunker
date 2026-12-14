@@ -620,3 +620,27 @@ button.flow-steps-btn:hover { box-shadow: token('shadow.low.down'); }
 .metric-tone.tone-warning > * { box-shadow: inset 0 4px 0 0 token('color.border.warning.strong'); }
 .metric-tone.tone-danger > * { box-shadow: inset 0 4px 0 0 token('color.border.danger.strong'); }
 .metric-tone.tone-info > * { box-shadow: inset 0 4px 0 0 token('color.border.info.strong'); }
+
+/* ---- Layers, Billy and highlight (1.3.50) ---- */
+/* Layers: the page sits on a soft neutral so white panels stand out in light mode (in dark mode the
+   application color is already darker than a panel). Groups nested in a panel go one step down. */
+body:not(.dark) .main { background: token('color.background.neutral.default'); min-block-size: 100vh; }
+.shell-nav { background: token('color.background.neutral.subtle'); }
+.panel .panel, .panel .mono { background: token('color.background.neutral.subtle'); }
+body.dark .panel .panel, body.dark .panel .mono { background: token('color.background.application'); }
+
+/* Billy: the agent colors mark what the AI wrote or offers. */
+/* Capra's agent colors are gradients, so they are painted as bars, not border colors. */
+.billy-pane { position: relative; padding-block-start: token('spacing.md'); }
+.billy-pane::before { content: ''; position: absolute; inset: 0 0 auto 0; block-size: 3px; border-radius: token('radius.full'); background: token('color.border.agent.strong'); }
+.billy-code { position: relative; padding-inline-start: calc(token('spacing.md') + 3px); overflow: hidden; }
+.billy-code::before { content: ''; position: absolute; inset: 0 auto 0 0; inline-size: 3px; background: token('color.border.agent.default'); }
+
+/* Highlight: what the app recommends or chose for you. */
+.rec-tag { color: token('color.foreground.highlight.default'); font-weight: token('core.fontWeight.bold'); }
+[role='row']:has(.opt-recommended) > * { background: token('color.background.highlight.subtle'); }
+
+/* Tables keep Capra's zebra rows; the Total row is tinted stronger and bold. */
+/* Capra's own stripe (neutral.subtle) is near-invisible on a white panel; one step stronger reads. */
+[data-appearance='zebra'] [role='rowgroup'] > [role='row']:nth-child(2n) { background-color: token('color.background.neutral.default'); }
+[role='row']:has(.total-cell) > * { background: token('color.background.neutral.hover'); border-block-start: 2px solid token('color.border.neutral.strong'); }
