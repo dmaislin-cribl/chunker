@@ -3,6 +3,8 @@
 // Used by the tests (tests/fakeCribl.ts re-exports it) and by preview mode (src/lib/preview.ts).
 
 export interface JobPlan {
+  /** How long Cribl says it ran, reported as timeStarted/timeCompleted in the job list once it ends. */
+  ranMs?: number;
   /** Polls before the job reaches its final status. */
   polls?: number;
   final?: 'completed' | 'failed' | 'canceled';
@@ -206,6 +208,31 @@ export class FakeCribl {
   planner: Planner = () => ({ polls: 1, final: 'completed', count: 10 });
   /** Search history entries from outside the app (people, dashboards, scheduled searches). */
   otherJobs: Record<string, unknown>[] = [];
+  /** Per-job /status calls and batched list-by-id calls, so tests can see which the engine used. */
+  statusPolls = 0;
+  listPolls = 0;
+
+  /** What /status (or the list by id) reports for a job, moving it on as polls do. */
+  private advance(job: FakeJob): { status: string; pendingComputeNodeStatuses?: { countCold: number; countWarm: number } } {
+    if (job.status === 'running' && !job.canceled && (job.plan.provisioningPolls ?? 0) > 0) {
+      job.plan.provisioningPolls!--;
+      return { status: 'running', pendingComputeNodeStatuses: { countCold: job.plan.provisioningPolls! > 0 ? 1 : 0, countWarm: 1 } };
+    }
+    if (job.status === 'running' && !job.canceled && (job.plan.queuedPolls ?? 0) > 0) {
+      job.plan.queuedPolls!--;
+      return { status: 'queued' };
+    }
+    if (job.status === 'running' && !job.canceled) {
+      if (job.polls >= (job.plan.polls ?? 0)) this.finish(job);
+      else job.polls++;
+    }
+    return { status: job.status };
+  }
+
+  private completionInfoOf(job: FakeJob): string | undefined {
+    return job.plan.provisionFail ? undefined : job.canceled && job.status === 'completed' ? 'User canceled execution' : job.plan.reason;
+  }
+
   /** Search capacity (1.3.57): what GET search-limits, /system/info and usage-groups answer; unset answers 404. */
   searchLimits?: Record<string, unknown>;
   leaderCpus?: number;
@@ -331,6 +358,20 @@ export class FakeCribl {
     const jobsBase = '/m/default_search/search/jobs';
     if (path === jobsBase && method === 'GET') {
       // Search history: this app's jobs plus otherJobs (searches from outside the app), newest first.
+      const ids = url.searchParams.getAll('id');
+      if (ids.length) {
+        // Batched status (1.3.58): the full list filtered by id, advancing each job as /status does.
+        this.listPolls++;
+        const items = ids.flatMap((id) => {
+          const job = this.jobs.get(id);
+          if (job) {
+            const st = this.advance(job);
+            return [{ id: job.id, query: job.query, user: 'chunker', appId: 'chunker', ...st, completionInfo: this.completionInfoOf(job), ...(job.plan.ranMs !== undefined && st.status !== 'running' ? { timeStarted: 1_000, timeCompleted: 1_000 + job.plan.ranMs } : {}) }];
+          }
+          return this.otherJobs.filter((o) => o.id === id);
+        });
+        return json({ items, count: items.length });
+      }
       const mine = [...this.jobs.values()].map((j) => ({ id: j.id, query: j.query, status: j.status, user: 'chunker', appId: 'chunker' }));
       return json({ items: [...this.otherJobs, ...mine.reverse()], count: this.otherJobs.length + mine.length });
     }
@@ -384,19 +425,9 @@ export class FakeCribl {
         return json({ items: [{ id: jid }] });
       }
       if (sub === '/status') {
-        if (job.status === 'running' && !job.canceled && (job.plan.provisioningPolls ?? 0) > 0) {
-          job.plan.provisioningPolls!--;
-          return json({ status: 'running', pendingComputeNodeStatuses: { countCold: job.plan.provisioningPolls! > 0 ? 1 : 0, countWarm: 1 } });
-        }
-        if (job.status === 'running' && !job.canceled && (job.plan.queuedPolls ?? 0) > 0) {
-          job.plan.queuedPolls!--;
-          return json({ items: [{ status: 'queued' }] });
-        }
-        if (job.status === 'running' && !job.canceled) {
-          if (job.polls >= (job.plan.polls ?? 0)) this.finish(job);
-          else job.polls++;
-        }
-        return json({ items: [{ status: job.status }] });
+        this.statusPolls++;
+        const st = this.advance(job);
+        return st.pendingComputeNodeStatuses ? json(st) : json({ items: [st] });
       }
       if (sub === '/cancel') {
         this.cancelInSearch(job.id);
@@ -411,7 +442,7 @@ export class FakeCribl {
         return json({ metrics: { sendMetrics: { eventsOut: job.plan.sent, droppedEvents: job.plan.dropped ?? 0 } } });
       }
       if (sub === '/results') return new Response(this.results(job));
-      if (sub === '') return json({ items: [{ id: job.id, query: job.query, status: job.status, user: 'chunker', appId: 'chunker', completionInfo: job.plan.provisionFail ? undefined : job.canceled && job.status === 'completed' ? 'User canceled execution' : job.plan.reason, ...(job.plan.provisionFail ? { errorStateConfig: { coordinated: true, errors: [{ category: 'cpe_cold_start_timeout', message: 'Cold start timed out waiting for instance' }] } } : {}) }] });
+      if (sub === '') return json({ items: [{ id: job.id, query: job.query, status: job.status, user: 'chunker', appId: 'chunker', completionInfo: this.completionInfoOf(job), ...(job.plan.provisionFail ? { errorStateConfig: { coordinated: true, errors: [{ category: 'cpe_cold_start_timeout', message: 'Cold start timed out waiting for instance' }] } } : {}) }] });
     }
 
     // ---- Lake datasets

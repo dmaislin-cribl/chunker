@@ -57,7 +57,8 @@ export function runStats(run: Run): RunStats {
     if (c.bytesRead !== undefined) { add('bytes', c.bytesRead); s.measured++; }
     add('scanned', c.eventsScanned);
     const start = c.startedAt ?? c.launchedAt;
-    if (c.status === 'completed' && start && c.completedAt && c.completedAt > start) s.searchMs += c.completedAt - start;
+    if (c.status === 'completed' && c.criblMs !== undefined) s.searchMs += c.criblMs;
+    else if (c.status === 'completed' && start && c.completedAt && c.completedAt > start) s.searchMs += c.completedAt - start;
   }
   if (d === 'lake') {
     if (run.cache?.verifyCount !== undefined) s.found = run.cache.verifyCount;

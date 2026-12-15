@@ -352,7 +352,7 @@ function ChunkDetailsModal({ run, chunk, reasons, onRerun, onDownload, onClose }
     ...(run.config.delivery === 'search' ? [] : [[run.config.delivery === 'export' ? 'Events written' : 'Events sent', num(chunk.sentCount)] as [string, string], ['Dropped', num(chunk.droppedCount)] as [string, string]]),
     ...(chunk.check ? [['At the source', `${num(chunk.check.source)}${chunk.check.error ? ` (${chunk.check.error})` : ''}`] as [string, string]] : []),
     ['Read', chunk.bytesRead !== undefined ? `${fmtBytes(chunk.bytesRead)}${chunk.eventsScanned !== undefined ? `, ${fmtNum(chunk.eventsScanned)} events` : ''}` : '—'],
-    ['Search time', start && chunk.completedAt ? fmtDuration(chunk.completedAt - start) : '—'],
+    ['Search time', chunk.criblMs !== undefined ? `${fmtDuration(chunk.criblMs)} in Cribl Search` : start && chunk.completedAt ? fmtDuration(chunk.completedAt - start) : '—'],
   ];
   return (
     <Modal

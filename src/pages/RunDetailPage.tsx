@@ -725,7 +725,7 @@ function rowsFor(run: Run): ChunkRow[] {
       attempts: Math.max(c.tries ?? 0, c.attempts), // every launch, including before a Retry
       events: fmtNum(c.eventCount),
       sent: c.sentCount === undefined && c.droppedCount === undefined ? EMPTY_CELL_PLACEHOLDER : `${fmtNum(c.sentCount)} / ${fmtNum(c.droppedCount ?? 0)}`,
-      duration: c.startedAt ? fmtDuration((c.completedAt ?? Date.now()) - c.startedAt) : EMPTY_CELL_PLACEHOLDER,
+      duration: c.criblMs !== undefined && c.completedAt ? fmtDuration(c.criblMs) : c.startedAt ? fmtDuration((c.completedAt ?? Date.now()) - c.startedAt) : EMPTY_CELL_PLACEHOLDER,
       detail: c.error ?? (c.splitFrom ? `Split from ${c.splitFrom}` : ''),
       jobId: c.jobId ?? c.lastJobId ?? '',
       truncated: !!c.maybeTruncated,

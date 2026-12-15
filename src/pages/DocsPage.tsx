@@ -471,8 +471,11 @@ export default function DocsPage() {
           <li><strong>The tightest limit wins</strong>, and <strong>free now</strong> is that limit minus everyone&apos;s running searches.</li>
           <li>Settings&apos; <em>Parallel searches at a time (maximum)</em> is an app-wide limit on top (1,000 by default). When the app
             can&apos;t read Cribl&apos;s limits, it allows up to 20, as before.</li>
-          <li>The server-side engine has 25 Cribl calls a minute and checking a running search is one call, so with far more searches
-            running than that, Cribl still runs them all but the engine notices finished ones a little later.</li>
+          <li>The server-side engine has 25 Cribl calls a minute. One Search history call checks up to 50 running searches (1.3.58;
+            before, each took two or three calls, so a run set to 24 started about 4 every 2 minutes). Starting a search and reading
+            a finished one are still a call each, so chunks of a few seconds finish at about five a minute; longer chunks fill every
+            slot. A Cribl admin can raise the app backend&apos;s limit under Settings &gt; Global &gt; App Platform &gt; Leader requests limit.</li>
+          <li>A chunk&apos;s <em>Duration</em> is Cribl&apos;s own search time, not the time until the engine noticed it finished.</li>
         </ul>
 
         <h3 id="results-limit">Results limit and Usage Groups</h3>

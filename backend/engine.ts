@@ -111,7 +111,8 @@ export async function onRequest(request: Request, context: Context): Promise<Res
       await sleep(pollMs);
     }
   } finally {
-    await store.releaseLease('backend', holder).catch(() => undefined);
+    // The tick ends well inside the lease's TTL, so it still holds it: one delete, no read.
+    await store.releaseLease('backend', holder, Date.now() - started < LEASE_TTL_MS - 10_000).catch(() => undefined);
   }
   await cleanup();
   const tick = { passes, driven, calls: budget.used, ms: Date.now() - started, scheduled: fired.started.length };

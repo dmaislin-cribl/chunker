@@ -148,6 +148,8 @@ export function collectApi(api: CriblApi, run: Run): CriblApi {
     return api.runCollectJob(g, runBody(job, cfg, Number(earliest), Number(latest)));
   };
   a.jobState = async (id) => ({ status: collectStatus(await api.collectJob(g, id)) });
+  // Collector jobs aren't in Search's job list: each is checked on its own.
+  a.jobStates = async () => new Map();
   a.jobFailure = async (id) => {
     const info = await api.collectJob(g, id).catch(() => undefined);
     const errors = await api.collectJobErrors(g, id);

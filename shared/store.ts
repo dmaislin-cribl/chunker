@@ -567,9 +567,16 @@ export class RunStore {
     return check?.holder === holder;
   }
 
-  async releaseLease(name: string, holder: string): Promise<void> {
+  /**
+   * Gives the lease up. `held` (1.3.58): the caller knows it still holds it (it ran well inside the
+   * TTL), so one delete is enough and saves a read of the call budget.
+   */
+  async releaseLease(name: string, holder: string, held = false): Promise<void> {
     const key = `lease/${name}`;
-    const cur = await this.kv.get<{ holder: string }>(key).catch(() => undefined);
-    if (cur?.holder === holder) await this.kv.delete(key);
+    if (!held) {
+      const cur = await this.kv.get<{ holder: string }>(key).catch(() => undefined);
+      if (cur?.holder !== holder) return;
+    }
+    await this.kv.delete(key);
   }
 }

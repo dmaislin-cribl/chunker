@@ -133,6 +133,9 @@ export interface Chunk {
   error?: string;
   startedAt?: number;
   completedAt?: number;
+  /** How long Cribl says the search ran (its timeStarted to timeCompleted), ms (1.3.58). The engine
+   * notices a finish up to a tick later, so this is the real search time; completedAt - startedAt isn't. */
+  criblMs?: number;
   launchedAt?: number;
   /** Progress of the running attempt, from the job's metrics (events and bytes read, events sent).
    * Stall detection cancels an attempt whose counters stop moving (RunConfig.stallMinutes). */

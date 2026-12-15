@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.57/chunker-1.3.57.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.58/chunker-1.3.58.tgz
 ```
 
-That link installs version 1.3.57. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.58. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.57.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.58.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.57.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.58.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -305,7 +305,7 @@ How many searches a run may run at once is what Cribl Search allows, read when N
 
 Settings' **Parallel searches at a time (maximum)** is an app-wide limit on top (1,000 by default, so it doesn't get in the way). When the app can't read Cribl's limits it allows up to 20, as before.
 
-The server-side engine makes at most 25 Cribl calls a minute (Cribl limits app backends to about 30), and checking a running search is one call. With far more searches running than that, Cribl still runs them all, but the engine notices finished ones a little later. Very short chunks gain the least from very high numbers.
+The server-side engine makes at most 25 Cribl calls a minute (Cribl limits app backends per installation), and since 1.3.58 one Search history call checks up to 50 running searches; before, each running search took two or three calls, so a run set to 24 started only about 4 searches every 2 minutes. Starting a search and reading a finished one's results are still a call each, so very short chunks (seconds each) finish at about five a minute whatever the setting; longer chunks fill every slot. Above what dynamic concurrency allows *now* (4 on a 4-CPU Leader until load leaves room to grow), the extra searches wait in Cribl's queue. A chunk's **Duration** is Cribl's own search time.
 
 ### Event tags
 
@@ -570,7 +570,7 @@ Path grants cannot be limited to a name prefix, so DELETE is granted on Lake and
 | Endpoint | `agent` (timeout 120 s, 256 MB) | Tools for AI clients: `GET` lists them, `POST {tool, args, confirm}` runs one. Changes need `confirm: true`; nothing deletes |
 | Schedule | `engine-tick`, every minute (`* * * * *`, UTC) | Drives runs and starts due schedules with no browser open. When nothing is due or active, a tick makes two KV list calls and exits |
 
-Each tick makes at most 25 Cribl API calls, below the per-installation backend callback limit (30 a minute). Busy runs advance over several ticks.
+Each tick makes at most 25 Cribl API calls, below the per-installation backend callback limit (a Cribl admin can change it under **Settings > Global > App Platform > Leader requests limit**). One Search history call checks up to 50 running searches (1.3.58). Busy runs advance over several ticks.
 
 ## External API Access
 
@@ -867,7 +867,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.57 |
+| Version | 1.3.58 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

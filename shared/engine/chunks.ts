@@ -1,5 +1,5 @@
 // Chunk searches: launch, poll, throttle on 429/queue-full, split, adapt sizes.
-import { ApiError, PROVISIONING_GRACE_MS, isTerminalJobStatus } from '../api.js';
+import { ApiError, PROVISIONING_GRACE_MS, isTerminalJobStatus, type JobStateItem } from '../api.js';
 import { isUnstarted, launchOrder, leafChunks, splitChunk } from '../chunking.js';
 import { isStalled, launchAllowance, progressDue, recordProgress, tuneFlow } from '../flow.js';
 import { keptResultsCapCount, retrySafe, rowLimitApplies, sourceCapped } from '../limits.js';
@@ -8,8 +8,33 @@ import { jobTool, readSid, readStatus, runPageSize } from '../splunk.js';
 import type { Chunk, Run, RunStatus } from '../types.js';
 import { type EngineDeps, LAUNCH_GRACE_MS, MAX_POLL_ERRORS, type PollErrors, backoffMs, errMessage, failAttempt, isQueryError, log, noteCanceledOutside, permissionFailure, permissionHint, queryErrorText } from './core.js';
 
+/** Job ids per batched status read (one call each); keeps the URL short. */
+export const STATUS_BATCH = 50;
+
+/**
+ * Every running chunk's job state in one call per STATUS_BATCH (1.3.58), instead of one or two calls
+ * per chunk. Before this, a run set to 24 at a time ran about 4 at once: checking each search used
+ * most of the server-side engine's 25 calls a minute. Stream Replay's Collector jobs are not
+ * searches, and anything the list leaves out (or a failed read) is checked one by one as before.
+ */
+export async function batchStates(run: Run, deps: EngineDeps): Promise<Map<string, JobStateItem>> {
+  const out = new Map<string, JobStateItem>();
+  if (run.config.delivery === 'collect' || typeof deps.api.jobStates !== 'function') return out;
+  const ids = run.chunks.filter((c) => c.status === 'running' && c.jobId).map((c) => c.jobId!);
+  for (let i = 0; i < ids.length; i += STATUS_BATCH) {
+    if (deps.canSpend && !deps.canSpend(1)) break;
+    try {
+      for (const [k, v] of await deps.api.jobStates(ids.slice(i, i + STATUS_BATCH))) out.set(k, v);
+    } catch {
+      // Checked one by one below.
+    }
+  }
+  return out;
+}
+
 export async function pollChunks(run: Run, deps: EngineDeps): Promise<void> {
   const timeoutMs = run.config.jobTimeoutMinutes * 60_000;
+  const batch = await batchStates(run, deps);
   for (const c of run.chunks as PollErrors[]) {
     const now = deps.now();
     if (c.status === 'launching' && !c.jobId) {
@@ -29,11 +54,13 @@ export async function pollChunks(run: Run, deps: EngineDeps): Promise<void> {
       continue;
     }
     if (c.status !== 'running' || !c.jobId) continue;
-    if (deps.canSpend && !deps.canSpend(3)) return;
+    const known = batch.get(c.jobId);
+    // A search the batch says is still going costs nothing more this pass.
+    if (!(known && !isTerminalJobStatus(known.status)) && deps.canSpend && !deps.canSpend(3)) return;
 
     let status: string;
     try {
-      const st = await deps.api.jobState(c.jobId);
+      const st = known ?? (await deps.api.jobState(c.jobId));
       status = st.status;
       // Cribl Search v2 starts compute on demand: the first search after a quiet spell waits for it.
       if (st.provisioning) {
@@ -63,6 +90,7 @@ export async function pollChunks(run: Run, deps: EngineDeps): Promise<void> {
       continue;
     }
     c.jobStatus = status;
+    if (known?.ranMs !== undefined) c.criblMs = known.ranMs;
 
     if (!isTerminalJobStatus(status)) {
       if (status === 'running' && run.config.stallMinutes && progressDue(c, now) && (!deps.canSpend || deps.canSpend(4))) {
@@ -533,6 +561,7 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
       c.status = 'running';
       c.jobStatus = 'new';
       c.startedAt = deps.now();
+      delete c.criblMs;
       run.lastLaunchAt = c.startedAt;
       delete c.progress;
       delete c.notBefore;

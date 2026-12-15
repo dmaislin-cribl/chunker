@@ -240,6 +240,8 @@ const ms = (v: unknown): number | undefined => (typeof v === 'number' && v > 0 ?
  * (Cribl's SearchAnimatedLoadingScreen reads the same fields).
  */
 export type Provisioning = 'cold' | 'warm';
+/** One job's state from the batched list (jobStates); `ranMs` is Cribl's own run time once it ended. */
+export interface JobStateItem { status: string; provisioning?: Provisioning; ranMs?: number }
 
 export const PROVISIONING_TEXT: Record<Provisioning, string> = {
   cold: 'Provisioning instances...',
@@ -392,6 +394,38 @@ export class CriblApi {
   }
 
   /** A job's status, plus whether Cribl is still provisioning compute for it. */
+  /**
+   * The state of many jobs in one call (1.3.58): the full job list filtered by id carries each job's
+   * status, completionInfo (so a cancel shows, live 2026-12-15) and pending compute. A job the list
+   * doesn't return is left out; the caller checks it on its own (jobState), which also sees a 404.
+   */
+  async jobStates(ids: string[]): Promise<Map<string, JobStateItem>> {
+    const out = new Map<string, JobStateItem>();
+    if (!ids.length) return out;
+    const q = new URLSearchParams({ limit: String(ids.length), offset: '0' });
+    for (const id of ids) q.append('id', id);
+    const res = await this.call(this.jobs(`?${q}`));
+    if (!res.ok) return toError(res);
+    const body = await res.json();
+    const items: Record<string, unknown>[] = Array.isArray(body) ? body : (body?.items ?? []);
+    const wanted = new Set(ids);
+    for (const item of items) {
+      const id = typeof item?.id === 'string' ? item.id : undefined;
+      if (!id || !wanted.has(id)) continue;
+      let status = typeof item.status === 'string' ? item.status : 'unknown';
+      if (status === 'completed') {
+        const info = jobError(item);
+        if (info && isCanceledInfo(info)) status = 'canceled';
+      }
+      const provisioning = isTerminalJobStatus(status) ? undefined : provisioningOf(item);
+      const t0 = Number(item.timeStarted);
+      const t1 = Number(item.timeCompleted);
+      const ranMs = isTerminalJobStatus(status) && t0 > 0 && t1 >= t0 ? t1 - t0 : undefined;
+      out.set(id, { status, ...(provisioning ? { provisioning } : {}), ...(ranMs !== undefined ? { ranMs } : {}) });
+    }
+    return out;
+  }
+
   async jobState(id: string): Promise<{ status: string; provisioning?: Provisioning }> {
     const res = await this.call(this.job(id, '/status'));
     if (!res.ok) return toError(res);

@@ -3,6 +3,24 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.58
+
+- **Faster server-side runs: one call checks every running search.** A run set to 24 at a time showed 4 running and
+  hundreds waiting, with each chunk's Duration about 1m13s while its search took 2 to 8 seconds in Cribl. The
+  server-side engine has 25 Cribl calls a minute, and it spent two or three of them on every running search (status,
+  then the job detail to catch a search canceled outside the app) plus about 15 on its own bookkeeping, so it started
+  about 4 searches every 2 minutes whatever the setting. It now reads the status of up to 50 running searches in one
+  Search history call (`GET /m/default_search/search/jobs?id=…`, already granted), which also says whether one was
+  canceled, and releasing its lease takes one call instead of two. In tests this about doubles how many chunks finish a
+  minute on short searches; long searches fill all their slots within a few minutes.
+- **Duration is Cribl's own search time.** A finished chunk's Duration, the Search time on Validation and the Runs
+  totals now use the time Cribl Search ran the search (`timeStarted` to `timeCompleted`), not the time until the
+  engine noticed it had finished.
+- **What sets the real limit.** Cribl Search's dynamic concurrency decides how many of those searches run at once: on
+  a 4-CPU Leader it started at 4 and grows toward its ceiling (800% = 32) only while CPU and memory have headroom.
+  Searches above it wait in Cribl's queue, and the run page says so. A Cribl admin can also raise the app backend's
+  call limit under **Settings > Global > App Platform > Leader requests limit**; the engine stays at 25 calls a minute.
+
 ## 1.3.57
 
 - **Search Splitter is now Chunker.** The app name, app ID (`chunker`), Help, README, the Tour, Welcome, Billy and the

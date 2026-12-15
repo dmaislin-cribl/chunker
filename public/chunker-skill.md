@@ -184,7 +184,7 @@ Stream Replay reads the data in Cribl Stream, not in Search: each chunk is one r
 To change speed without pausing, use `resize_run` with `concurrency`.
 
 **Several runs at once (many sources, or a run split into parts)**
-1. `plan_run` for each. Each plan's `startAdvice` compares the searches they would run at once, including runs already going, with what Cribl Search allows now (Usage Groups, dynamic concurrency and the Leader's CPUs); its first `why` line says it, for example "Cribl Search allows 4 searches at a time now …, and it can grow to 32 as load allows". Parallel searches at a time may go up to that ceiling (no longer 20); `resize` with `concurrency` checks against it and says how many are free.
+1. `plan_run` for each. Each plan's `startAdvice` compares the searches they would run at once, including runs already going, with what Cribl Search allows now (Usage Groups, dynamic concurrency and the Leader's CPUs); its first `why` line says it, for example "Cribl Search allows 4 searches at a time now …, and it can grow to 32 as load allows". Parallel searches at a time may go up to that ceiling (no longer 20); `resize` with `concurrency` checks against it and says how many are free. Above what Cribl allows now, the extra searches wait in Cribl's queue; with chunks of a few seconds the server-side engine finishes about five a minute whatever the setting, so a much higher number mostly helps longer chunks. A chunk's duration is Cribl's own search time.
 2. Follow its `recommendedStartMode`:
    - `parallel`: everything fits, so start them now.
    - `staggered`: start them `staggerMinutes` apart, so their first searches don't land together.
