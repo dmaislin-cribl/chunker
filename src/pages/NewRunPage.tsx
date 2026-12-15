@@ -1896,7 +1896,7 @@ export default function NewRunPage() {
                   <div className="stack-sm">
                     <Checkbox checked={tune} onChange={(e) => setTune(e.target.checked)}>Tune parallel searches at a time to throughput</Checkbox>
                     <Text variant="body-sm-normal" color="subtle">
-                      {`Starts at ${flowStartLimit(concurrency)} of your ${concurrency} and adds one at a time while events per minute keep rising. When one more chunk stops helping (often because every export goes through the Search coordinator), it steps back and tries again later. Never runs more than ${concurrency}.`}
+                      {`Starts at ${flowStartLimit(concurrency)} of your ${concurrency} and, about every 5 minutes, adds about a quarter more while events per minute keep rising. When more stops helping (often because every export goes through the Search coordinator), it steps back to the last number that helped and tries again later. Never runs more than ${concurrency}; turn it off to run ${concurrency} from the start.`}
                     </Text>
                   </div>
                   <NumberField label="Start chunks at least (seconds) apart" min={0} max={600} value={launchGap} onChange={(v) => setLaunchGap(Number.isFinite(v) ? v : 0)}

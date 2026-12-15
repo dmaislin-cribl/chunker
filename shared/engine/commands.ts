@@ -70,6 +70,7 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
           if (run.config.concurrency > was) run.flow.limit = run.config.concurrency;
           run.flow.rates = {};
           delete run.flow.holdUntil;
+          delete run.flow.prev;
         }
         const inFlight = run.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length;
         parts.push(`${run.config.concurrency} at a time (was ${was})${inFlight > run.config.concurrency ? `; the ${inFlight} searches running now finish first, and new ones start only while fewer than ${run.config.concurrency} are running` : run.config.concurrency > was && run.status === 'running' ? '; more searches start at the next step' : ''}`);

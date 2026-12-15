@@ -48,8 +48,9 @@ describe('batched job status', () => {
     }
     const run = (await store.getRun('r1'))!;
     const done = run.chunks.filter((c) => c.status === 'completed');
-    // 1.3.57 finished 11 in these 6 ticks (the live run showed the same: 11 done, 4 running).
-    expect(done.length).toBeGreaterThanOrEqual(20);
+    // 1.3.57 finished 11 in these 6 ticks (the live run showed the same: 11 done, 4 running). From
+    // 1.3.59 the first busy tick also reads the workspace's call limit (one call; unknown here, so 25).
+    expect(done.length).toBeGreaterThanOrEqual(18);
     expect(cribl.statusPolls).toBe(0);
     expect(done.every((c) => c.criblMs === 6000)).toBe(true);
   });

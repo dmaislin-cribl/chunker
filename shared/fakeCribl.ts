@@ -209,6 +209,11 @@ export class FakeCribl {
   /** Search history entries from outside the app (people, dashboards, scheduled searches). */
   otherJobs: Record<string, unknown>[] = [];
   /** Per-job /status calls and batched list-by-id calls, so tests can see which the engine used. */
+  /** GET /system/settings/conf's `apps.appBackendMaxCallbacksPerInstallation` (1.3.59); unset answers 404. */
+  appCallLimit?: number;
+  /** Backend callbacks a minute before 429, like Cribl's limiter (unset: no limit). Counted per clock minute. */
+  callbackLimit?: number;
+  private callbackMinute = { minute: -1, n: 0 };
   statusPolls = 0;
   listPolls = 0;
 
@@ -326,11 +331,17 @@ export class FakeCribl {
     const path = url.pathname.replace(/^\/api\/v1/, '');
     const method = (init.method ?? 'GET').toUpperCase();
     this.calls.push(`${method} ${path}${url.search}`);
+    if (this.callbackLimit !== undefined) {
+      const minute = Math.floor(Date.now() / 60_000);
+      if (this.callbackMinute.minute !== minute) this.callbackMinute = { minute, n: 0 };
+      if (++this.callbackMinute.n > this.callbackLimit) return new Response(JSON.stringify({ message: 'Too many app backend callbacks' }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '30' } });
+    }
     const body = typeof init.body === 'string' ? init.body : undefined;
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
 
     // ---- Search capacity (live shapes, 2026-12-15)
     if (path === '/m/default_search/system/search-limits' && method === 'GET') return this.searchLimits ? json({ items: [this.searchLimits], count: 1 }) : json({ message: 'Not found' }, 404);
+    if (path === '/system/settings/conf' && method === 'GET') return this.appCallLimit ? json({ items: [{ apps: { enabled: true, appBackendMaxCallbacksPerInstallation: this.appCallLimit } }], count: 1 }) : json({ message: 'Not found' }, 404);
     if (path === '/system/info' && method === 'GET') return this.leaderCpus ? json({ items: [{ cpus: Array.from({ length: this.leaderCpus }, () => ({ model: 'cpu' })) }], count: 1 }) : json({ message: 'Not found' }, 404);
     if (path === '/m/default_search/search/usage-groups' && method === 'GET' && this.usageGroups) return json({ items: this.usageGroups, count: this.usageGroups.length });
 

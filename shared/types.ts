@@ -171,6 +171,8 @@ export interface FlowState {
   rates: Record<string, number>;
   /** Epoch ms: hold the limit until then before probing higher again. */
   holdUntil?: number;
+  /** The limit measured before the current one (1.3.59: steps can be more than one). */
+  prev?: number;
 }
 
 export interface ChunkCheck {

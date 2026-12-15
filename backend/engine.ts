@@ -16,7 +16,7 @@ import { ApiStats, HEALTH_KEY, nextHealth, waitingReason, type EngineHealth, typ
 import { fireDueSchedules } from '../shared/scheduler.js';
 import { cleanupAlertSearches, isAlertCleanupMinute } from '../shared/alertCleanup.js';
 import { KvStore, RunStore } from '../shared/store.js';
-import { API_BASE, APP_ID, CALL_BUDGET_PER_TICK, ENGINE_VERSION, LEASE_TTL_MS, TICK_WORK_MS } from './env.js';
+import { API_BASE, APP_ID, CALL_BUDGET_PER_TICK, CALL_LIMIT_TTL_MS, callBudgetFor, ENGINE_VERSION, LEASE_TTL_MS, TICK_WORK_MS } from './env.js';
 
 interface Context {
   appId: string;
@@ -27,6 +27,28 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The workspace's backend call limit, reused for CALL_LIMIT_TTL_MS (module scope lives while the
+ * runtime keeps this endpoint warm; a cold start reads it again, one call). */
+let callLimit: { value?: number; at: number } | undefined;
+/** Until then, ticks use CALL_BUDGET_PER_TICK: a tick was throttled outside Cribl Search. */
+let throttledUntil = 0;
+
+/** For tests: forget the cached limit and any backoff. */
+export function resetCallLimit(): void {
+  callLimit = undefined;
+  throttledUntil = 0;
+}
+
+/** Raises the tick's budget to what the workspace allows (one call when not cached). */
+async function applyWorkspaceLimit(api: CriblApi, budget: CallBudget, now: number): Promise<void> {
+  if (now < throttledUntil) return;
+  if (!callLimit || now < callLimit.at || now - callLimit.at >= CALL_LIMIT_TTL_MS) {
+    const value = await api.appCallLimit().catch(() => undefined);
+    callLimit = { value, at: now };
+  }
+  budget.limit = Math.max(budget.limit, callBudgetFor(callLimit.value));
+}
 
 export async function onRequest(request: Request, context: Context): Promise<Response> {
   if (request.method === 'GET') {
@@ -77,6 +99,8 @@ export async function onRequest(request: Request, context: Context): Promise<Res
   if (!(await store.acquireLease('backend', holder, LEASE_TTL_MS))) {
     return json({ ok: true, skipped: 'another tick is running' }, 202);
   }
+  // Busy tick: use what the workspace allows (Leader requests limit), not only the safe 25 (1.3.59).
+  await applyWorkspaceLimit(api, budget, started);
 
   let passes = 0;
   let driven = 0;
@@ -86,7 +110,11 @@ export async function onRequest(request: Request, context: Context): Promise<Res
     const settings = await store.settings();
     const pollMs = Math.max(5, settings.backendPollSeconds) * 1000;
     for (;;) {
-      const ids = await store.activeRunIds('backend');
+      // A refused list (the callback limiter's 429) ends this tick's passes; the next tick goes on.
+      const ids = await store.activeRunIds('backend').catch((e: unknown) => {
+        errors.push(`listing active runs: ${e instanceof Error ? e.message : String(e)}`);
+        return [] as string[];
+      });
       if (!ids.length) break;
       passes++;
       // Start from a different run each pass, so one busy run can't use the whole call budget
@@ -115,7 +143,10 @@ export async function onRequest(request: Request, context: Context): Promise<Res
     await store.releaseLease('backend', holder, Date.now() - started < LEASE_TTL_MS - 10_000).catch(() => undefined);
   }
   await cleanup();
-  const tick = { passes, driven, calls: budget.used, ms: Date.now() - started, scheduled: fired.started.length };
+  // A 429/503 outside Cribl Search (KV, Stream, settings) is most likely the callback limiter itself:
+  // fall back to the safe budget for a while.
+  if (Object.entries(stats.byClass).some(([cls, st]) => cls !== 'search' && (st?.throttled ?? 0) > 0)) throttledUntil = Date.now() + CALL_LIMIT_TTL_MS;
+  const tick = { passes, driven, calls: budget.used, budget: budget.limit, ms: Date.now() - started, scheduled: fired.started.length };
   // One structured line per tick, searchable in the app's logs.
   console.info('tick complete', { ...tick, errors: errors.length, api: stats.byClass });
   if (driven) {

@@ -114,7 +114,8 @@ const MIGRATABLE_TYPES = /^(cribl_lake|s3|aws_s3|s3_.*|cribl_lake_.*)$/i;
 /** Counts API calls so a backend tick can stay under the per-installation callback budget. */
 export class CallBudget {
   used = 0;
-  readonly limit: number;
+  /** Calls allowed; the backend tick raises it once it has read the workspace's limit (1.3.59). */
+  limit: number;
   /** Refuse calls past the limit instead of only counting them (the agent endpoint). */
   readonly hard: boolean;
   constructor(limit: number, opts: { hard?: boolean } = {}) {
@@ -1294,6 +1295,19 @@ export class CriblApi {
     const body = await res.json();
     const item = Array.isArray(body?.items) ? body.items[0] : body;
     return item && typeof item === 'object' ? (item as SearchLimits) : undefined;
+  }
+
+  /**
+   * The workspace's limit on app backend calls a minute per installation (Settings > Global > App
+   * Platform > Leader requests limit): GET /system/settings/conf → `apps.appBackendMaxCallbacksPerInstallation`
+   * (live 2026-12-15: 100). Undefined when it isn't there.
+   */
+  async appCallLimit(): Promise<number | undefined> {
+    const res = await this.call('/system/settings/conf');
+    if (!res.ok) return toError(res);
+    const body = (await res.json()) as { items?: Array<{ apps?: { appBackendMaxCallbacksPerInstallation?: unknown } }>; apps?: { appBackendMaxCallbacksPerInstallation?: unknown } };
+    const v = (body.items?.[0] ?? body).apps?.appBackendMaxCallbacksPerInstallation;
+    return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : undefined;
   }
 
   /** The Leader's CPU count (GET /system/info), which percentage search limits are shares of. */

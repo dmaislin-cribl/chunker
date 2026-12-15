@@ -4,9 +4,11 @@
 //
 // * Stall detection: a running chunk whose job metrics stop moving for stallMinutes is canceled
 //   and retried where that is safe (split in half if it stalls again).
-// * Throughput tuning: parallel searches at a time starts at about half the run's setting and climbs one at a
-//   time while events delivered per minute keep rising; when one more chunk adds less than
-//   FLOW_GAIN, it steps back and holds, then probes again later.
+// * Throughput tuning: parallel searches at a time starts at about half the run's setting and climbs
+//   while events delivered per minute keep rising, by about a quarter of the current number each
+//   window (flowStep; one at a time before 1.3.59, which took over an hour from 15 to 30); when a
+//   step adds less than FLOW_GAIN, it steps back to the last number that helped and holds, then
+//   probes again later.
 // * Launch gap: chunks start at least launchGapSeconds apart.
 // * Diagnosis: rerun one slow chunk's window as a count-only search (no export or send) and
 //   compare the times, to tell a slow source from slow delivery.
@@ -83,6 +85,8 @@ export function flowWindowMs(run: Run): number {
 }
 
 export const flowStartLimit = (concurrency: number): number => Math.max(1, Math.ceil(concurrency / 2));
+/** How many more parallel searches tuning tries after a step that helped: about a quarter, at least one. */
+export const flowStep = (limit: number): number => Math.max(1, Math.round(limit / 4));
 
 /**
  * Updates the run's throughput tuning and returns its limit on parallel searches at a time (never above
@@ -98,7 +102,7 @@ export function tuneFlow(run: Run, now: number, pending: boolean): { limit: numb
   const moved = movedEvents(run);
   if (!run.flow) {
     run.flow = { limit: flowStartLimit(max), since: now, movedAtStart: moved, rates: {} };
-    return { limit: run.flow.limit, message: `Throughput tuning: starting at ${run.flow.limit} of up to ${max} parallel searches at a time, adding one while events per minute keep rising.` };
+    return { limit: run.flow.limit, message: `Throughput tuning: starting at ${run.flow.limit} of up to ${max} parallel searches at a time, adding more while events per minute keep rising.` };
   }
   const f = run.flow;
   if (f.limit > max) f.limit = max;
@@ -124,24 +128,31 @@ export function tuneFlow(run: Run, now: number, pending: boolean): { limit: numb
   if (f.holdUntil) {
     delete f.holdUntil;
     if (L < max) {
-      delete f.rates[L + 1];
-      f.limit = L + 1;
+      const next = Math.min(max, L + flowStep(L));
+      delete f.rates[next];
+      f.prev = L;
+      f.limit = next;
       return { limit: f.limit, message: `Throughput tuning: trying ${f.limit} parallel searches at a time again.` };
     }
     return { limit: L };
   }
-  const prev = f.rates[L - 1];
+  // The level measured before this one: `prev` since 1.3.59, one less for runs tuned before.
+  const below = f.prev !== undefined && f.prev < L ? f.prev : L - 1;
+  const prev = f.rates[below];
   if (prev !== undefined && rate < prev * (1 + FLOW_GAIN)) {
-    f.limit = L - 1;
+    f.limit = below;
+    delete f.prev;
     f.holdUntil = now + FLOW_HOLD_MS;
     return {
       limit: f.limit,
-      message: `Throughput tuning: ${L} parallel searches at a time delivered ${fmt(rate)} events a minute, no more than ${L - 1} (${fmt(prev)}), so Cribl Search looks saturated (often the coordinator that every export goes through). Running ${L - 1} at a time; trying more again in ${FLOW_HOLD_MS / 60_000} minutes.`,
+      message: `Throughput tuning: ${L} parallel searches at a time delivered ${fmt(rate)} events a minute, no more than ${below} (${fmt(prev)}), so Cribl Search looks saturated (often the coordinator that every export goes through). Running ${below} at a time; trying more again in ${FLOW_HOLD_MS / 60_000} minutes.`,
     };
   }
   if (L < max) {
-    f.limit = L + 1;
-    return { limit: f.limit, message: `Throughput tuning: ${L} at a time delivered ${fmt(rate)} events a minute${prev !== undefined ? ` (${fmt(prev)} with ${L - 1})` : ''}; trying ${L + 1}.` };
+    const next = Math.min(max, L + flowStep(L));
+    f.prev = L;
+    f.limit = next;
+    return { limit: f.limit, message: `Throughput tuning: ${L} at a time delivered ${fmt(rate)} events a minute${prev !== undefined ? ` (${fmt(prev)} with ${below})` : ''}; trying ${next}.` };
   }
   return { limit: L };
 }

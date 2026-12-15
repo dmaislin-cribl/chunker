@@ -248,6 +248,8 @@ policies:
   # counts. Together with the Usage Groups they set how many parallel searches a run may use.
   - object: '/m/default_search/system/search-limits'
     actions: ['GET']
+  - object: '/system/settings/conf'
+    actions: ['GET']
   - object: '/system/info'
     actions: ['GET']
   # Usage Groups: read the Results limit that applies to chunks (GET), and raise it when the user

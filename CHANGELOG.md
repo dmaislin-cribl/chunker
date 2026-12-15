@@ -3,6 +3,21 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.59
+
+- **A run starts its parallel searches in the first minute or two.** A run set to 30 at a time ran 7. Two things held it
+  back. The server-side engine used 25 Cribl calls a minute, while the workspace allowed the app 100. Throughput tuning
+  started at 15 and added one search per 5-minute measurement, so it took over an hour to reach 30.
+  - The engine now reads the workspace's limit, **Settings > Global > App Platform > Leader requests limit**
+    (`GET /system/settings/conf`, `apps.appBackendMaxCallbacksPerInstallation`; a new read-only permission), at most
+    every 10 minutes. It uses 45% of the limit each minute, so a kick from the browser and the minute's tick together
+    stay under it. With 100, a run set to 30 starts about 25 searches in its first minute and the rest in the next. It
+    uses 25, as before, when the limit can't be read, and for 10 minutes after Cribl answers 429.
+  - Tuning adds about a quarter more after each step that helped (15, 19, 24, 30), and goes back to the last number
+    that helped when a step doesn't. Turn tuning off on New run to run your number from the start.
+- **Fixed: a tick stopped when Cribl refused the app's list of active runs.** A 429 there now ends that minute's work,
+  and the next tick goes on.
+
 ## 1.3.58
 
 - **Faster server-side runs: one call checks every running search.** A run set to 24 at a time showed 4 running and

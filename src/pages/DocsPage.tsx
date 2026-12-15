@@ -452,8 +452,8 @@ export default function DocsPage() {
           due at the same time don&apos;t launch together, and the time range each run covers stays the same. Whatever you choose,
           the engine still slows down on its own when Cribl throttles or its search queue is full. <em>Room to start now</em> says what
           running runs are set to use and how many searches are running right now; it updates every 15 seconds while How it runs is open,
-          and <em>Refresh</em> reads it at once. The server-side engine has 25 Cribl calls a minute and starts every free slot in one step,
-          so a run set to N at a time runs N (before 1.3.21 it could run one when searches took about a minute).
+          and <em>Refresh</em> reads it at once. The server-side engine starts every free slot in one step, as many as its calls a minute allow
+          (45% of the workspace&apos;s app backend limit, 25 when it can&apos;t read it; see Search capacity).
         </p>
 
         <h3 id="search-capacity">Search capacity</h3>
@@ -471,10 +471,11 @@ export default function DocsPage() {
           <li><strong>The tightest limit wins</strong>, and <strong>free now</strong> is that limit minus everyone&apos;s running searches.</li>
           <li>Settings&apos; <em>Parallel searches at a time (maximum)</em> is an app-wide limit on top (1,000 by default). When the app
             can&apos;t read Cribl&apos;s limits, it allows up to 20, as before.</li>
-          <li>The server-side engine has 25 Cribl calls a minute. One Search history call checks up to 50 running searches (1.3.58;
-            before, each took two or three calls, so a run set to 24 started about 4 every 2 minutes). Starting a search and reading
-            a finished one are still a call each, so chunks of a few seconds finish at about five a minute; longer chunks fill every
-            slot. A Cribl admin can raise the app backend&apos;s limit under Settings &gt; Global &gt; App Platform &gt; Leader requests limit.</li>
+          <li>The server-side engine reads the workspace&apos;s limit on app backend calls (Settings &gt; Global &gt; App Platform &gt;
+            Leader requests limit; 100 a minute on Cribl.Cloud, 50 by default elsewhere) and uses 45% of it each minute, so a UI kick and the
+            minute&apos;s tick together stay under it (1.3.59; 25 when it can&apos;t be read, and for 10 minutes after Cribl answers 429).
+            Starting a search is one call, so with 100 a run set to 30 starts about 25 in its first minute and the rest in the next
+            (before 1.3.59: 7). One Search history call checks up to 50 running searches (1.3.58).</li>
           <li>A chunk&apos;s <em>Duration</em> is Cribl&apos;s own search time, not the time until the engine noticed it finished.</li>
         </ul>
 
@@ -1184,8 +1185,9 @@ export default function DocsPage() {
           time only queue behind that one node. Three safeguards, under <em>Limits, retries and extra fields</em> in New run, are on for new runs:
         </p>
         <ul>
-          <li><strong>Tune parallel searches at a time to throughput.</strong> The run starts at about half your setting and adds one chunk at a time while
-            events delivered per minute rise by at least 10%. When one more stops helping, it steps back, holds for 15 minutes, then tries again.
+          <li><strong>Tune parallel searches at a time to throughput.</strong> The run starts at about half your setting and, after each measurement (at least 5
+            minutes), adds about a quarter more (15, 19, 24, 30) while events delivered per minute rise by at least 10%. When a step stops helping, it
+            goes back to the last number that did, holds for 15 minutes, then tries again (before 1.3.59 it added one at a time, so 15 to 30 took over an hour).
             It never runs more than your setting. The run&apos;s settings line shows the current number, for example <em>2 of up to 4 at a time</em>.
             Turn it off to run your number from the start.</li>
           <li><strong>Start chunks at least N seconds apart</strong> (10 by default), so their searches and their delivery don&apos;t all begin

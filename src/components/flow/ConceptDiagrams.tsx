@@ -128,7 +128,7 @@ export function TuningDiagram() {
   return (
     <div ref={ref}>
       <Frame clock={clock} title="Throughput tuning finds the right number of parallel searches at a time"
-        desc="The run starts at about half your setting and adds one chunk at a time while events per minute rise by at least 10%. When one more stops helping, often because exports queue at the coordinator, it steps back and holds for 15 minutes before trying again. It never runs more than your setting.">
+        desc="The run starts at about half your setting and adds about a quarter more after each measurement while events per minute rise by at least 10%. When a step stops helping, often because exports queue at the coordinator, it goes back to the last number that helped and holds for 15 minutes before trying again. It never runs more than your setting.">
         <svg viewBox="0 0 1000 224" className="flow-svg concept-svg" role="img" aria-label="Bars of events per minute at 2, 3, 4 and 5 parallel searches at a time; 5 adds less than 10%, so the run steps back to 4">
           <line className="flow-line" x1={60} y1={180} x2={940} y2={180} />
           <text className="flow-small flow-subtle" x={940} y={214} textAnchor="end">parallel searches at a time →</text>
