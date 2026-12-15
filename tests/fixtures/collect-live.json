@@ -1,0 +1,219 @@
+{
+ "_note": "Captured from a live Cribl.Cloud workspace (read-only and ad-hoc Collector runs to devnull), 2026-12-14. Account ids, bucket names, role names and authorization ids changed.",
+ "listJobOk": {
+  "id": "1797278750.2001.adhoc.1797278750_aBcDe",
+  "status": {
+   "state": "finished"
+  },
+  "stats": {
+   "tasks": {
+    "finished": 1,
+    "failed": 0,
+    "cancelled": 0,
+    "orphaned": 0,
+    "inFlight": 0,
+    "count": 1,
+    "totalExecutionTime": 267,
+    "minExecutionTime": 267,
+    "maxExecutionTime": 267
+   },
+   "discoveryComplete": 1,
+   "state": {
+    "initializing": 1797278750000,
+    "pending": 1797278750100,
+    "running": 1797278750200,
+    "finished": 1797278750500
+   },
+   "estimatedSize": 2818798,
+   "totalResults": 67
+  }
+ },
+ "runJobOk": {
+  "id": "1797278760.2002.adhoc.1797278760_fGhIj",
+  "status": {
+   "state": "finished"
+  },
+  "stats": {
+   "tasks": {
+    "finished": 4,
+    "failed": 0,
+    "cancelled": 0,
+    "orphaned": 0,
+    "inFlight": 0,
+    "count": 4,
+    "totalExecutionTime": 10472,
+    "minExecutionTime": 435,
+    "maxExecutionTime": 4225
+   },
+   "discoveryComplete": 1,
+   "state": {
+    "initializing": 1797278760000,
+    "pending": 1797278760100,
+    "running": 1797278760200,
+    "finished": 1797278770000
+   },
+   "estimatedSize": 2818798,
+   "totalResults": 67,
+   "collectedBytes": 2818798,
+   "collectedEvents": 13255,
+   "discoveredEvents": 27839,
+   "filteredEvents": 14584,
+   "flushedBuffers": 0
+  }
+ },
+ "listJobFailed": {
+  "id": "1797278314.1961.adhoc.1797278314_kLmNo",
+  "status": {
+   "state": "failed",
+   "reason": {
+    "name": "FatalJobError",
+    "message": "discover task initialization failed"
+   }
+  },
+  "stats": {
+   "tasks": {
+    "finished": 0,
+    "failed": 1,
+    "cancelled": 0,
+    "orphaned": 0,
+    "inFlight": 0,
+    "count": 1,
+    "totalExecutionTime": 0,
+    "minExecutionTime": 0,
+    "maxExecutionTime": 0
+   },
+   "discoveryComplete": 1,
+   "state": {
+    "initializing": 1,
+    "pending": 2,
+    "running": 3,
+    "failed": 4
+   }
+  }
+ },
+ "errorsS3Denied": "{\"timestamp\": 1797278316000, \"taskId\": \"discover\", \"error\": {\"name\": \"FatalJobError\", \"message\": \"discover task initialization failed\", \"reason\": {\"name\": \"S3Error\", \"message\": \"S3 bucket 'acme-vpc-flows' error: 403 message: UnknownError\", \"hint\": \"Make sure access key is not inactive, empty, or incorrect; check resource and trust policies for your role; and make sure permission boundaries are set correctly. Also, ensure your permissions align with your bucket versioning settings.\", \"bucket\": \"acme-vpc-flows\", \"code\": \"UnknownError\"}}}",
+ "errorsAssumeRole": "{\"timestamp\": 1797278420000, \"taskId\": \"discover\", \"error\": {\"name\": \"FatalJobError\", \"message\": \"discover task initialization failed\", \"reason\": {\"message\": \"User: arn:aws:sts::111111111111:assumed-role/demo-default/i-0abc123def4567890 is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::222222222222:role/acme-search-reader. Go to https://us-west-2.console.aws.amazon.com/iam/home?region=us-west-2#/authorization-details/abc123def456 for complete details, or call the GetRequestAuthorizationDetails API with the following authorization id: abc123def456\"}}}",
+ "unsavedIdRefused": {
+  "status": 404,
+  "body": {
+   "status": "error",
+   "message": "Failed to find saved job with id=search_splitter_s3_acme_vpc_flows_cribl_time_y_time_m_time_d_time_h"
+  }
+ },
+ "groups": [
+  {
+   "id": "default",
+   "cloud": {
+    "provider": "aws",
+    "region": "us-west-2"
+   },
+   "onPrem": false,
+   "provisioned": true
+  },
+  {
+   "id": "defaultHybrid",
+   "cloud": null,
+   "onPrem": true
+  }
+ ],
+ "workerEnv": {
+  "CRIBL_WORKSPACE_NAME": "demo",
+  "CRIBL_CLOUD_TENANT_CONFIG": "s3://tenant-config-cribl-cloud-us-west-2/111111111111/example-org/demo"
+ },
+ "datasets": [
+  {
+   "id": "flows_v1",
+   "type": "s3",
+   "provider": "flows",
+   "breakerRulesets": [
+    "Cribl Search"
+   ],
+   "partitioningScheme": "none",
+   "searchVersion": "v1",
+   "bucket": "acme-vpc-flows/cribl/${_time:%Y}/${_time:%m}/${_time:%d}/${_time:%H}/",
+   "extraPaths": [],
+   "region": "us-east-2"
+  },
+  {
+   "id": "sample",
+   "type": "s3",
+   "provider": "sample",
+   "breakerRulesets": [
+    "AWS Datatypes",
+    "Cribl Search"
+   ],
+   "bucket": "acme-sample/data/${dataSource}/${_time:%Y}/${_time:%m}/${_time:%d}/${_time:%H}",
+   "region": "us-west-2"
+  },
+  {
+   "id": "pos_v2",
+   "type": "s3",
+   "provider": "hist",
+   "searchVersion": "v2",
+   "breakerRulesets": [
+    "Cribl Search"
+   ],
+   "paths": [
+    {
+     "filters": [
+      {
+       "filter": "**",
+       "dataTypeId": "generic_ndjson"
+      }
+     ],
+     "partitioningScheme": "none",
+     "bucket": "acme-history/${_time:%Y}/${_time:%m}/${_time:%d}/${_time:%H}/cribl-pos-json",
+     "region": "us-west-2"
+    }
+   ]
+  },
+  {
+   "id": "splunk_dip",
+   "type": "s3",
+   "provider": "ddss",
+   "searchVersion": "v2",
+   "paths": [
+    {
+     "filters": [
+      {
+       "filter": "**/*journal.zst",
+       "dataTypeId": "splunk_journal"
+      }
+     ],
+     "autoDetectRegion": true,
+     "partitioningScheme": "none",
+     "bucket": "acme-ddss/${index}",
+     "region": "us-east-2"
+    }
+   ]
+  }
+ ],
+ "providers": {
+  "flows": {
+   "type": "s3",
+   "awsAuthenticationMethod": "auto",
+   "enableAssumeRole": true,
+   "assumeRoleArn": "arn:aws:iam::222222222222:role/acme-search-reader",
+   "assumeRoleExternalId": "ext-flows",
+   "awsApiKey": "",
+   "awsSecretKey": ""
+  },
+  "sample": {
+   "type": "s3",
+   "enableAssumeRole": true,
+   "assumeRoleArn": "arn:aws:iam::222222222222:role/acme-sample-read",
+   "assumeRoleExternalId": "ext-sample",
+   "region": "us-west-2",
+   "awsApiKey": "",
+   "awsSecretKey": ""
+  }
+ },
+ "streamRulesets": [
+  "AWS Ruleset",
+  "Azure Ruleset",
+  "Cribl",
+  "CSV Ruleset",
+  "Cribl Search",
+  "Splunk Search Ruleset"
+ ]
+}

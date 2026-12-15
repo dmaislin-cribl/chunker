@@ -399,6 +399,7 @@ button.flow-steps-btn:focus-visible { outline: 2px solid token('color.border.foc
 /* Stream routing (StreamTargetPanel, StreamRoutingCard) */
 .route-filter { flex: 1; padding: token('spacing.sm') token('spacing.md'); }
 .routing-list { display: grid; grid-template-columns: auto 1fr; column-gap: token('spacing.lg'); row-gap: token('spacing.xs'); }
+.guide-steps { margin: 0; padding-inline-start: token('spacing.xl'); display: flex; flex-direction: column; gap: token('spacing.md'); }
 .stream-steps { margin: 0; padding-inline-start: token('spacing.xl'); display: flex; flex-direction: column; gap: token('spacing.xs'); }
 
 /* Logs page: a log line's detail (query or notification text). */

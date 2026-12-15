@@ -302,10 +302,18 @@ export function normalizeRecipients(to?: string): string {
   return (to ?? '').split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean).join(',');
 }
 
-/** One alert's id: lowercase letters and digits only (it goes in saved-search and notification ids). */
-export function alertId(runId: string, nowMs: number): string {
-  return `a${Math.floor(nowMs).toString(36)}${fnv(runId)}`;
+/**
+ * One alert's id: lowercase letters and digits only (it goes in saved-search and notification ids).
+ * With a `key` (the run's finish alert, its Nth digest, a resend…) the id is the same every time the
+ * engine tries that alert, so a step repeated after a failed save reuses the saved search instead of
+ * making a new one (and a new email). Without one (Send test alert) it is new each time.
+ */
+export function alertId(runId: string, nowMs: number, key?: string): string {
+  return key ? `a${fnv(runId)}${fnv(key)}${fnv(`${runId}|${key}`)}` : `a${Math.floor(nowMs).toString(36)}${fnv(runId)}`;
 }
+
+/** At most this many alerts per run in any hour (digests are at least 5 minutes apart, so 12 is the honest most). */
+export const MAX_ALERTS_PER_HOUR = 20;
 
 /** The saved search for one alert. */
 export function alertSavedSearchId(alert: string): string {

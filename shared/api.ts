@@ -8,7 +8,8 @@ import type { UsageGroup } from './usageGroups.js';
 import { capacityOf, ingestOf, type GroupLoad, type GroupSize, type OutputHealth } from './streamLoad.js';
 import type { LakeLayout, LakeSearchVersion } from './types.js';
 import type { GitStatus, RoutesTable } from './streamRouting.js';
-import { readCollectStats, type CollectJobInfo } from './collect.js';
+import { readCollectStats, runBody, type CollectJobInfo } from './collect.js';
+import { collectErrorAdvice, identityFromEnv, savedS3, searchS3Source, type AccessCheck, type CloudIdentity, type GroupCloud, type SearchS3Source } from './collectSetup.js';
 import { ALERT_SEARCH_PREFIX, assertAppId, CRIBL_HTTP_ID } from './ids.js';
 import { fillTimeTokens } from './query.js';
 import { readProvider, type HttpProvider } from './httpProvider.js';
@@ -305,6 +306,40 @@ export function toJobInfo(item: Record<string, unknown>): SearchJobInfo {
     completionInfo: jobError(item),
     raw: item,
   };
+}
+
+/**
+ * Stream's task errors, as text. Live, `GET /m/<g>/jobs/<id>/errors` is one JSON object per error
+ * (`{timestamp, taskId, error: {name, message, reason: {name, message, hint, bucket, code}}}`), one
+ * per line; `{items: [...]}` is read too. The reason is the useful part ("discover task
+ * initialization failed" is not). AWS's long console link is cut to its authorization id.
+ */
+export function taskErrorText(body: string): string | undefined {
+  type E = { error?: { message?: string; reason?: { message?: string } | string } };
+  const items: E[] = [];
+  const take = (v: unknown) => {
+    if (!v || typeof v !== 'object') return;
+    const o = v as { items?: unknown };
+    if (Array.isArray(o.items)) items.push(...(o.items as E[]));
+    else items.push(v as E);
+  };
+  try {
+    take(JSON.parse(body));
+  } catch {
+    for (const line of body.split('\n')) {
+      try {
+        if (line.trim()) take(JSON.parse(line));
+      } catch {
+        /* not JSON */
+      }
+    }
+  }
+  const msgs = [...new Set(items.map((e) => (typeof e.error?.reason === 'string' ? e.error.reason : e.error?.reason?.message) ?? e.error?.message).filter((m): m is string => !!m).map(trimAwsLink))];
+  return msgs.length ? msgs.slice(0, 3).join('; ') : undefined;
+}
+
+function trimAwsLink(m: string): string {
+  return m.replace(/\.?\s*Go to https:\/\/\S+ for complete details, or call the GetRequestAuthorizationDetails API with the following authorization id: (\S+)/, ' (AWS authorization id $1)').trim();
 }
 
 export class CriblApi {
@@ -776,9 +811,95 @@ export class CriblApi {
   async collectJobErrors(group: string, id: string): Promise<string | undefined> {
     const res = await this.call(this.gp(group, `/jobs/${encodeURIComponent(id)}/errors`)).catch(() => undefined);
     if (!res?.ok) return undefined;
-    const items = ((await res.json())?.items ?? []) as Array<{ error?: { message?: string; reason?: { message?: string } } }>;
-    const msgs = [...new Set(items.map((e) => e.error?.reason?.message ?? e.error?.message).filter(Boolean))] as string[];
-    return msgs.length ? msgs.slice(0, 3).join('; ') : undefined;
+    return taskErrorText(await res.text());
+  }
+
+  /** A Worker Group's cloud and Workers, for the Collector setup guide (shared/collectSetup.ts). */
+  async groupCloud(group: string): Promise<GroupCloud | undefined> {
+    const [gr, wr] = await Promise.all([this.call('/products/stream/groups'), this.call('/master/workers')]);
+    if (!gr.ok) return toError(gr);
+    const g = ((await gr.json())?.items ?? []).find((x: Record<string, unknown>) => x.id === group) as Record<string, any> | undefined;
+    if (!g) return undefined;
+    const workers = wr.ok ? ((await wr.json())?.items ?? []).filter((w: Record<string, unknown>) => w.group === group && !w.disconnected && w.status !== 'shutting down').length : 0;
+    return { provider: typeof g.cloud?.provider === 'string' ? g.cloud.provider : undefined, region: typeof g.cloud?.region === 'string' ? g.cloud.region : undefined, onPrem: g.onPrem === true, provisioned: typeof g.provisioned === 'boolean' ? g.provisioned : undefined, workers };
+  }
+
+  /** Cribl's AWS account and the workspace name, read from a Cribl-managed Worker's env (shared/collectSetup.ts). */
+  async cloudIdentity(): Promise<CloudIdentity> {
+    const res = await this.call('/master/workers');
+    if (!res.ok) return toError(res);
+    for (const w of ((await res.json())?.items ?? []) as Array<{ info?: { env?: Record<string, unknown> } }>) {
+      const id = identityFromEnv(w.info?.env);
+      if (id.account && id.workspace) return id;
+    }
+    return {};
+  }
+
+  /** A Worker Group's Event Breaker ruleset ids. */
+  async streamBreakerRulesets(group: string): Promise<string[]> {
+    const res = await this.call(this.gp(group, '/lib/breakers'));
+    if (!res.ok) return toError(res);
+    return (((await res.json())?.items ?? []) as Array<{ id?: unknown }>).map((b) => String(b.id ?? '')).filter(Boolean);
+  }
+
+  /** Cribl Search's S3 datasets as Cribl returns them (bucket templates, paths, regions). */
+  async searchS3Datasets(): Promise<Array<Record<string, unknown>>> {
+    const res = await this.call(`/m/${SEARCH_GROUP}/search/datasets`);
+    if (!res.ok) return toError(res);
+    return (((await res.json())?.items ?? []) as Array<Record<string, unknown>>).filter((d) => d.type === 's3' && typeof d.id === 'string').sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  }
+
+  /** A Search S3 dataset read into Collector settings. Only the provider's role ARN and External ID are kept: never keys. */
+  async searchS3Source(dataset: Record<string, unknown>): Promise<SearchS3Source> {
+    let provider: Record<string, unknown> | undefined;
+    if (typeof dataset.provider === 'string' && dataset.provider) {
+      const res = await this.call(`/m/${SEARCH_GROUP}/search/dataset-providers/${encodeURIComponent(dataset.provider)}`);
+      if (res.ok) {
+        const b = await res.json();
+        const raw = (b?.items?.[0] ?? b) as Record<string, unknown>;
+        provider = { awsAuthenticationMethod: raw.awsAuthenticationMethod, enableAssumeRole: raw.enableAssumeRole, assumeRoleArn: raw.assumeRoleArn, assumeRoleExternalId: raw.assumeRoleExternalId, region: raw.region };
+      }
+    }
+    return searchS3Source(dataset, provider);
+  }
+
+  /**
+   * Check access: a list-only run of a Collector over [earliest, latest), which discovers files and
+   * collects nothing. `job` is the saved Collector (`saved: true`, run by its id), or the one the app
+   * would save, sent inline without its id: live, Stream runs an id-less body as an ad-hoc job
+   * (`<ts>.<n>.adhoc.<ts>_<rand>`) and refuses an unsaved id with 404 "Failed to find saved job".
+   * Polls up to `waitMs`. Read-only toward Stream's config.
+   */
+  async checkCollectorAccess(group: string, job: Record<string, unknown>, earliest: number, latest: number, opts: { saved?: boolean; waitMs?: number; pollMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number } = {}): Promise<AccessCheck> {
+    const now = opts.now ?? Date.now;
+    const sleep = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+    const ctx = { group, bucket: savedS3(job)?.bucket, roleArn: savedS3(job)?.roleArn };
+    let id: string;
+    try {
+      const body = runBody(job, {}, earliest, latest, 'list');
+      if (!opts.saved) delete body.id;
+      id = await this.runCollectJob(group, body);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (e instanceof ApiError && (e.status === 404 || e.status === 400) && /find saved job|not found/i.test(msg)) return { state: 'unknown', at: now(), message: `Stream wouldn't run a Collector that isn't saved yet (${msg}). Start the run: the app saves it, and the first chunk shows whether the Workers can read the bucket.` };
+      return { state: 'failed', at: now(), message: `Stream refused the list run: ${msg}`, advice: collectErrorAdvice(msg, ctx) };
+    }
+    const until = now() + (opts.waitMs ?? 90_000);
+    for (;;) {
+      const info = await this.collectJob(group, id);
+      if (['finished', 'failed', 'cancelled', 'orphaned'].includes(info.state)) {
+        const failed = info.state !== 'finished' || (info.tasks?.failed ?? 0) > 0;
+        if (!failed) return { state: 'ok', at: now(), ...(info.discovered !== undefined ? { found: info.discovered } : {}) };
+        const errors = await this.collectJobErrors(group, id);
+        const msg = errors ?? info.reason ?? `The list run ${info.state}.`;
+        return { state: 'failed', at: now(), message: msg, advice: collectErrorAdvice(msg, ctx) };
+      }
+      if (now() > until) {
+        await this.cancelCollectJob(group, id);
+        return { state: 'unknown', at: now(), message: 'The list run was still going after 90 seconds, so the app stopped it. Large prefixes take longer to list: a path with time tokens lists only the chunk\'s own folders.' };
+      }
+      await sleep(opts.pollMs ?? 2_000);
+    }
   }
 
   async cancelCollectJob(group: string, id: string): Promise<boolean> {

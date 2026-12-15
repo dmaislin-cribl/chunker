@@ -737,8 +737,48 @@ export default function DocsPage() {
           <li><strong>An S3 bucket.</strong> Bucket, optional path, region and a role to assume. The Collector signs in with the
             Workers&apos; own IAM role, and assumes the role you give on top of it. The app never takes access keys. A path with time
             tokens, such as <code>/fw/{'${_time:%Y}'}/{'${_time:%m}'}/{'${_time:%d}'}/</code>, makes each chunk list only its own
-            folders, which makes long replays much faster.</li>
+            folders, which makes long replays much faster. Give the External ID too when the role&apos;s trust policy requires one.</li>
+          <li><strong>A Cribl Search dataset.</strong> An S3 dataset already set up in Cribl Search. The app copies its bucket, path,
+            region and its provider&apos;s role and External ID into an S3 Collector; access keys are never copied (Cribl hides them
+            anyway). Everything copied stays editable. When the dataset reads several locations, pick one. Search&apos;s Datatypes and
+            DDSS layout don&apos;t carry over: Stream breaks events with the group&apos;s own Event Breakers.</li>
         </ul>
+        <h4 id="collector-setup-guide">The Collector setup guide</h4>
+        <p>
+          Under the source, <em>Collector setup</em> checks what the Collector needs, read-only, and says what to do in Stream or AWS:
+        </p>
+        <ul>
+          <li><strong>Worker Group.</strong> Provisioned, with Workers connected. An Azure-based group has no AWS identity, so it can&apos;t
+            sign in to S3 with a role: save a Collector with keys in Stream, or pick an AWS-based group. A hybrid group signs in with its
+            hosts&apos; own AWS identity.</li>
+          <li><strong>Collector.</strong> When nothing is set up in Stream (no saved Collectors), choose a Lake dataset, an S3 bucket or a
+            Search dataset and the app saves one at Start, or create one in Stream (Data &gt; Sources &gt; Collectors), commit and deploy
+            it, and choose Reload.</li>
+          <li><strong>Who signs in to AWS.</strong> The Collector runs as the Worker Group&apos;s AWS principal, which is not the one Cribl
+            Search uses (<code>search-exec-&lt;workspace&gt;</code>). So a bucket Search reads isn&apos;t automatically readable by the
+            Workers. The guide works out the group&apos;s ARN from the workspace; confirm it in Cribl.Cloud under Access &gt; Trust and
+            correct it in the field if it differs (kept in this browser only).</li>
+          <li><strong>Trust.</strong> With a role to assume: the trust policy statement to add to the role, beside the one for Cribl
+            Search, with the External ID.</li>
+          <li><strong>Permissions.</strong> <code>s3:ListBucket</code> on the bucket and <code>s3:GetObject</code> on the prefix, for the
+            role; with no role, a bucket policy for the Workers&apos; principal. A bucket encrypted with a customer-managed KMS key also
+            needs <code>kms:Decrypt</code>.</li>
+          <li><strong>Check access.</strong> A list-only Collector run over the first chunk: it finds files and collects nothing, and
+            nothing is saved, committed or deployed. It reports the files found, or the AWS error with what to change. When AWS refuses
+            the role, its error names the Workers&apos; role, and the guide uses that ARN in the trust statement.</li>
+          <li><strong>Commit and deploy.</strong> For a Collector the app saves, whether the group has someone else&apos;s changes that would
+            stop Start.</li>
+        </ul>
+        <p>Each policy has Copy. A chunk that fails with an AWS error (AssumeRole, AccessDenied, a wrong region, a missing bucket, KMS) says
+          what to change too.</p>
+        <p>
+          <strong>Event breaking and counts.</strong> A v1 Search dataset names the Event Breaker rulesets it uses (most use
+          <code>Cribl Search</code>); the app sets the ones the Worker Group also has on the Collector and names the rest, for which
+          Stream&apos;s defaults apply. Stream and Search don&apos;t always break the same files into the same number of events: on a live
+          Cribl Lake dataset, a Collector delivered about 2.4% fewer events than Cribl Search counted over the same hour, while two
+          adjacent chunks added up exactly to one longer run, so the chunking loses nothing. Before a long replay, run a short one and
+          compare its count with Search&apos;s.
+        </p>
         <p>
           In <em>Destinations</em>, choose <em>Straight to a Destination</em> (any Destination in the group: Cribl Lake, Lakehouse, a SIEM,
           S3; through passthru or a Pipeline you pick; the group&apos;s Routes are left as they are) or <em>Through the group&apos;s
@@ -1180,6 +1220,7 @@ export default function DocsPage() {
           <li>A failed chunk is retried automatically with a growing delay. When Cribl Search throttles new searches, the app waits and does not count it as a failed attempt. It also lowers how many chunks run at a time, and raises it by one every two minutes without another refusal, back to your setting.</li>
           <li>Pause lets running searches finish and starts no new ones; Resume carries on. Stop cancels running searches. Retry unfinished re-runs failed or stopped chunks and keeps the completed ones.</li>
           <li>When Cribl refuses a cancel, the app cancels the search as the app through its backend endpoint (which may act only on searches the app started). Refused cancels are retried for 15 minutes; then the run stops waiting for them and its Activity names the searches. A minute after Stop, a run that still hasn&apos;t stopped shows <em>This run hasn&apos;t stopped</em> with <strong>Force stop</strong> (also in the run&apos;s … menu): it cancels every search it can, marks the run Stopped and stops waiting. On a run that has already finished and is only waiting for those searches, it cancels them and stops waiting, and the run keeps its result.</li>
+          <li id="run-cant-be-saved"><strong>The engine can&apos;t save a run.</strong> When the app store keeps refusing a run, the run page says so (<em>The engine is having trouble saving this run</em>). Alerts still go out at most once each: every alert is recorded in the app store before it is sent, apart from the run, and a run sends at most 20 alerts in any hour. A Stop is saved with a shortened log when the full run won&apos;t fit; when nothing can be saved, or after 5 failed saves in 10 minutes, the engine stops driving the run, so nothing more is searched or sent. <strong>Delete run</strong> is then offered even though the run looks active (also when the engine hasn&apos;t saved it for 10 minutes): deleting it is what removes it for good.</li>
           <li><strong>Provisioning.</strong> Cribl Search starts compute only when a search needs it, so the first search on a dataset after a quiet spell can wait while Cribl shows <em>Provisioning instances...</em> or <em>Getting instances ready...</em>. The app shows the same notice at the top of the page, on Test query and as a <em>Provisioning</em> pill on the chunk, and that wait (up to 5 minutes) doesn&apos;t count against the timeout. The Fields drawer and Explore show it too. Before any search, picking a v2 dataset in New run (and the Fields drawer) reads Cribl&apos;s <code>.show compute</code> and says whether <em>Search v2 compute is running</em> (and in which region, and when Cribl stops it if idle) or <em>asleep</em>: then the first search starts it, about 15 seconds from a stopped machine, a few minutes for a new one. When Cribl couldn&apos;t provision compute, Test query and the app&apos;s other small searches try once more.</li>
           <li>If an engine stops in the middle of launching a Direct to Stream chunk, the app marks that chunk failed instead of launching it again, because it may already have sent events.</li>
         </ul>

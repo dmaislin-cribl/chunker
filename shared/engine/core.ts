@@ -23,6 +23,12 @@ export interface EngineDeps {
   routeInUse?: (routeId: string, exceptRunId: string) => Promise<string[]>;
   /** Records that an alert was queued for these saved searches, so idle ones can be deleted later. */
   markAlertSearches?: (savedIds: string[], at: number) => Promise<void>;
+  /**
+   * Claims one alert of a run before it is sent (shared/store.ts claimAlert): 'new' the first time,
+   * 'seen' when it was already sent (a step repeated after the run couldn't be saved), 'cap' past
+   * MAX_ALERTS_PER_HOUR. Throws when the claim can't be recorded; then nothing is sent.
+   */
+  claimAlert?: (runId: string, key: string, at: number) => Promise<'new' | 'seen' | 'cap'>;
 }
 
 /** A launch intent older than this with no job id means the engine died mid-launch. */

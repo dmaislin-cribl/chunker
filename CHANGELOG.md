@@ -3,6 +3,52 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.55
+
+- **Fixed: a run the app store wouldn't save sent an alert on every engine tick, and Stop didn't stick.** Each tick
+  started again from the last saved copy of the run, so every tick sent another progress digest (a new email about
+  once a minute, well over a thousand a day), and a Stop was applied but never saved.
+  - Every alert is now sent at most once: it has a fixed id (the finish alert, digest N, resend N, the Nth pause), and
+    is recorded in the app store (`alertsent/<run>/…`) before anything is sent, apart from the run. When that record
+    can't be written, nothing is sent. A run sends at most 20 alerts in any hour.
+  - When a save fails, the engine records why (`runerr/<run>`). With a Stop pending, or after 5 failed saves in 10
+    minutes, it saves the run with only its last 40 log lines; when even that fails, it stops driving the run (its
+    active marker goes), so nothing more is searched or sent.
+  - The run page says the engine can't save the run, and offers **Delete run** even though the run looks active (also
+    when the engine hasn't saved it for 10 minutes). Force stop keeps the queued Stop until its own save worked, and
+    when it can't save, makes sure no engine drives the run.
+
+## 1.3.54
+
+- **Stream Replay: Collector setup, guided.** New run's Stream Replay source gains **A Cribl Search dataset**: pick an
+  S3 dataset already set up in Cribl Search and the app copies its bucket, path, region and its provider's role and
+  External ID into an S3 Collector (never access keys; a dataset with several locations lets you pick one; Datatypes
+  and DDSS layouts don't carry over). The S3 option takes an **External ID**.
+  - A **Collector setup** guide under the source checks, read-only: the Worker Group (provisioned, Workers connected,
+    AWS, Azure or hybrid), whether anything is set up in Stream yet, **who signs in to AWS** (the Worker Group's ARN,
+    worked out from the workspace, editable, to confirm under Access > Trust; Cribl Search is a different principal),
+    the **trust policy statement** to add to the role, the **permissions policy** or a **bucket policy** for the
+    Workers, the KMS note, and whether Start's commit and deploy would go through. Each policy has Copy.
+  - **Check access** runs a list-only Collector run over the first chunk (nothing saved, committed or deployed) and
+    reports the files found, or the AWS error and what to change.
+  - A chunk that fails with an AWS error (AssumeRole, AccessDenied, region, missing bucket, KMS) says what to change;
+    Start refuses an app-saved S3 Collector on an Azure-based Worker Group.
+  - **Event Breaker rulesets carry over.** A v1 dataset's rulesets (most use `Cribl Search`) are set on the Collector
+    when the Worker Group has rulesets of the same name; the ones it doesn't have are named.
+  - Ask Billy's `collect.source` takes `externalId`. New grant: `/m/*/lib/breakers` GET.
+- **Checked against a live Cribl.Cloud workspace** (read-only, plus ad-hoc Collector runs to devnull):
+  - Stream runs an unsaved Collector only without its id (an ad-hoc job); with an id it wants a saved one (404). Check
+    access now sends it that way.
+  - Stream's task errors come one JSON object per line, and the S3 or STS message sits in `reason`: chunk errors and
+    Check access now show it (they showed nothing before). AWS's long console link is cut to its authorization id.
+  - A refused AssumeRole names the Workers' role, `assumed-role/<workspace>-<group>/…`, which confirmed the Worker ARN
+    the guide works out; the guide then uses the ARN AWS named, and the advice says exactly which ARN to trust.
+  - A run's real stats are `collectedEvents` and `collectedBytes`; files found are `totalResults` (the app took
+    `discoveredEvents` for files before).
+  - Two adjacent one-hour chunks delivered exactly what one two-hour run did (27,121 events): chunking loses nothing.
+    The Cribl Lake Collector delivered about 2.4% fewer events than Cribl Search counted over the same window; Help
+    says to compare a short run's count before a long replay.
+
 ## 1.3.53
 
 - **Stream Replay is now a Collector in Cribl Stream.** The **Stream Replay** goal runs no search: each chunk is one

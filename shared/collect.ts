@@ -13,6 +13,7 @@
 //   States: initializing, pending, running, paused, finished, failed, cancelled, orphaned, unknown.
 // - POST /m/<group>/jobs/<id>/cancel, GET /m/<group>/jobs/<id>/errors (task errors). A 429 on
 //   create means the group's job limit is reached (docs.cribl.io Stream API, Jobs).
+import { EXTERNAL_ID, ROLE_ARN } from './collectSetup.js';
 import type { CollectConfig, CollectSource } from './types.js';
 
 export const COLLECTOR_PREFIX = 'search_splitter_';
@@ -39,7 +40,7 @@ export function buildCollector(source: Exclude<CollectSource, { kind: 'saved' }>
         ...(source.region ? { region: source.region } : {}),
         // The Workers' own IAM role (auto); with an ARN, Stream assumes that role on top of it.
         awsAuthenticationMethod: 'auto',
-        ...(source.assumeRoleArn ? { enableAssumeRole: true, assumeRoleArn: source.assumeRoleArn } : {}),
+        ...(source.assumeRoleArn ? { enableAssumeRole: true, assumeRoleArn: source.assumeRoleArn, ...(source.externalId ? { assumeRoleExternalId: source.externalId } : {}), durationSeconds: 3600 } : {}),
         recurse: true,
       },
       destructive: false,
@@ -56,7 +57,7 @@ export function buildCollector(source: Exclude<CollectSource, { kind: 'saved' }>
     streamtags: ['search_splitter'],
     workerAffinity: false,
     collector,
-    input: { type: 'collection', staleChannelFlushMs: 10000, sendToRoutes: true, preprocess: { disabled: true }, throttleRatePerSec: '0' },
+    input: { type: 'collection', staleChannelFlushMs: 10000, sendToRoutes: true, preprocess: { disabled: true }, throttleRatePerSec: '0', ...(source.kind === 's3' && source.breakerRulesets?.length ? { breakerRulesets: source.breakerRulesets } : {}) },
   };
 }
 
@@ -65,14 +66,15 @@ export function sameCollector(have: Record<string, unknown> | undefined, want: R
   const a = have?.collector as { type?: string; conf?: Record<string, unknown> } | undefined;
   const b = want.collector as { type: string; conf: Record<string, unknown> };
   if (!a || a.type !== b.type) return false;
-  return Object.entries(b.conf).every(([k, v]) => JSON.stringify(a.conf?.[k]) === JSON.stringify(v));
+  const rules = (j: Record<string, unknown> | undefined) => JSON.stringify((j?.input as { breakerRulesets?: string[] } | undefined)?.breakerRulesets ?? []);
+  return Object.entries(b.conf).every(([k, v]) => JSON.stringify(a.conf?.[k]) === JSON.stringify(v)) && rules(have) === rules(want);
 }
 
 /**
  * The body that runs a saved Collector over one chunk: the job as saved, collecting (mode 'run')
  * over [earliest, latest), and, when the run names a Destination, straight to it instead of Routes.
  */
-export function runBody(job: Record<string, unknown>, cfg: Pick<CollectConfig, 'output' | 'pipeline'>, earliest: number, latest: number): Record<string, unknown> {
+export function runBody(job: Record<string, unknown>, cfg: Pick<CollectConfig, 'output' | 'pipeline'>, earliest: number, latest: number, mode: 'run' | 'list' = 'run'): Record<string, unknown> {
   const { history: _h, savedState: _s, ...rest } = job;
   const input = { ...(job.input as Record<string, unknown> | undefined) };
   if (cfg.output) {
@@ -80,7 +82,7 @@ export function runBody(job: Record<string, unknown>, cfg: Pick<CollectConfig, '
     input.output = cfg.output;
     input.pipeline = cfg.pipeline ?? 'passthru';
   }
-  return { ...rest, input, run: { ...(job.run as Record<string, unknown> | undefined), mode: 'run', timeRangeType: 'absolute', earliest, latest } };
+  return { ...rest, input, run: { ...(job.run as Record<string, unknown> | undefined), mode, timeRangeType: 'absolute', earliest, latest } };
 }
 
 export interface CollectJobInfo {
@@ -89,12 +91,23 @@ export interface CollectJobInfo {
   /** Numbers Stream reports for the job, when it does (events and bytes collected). */
   events?: number;
   bytes?: number;
+  /** A list-mode run: the files discovery found, when Stream reports it. */
+  discovered?: number;
   reason?: string;
 }
 
-/** Reads a job's events and bytes from its stats, whichever names this Cribl uses for them. */
-export function readCollectStats(stats: Record<string, unknown> | undefined): { events?: number; bytes?: number } {
-  const out: { events?: number; bytes?: number } = {};
+/**
+ * Reads a job's events, bytes and discovered files from its stats. Live (Cribl.Cloud, 2026-12-14):
+ * a run reports `collectedEvents`, `collectedBytes` (plus `discoveredEvents` read and `filteredEvents`
+ * dropped by the time range), and both modes report `totalResults` (files found) and `estimatedSize`
+ * (their bytes). Other names are guessed at as a fallback.
+ */
+export function readCollectStats(stats: Record<string, unknown> | undefined): { events?: number; bytes?: number; discovered?: number } {
+  const out: { events?: number; bytes?: number; discovered?: number } = {};
+  const n = (k: string) => (typeof stats?.[k] === 'number' ? (stats[k] as number) : undefined);
+  out.events = n('collectedEvents');
+  out.bytes = n('collectedBytes');
+  out.discovered = n('totalResults');
   const walk = (o: unknown, path: string) => {
     if (!o || typeof o !== 'object') return;
     for (const [k, v] of Object.entries(o)) {
@@ -102,10 +115,12 @@ export function readCollectStats(stats: Record<string, unknown> | undefined): { 
       if (typeof v === 'number') {
         if (out.events === undefined && /event/.test(name) && !/discover|fail|drop/.test(name)) out.events = v;
         if (out.bytes === undefined && /bytes/.test(name) && !/discover|fail|drop/.test(name)) out.bytes = v;
+        if (out.discovered === undefined && /discover|result/.test(name) && !/complete|bytes|fail|event/.test(name)) out.discovered = v;
       } else if (k !== 'state' && k !== 'tasks') walk(v, `${name}.`);
     }
   };
   walk(stats, '');
+  for (const k of ['events', 'bytes', 'discovered'] as const) if (out[k] === undefined) delete out[k];
   return out;
 }
 
@@ -130,11 +145,10 @@ export const isJobsFile = (path: string) => /(^|\/)jobs\.yml$/.test(path);
 /** Where a Stream Replay run reads and sends, in one line. */
 export function collectText(cfg: CollectConfig | undefined): string {
   if (!cfg) return 'Stream Replay (no Collector set)';
-  const from = cfg.source.kind === 'saved' ? `Collector ${cfg.source.id}` : cfg.source.kind === 'lake' ? `Lake dataset ${cfg.source.dataset}` : `S3 bucket ${cfg.source.bucket}${cfg.source.path ? cfg.source.path.startsWith('/') ? cfg.source.path : `/${cfg.source.path}` : ''}`;
+  const from = cfg.source.kind === 'saved' ? `Collector ${cfg.source.id}` : cfg.source.kind === 'lake' ? `Lake dataset ${cfg.source.dataset}` : `S3 bucket ${cfg.source.bucket}${cfg.source.path ? cfg.source.path.startsWith('/') ? cfg.source.path : `/${cfg.source.path}` : ''}${cfg.source.fromDataset ? ` (from Search dataset ${cfg.source.fromDataset})` : ''}`;
   return `${from} through Stream group ${cfg.group}, ${cfg.output ? `to Destination ${cfg.output}` : "by the group's Routes"}`;
 }
 
-const ROLE_ARN = /^arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@/-]+$/;
 const BUCKET = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
 
 /** What's missing or wrong in a Stream Replay source, as messages for New run (empty when ready). */
@@ -146,8 +160,11 @@ export function validateCollect(cfg: CollectConfig | undefined): string[] {
   if (s.kind === 'saved' && !s.id.trim()) out.push('Stream Replay: choose a saved Collector.');
   if (s.kind === 'lake' && !s.dataset.trim()) out.push('Stream Replay: choose the Cribl Lake dataset to replay.');
   if (s.kind === 's3') {
-    if (!BUCKET.test(s.bucket.trim())) out.push('Stream Replay: enter the S3 bucket name (3 to 63 lowercase letters, numbers, dots or hyphens).');
+    if (s.fromDataset === '') out.push('Stream Replay: choose the Cribl Search dataset to copy the bucket from.');
+    else if (!BUCKET.test(s.bucket.trim())) out.push('Stream Replay: enter the S3 bucket name (3 to 63 lowercase letters, numbers, dots or hyphens).');
     if (s.assumeRoleArn?.trim() && !ROLE_ARN.test(s.assumeRoleArn.trim())) out.push('Stream Replay: the role to assume must be an IAM role ARN, like arn:aws:iam::123456789012:role/replay.');
+    if (s.externalId?.trim() && !EXTERNAL_ID.test(s.externalId.trim())) out.push('Stream Replay: the External ID can only use letters, numbers and + = , . @ : / - _ (2 to 1,224 characters).');
+    if (s.externalId?.trim() && !s.assumeRoleArn?.trim()) out.push('Stream Replay: an External ID goes with a role to assume; give the role too.');
   }
   return out;
 }

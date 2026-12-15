@@ -147,7 +147,7 @@ describe('Stream Replay: the engine', () => {
     expect(r.status).toBe('completed_with_errors');
     const bad = r.chunks[1];
     expect(bad.status).toBe('failed');
-    expect(bad.error).toMatch(/The Collector job failed in Worker Group default\. 1 of 2 tasks failed\. fake: AccessDenied reading the bucket/);
+    expect(bad.error).toMatch(/The Collector job failed in Worker Group default\. 1 of 2 tasks failed\. S3 bucket 'fake' error: 403 message: UnknownError\. AWS denied reading the bucket/);
     expect(bad.error).toMatch(/may already have sent some events/);
     expect(bad.attempts).toBe(1);
     expect(r.chunks[2]).toMatchObject({ status: 'completed', attempts: 2, eventCount: 5 });

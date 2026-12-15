@@ -155,6 +155,10 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
       }
     }
   }
+  // Search's S3 providers (made-up accounts): the role Cribl Search assumes, which Stream Replay can reuse.
+  cribl.searchProviders.set('s3', { id: 's3', type: 's3', awsAuthenticationMethod: 'auto', enableAssumeRole: true, assumeRoleArn: 'arn:aws:iam::222222222222:role/cribl-archive-reader', assumeRoleExternalId: 'preview-external-id', region: 'us-east-1' });
+  cribl.searchProviders.set('s3_flows', { id: 's3_flows', type: 's3', awsAuthenticationMethod: 'auto', enableAssumeRole: true, assumeRoleArn: 'arn:aws:iam::222222222222:role/cribl-flows-reader', assumeRoleExternalId: 'preview-flows-id' });
+  cribl.searchProviders.set('s3_keys', { id: 's3_keys', type: 's3', awsAuthenticationMethod: 'manual', awsApiKey: 'preview', awsSecretKey: 'preview' });
   cribl.searchDatasetList = [
     { id: 'firewall_logs', type: 'cribl_lake', provider: 'cribl_lake', searchVersion: 'v2', description: 'Firewall traffic (made up for the preview)' },
     { id: 'web_access', type: 'cribl_lake', provider: 'cribl_lake', description: 'Web server access logs (made up)' },
@@ -164,6 +168,8 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
     { id: 'windows_security', type: 'cribl_lake', provider: 'cribl_lake', description: 'Windows Security event log (made up)' },
     { id: 'okta_auth', type: 'cribl_lake', provider: 'cribl_lake', description: 'Sign-in events (made up)' },
     { id: 'cloudtrail_archive', type: 's3', provider: 's3', bucket: 'acme-cloudtrail-archive', path: '/AWSLogs/${accountId}/CloudTrail/${region}/${year}/${month}/${day}', description: 'CloudTrail archive in S3 (made up)' },
+    { id: 'vpc_flows', type: 's3', provider: 's3_flows', searchVersion: 'v2', description: 'VPC flow logs, hourly folders (made up)', paths: [{ bucket: 'acme-vpc-flows/cribl/${_time:%Y}/${_time:%m}/${_time:%d}/${_time:%H}/', region: 'us-east-2', partitioningScheme: 'none', filters: [{ filter: '**', dataTypeId: 'aws_vpcflow' }] }] },
+    { id: 'legacy_archive', type: 's3', provider: 's3_keys', bucket: 'acme-legacy-archive', path: '/fw/', region: 'us-east-1', description: 'Older archive read with access keys (made up)' },
     ...http,
   ];
   for (const id of ['firewall_logs', 'web_access', 'dns_logs', 'windows_security', 'okta_auth', 'archive_2025']) cribl.datasets.set(id, { id, rows: new Map() });
@@ -212,7 +218,7 @@ export function previewRouter(cribl: FakeCribl, providers: Providers, kick: () =
     }
     if (/\/endpoints\/agent$/.test(path)) return json({ message: 'Not in preview mode.' }, 404);
     const pv = path.match(/^\/m\/default_search\/search\/dataset-providers(?:\/([^/]+))?$/);
-    if (pv) {
+    if (pv && !(pv[1] && cribl.searchProviders.has(decodeURIComponent(pv[1])))) {
       const id = pv[1] && decodeURIComponent(pv[1]);
       if (!id && method === 'GET') return json({ items: [...providers.values()], count: providers.size });
       if (id && method === 'GET') return providers.has(id) ? json({ items: [providers.get(id)] }) : json({ message: 'not found' }, 404);

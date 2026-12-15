@@ -37,6 +37,11 @@ import {
 } from './types.js';
 
 
+
+/** Alerts a run has sent (claimAlert). */
+export const ALERT_LEDGER_PREFIX = 'alertsent/';
+/** The engine couldn't save a run: `runerr/<runId>` = {count, first, at, message} (shared/driver.ts). */
+export const SAVE_ERROR_PREFIX = 'runerr/';
 export class KvStore {
   private readonly fetchFn: FetchFn;
   private readonly base: string;
@@ -376,6 +381,8 @@ export class RunStore {
 
   async deleteRun(id: string): Promise<void> {
     for (const c of await this.kv.keys(`cmd/${id}/`)) await this.kv.delete(c);
+    for (const k of await this.kv.keys(`${ALERT_LEDGER_PREFIX}${id}/`).catch(() => [] as string[])) await this.kv.delete(k).catch(() => undefined);
+    await this.kv.delete(`${SAVE_ERROR_PREFIX}${id}`).catch(() => undefined);
     await this.kv.delete(`active/backend/${id}`);
     await this.kv.delete(`active/browser/${id}`);
     await this.kv.delete(`runs/sum/${id}`);
@@ -430,6 +437,21 @@ export class RunStore {
     }
     const ok = read.filter((r) => r.c);
     return { commands: ok.map((r) => r.c).sort((a, b) => a.at - b.at), keys: read.map((r) => r.k) };
+  }
+
+  /**
+   * The alert ledger, kept apart from the run so it holds even when the run can't be saved:
+   * `alertsent/<runId>/<key>@<ms>`, written before an alert is sent. One list and one write.
+   */
+  async claimAlert(runId: string, key: string, at: number, maxPerHour: number): Promise<'new' | 'seen' | 'cap'> {
+    const prefix = `${ALERT_LEDGER_PREFIX}${runId}/`;
+    const keys = await this.kv.keys(prefix);
+    const safe = key.replace(/[^\w:.-]/g, '_');
+    if (keys.some((k) => k.slice(prefix.length).replace(/@\d+$/, '') === safe)) return 'seen';
+    const recent = keys.filter((k) => at - Number(k.match(/@(\d+)$/)?.[1] ?? 0) < 3_600_000).length;
+    if (recent >= maxPerHour) return 'cap';
+    await this.kv.put(`${prefix}${safe}@${at}`, { at });
+    return 'new';
   }
 
   async ackCommands(keys: string[]): Promise<void> {

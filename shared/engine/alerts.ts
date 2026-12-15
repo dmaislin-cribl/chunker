@@ -2,7 +2,7 @@
 import { ApiError, isTerminalJobStatus } from '../api.js';
 import { CONFIRM_GIVE_UP_MS, CONFIRM_RETRY_MS, confirmQuery, confirmRange, confirmText, newConfirm, readConfirm } from '../alertConfirm.js';
 import type { CriblApi } from '../api.js';
-import { ALERTS_DATASET, alertEvents, alertsOnStatus, ALERTS_LAKE, ALERTS_RETENTION_DAYS, ALERT_DELAY_TEXT, type AlertSubject, type NotifyTarget, alertFireAt, alertId, alertNotification, alertSavedSearch, alertTargets, alertText, alertSavedSearchId, describeTarget, notifyEventQuery, SYSTEM_EMAIL_TARGET, SYSTEM_MESSAGES_TARGET, progressDue, progressMessage, testAlertMessage, testAlertRun } from '../notify.js';
+import { ALERTS_DATASET, alertEvents, alertsOnStatus, ALERTS_LAKE, ALERTS_RETENTION_DAYS, ALERT_DELAY_TEXT, type AlertSubject, type NotifyTarget, alertFireAt, alertId, alertNotification, alertSavedSearch, alertTargets, alertText, alertSavedSearchId, describeTarget, notifyEventQuery, SYSTEM_EMAIL_TARGET, SYSTEM_MESSAGES_TARGET, MAX_ALERTS_PER_HOUR, progressDue, progressMessage, testAlertMessage, testAlertRun } from '../notify.js';
 import { arrivalHolding } from './arrival.js';
 import { alertQuery } from '../query.js';
 import type { Run } from '../types.js';
@@ -34,7 +34,12 @@ export async function raiseProgressAlert(run: Run, deps: EngineDeps): Promise<vo
     return;
   }
   try {
-    const r = await queueAlert(deps.api, run, notify, now, { status: 'progress', message }, deps.markAlertSearches);
+    const r = await queueAlert(deps.api, run, notify, now, { status: 'progress', message }, deps.markAlertSearches, { key: `progress:${count}`, claim: deps.claimAlert });
+    if (r.repeat) {
+      run.progressAlerted = { at: now, done, count, notified: r.ready.map((t) => t.id) };
+      log(run, now, 'warn', `Progress digest ${count} was already sent; not sent again.`);
+      return;
+    }
     run.progressAlerted = { at: now, done, count, notified: r.ready.map((t) => t.id), ...(r.problems.length ? { error: r.problems.join('; ') } : {}) };
     if (r.ready.length) log(run, now, 'info', `Progress digest ${count} queued for ${r.ready.map(describeTarget).join(', ')} (${ALERT_DELAY_TEXT}): ${message}`);
     if (r.problems.length) log(run, now, 'warn', `Could not send progress digest ${count} to ${r.problems.join('; ')}.`);
@@ -63,7 +68,7 @@ export async function raiseCacheAlert(run: Run, deps: EngineDeps): Promise<void>
     return;
   }
   try {
-    const r = await queueAlert(deps.api, run, notify, now, { status: 'cache_ready', message }, deps.markAlertSearches);
+    const r = await queueAlert(deps.api, run, notify, now, { status: 'cache_ready', message }, deps.markAlertSearches, { key: 'cache_ready', claim: deps.claimAlert });
     run.cacheAlerted = { at: now, notified: r.ready.map((t) => t.id), ...(r.problems.length ? { error: r.problems.join('; ') } : {}) };
     if (r.ready.length) log(run, now, 'info', `Cache-complete alert queued for ${r.ready.map(describeTarget).join(', ')} (${ALERT_DELAY_TEXT}).`);
     if (r.problems.length) log(run, now, 'warn', `Could not send the cache-complete alert to ${r.problems.join('; ')}.`);
@@ -108,6 +113,8 @@ export interface QueueResult {
   problems: string[];
   /** The alert's id and saved search, and when Cribl runs it (ms). */
   alert?: string;
+  /** This alert was already sent (the ledger has it): nothing was sent again. */
+  repeat?: boolean;
   savedId?: string;
   fireAt?: number;
 }
@@ -117,11 +124,23 @@ export interface QueueResult {
  * notification per target. The search reads only this alert_id, so each target is notified once.
  * Safe to repeat: an existing search or notification (409) counts as done.
  */
-export async function queueAlert(api: AlertApi, run: AlertSubject, targets: NotifyTarget[], nowMs: number, override?: { status?: string; message?: string }, mark?: (savedIds: string[], at: number) => Promise<void>): Promise<QueueResult> {
-  const alert = alertId(run.id, nowMs);
+export async function queueAlert(api: AlertApi, run: AlertSubject, targets: NotifyTarget[], nowMs: number, override?: { status?: string; message?: string }, mark?: (savedIds: string[], at: number) => Promise<void>, once?: { key: string; claim?: EngineDeps['claimAlert'] }): Promise<QueueResult> {
+  const alert = alertId(run.id, nowMs, once?.key);
   const savedId = alertSavedSearchId(alert);
   const fireAt = alertFireAt(nowMs);
   const fail = (why: string): QueueResult => ({ ready: [], problems: [why], alert, savedId, fireAt });
+  // At most once: the ledger is written before anything is sent, and apart from the run, so a step
+  // that repeats because the run couldn't be saved finds it and sends nothing.
+  if (once?.claim) {
+    let c: 'new' | 'seen' | 'cap';
+    try {
+      c = await once.claim(run.id, once.key, nowMs);
+    } catch (e) {
+      return fail(`recording the alert before sending it, so it was not sent (it could otherwise go out twice): ${errMessage(e)}`);
+    }
+    if (c === 'seen') return { ready: alertTargets(targets), problems: [], alert, savedId, fireAt, repeat: true };
+    if (c === 'cap') return fail(`this run already sent ${MAX_ALERTS_PER_HOUR} alerts in the last hour, so no more are sent for now`);
+  }
   // Mark first, so the idle cleanup (shared/alertCleanup.ts) never deletes a search an alert is about to use.
   await mark?.([savedId], nowMs).catch(() => undefined);
   await api.createDataset(ALERTS_LAKE, ALERTS_DATASET, ALERTS_RETENTION_DAYS, 'Search Splitter run alerts, read by the search_splitter_alert_* saved searches.');
@@ -165,13 +184,18 @@ export async function sendTestAlert(api: AlertApi, targets: NotifyTarget[], nowM
 async function notifyTargets(run: Run, targets: NotifyTarget[], deps: EngineDeps, now: number): Promise<void> {
   let r: QueueResult;
   try {
-    r = await queueAlert(deps.api, run, targets, now, undefined, deps.markAlertSearches);
+    r = await queueAlert(deps.api, run, targets, now, undefined, deps.markAlertSearches, { key: `finish:${run.alertResends ?? 0}`, claim: deps.claimAlert });
   } catch (e) {
     run.alerted = { at: now, error: errMessage(e) };
     log(run, now, 'warn', `Could not create the alerts dataset ${ALERTS_DATASET}: ${errMessage(e)}${notifyHint(e)}. The alert is still shown on the Runs page.`);
     return;
   }
   const { ready, problems } = r;
+  if (r.repeat) {
+    run.alerted = { at: now, notified: ready.map((t) => t.id) };
+    log(run, now, 'warn', 'The finish alert was already sent; not sent again.');
+    return;
+  }
   run.alerted = {
     at: now,
     notified: ready.map((t) => t.id),
@@ -298,7 +322,7 @@ export async function resendAlert(run: Run, deps: EngineDeps): Promise<void> {
   if (!notify.length) return;
   const n = (run.alertResends ?? 0) + 1;
   try {
-    const r = await queueAlert(deps.api, run, notify, now, undefined, deps.markAlertSearches);
+    const r = await queueAlert(deps.api, run, notify, now, undefined, deps.markAlertSearches, { key: `finish:${n}`, claim: deps.claimAlert });
     run.alertResends = n;
     run.alerted = {
       ...run.alerted,

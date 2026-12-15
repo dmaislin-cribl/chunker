@@ -46,7 +46,8 @@ import ExportResultsModal from '../components/ExportResultsModal';
 import { runExportCandidates, type ExportCandidate } from '../../shared/resultsExport';
 import ValidationTab from '../components/ValidationTab';
 import { ChunkStatusPill, EnginePill, RunStatusPill, StepPill } from '../components/common';
-import { deleteRun, forceStop, moveRun, runJobIds, sendCommand } from '../lib/actions';
+import { deleteRun, forceStop, moveRun, runJobIds, runSaveError, sendCommand } from '../lib/actions';
+import type { SaveError } from '../../shared/driver';
 import { TERMINAL as TERMINAL_RUN } from '../../shared/engine/chunks';
 import { browserEngine } from '../lib/browserEngine';
 import { fmtAgo, fmtDuration, fmtNum, fmtStamp, fmtTime, tzLabel } from '../lib/format';
@@ -155,6 +156,15 @@ export default function RunDetailPage() {
   const [stopAskedAt, setStopAskedAt] = useState<number>();
   const [segment, setSegment] = useState<Segment>();
   const [resizeOpen, setResizeOpen] = useState(false);
+  /** The engine couldn't save this run (shared/driver.ts saveOrHalt). */
+  const [saveErr, setSaveErr] = useState<SaveError>();
+  useEffect(() => {
+    let live = true;
+    if (id) void runSaveError(id).then((e) => live && setSaveErr(e && Date.now() - e.at < 86_400_000 ? e : undefined));
+    return () => {
+      live = false;
+    };
+  }, [id, run?.updatedAt, stopAskedAt]);
   const [resendOpen, setResendOpen] = useState(false);
   const [parallelOpen, setParallelOpen] = useState(false);
   const [queriesOpen, setQueriesOpen] = useState(false);
@@ -276,6 +286,8 @@ export default function RunDetailPage() {
   /** The Stream card goes above the tabs while you have to commit and deploy, below them otherwise. */
   const streamNeedsYou = !!run.streamSetup?.some((x) => (x.state === 'pending' && x.awaiting) || x.cleanupUncommitted || x.state === 'failed');
   const stale = active && Date.now() - (run.heartbeat?.at ?? run.updatedAt) > STALE_MS;
+  /** Delete is the way out when the run looks active but its engine can't save it, or hasn't for 10 minutes. */
+  const deleteAnyway = active && (!!saveErr?.halted || (!!saveErr && stuckStop) || Date.now() - (run.heartbeat?.at ?? run.updatedAt) > 10 * 60_000);
   const canSend = !!run.cache && (run.status === 'waiting_to_send' || (run.status === 'completed_with_errors' && run.cache.send === 'failed')) && !run.cache.sendRequested;
   const paused = run.status === 'paused';
   const brokenRoute = run.streamSetup?.find((x) => x.broken)?.broken;
@@ -409,9 +421,9 @@ export default function RunDetailPage() {
   const confirmDeleteRun = () =>
     confirmDanger({
       title: 'Delete this run?',
-      content: `"${run.config.name}" is removed from the app. Nothing in Cribl Search, Lake or your destinations is deleted.${cacheLeft ? ' Its cache dataset is kept; delete it from Cache datasets.' : ''}`,
+      content: `"${run.config.name}" is removed from the app. Nothing in Cribl Search, Lake or your destinations is deleted.${cacheLeft ? ' Its cache dataset is kept; delete it from Cache datasets.' : ''}${deleteAnyway ? ' It still looks active, but its engine hasn\'t been able to save it, so deleting it is what stops it: no engine drives it afterwards and it sends no more alerts. Searches it already started finish in Cribl Search; Stop them there if needed.' : ''}`,
       confirmButtonText: 'Delete run',
-      onConfirm: () => act('Delete run', () => deleteRun(run)).then(() => navigate('/')),
+      onConfirm: () => act('Delete run', () => deleteRun(run, { force: deleteAnyway })).then(() => navigate('/')),
     });
 
   // Runs execute on Cribl. Older runs still on the browser engine can be moved there; nothing moves the other way.
@@ -463,7 +475,7 @@ export default function RunDetailPage() {
                 <Menu.Item label="Run on Cribl (server-side)" onPress={confirmMove} />
               )}
               {cacheLeft && !active && <Menu.Item label="Delete cache dataset" variant="danger" onPress={confirmDeleteCache} />}
-              <Menu.Item label="Delete run" variant="danger" disabled={active} onPress={confirmDeleteRun} />
+              <Menu.Item label="Delete run" variant="danger" disabled={active && !deleteAnyway} onPress={confirmDeleteRun} />
             </Menu>
           </div>
         }
@@ -557,6 +569,13 @@ export default function RunDetailPage() {
           <div className="span-12">
             <Alert appearance="warning" title={`${run.load.queued} ${run.load.queued === 1 ? 'search is' : 'searches are'} waiting in the Cribl Search queue`} action={{ label: 'Change parallel searches', onClick: () => setParallelOpen(true) }}>
               {`${loadText(run.load, run.config.concurrency)}${run.status === 'running' ? ' Pause is at the top of the page.' : ''} Seen since ${fmtStamp(run.load.since)}${run.load.checkedAt ? `; Search history last read ${fmtStamp(run.load.checkedAt)}` : ''}.`}
+            </Alert>
+          </div>
+        )}
+        {saveErr && active && (
+          <div className="span-12">
+            <Alert appearance="danger" title={saveErr.halted ? 'The engine stopped driving this run: it can\'t save it' : 'The engine is having trouble saving this run'}>
+              {`Since ${fmtAgo(saveErr.first)}, saving this run to the app store has failed${saveErr.count > 1 ? ` ${saveErr.count} times` : ''}: ${saveErr.message}. ${saveErr.halted ? 'So nothing more is searched or sent for it. Delete the run (More > Delete run) to remove it; what is shown here is its last saved state.' : saveErr.slimmed ? 'It was saved with a shortened log instead.' : 'Each alert is sent at most once even so. If it keeps failing, the engine stops driving the run, and Delete run removes it.'}`}
             </Alert>
           </div>
         )}

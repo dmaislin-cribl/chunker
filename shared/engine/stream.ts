@@ -555,7 +555,7 @@ export async function watchRouting(run: Run, deps: EngineDeps): Promise<void> {
     log(run, now, 'warn', text);
     const notify = run.config.alert?.notify ?? [];
     if (notify.length) {
-      const r = await queueAlert(deps.api, run, notify, now, { status: running ? 'paused' : 'on hold', message: `"${run.config.name}" ${running ? 'paused' : 'on hold'}: ${problem}.` }, deps.markAlertSearches).catch((e) => ({ ready: [], problems: [errMessage(e)] }));
+      const r = await queueAlert(deps.api, run, notify, now, { status: running ? 'paused' : 'on hold', message: `"${run.config.name}" ${running ? 'paused' : 'on hold'}: ${problem}.` }, deps.markAlertSearches, { key: `stream:${s.group}:${run.log.filter((l) => /^(Paused|Delivery on hold): /.test(l.message)).length}`, claim: deps.claimAlert }).catch((e) => ({ ready: [], problems: [errMessage(e)] }));
       if (r.ready.length) log(run, now, 'info', `Alert queued for ${r.ready.map((t) => t.id).join(', ')}.`);
       if (r.problems.length) log(run, now, 'warn', `Could not alert ${r.problems.join('; ')}.`);
     }

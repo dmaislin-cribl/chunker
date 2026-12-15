@@ -5,11 +5,29 @@ import type { CriblApi } from './api.js';
 import { markAlertSearches } from './alertCleanup.js';
 import { applyCommand, stepRun, type EngineDeps } from './engine.js';
 import { canDrive } from './migrate.js';
-import { needsEngine, type RunStore } from './store.js';
+import { MAX_ALERTS_PER_HOUR } from './notify.js';
+import { needsEngine, SAVE_ERROR_PREFIX, summarize, type RunStore } from './store.js';
 import type { EngineKind, Run } from './types.js';
 
 /** Save a heartbeat at least this often even when nothing changed, so the UI can tell the engine is alive. */
 export const HEARTBEAT_MS = 60_000;
+/** Failed saves within SAVE_FAIL_WINDOW_MS after which the engine stops driving the run. */
+export const SAVE_FAIL_LIMIT = 5;
+export const SAVE_FAIL_WINDOW_MS = 10 * 60_000;
+/** Log lines kept in the slimmed copy saved when the full run can't be. */
+export const SLIM_LOG = 40;
+
+/** What `runerr/<runId>` holds after the engine couldn't save a run. */
+export interface SaveError {
+  count: number;
+  first: number;
+  at: number;
+  message: string;
+  /** The engine stopped driving the run (the save kept failing, or a Stop couldn't be saved). */
+  halted?: boolean;
+  /** A slimmed copy (short log) was saved instead. */
+  slimmed?: boolean;
+}
 
 export interface DriveOptions {
   api: CriblApi;
@@ -39,6 +57,7 @@ export async function driveRun(runId: string, opts: DriveOptions): Promise<Run |
     canSpend: opts.canSpend,
     checkpoint: (r) => opts.store.kv.put(`runs/doc/${r.id}`, r),
     markAlertSearches: (ids, at) => markAlertSearches(opts.store.kv, ids, at),
+    claimAlert: (rid, key, at) => opts.store.claimAlert(rid, key, at, MAX_ALERTS_PER_HOUR),
     routeInUse: (routeId, except) => opts.store.runsUsingRoute(routeId, except),
     lock: async (name, ttlMs) => {
       const holder = `${opts.engine}:${runId}:${now()}`;
@@ -76,7 +95,7 @@ export async function driveRun(runId: string, opts: DriveOptions): Promise<Run |
   const { run: next, changed } = await stepRun(run, deps);
   const heartbeatDue = now() - (loaded.heartbeat?.at ?? 0) >= HEARTBEAT_MS;
   if (changed || commands.length) {
-    await opts.store.saveRun(next, { wasActive, engineChanged: next.engine !== loaded.engine });
+    await saveOrHalt(opts, next, { wasActive, engineChanged: next.engine !== loaded.engine }, commands.some((c) => c.type === 'stop'), now());
   } else if (!needsEngine(next)) {
     // Leftover marker from a save that failed part-way: the run is idle, so stop driving it.
     await opts.store.kv.delete(`active/${opts.engine}/${next.id}`);
@@ -85,4 +104,43 @@ export async function driveRun(runId: string, opts: DriveOptions): Promise<Run |
   }
   await opts.store.ackCommands(keys);
   return next;
+}
+
+/**
+ * Saves the run. When that fails, the engine must not keep repeating the step's work (searches,
+ * alerts) from the last saved copy forever, and a Stop must still win. So a failure is recorded in
+ * `runerr/<runId>` (apart from the run); with a Stop pending, or after SAVE_FAIL_LIMIT failures in
+ * SAVE_FAIL_WINDOW_MS, a slimmed copy (short log) is tried, and when that fails too the engine stops
+ * driving the run: its active marker goes and its summary says where it stands. Rethrows unless the
+ * slimmed copy was saved.
+ */
+async function saveOrHalt(opts: DriveOptions, run: Run, saveOpts: { wasActive: boolean; engineChanged?: boolean }, stopping: boolean, now: number): Promise<void> {
+  try {
+    await opts.store.saveRun(run, saveOpts);
+    return;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    const kv = opts.store.kv;
+    const key = `${SAVE_ERROR_PREFIX}${run.id}`;
+    const prev = await kv.get<SaveError>(key).catch(() => undefined);
+    const fresh = prev && now - prev.at < SAVE_FAIL_WINDOW_MS;
+    const err: SaveError = { count: fresh ? prev.count + 1 : 1, first: fresh ? prev.first : now, at: now, message };
+    if (stopping || err.count >= SAVE_FAIL_LIMIT) {
+      const slim: Run = {
+        ...run,
+        log: [...run.log.slice(-SLIM_LOG), { at: now, level: 'error', message: `The engine couldn't save this run (${message}), so it saved it with only the last ${SLIM_LOG} log lines.` }],
+      };
+      try {
+        await opts.store.saveRun(slim, saveOpts);
+        await kv.put(key, { ...err, slimmed: true }).catch(() => undefined);
+        return;
+      } catch {
+        err.halted = true;
+        await kv.delete(`active/${opts.engine}/${run.id}`).catch(() => undefined);
+        await kv.put(`runs/sum/${run.id}`, summarize(run)).catch(() => undefined);
+      }
+    }
+    await kv.put(key, err).catch(() => undefined);
+    throw e;
+  }
 }

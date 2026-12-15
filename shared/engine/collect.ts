@@ -2,6 +2,7 @@
 // save the app's Collector, commit and deploy it), and the job adapter that lets the chunk loop
 // run Collector jobs in Stream the way it runs searches.
 import { ApiError, type CriblApi } from '../api.js';
+import { collectErrorAdvice } from '../collectSetup.js';
 import { buildCollector, collectStatus, collectorId, isJobsFile, runBody, sameCollector } from '../collect.js';
 import { DEPLOY_WAIT_MS, shortFiles, statusPaths, undeployedChanges } from '../streamRouting.js';
 import type { CollectConfig, Run } from '../types.js';
@@ -57,6 +58,10 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
       if (have.type !== 'collection') throw new Refused(`${id} in Worker Group ${g} is not a Collector.`);
       ready(run, now, `Using Collector ${id} (${(have.collector as { type?: string } | undefined)?.type ?? 'collector'}) in Worker Group ${g}${target(cfg)}. Nothing changed in Stream.`);
       return true;
+    }
+    if (cfg.source.kind === 's3') {
+      const cloud = await deps.api.groupCloud(g).catch(() => undefined);
+      if (cloud?.provider === 'azure') throw new Refused(`Worker Group ${g} runs on Azure, and Azure-based Workers have no AWS identity, so the S3 Collector couldn't sign in with a role. Save an S3 Collector with access keys (or a secret) in Stream and choose A saved Collector, or use an AWS-based group.`);
     }
     const want = buildCollector(cfg.source, `Saved by the Search Splitter app for Stream Replay (first used by run ${run.config.name}).`);
     if (have && sameCollector(have, want)) {
@@ -148,7 +153,10 @@ export function collectApi(api: CriblApi, run: Run): CriblApi {
     const errors = await api.collectJobErrors(g, id);
     const t = info?.tasks;
     const counts = t && (t.failed || t.orphaned) ? ` ${t.failed ?? 0} of ${t.count ?? '?'} tasks failed${t.orphaned ? `, ${t.orphaned} orphaned` : ''}.` : '';
-    return { reason: `The Collector job ${info?.state ?? 'failed'} in Worker Group ${g}.${counts}${errors ? ` ${errors}` : info?.reason ? ` ${info.reason}` : ''}`, provisioning: false };
+    const detail = errors ?? info?.reason;
+    const src = cfg.source.kind === 's3' ? cfg.source : undefined;
+    const advice = collectErrorAdvice(detail, { group: g, bucket: src?.bucket, roleArn: src?.assumeRoleArn });
+    return { reason: `The Collector job ${info?.state ?? 'failed'} in Worker Group ${g}.${counts}${detail ? ` ${/[.!?)]$/.test(detail) ? detail : `${detail}.`}` : ''}${advice ? ` ${advice}` : ''}`, provisioning: false };
   };
   a.cancelJob = (id) => api.cancelCollectJob(g, id);
   a.jobProgress = async () => undefined;

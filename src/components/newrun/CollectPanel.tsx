@@ -5,9 +5,11 @@ import { Reload } from '@capra/icons';
 import { useEffect, useState } from 'react';
 import { CACHE_DATASET_PREFIX } from '../../../shared/ids';
 import { collectorId } from '../../../shared/collect';
+import { rulesetNote, s3SourceFrom, type SearchS3Source } from '../../../shared/collectSetup';
 import { PASSTHRU, pickableOutputs } from '../../../shared/streamRouting';
 import type { CollectConfig, CollectSource } from '../../../shared/types';
 import { api } from '../../lib/clients';
+import CollectorGuide from './CollectorGuide';
 
 /** Starts on Straight to a Destination, with none chosen yet (the replay is usually for one place). */
 export const DEFAULT_COLLECT: CollectConfig = { group: 'default', source: { kind: 'saved', id: '' }, output: '' };
@@ -52,23 +54,79 @@ interface SourceProps {
   groupItems: Array<{ id: string; label: string }>;
   lakeId: string;
   showErr: (bad: boolean) => boolean;
+  /** The run's first chunk (seconds), which Check access lists. */
+  firstChunk: { earliest: number; latest: number };
 }
 
+type SourceChoice = CollectSource['kind'] | 'search';
+
 /** Sources, for Stream Replay: the Worker Group and the Collector that reads the data. */
-export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showErr }: SourceProps) {
+export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showErr, firstChunk }: SourceProps) {
   const [info, reload] = useGroup(value.group);
   const [lake, setLake] = useState<Array<{ id: string; description?: string }>>();
   const [lakeError, setLakeError] = useState<string>();
   const s = value.source;
+  const setSource = (source: CollectSource) => onChange({ ...value, source });
+  const [searchDs, setSearchDs] = useState<Array<Record<string, unknown>>>();
+  const [searchDsError, setSearchDsError] = useState<string>();
+  const [fromSearch, setFromSearch] = useState<SearchS3Source>();
+  const [reading, setReading] = useState(false);
+  const [groupRules, setGroupRules] = useState<{ group: string; ids?: string[] }>();
+  const fromDataset = s.kind === 's3' ? s.fromDataset : undefined;
+  const choice: SourceChoice = fromDataset !== undefined ? 'search' : s.kind;
+  useEffect(() => {
+    if (choice !== 'search' || searchDs) return;
+    api.searchS3Datasets().then(setSearchDs).catch((e: unknown) => setSearchDsError(e instanceof Error ? e.message : String(e)));
+  }, [choice, searchDs]);
+  // Re-read the dataset's settings after a reload of the page (the run keeps only what was copied).
+  useEffect(() => {
+    if (!fromDataset || fromSearch?.datasetId === fromDataset || !searchDs) return;
+    const ds = searchDs.find((d) => d.id === fromDataset);
+    if (ds) api.searchS3Source(ds).then(setFromSearch, () => undefined);
+  }, [fromDataset, fromSearch, searchDs]);
+  const rulesFor = async (group: string): Promise<string[] | undefined> => {
+    if (groupRules?.group === group) return groupRules.ids;
+    const ids = await api.streamBreakerRulesets(group).catch(() => undefined);
+    setGroupRules({ group, ids });
+    return ids;
+  };
+  // A different group may have different Event Breaker rulesets: keep only the ones it has.
+  useEffect(() => {
+    if (s.kind !== 's3' || !fromSearch || fromSearch.datasetId !== fromDataset || !fromSearch.rulesets.length) return;
+    let live = true;
+    void rulesFor(value.group).then((ids) => {
+      const want = ids ? fromSearch.rulesets.filter((r) => ids.includes(r)) : [];
+      if (live && JSON.stringify(want) !== JSON.stringify(s.breakerRulesets ?? [])) setSource({ ...s, breakerRulesets: want.length ? want : undefined });
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value.group, fromSearch, fromDataset]);
+  const chooseDataset = async (dsId: string) => {
+    const ds = searchDs?.find((d) => d.id === dsId);
+    if (!ds) return;
+    setReading(true);
+    try {
+      const src = await api.searchS3Source(ds);
+      const ids = src.rulesets.length ? await rulesFor(value.group) : undefined;
+      setFromSearch(src);
+      setSource(src.locations[0] ? s3SourceFrom(src, src.locations[0], ids) : { kind: 's3', bucket: '', path: '', fromDataset: dsId });
+    } catch (e) {
+      setSearchDsError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setReading(false);
+    }
+  };
   useEffect(() => {
     if (s.kind !== 'lake' || lake) return;
     api.listDatasets(lakeId).then((ds) => setLake(ds.filter((d) => !d.id.startsWith(CACHE_DATASET_PREFIX) && !d.deletionStartedAt))).catch((e: unknown) => setLakeError(e instanceof Error ? e.message : String(e)));
   }, [s.kind, lake, lakeId]);
-  const setSource = (source: CollectSource) => onChange({ ...value, source });
-  const pick = (kind: CollectSource['kind']) => {
-    if (kind === s.kind) return;
-    setSource(kind === 'saved' ? { kind, id: '' } : kind === 'lake' ? { kind, dataset: '' } : { kind, bucket: '', path: '' });
+  const pick = (kind: SourceChoice) => {
+    if (kind === choice) return;
+    setSource(kind === 'saved' ? { kind, id: '' } : kind === 'lake' ? { kind, dataset: '' } : kind === 'search' ? { kind: 's3', bucket: '', path: '', fromDataset: '' } : { kind, bucket: '', path: '' });
   };
+  const locIndex = s.kind === 's3' && fromSearch && fromSearch.datasetId === fromDataset ? fromSearch.locations.findIndex((l) => l.bucket === s.bucket && l.path === (s.path ?? '')) : -1;
   const collectorItems = (info?.collectors ?? []).map((c) => ({ id: c.id, label: c.id, description: [c.type, c.description].filter(Boolean).join(' · ') || undefined }));
   const app = s.kind !== 'saved';
   const id = app ? collectorId(s) : undefined;
@@ -86,11 +144,45 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
         onChange={(k: Key | null) => k && String(k) !== value.group && onChange({ ...value, group: String(k), output: undefined, pipeline: undefined, source: s.kind === 'saved' ? { kind: 'saved', id: '' } : s })}
         canSearch
       />
-      <RadioGroup name="collect-source" aria-label="Where the Collector reads" layout="horizontal" value={s.kind} onChange={(e) => pick(e.target.value as CollectSource['kind'])}>
+      <RadioGroup name="collect-source" aria-label="Where the Collector reads" layout="horizontal" value={choice} onChange={(e) => pick(e.target.value as SourceChoice)}>
         <Radio value="saved">A saved Collector</Radio>
         <Radio value="lake">A Cribl Lake dataset</Radio>
         <Radio value="s3">An S3 bucket</Radio>
+        <Radio value="search">A Cribl Search dataset</Radio>
       </RadioGroup>
+
+      {choice === 'search' && (
+        <div className="stack-sm">
+          <SelectField
+            label="Cribl Search S3 dataset"
+            required
+            placeholder={searchDs ? (searchDs.length ? 'Choose a dataset' : 'No S3 datasets in Cribl Search') : 'Loading…'}
+            items={(searchDs ?? []).map((d) => ({ id: String(d.id), label: String(d.id), description: typeof d.description === 'string' ? d.description : undefined }))}
+            value={fromDataset || null}
+            onChange={(k: Key | null) => k && void chooseDataset(String(k))}
+            canSearch
+            appearance={showErr(!fromDataset) || searchDsError ? 'danger' : 'default'}
+            helperText={searchDsError ? `Could not read the Cribl Search datasets (${searchDsError}).` : reading ? 'Reading the dataset and its provider…' : 'The app copies the bucket, path, region and the provider\'s role and External ID into an S3 Collector. Access keys are never copied. Everything stays editable below.'}
+          />
+          {fromSearch && fromSearch.datasetId === fromDataset && fromSearch.locations.length > 1 && (
+            <SelectField
+              label="Which location"
+              items={fromSearch.locations.map((l, i) => ({ id: String(i), label: `s3://${l.bucket}${l.path}`, description: l.region }))}
+              value={locIndex >= 0 ? String(locIndex) : null}
+              onChange={(k: Key | null) => k && s.kind === 's3' && setSource(s3SourceFrom(fromSearch, fromSearch.locations[Number(k)], groupRules?.group === value.group ? groupRules.ids : undefined))}
+              helperText="The dataset reads more than one place; a Collector reads one. Start a run per location to replay them all."
+            />
+          )}
+          {fromSearch && fromSearch.datasetId === fromDataset && fromSearch.rulesets.length > 0 && groupRules?.group === value.group && (
+            <Text variant="body-sm-normal" color="subtle">{rulesetNote(fromSearch, groupRules.ids, value.group)}</Text>
+          )}
+          {fromSearch && fromSearch.datasetId === fromDataset && fromSearch.notes.length > 0 && (
+            <Alert appearance="warning" layout="inline" title="What doesn't carry over">
+              {fromSearch.notes.join(' ')}
+            </Alert>
+          )}
+        </div>
+      )}
 
       {s.kind === 'saved' && (
         <div className="stack-sm">
@@ -127,7 +219,7 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
         />
       )}
 
-      {s.kind === 's3' && (
+      {s.kind === 's3' && (fromDataset === undefined || fromDataset) && (
         <div className="stack-sm">
           <TextField label="Bucket" required value={s.bucket} onChange={(v: string) => setSource({ ...s, bucket: v.trim() })} placeholder="my-archive" appearance={showErr(!s.bucket.trim()) ? 'danger' : 'default'} />
           <TextField
@@ -145,6 +237,14 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
             placeholder="arn:aws:iam::123456789012:role/stream-replay"
             helperText="The Collector signs in with the Workers' own IAM role, and assumes this role when you give one. The app never takes access keys: for keys, save the Collector in Stream and choose A saved Collector."
           />
+          {s.assumeRoleArn && (
+            <TextField
+              label="External ID (optional)"
+              value={s.externalId ?? ''}
+              onChange={(v: string) => setSource({ ...s, externalId: v.trim() || undefined })}
+              helperText="When the role's trust policy requires sts:ExternalId, give the same value here."
+            />
+          )}
         </div>
       )}
 
@@ -153,6 +253,8 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
           {`At Start the app saves Collector ${id} in Worker Group ${value.group} (or reuses it when an earlier run saved the same one), commits only that change and deploys ${value.group}. It stops instead if ${value.group} has someone else's changes that a deploy would also make live. The Collector stays for later runs.`}
         </Alert>
       )}
+
+      <CollectorGuide value={value} collectors={info?.collectors} fromSearch={fromSearch} window={firstChunk} />
     </div>
   );
 }

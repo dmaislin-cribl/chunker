@@ -71,12 +71,15 @@ export interface FakeStreamGroup {
   collectRuns: Map<string, FakeCollectRun>;
 }
 
+/** A made-up 12-digit AWS account for Cribl's Workers in the fake. */
+export const FAKE_CRIBL_ACCOUNT = '111111111111';
+
 export interface FakeCollectRun {
   id: string;
   body: Record<string, any>;
   polls: number;
   state: string;
-  plan: { polls: number; final: 'finished' | 'failed'; failedTasks?: number; events: number; bytes: number };
+  plan: { polls: number; final: 'finished' | 'failed'; failedTasks?: number; events: number; bytes: number; discovered?: number; error?: string };
 }
 
 export function newStreamGroup(): FakeStreamGroup {
@@ -183,8 +186,18 @@ export class FakeCribl {
   collectThrottleNext = 0;
   collectSeq = 0;
   collectPlanner?: (body: Record<string, any>) => FakeCollectRun['plan'];
+  /** Stream Replay: an AWS error every Collector run (list or run) of a matching body fails with. */
+  collectAccessError?: (body: Record<string, any>) => string | undefined;
+  /** Search dataset providers by id (S3 ones for the Collector guide); preview adds its own. */
+  searchProviders = new Map<string, Record<string, unknown>>();
+  /** Files a list-only Collector run finds. */
+  collectListFound = 12;
+  /** Event Breaker rulesets in every Worker Group (live default has these among others). */
+  breakerRulesets = ['Cribl Search', 'AWS Ruleset', 'CSV Ruleset'];
   /** Stream Replay: each group's Workers and load (shared/streamLoad.ts). `pressure` lists Destination
    * ids that report backpressure; `metricsStatus` answers the metrics query with that status instead. */
+  /** Each group's cloud (`cloud.provider` in /products/stream/groups); aws unless set. */
+  groupCloudProvider: Record<string, string> = {};
   streamWorkers: Record<string, Array<{ processes: number; arm: boolean }>> = { default: [{ processes: 3, arm: true }, { processes: 3, arm: true }], prod: [{ processes: 4, arm: false }] };
   streamLoad: Record<string, { inBytes: number; outBytes: number; pressure: string[]; sourceHealth?: number }> = { default: { inBytes: 1.5e9, outBytes: 1.5e9, pressure: [] } };
   metricsStatus?: number;
@@ -417,6 +430,8 @@ export class FakeCribl {
       }
     }
     if (path === '/m/default_search/search/datasets' && method === 'GET') return json({ items: this.searchDatasetList });
+    const sp = path.match(/^\/m\/default_search\/search\/dataset-providers\/([^/]+)$/);
+    if (sp && method === 'GET' && this.searchProviders.has(decodeURIComponent(sp[1]))) return json({ items: [this.searchProviders.get(decodeURIComponent(sp[1]))] });
     if (path === '/m/default_search/search/datasets' && method === 'POST') {
       const b = JSON.parse(body ?? '{}');
       if (this.searchDatasetList.some((d) => d.id === b.id)) return json({ message: `Dataset ${b.id} already exists` }, 409);
@@ -542,6 +557,7 @@ export class FakeCribl {
         }
       }
       // Stream Replay: saved Collectors and Collector job runs.
+      if (rest === '/lib/breakers' && method === 'GET') return json({ count: this.breakerRulesets.length, items: this.breakerRulesets.map((id) => ({ id, rules: [] })) });
       if (rest === '/lib/jobs' && method === 'GET') return json({ count: g.savedJobs.size, items: [...g.savedJobs.values()] });
       if (rest === '/lib/jobs' && method === 'POST') {
         const j = JSON.parse(body ?? '{}');
@@ -566,9 +582,14 @@ export class FakeCribl {
           return json({ status: 'error', message: 'Job concurrency limit reached' }, 429);
         }
         const b = JSON.parse(body ?? '{}');
-        if (b.run?.mode !== 'run' || typeof b.run?.earliest !== 'number' || typeof b.run?.latest !== 'number') return json({ status: 'error', message: 'fake: expected run mode with an absolute range' }, 400);
-        const id = `${Math.floor(this.clock / 1)}.${++this.collectSeq}.adhoc.${b.id ?? 'job'}`;
-        const plan = this.collectPlanner?.(b) ?? { polls: 1, final: 'finished' as const, events: 100, bytes: 50_000 };
+        if ((b.run?.mode !== 'run' && b.run?.mode !== 'list') || typeof b.run?.earliest !== 'number' || typeof b.run?.latest !== 'number') return json({ status: 'error', message: 'fake: expected run or list mode with an absolute range' }, 400);
+        // Live: a body with an id runs that saved job (404 when it isn't saved); without one, an ad-hoc job.
+        if (b.id !== undefined && !g.savedJobs.has(String(b.id))) return json({ status: 'error', message: `Failed to find saved job with id=${b.id}` }, 404);
+        const id = `${Math.floor(this.clock / 1)}.${++this.collectSeq}.adhoc.${b.id ?? `${Math.floor(this.clock / 1000)}_fake`}`;
+        const denied = this.collectAccessError?.(b);
+        const plan = denied ? { polls: 1, final: 'failed' as const, events: 0, bytes: 0, failedTasks: 2, error: denied }
+          : b.run.mode === 'list' ? { polls: 1, final: 'finished' as const, events: 0, bytes: 0, discovered: this.collectListFound }
+          : this.collectPlanner?.(b) ?? { polls: 1, final: 'finished' as const, events: 100, bytes: 50_000 };
         g.collectRuns.set(id, { id, body: b, polls: 0, state: 'pending', plan });
         return json({ count: 1, items: [id] });
       }
@@ -580,11 +601,12 @@ export class FakeCribl {
           r.state = 'cancelled';
           return json({ count: 1, items: [r.id] });
         }
-        if (cj[2] === '/errors') return json({ count: 1, items: r.plan.final === 'failed' ? [{ taskId: 't1', timestamp: 0, error: { message: 'fake: AccessDenied reading the bucket' } }] : [] });
+        // Live: one JSON object per error, one per line; the reason carries the S3 or STS message.
+        if (cj[2] === '/errors') return new Response(r.plan.final === 'failed' ? [1, 2].map((i) => JSON.stringify({ timestamp: i, taskId: i === 1 ? 'discover' : `t${i}`, error: { name: 'FatalJobError', message: 'discover task initialization failed', reason: { name: 'S3Error', message: r.plan.error ?? "S3 bucket 'fake' error: 403 message: UnknownError", hint: 'Make sure access key is not inactive, empty, or incorrect; check resource and trust policies for your role.' } } })).join('\n') : '', { status: 200 });
         if (!['cancelled', 'finished', 'failed'].includes(r.state)) r.state = ++r.polls > r.plan.polls ? r.plan.final : 'running';
         const done = r.state === 'finished' || r.state === 'failed';
         const failed = r.plan.final === 'failed' ? (r.plan.failedTasks ?? 1) : 0;
-        return json({ count: 1, items: [{ id: r.id, args: r.body, status: { state: r.state }, stats: { tasks: { finished: done ? 2 - (done ? failed : 0) : 0, failed: done ? failed : 0, cancelled: 0, orphaned: 0, inFlight: done ? 0 : 2, count: 2 }, discoveryComplete: 1, ...(done ? { collectedEvents: r.plan.events, collectedBytes: r.plan.bytes } : {}), state: {} } }] });
+        return json({ count: 1, items: [{ id: r.id, args: r.body, status: { state: r.state }, stats: { tasks: { finished: done ? 2 - (done ? failed : 0) : 0, failed: done ? failed : 0, cancelled: 0, orphaned: 0, inFlight: done ? 0 : 2, count: 2 }, discoveryComplete: 1, ...(done && r.body.run?.mode === 'list' ? { totalResults: r.plan.discovered ?? 0, estimatedSize: (r.plan.discovered ?? 0) * 40_000 } : done ? { totalResults: 4, estimatedSize: r.plan.bytes, collectedBytes: r.plan.bytes, collectedEvents: r.plan.events, discoveredEvents: r.plan.events, filteredEvents: 0, flushedBuffers: 0 } : {}), state: {} }, ...(r.state === 'failed' ? { status: { state: 'failed', reason: { name: 'FatalJobError', message: 'discover task initialization failed' } } } : {}) }] });
       }
       if (rest === '/system/outputs' && method === 'GET') return json({ count: g.outputs.size, items: [...g.outputs.values()].map((o) => ({ ...o, status: {} })) });
       if (rest === '/system/outputs' && method === 'POST') {
@@ -672,9 +694,9 @@ export class FakeCribl {
         return json({ count: 1, items: [g.deployed.slice(0, 7)] });
       }
     }
-    if (path === '/products/stream/groups') return json({ items: [{ id: 'default', provisioned: true, estimatedIngestRate: 1024 }, { id: 'prod', name: 'Prod' }, { id: 'edge', isFleet: true }] });
+    if (path === '/products/stream/groups') return json({ items: [{ id: 'default', provisioned: true, estimatedIngestRate: 1024, onPrem: false, cloud: { provider: this.groupCloudProvider.default ?? 'aws', region: 'us-west-2' } }, { id: 'prod', name: 'Prod', onPrem: false, provisioned: true, cloud: { provider: this.groupCloudProvider.prod ?? 'aws', region: 'us-east-1' } }, { id: 'edge', isFleet: true }] });
     if (path === '/master/workers' && method === 'GET') {
-      const items = Object.entries(this.streamWorkers).flatMap(([group, ws]) => ws.map((w, i) => ({ id: `${group}-w${i}`, group, status: 'healthy', workerProcesses: w.processes, info: { architecture: w.arm ? 'arm64' : 'x64', cpus: w.processes + 1 } })));
+      const items = Object.entries(this.streamWorkers).flatMap(([group, ws]) => ws.map((w, i) => ({ id: `${group}-w${i}`, group, status: 'healthy', workerProcesses: w.processes, info: { architecture: w.arm ? 'arm64' : 'x64', cpus: w.processes + 1, env: { CRIBL_WORKSPACE_NAME: 'main', CRIBL_CLOUD_TENANT_CONFIG: `s3://tenant-config-fake/${FAKE_CRIBL_ACCOUNT}/fake-org/main`, CRIBL_CLOUD_PROVIDER: 'aws' } } })));
       return json({ items, count: items.length });
     }
     if (path === '/system/metrics/query' && method === 'POST') {

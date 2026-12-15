@@ -1,0 +1,163 @@
+// Stream Replay in New run: what a Collector needs before it can read, checked against Stream and the
+// workspace, with the AWS policies to paste and a list-only Check access (shared/collectSetup.ts).
+// Read-only: nothing here saves, commits or deploys.
+import { Button, Link, Pill, Text, TextField, Toast } from '@capra/core';
+import { Copy, Reload } from '@capra/icons';
+import { useEffect, useMemo, useState } from 'react';
+import { buildCollector, isJobsFile } from '../../../shared/collect';
+import { collectorGuide, ROLE_ARN, savedS3, workerRoleArn, type AccessCheck, type CloudIdentity, type GroupCloud, type GuideState, type SavedS3, type SearchS3Source } from '../../../shared/collectSetup';
+import { readPreflight } from '../../../shared/streamRouting';
+import type { CollectConfig } from '../../../shared/types';
+import { api } from '../../lib/clients';
+import { streamGroupUrl } from '../../lib/criblLinks';
+
+const STATE: Record<GuideState, { text: string; appearance: 'success' | 'info' | 'warning' | 'danger' }> = {
+  done: { text: 'Ready', appearance: 'success' },
+  todo: { text: 'To do', appearance: 'warning' },
+  blocked: { text: 'Blocked', appearance: 'danger' },
+  info: { text: 'Check', appearance: 'info' },
+};
+
+/** The Worker ARN the user confirmed, per group. An AWS principal name, not a secret. */
+const ARN_KEY = (group: string) => `search-splitter-worker-arn:${group}`;
+function storedArn(group: string): string {
+  try {
+    return localStorage.getItem(ARN_KEY(group)) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+let identity: Promise<CloudIdentity> | undefined;
+
+interface Props {
+  value: CollectConfig;
+  collectors?: Array<{ id: string; type?: string }>;
+  fromSearch?: SearchS3Source;
+  /** The run's first chunk, in seconds: the window Check access lists. */
+  window: { earliest: number; latest: number };
+}
+
+export default function CollectorGuide({ value, collectors, fromSearch, window: win }: Props) {
+  const g = value.group;
+  const s = value.source;
+  const [cloud, setCloud] = useState<GroupCloud>();
+  const [id, setId] = useState<CloudIdentity>();
+  const [saved, setSaved] = useState<{ id: string; job?: Record<string, unknown>; s3?: SavedS3 }>();
+  const [preflight, setPreflight] = useState<{ uncommittedJobs: string[]; undeployed: string[] }>();
+  const [workerArn, setWorkerArn] = useState(() => storedArn(g));
+  const [check, setCheck] = useState<AccessCheck>();
+  const [gen, setGen] = useState(0);
+  const appSaved = s.kind !== 'saved';
+  const savedId = s.kind === 'saved' ? s.id : '';
+
+  useEffect(() => {
+    let live = true;
+    setCloud(undefined);
+    setWorkerArn(storedArn(g));
+    api.groupCloud(g).then((c) => live && setCloud(c), () => undefined);
+    identity ??= api.cloudIdentity().catch(() => ({}));
+    void identity.then((i) => live && setId(i));
+    return () => {
+      live = false;
+    };
+  }, [g, gen]);
+
+  useEffect(() => {
+    let live = true;
+    setSaved(undefined);
+    if (savedId) api.savedCollector(g, savedId).then((job) => live && setSaved({ id: savedId, job, s3: savedS3(job) }), () => live && setSaved({ id: savedId }));
+    return () => {
+      live = false;
+    };
+  }, [g, savedId, gen]);
+
+  useEffect(() => {
+    let live = true;
+    setPreflight(undefined);
+    if (appSaved) readPreflight(api, g).then((p) => live && setPreflight({ uncommittedJobs: p.uncommitted.filter(isJobsFile).map((f) => f.slice(`groups/${g}/`.length)), undeployed: p.undeployed.map((f) => f.slice(`groups/${g}/`.length)) }), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [g, appSaved, gen]);
+
+  // A changed source or group makes an earlier check meaningless.
+  const sourceKey = JSON.stringify(s);
+  useEffect(() => setCheck(undefined), [g, sourceKey]);
+
+  const arnBad = !!workerArn.trim() && !ROLE_ARN.test(workerArn.trim());
+  const steps = useMemo(
+    () => collectorGuide({ group: g, cloud, identity: id, workerArn: arnBad ? undefined : workerArn, source: s, collectors, saved: saved?.id === savedId ? saved.s3 : undefined, fromSearch: s.kind === 's3' && s.fromDataset ? fromSearch : undefined, preflight, check }),
+    [g, cloud, id, workerArn, arnBad, s, collectors, saved, savedId, fromSearch, preflight, check],
+  );
+  const derived = id ? workerRoleArn(id, g) : undefined;
+  const readsS3 = (s.kind === 's3' && !!s.bucket) || !!(saved?.id === savedId && saved.s3?.bucket);
+  const showArn = readsS3 && cloud?.provider !== 'azure' && !cloud?.onPrem && !(saved?.s3 && /manual|secret/.test(saved.s3.method ?? ''));
+  const job = s.kind === 'saved' ? (saved?.id === savedId ? saved.job : undefined) : (s.kind === 's3' ? !!s.bucket : !!s.dataset) ? buildCollector(s, 'Check access (not saved)') : undefined;
+  const blocked = steps.some((x) => x.id === 'group' && x.state === 'blocked');
+
+  const setArn = (v: string) => {
+    setWorkerArn(v);
+    try {
+      if (v.trim()) localStorage.setItem(ARN_KEY(g), v.trim());
+      else localStorage.removeItem(ARN_KEY(g));
+    } catch {
+      /* private mode */
+    }
+  };
+  const copy = (t: string) => navigator.clipboard.writeText(t).then(() => Toast.success('Copied.'), () => Toast.error('Could not copy.'));
+  const runCheck = async () => {
+    if (!job) return;
+    setCheck({ state: 'running', at: Date.now() });
+    setCheck(await api.checkCollectorAccess(g, job, win.earliest, win.latest, { saved: s.kind === 'saved' }).catch((e: unknown) => ({ state: 'failed' as const, at: Date.now(), message: e instanceof Error ? e.message : String(e) })));
+  };
+
+  if (!steps.length) return null;
+  return (
+    <div className="panel stack-sm" aria-label="Collector setup">
+      <div className="row-between">
+        <Text variant="heading-sm">Collector setup</Text>
+        <Button size="sm" variant="tertiary" leadingIcon={Reload} onClick={() => setGen((n) => n + 1)}>Check again</Button>
+      </div>
+      <Text variant="body-sm-normal" color="subtle">What the Collector needs before it can read, checked against Stream now. Nothing here changes Stream or AWS.</Text>
+      <ol className="guide-steps">
+        {steps.map((st, i) => (
+          <li key={`${st.id}-${i}`} className="stack-xs">
+            <div className="row-tight">
+              <Text variant="body-sm-semibold">{st.title}</Text>
+              <Pill variant="muted" appearance={STATE[st.state].appearance} inline>{st.id === 'check' && check?.state === 'running' ? 'Listing…' : STATE[st.state].text}</Pill>
+            </div>
+            <Text variant="body-sm-normal">{st.text}</Text>
+            {st.more?.map((m) => <Text key={m} variant="body-sm-normal" color="subtle">{m}</Text>)}
+            {st.id === 'identity' && showArn && (
+              <TextField
+                label="Worker ARN for this group"
+                value={workerArn}
+                onChange={setArn}
+                placeholder={derived ?? 'arn:aws:iam::123456789012:role/main-default'}
+                appearance={arnBad ? 'danger' : 'default'}
+                helperText={arnBad ? 'That isn\'t an IAM role ARN (arn:aws:iam::<account>:role/<name>).' : 'Optional. Paste it from Cribl.Cloud, Access > Trust, when it differs from the one shown. Kept in this browser only.'}
+              />
+            )}
+            {st.code && (
+              <div className="stack-xs">
+                <div className="row-tight">
+                  <Text variant="body-sm-normal" color="subtle">{st.code.label}</Text>
+                  <Button size="sm" variant="tertiary" leadingIcon={Copy} onClick={() => void copy(st.code!.text)}>Copy</Button>
+                </div>
+                <div className="mono" tabIndex={0} role="region" aria-label={st.code.label}>{st.code.text}</div>
+              </div>
+            )}
+            {st.id === 'check' && (
+              <div className="row-tight">
+                <Button size="sm" variant="secondary" pending={check?.state === 'running'} disabled={!job || blocked} onClick={() => void runCheck()}>Check access</Button>
+                {check && check.state !== 'running' && <Text variant="body-sm-normal" color="subtle">{`Checked ${new Date(check.at).toLocaleTimeString()}.`}</Text>}
+              </div>
+            )}
+            {st.id === 'collector' && st.state === 'blocked' && <Link href={streamGroupUrl(g)} isExternal>{`Open Worker Group ${g} in Stream`}</Link>}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}

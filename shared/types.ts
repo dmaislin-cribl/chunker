@@ -28,8 +28,10 @@ export type CollectSource =
   /** A Cribl Lake dataset: the app saves a cribl_lake Collector for it. */
   | { kind: 'lake'; dataset: string }
   /** An S3 bucket: the app saves an S3 Collector that signs in with the Workers' IAM role or an
-   * AssumeRole ARN. Never access keys: the app stores no credentials. */
-  | { kind: 's3'; bucket: string; path?: string; region?: string; assumeRoleArn?: string };
+   * AssumeRole ARN (with its External ID, which AWS treats as an identifier, not a secret). Never
+   * access keys: the app stores no credentials. `fromDataset`: copied from this Cribl Search dataset
+   * (shared/collectSetup.ts); '' while the user is still choosing one. */
+  | { kind: 's3'; bucket: string; path?: string; region?: string; assumeRoleArn?: string; externalId?: string; fromDataset?: string; breakerRulesets?: string[] };
 
 export interface CollectConfig {
   group: string;

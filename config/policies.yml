@@ -128,6 +128,9 @@ policies:
     actions: ['POST']
   - object: '/m/*/jobs/*/errors'
     actions: ['GET']
+  # Event Breaker rulesets, so a Collector copied from a Cribl Search dataset breaks events the same way
+  - object: '/m/*/lib/breakers'
+    actions: ['GET']
   # Pipelines: the list for the Route's Pipeline picker, and one Pipeline to check it exists.
   - object: '/m/*/pipelines'
     actions: ['GET']

@@ -1363,7 +1363,7 @@ export default function NewRunPage() {
     </>
   );
   const collectSourcePanel = (
-    <CollectSourcePanel value={collect} onChange={setCollect} groupItems={groupItems.filter((g) => g.id !== CUSTOM_URL_GROUP)} lakeId={settings.lakeId} showErr={showErr} />
+    <CollectSourcePanel value={collect} onChange={setCollect} groupItems={groupItems.filter((g) => g.id !== CUSTOM_URL_GROUP)} lakeId={settings.lakeId} showErr={showErr} firstChunk={{ earliest: earliest ?? 0, latest: Math.min(latest ?? 0, (earliest ?? 0) + (chunkSeconds || 3600)) }} />
   );
   const searchPanel = (
         <>

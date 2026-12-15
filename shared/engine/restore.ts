@@ -98,7 +98,7 @@ export async function markRestoreReady(run: Run, deps: EngineDeps, by: NonNullab
   const notify = run.config.alert?.notify ?? [];
   if (!notify.length) return;
   try {
-    const r = await queueAlert(deps.api, run, notify, now, { status: 'restore_ready', message }, deps.markAlertSearches);
+    const r = await queueAlert(deps.api, run, notify, now, { status: 'restore_ready', message }, deps.markAlertSearches, { key: 'restore_ready', claim: deps.claimAlert });
     st.alerted = { at: now, notified: r.ready.map((t) => t.id), ...(r.problems.length ? { error: r.problems.join('; ') } : {}) };
     if (r.ready.length) log(run, now, 'info', `Restore-ready alert queued for ${r.ready.map(describeTarget).join(', ')} (${ALERT_DELAY_TEXT}).`);
     if (r.problems.length) log(run, now, 'warn', `Could not send the restore-ready alert to ${r.problems.join('; ')}.`);

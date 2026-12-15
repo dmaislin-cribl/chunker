@@ -24,6 +24,8 @@ async function deps(): Promise<CommandDeps> {
   return { api, store, user: await currentUser(), wake };
 }
 
+import { SLIM_LOG, type SaveError } from '../../shared/driver';
+import { SAVE_ERROR_PREFIX } from '../../shared/store';
 export type { StartExtras };
 
 /** Context for the AI tools (shared/agent/tools.ts) running in the browser, for Billy. */
@@ -85,7 +87,6 @@ export async function forceStop(run: Run): Promise<{ run: Run; notStopped: strin
   const user = (await currentUser()) ?? 'user';
   const notStopped: string[] = [];
   for (const id of runJobIds(run)) if (!(await stopJob(id)).stopped) notStopped.push(id);
-  await store.takeCommands(run.id).catch(() => undefined);
   // The searches were canceled above, so Stop doesn't cancel them again.
   const quietApi = Object.assign(Object.create(api) as EngineDeps['api'], { cancelJob: async () => true });
   const engineDeps = { api: quietApi, now: () => now, engine: run.engine } as EngineDeps;
@@ -102,13 +103,35 @@ export async function forceStop(run: Run): Promise<{ run: Run; notStopped: strin
       ? `Force stopped by ${user}: no longer waiting for searches Cribl hadn't canceled. The run stays ${run.status}.${left}`
       : `Force stopped by ${user}: the engine hadn't applied Stop.${left || ' Every search it had running is stopped.'}`,
   });
-  await store.saveRun(next, { wasActive: true });
+  try {
+    await store.saveRun(next, { wasActive: true });
+  } catch (e) {
+    // The app store won't take the run (the same reason Stop didn't stick): save a slimmed copy, and
+    // failing that, make sure no engine drives it any more, so nothing more is searched or sent.
+    const msg = e instanceof Error ? e.message : String(e);
+    try {
+      await store.saveRun({ ...next, log: next.log.slice(-SLIM_LOG) }, { wasActive: true });
+    } catch {
+      await store.kv.delete(`active/backend/${run.id}`).catch(() => undefined);
+      await store.kv.delete(`active/browser/${run.id}`).catch(() => undefined);
+      await store.kv.put(`${SAVE_ERROR_PREFIX}${run.id}`, { count: 1, first: now, at: now, message: msg, halted: true }).catch(() => undefined);
+      throw new Error(`The searches are stopped, but the app store wouldn't save the run (${msg}). No engine drives it any more, so nothing more is searched or sent. Delete the run to remove it.`);
+    }
+  }
+  // Only now: a Stop the engine never managed to save is no longer needed.
+  await store.takeCommands(run.id).catch(() => undefined);
   return { run: next, notStopped };
 }
 
-export async function deleteRun(run: Run): Promise<void> {
-  if (needsEngine(run)) throw new Error('Stop the run before deleting it.');
+/** Deletes a run. `force`: it still looks active, but its engine can't save it (or has gone quiet), so deleting is the way to stop it. */
+export async function deleteRun(run: Run, opts: { force?: boolean } = {}): Promise<void> {
+  if (needsEngine(run) && !opts.force) throw new Error('Stop the run before deleting it.');
   await store.deleteRun(run.id);
+}
+
+/** Why the engine couldn't save this run, when it couldn't (shared/driver.ts). */
+export async function runSaveError(id: string): Promise<SaveError | undefined> {
+  return store.kv.get<SaveError>(`${SAVE_ERROR_PREFIX}${id}`).catch(() => undefined);
 }
 
 export async function deleteDatasets(lakeId: string, ids: string[]): Promise<{ deleted: string[]; failed: { id: string; error: string }[] }> {
