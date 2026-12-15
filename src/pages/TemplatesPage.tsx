@@ -92,7 +92,7 @@ export default function TemplatesPage() {
     if (!exportText) return;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([exportText], { type: 'application/json' }));
-    a.download = 'search-splitter-templates.json';
+    a.download = 'chunker-templates.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };

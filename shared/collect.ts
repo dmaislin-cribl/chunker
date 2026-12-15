@@ -16,7 +16,7 @@
 import { EXTERNAL_ID, ROLE_ARN } from './collectSetup.js';
 import type { CollectConfig, CollectSource } from './types.js';
 
-export const COLLECTOR_PREFIX = 'search_splitter_';
+export const COLLECTOR_PREFIX = 'chunker_';
 
 /** The saved Collector a run uses: the user's own, or the app's for that Lake dataset or bucket. */
 export function collectorId(source: CollectSource): string {
@@ -54,7 +54,7 @@ export function buildCollector(source: Exclude<CollectSource, { kind: 'saved' }>
     removeFields: [],
     resumeOnBoot: false,
     schedule: {},
-    streamtags: ['search_splitter'],
+    streamtags: ['chunker'],
     workerAffinity: false,
     collector,
     input: { type: 'collection', staleChannelFlushMs: 10000, sendToRoutes: true, preprocess: { disabled: true }, throttleRatePerSec: '0', ...(source.kind === 's3' && source.breakerRulesets?.length ? { breakerRulesets: source.breakerRulesets } : {}) },

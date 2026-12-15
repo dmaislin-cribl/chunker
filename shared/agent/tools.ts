@@ -1,6 +1,6 @@
 // Everything the app can do, as tools an AI can call: Billy inside the app (src/components/
 // AssistantDrawer.tsx) and outside AI clients through the agent endpoint (backend/agent.ts) with
-// the skill in skills/search-splitter/SKILL.md.
+// the skill in skills/chunker/SKILL.md.
 //
 // Rules:
 // - Read-only tools change nothing (plan_run runs small count searches, nothing else).
@@ -33,6 +33,7 @@ import { describeSchedule, newScheduleId, validateSchedule, windowFor, type Repe
 import { scanConfig } from '../secrets.js';
 import { chunkVerdicts, refreshableChunks, runVerdict, validateRun } from '../validate.js';
 import { approachAdvice, type Advice } from '../advice.js';
+import { capacityText, CONCURRENCY_LIMIT, concurrencyMax, readCapacity, type SearchCapacity } from '../searchCapacity.js';
 import { activeLoad, DEFAULT_STAGGER_MINUTES, MAX_STAGGER_MINUTES, searchCapacity, startAdvice, type RunStart, type StartAdvice, type StartMode } from '../stagger.js';
 import { failureGroups, runStats } from '../stats.js';
 import { runOutlook } from '../runOutlook.js';
@@ -176,7 +177,7 @@ const SPEC_SCHEMA: Json = {
     routeCleanup: { type: 'string', enum: ['remove', 'disable', 'keep'], description: 'routeTo: what happens to the Route when the run ends. Default remove.' },
     enableSource: { type: 'boolean', description: 'routeTo: turn the group\'s Cribl HTTP Source in_cribl_http on if it is off (only with the user\'s agreement).' },
     routeReuse: { type: 'boolean', description: 'routeTo: true (the default) uses one reusable Route per Worker Group, Destination set and Pipeline, kept between runs, so later runs start without another commit and deploy (routeCleanup does not apply). false: a Route just for this run, removed after it (two commits and deploys).' },
-    routeToLake: { type: 'array', maxItems: 5, items: { type: 'object', required: ['dataset'], properties: { dataset: { type: 'string' }, createDataset: { type: 'boolean' }, retentionDays: { type: 'number' }, lakeVersion: { type: 'string', enum: ['v1', 'v2'] } } }, description: 'Route the events into Cribl Lake datasets through Stream: the run creates a Cribl Lake Destination search_splitter_lake_<dataset> for each (and the dataset first if createDataset), and routes to it alongside any routeTo. Lakehouse: route to an existing cribl_search_engine Destination with routeTo.' },
+    routeToLake: { type: 'array', maxItems: 5, items: { type: 'object', required: ['dataset'], properties: { dataset: { type: 'string' }, createDataset: { type: 'boolean' }, retentionDays: { type: 'number' }, lakeVersion: { type: 'string', enum: ['v1', 'v2'] } } }, description: 'Route the events into Cribl Lake datasets through Stream: the run creates a Cribl Lake Destination chunker_lake_<dataset> for each (and the dataset first if createDataset), and routes to it alongside any routeTo. Lakehouse: route to an existing cribl_search_engine Destination with routeTo.' },
     routePipeline: { type: 'string', description: 'routeTo: Pipeline id in the Worker Group (pipelines from list_stream_destinations) the Route sends through. Default passthru (events unchanged). Part of a reusable Route\'s identity.' },
     manualRouting: { type: 'boolean', description: 'The user sets up Stream; the events still carry sc_route so a Route can match them.' },
     destinations: {
@@ -194,7 +195,7 @@ const SPEC_SCHEMA: Json = {
           routeCleanup: { type: 'string', enum: ['remove', 'disable', 'keep'], description: 'routeTo: what happens to the Route when the run ends. Default remove.' },
           enableSource: { type: 'boolean', description: 'routeTo: turn the group\'s Cribl HTTP Source in_cribl_http on if it is off (only with the user\'s agreement).' },
           routeReuse: { type: 'boolean', description: 'routeTo: true (the default) uses one reusable Route per Worker Group, Destination set and Pipeline, kept between runs, so later runs start without another commit and deploy (routeCleanup does not apply). false: a Route just for this run, removed after it (two commits and deploys).' },
-          routeToLake: { type: 'array', maxItems: 5, items: { type: 'object', required: ['dataset'], properties: { dataset: { type: 'string' }, createDataset: { type: 'boolean' }, retentionDays: { type: 'number' }, lakeVersion: { type: 'string', enum: ['v1', 'v2'] } } }, description: 'Route the events into Cribl Lake datasets through Stream: the run creates a Cribl Lake Destination search_splitter_lake_<dataset> for each (and the dataset first if createDataset), and routes to it alongside any routeTo. Lakehouse: route to an existing cribl_search_engine Destination with routeTo.' },
+          routeToLake: { type: 'array', maxItems: 5, items: { type: 'object', required: ['dataset'], properties: { dataset: { type: 'string' }, createDataset: { type: 'boolean' }, retentionDays: { type: 'number' }, lakeVersion: { type: 'string', enum: ['v1', 'v2'] } } }, description: 'Route the events into Cribl Lake datasets through Stream: the run creates a Cribl Lake Destination chunker_lake_<dataset> for each (and the dataset first if createDataset), and routes to it alongside any routeTo. Lakehouse: route to an existing cribl_search_engine Destination with routeTo.' },
           routePipeline: { type: 'string', description: 'routeTo: Pipeline id in the Worker Group (pipelines from list_stream_destinations) the Route sends through. Default passthru (events unchanged). Part of a reusable Route\'s identity.' },
           manualRouting: { type: 'boolean', description: 'The user sets up Stream; the events still carry sc_route so a Route can match them.' },
           dataset: { type: 'string', description: 'lake/search: dataset id.' },
@@ -515,6 +516,7 @@ async function assessPlan(
   let secrets: Plan['secrets'] = [];
   let overlaps: Plan['overlaps'] = [];
   let advice: StartAdvice | undefined;
+  let capacity: SearchCapacity | undefined;
   let approach: Advice[] = [];
   if (config) {
     errors.push(...validateConfig(config, settings));
@@ -524,13 +526,15 @@ async function assessPlan(
     secrets = scanConfig(config).map((f) => ({ where: f.where, kind: f.kind, sample: f.sample }));
     const summaries = await ctx.store.summaries();
     overlaps = findOverlaps(config, summaries, deliveryTarget(config));
+    capacity = await searchCapacity(ctx.api, ctx.user);
     advice = startAdvice({
       runs: parts?.length ?? 1,
       concurrency: config.concurrency,
       active: activeLoad(summaries, nowMs(ctx)),
-      limit: await searchCapacity(ctx.api, ctx.user),
+      limit: capacity?.now,
       settingsMax: settings.maxConcurrency,
     });
+    if (capacity) advice.lines.unshift(capacityText(capacity));
     approach = approachAdvice({
       delivery: config.delivery, exportKind: config.export?.kind, query: config.query, events: est?.events, bytes: est?.bytes,
       rangeSeconds: config.latest - config.earliest, concurrency: config.concurrency, tuneConcurrency: !!config.tuneConcurrency,
@@ -782,8 +786,8 @@ function commandTool(d: CommandToolDef): AgentTool {
 // Settings an AI may change (everything except the export operator and engine choice)
 
 const SETTINGS_RANGES: Partial<Record<keyof Settings, [number, number]>> = {
-  defaultConcurrency: [1, 20],
-  maxConcurrency: [1, 20],
+  defaultConcurrency: [1, CONCURRENCY_LIMIT],
+  maxConcurrency: [1, CONCURRENCY_LIMIT],
   retries: [0, 10],
   jobTimeoutMinutes: [1, 1440],
   defaultRowLimit: [0, 10_000_000],
@@ -879,14 +883,14 @@ function scheduleLines(s: Schedule, verb: string): string[] {
 export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'describe_app',
-    title: 'What Search Splitter does',
+    title: 'What Chunker does',
     description: 'How the app works, the delivery modes, the rules for queries, and what the AI can and cannot do. Call this first.',
     readOnly: true,
     inputSchema: { type: 'object', properties: {} },
     async run(ctx) {
       const s = await ctx.store.settings();
       return ok({
-        app: 'Search Splitter runs one Cribl Search KQL query over a long time range as many back-to-back chunks (one search per chunk, a few at a time, with retries), on Cribl\'s side, so it keeps going with no browser open.',
+        app: 'Chunker runs one Cribl Search KQL query over a long time range as many back-to-back chunks (one search per chunk, a few at a time, with retries), on Cribl\'s side, so it keeps going with no browser open.',
         deliveries: {
           search: 'Results stay in Cribl Search; nothing is sent. Summaries and investigations.',
           direct: 'Each chunk sends to a Stream Worker Group (or a Cribl HTTP Source URL) as it finishes. Backfills and replays. A chunk retried after a partial failure can send some events twice.',
@@ -1244,7 +1248,7 @@ export const AGENT_TOOLS: AgentTool[] = [
       if (existing) return fail(`An engine named ${id} already exists (${existing.tierSize ?? 'size unknown'}, ${existing.status ?? 'status unknown'}).`);
       const info = ENGINE_SIZE_INFO[size];
       if (!confirm) return confirmFirst([`Create the Lakehouse engine "${id}" at ${info.label} (up to ${info.perDay} of raw data a day).`, 'It is billed by size, plus storage, until you delete it in Cribl Search. Provisioning takes a few minutes. The app never deletes or resizes engines.']);
-      const created = await ctx.api.createEngine(id, size, str(args.description) ?? `Created by Search Splitter${ctx.user ? ` for ${ctx.user}` : ''}`);
+      const created = await ctx.api.createEngine(id, size, str(args.description) ?? `Created by Chunker${ctx.user ? ` for ${ctx.user}` : ''}`);
       if (!created) return fail(`An engine named ${id} already exists.`);
       return ok({ engineId: id, size }, `Engine ${id} is provisioning. list_lakehouse_engines shows when it is ready.`);
     },
@@ -1302,9 +1306,12 @@ export const AGENT_TOOLS: AgentTool[] = [
       }
       if (typeof args.concurrency === 'number') {
         const n = Math.round(args.concurrency);
-        if (!(n >= 1 && n <= settings.maxConcurrency)) return fail(`Parallel searches at a time must be 1 to ${settings.maxConcurrency}.`);
+        const cap = await readCapacity(ctx.api, ctx.user ? [ctx.user] : []).catch(() => undefined);
+        const most = concurrencyMax(settings.maxConcurrency, cap);
+        if (!(n >= 1 && n <= most)) return fail(`Parallel searches at a time must be 1 to ${most}${cap ? ` (${capacityText(cap)})` : ''}.`);
         extra.concurrency = n;
         lines.push(`Run ${n} parallel searches at a time (now ${run.config.concurrency}).`);
+        if (cap) lines.push(capacityText(cap));
       }
       if (!lines.length) return fail('Give chunk, targetEvents or concurrency.');
       lines.unshift(`Change "${run.config.name}":`);

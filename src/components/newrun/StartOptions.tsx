@@ -57,12 +57,15 @@ export default function StartOptions(p: {
   refreshing?: boolean;
   /** Searches running in Cribl Search from outside this app, from the last read of Search history. */
   outside?: number;
+  /** What Cribl Search allows now (shared/searchCapacity.ts), when read; else the Usage Groups alone. */
+  limit?: number;
 }) {
   const { value: v, onChange } = p;
   const set = (patch: Partial<StartChoice>) => onChange({ ...v, ...patch });
   const runs = p.parts ?? 1;
   const active = useMemo(() => activeLoad(p.summaries ?? []), [p.summaries]);
-  const limit = useMemo(() => (p.usageGroups ? capacityOf(p.usageGroups, p.memberIds) : undefined), [p.usageGroups, p.memberIds]);
+  const fromGroups = useMemo(() => (p.usageGroups ? capacityOf(p.usageGroups, p.memberIds) : undefined), [p.usageGroups, p.memberIds]);
+  const limit = p.limit ?? fromGroups;
   const advice = startAdvice({ runs, concurrency: p.concurrency, active, outside: p.outside, limit, settingsMax: p.settingsMax });
   // Runs this one can follow: anything not finished yet.
   const followable = (p.summaries ?? []).filter((s) => s.status === 'running' || s.status === 'paused' || s.status === 'waiting_to_send');

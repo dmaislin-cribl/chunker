@@ -15,7 +15,7 @@ function setup(where: 'browser' | 'backend' = 'browser') {
   const cribl = new FakeCribl();
   const store = new RunStore(new KvStore(cribl.fetch, '/api/v1'));
   const api = new CriblApi(cribl.fetch, '/api/v1');
-  const ctx: ToolContext = { api, store, now: () => NOW, user: 'tester', where, appId: 'search-splitter' };
+  const ctx: ToolContext = { api, store, now: () => NOW, user: 'tester', where, appId: 'chunker' };
   return { cribl, store, api, ctx };
 }
 

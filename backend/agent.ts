@@ -1,9 +1,9 @@
 // Agent endpoint: lets an AI client outside the app (Claude Code, Claude Desktop, Cursor, any MCP
-// host with the skill in skills/search-splitter/SKILL.md) use the same tools Billy uses in the app.
+// host with the skill in skills/chunker/SKILL.md) use the same tools Billy uses in the app.
 //
-//   GET  /api/v1/a/search-splitter/endpoints/agent
+//   GET  /api/v1/a/chunker/endpoints/agent
 //        -> { ok, app, version, tools: [MCP tool shape], rules }
-//   POST /api/v1/a/search-splitter/endpoints/agent   { tool, args, confirm? }
+//   POST /api/v1/a/chunker/endpoints/agent   { tool, args, confirm? }
 //        -> ToolOutcome: { status: 'ok', result } | { status: 'error', error }
 //                        | { status: 'needs_confirmation', summary, hint }
 //

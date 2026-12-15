@@ -85,7 +85,7 @@ async function requestEngine(run: Run, d: CacheDestination, deps: EngineDeps, no
   const st = ((cache.destEngines ??= {})[d.id] ??= {});
   if (st.requestedAt !== undefined || st.error) return;
   try {
-    const created = await deps.api.createEngine(c.engineId!, c.newEngine!.tierSize, `Created by Search Splitter for run "${run.config.name}".`);
+    const created = await deps.api.createEngine(c.engineId!, c.newEngine!.tierSize, `Created by Chunker for run "${run.config.name}".`);
     st.requestedAt = now;
     log(run, now, 'info', created
       ? `Requested lakehouse engine ${c.engineId} (${c.newEngine!.tierSize}) for ${describeDestination(d)}. It provisions while the chunks run; delivery to it waits until it is Ready.`
@@ -140,11 +140,11 @@ async function prepareDestination(run: Run, d: CacheDestination, deps: EngineDep
     let created: boolean;
     if (d.kind === 'search') {
       if (!(await lakehouseEngineReady(run, d, deps, now))) return false;
-      created = await deps.api.createSearchDataset(x.datasetId, x.create.engineId!, x.create.retentionDays, `Created by Search Splitter for run "${run.config.name}".`);
+      created = await deps.api.createSearchDataset(x.datasetId, x.create.engineId!, x.create.retentionDays, `Created by Chunker for run "${run.config.name}".`);
     } else {
       const conflict = lakeNameConflict(x.datasetId, await deps.api.listDatasets(x.lakeId ?? 'default'));
       if (conflict) throw new Error(conflict);
-      created = await createLakeDatasetLogged(run, deps, x.lakeId ?? 'default', x.datasetId, x.create, `Created by Search Splitter for run "${run.config.name}".`);
+      created = await createLakeDatasetLogged(run, deps, x.lakeId ?? 'default', x.datasetId, x.create, `Created by Chunker for run "${run.config.name}".`);
     }
     cache.destReady = [...(cache.destReady ?? []), d.id];
     log(run, now, 'info', created ? `Created ${describeDestination(d)}.` : `${describeDestination(d)} already exists; delivering into it.`);

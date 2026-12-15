@@ -49,7 +49,7 @@ function setup(cfg: Partial<RunConfig>) {
 describe('alert confirm: pure', () => {
   const c = newConfirm('a1', 1_000_000, [email, slack]);
   it('searches notifications.log for the alert and the disabled warning', () => {
-    expect(confirmQuery('a1')).toContain('channel startswith "search_splitter_alert_a1__"');
+    expect(confirmQuery('a1')).toContain('channel startswith "chunker_alert_a1__"');
     expect(confirmQuery('a1')).toContain('its notifications will not be sent');
     expect(c.checkAt).toBe(1_000_000 + 120_000);
   });
@@ -135,12 +135,12 @@ describe('alert targets at start', () => {
     const t = setup({ stageMessages: false, alert: { events: ['success'], notify: [{ id: 'old_pager', type: 'pager_duty' }] } });
     await t.store.saveRun(t.run);
     await t.until((r) => !!r.targetCheck);
-    expect(t.cribl.systemMessages.map((m) => m.id)).toEqual(['search_splitter_r1_targets']);
+    expect(t.cribl.systemMessages.map((m) => m.id)).toEqual(['chunker_r1_targets']);
   });
 });
 
 describe('Stream routing while a run sends', () => {
-  const routing: StreamRouting = { mode: 'route', outputs: ['search_splitter_lake_web'], lakeOutputs: [{ datasetId: 'web' }], cleanup: 'remove' };
+  const routing: StreamRouting = { mode: 'route', outputs: ['chunker_lake_web'], lakeOutputs: [{ datasetId: 'web' }], cleanup: 'remove' };
 
   it('pauses and alerts when the Route is deleted, and Resume sets it up again', async () => {
     const t = setup({ delivery: 'direct', latest: 1_000 + 40 * 3600, chunkSeconds: 3600, concurrency: 1, send: { group: 'default', tee: false, routing }, alert: { events: ['failure'], notify: [slack] } });

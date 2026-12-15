@@ -40,15 +40,15 @@ export function stageMessage(run: Run, stage: StageKey, nowMs: number): SystemMe
   const m: Record<StageKey, [SystemMessage['severity'], string, string]> = {
     started: ['info', 'started', `${name} started: ${n(leaves.length)} chunks of ${run.config.chunkLabel}.`],
     held: ['warn', 'on hold', `${name} is waiting for you: commit and deploy ${groups || 'the Worker Group'} in Stream.`],
-    ready: ['warn', 'ready to deliver', `${name}: cache ready, ${n(run.cache?.verifyCount)} events. Choose Deliver in Search Splitter.`],
+    ready: ['warn', 'ready to deliver', `${name}: cache ready, ${n(run.cache?.verifyCount)} events. Choose Deliver in Chunker.`],
     delivering: ['info', 'delivering', `${name}: delivering ${n(run.cache?.verifyCount)} events.`],
     completed: ['info', 'finished', lake ? `${name} delivered ${n(run.cache?.verifyCount ?? events)} events.` : `${name} finished: ${n(events)} events.`],
     completed_with_errors: ['warn', 'finished with errors', `${name} finished with errors: ${n(failed)} of ${n(leaves.length)} chunks failed.`],
-    failed: ['error', 'failed', `${name} failed. Open it in Search Splitter to see why.`],
+    failed: ['error', 'failed', `${name} failed. Open it in Chunker to see why.`],
     canceled: ['info', 'stopped', `${name} was stopped.`],
   };
   const [severity, word, text] = m[stage];
-  return { id: `search_splitter_${run.id}_${stage}`, severity, title: `Search Splitter: ${word}`, text, time: nowMs };
+  return { id: `chunker_${run.id}_${stage}`, severity, title: `Chunker: ${word}`, text, time: nowMs };
 }
 
 /** Skip a stage the run alert already reports. Every alert reaches the bell (Cribl copies each

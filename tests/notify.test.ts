@@ -66,10 +66,10 @@ describe('alert notification targets: pure parts', () => {
     run.chunks = run.chunks.slice(0, 2).map((c) => ({ ...c, status: 'completed' as const }));
     const text = alertText(run);
     const n = alertNotification({ id: 'system_email', type: 'smtp', to: 'a@x.io' }, 'aabc', text);
-    expect(n.conf.message).toBe('Search Splitter: "test_to_lake" finished: 2 of 2 chunks.');
+    expect(n.conf.message).toBe('Chunker: "test_to_lake" finished: 2 of 2 chunks.');
     expect(JSON.stringify(n)).not.toMatch(/\{\{|searchResultsUrl/);
-    expect(text.subject).toBe('Search Splitter: "test_to_lake" finished');
-    expect(text.body.split('\n')).toEqual(['"test_to_lake" finished: 2 of 2 chunks.', 'Chunks: 2 of 2 done.', 'Delivery: Export to Lake (fw_copy).', 'Run id: r9.', 'Open Search Splitter, Runs, for details.']);
+    expect(text.subject).toBe('Chunker: "test_to_lake" finished');
+    expect(text.body.split('\n')).toEqual(['"test_to_lake" finished: 2 of 2 chunks.', 'Chunks: 2 of 2 done.', 'Delivery: Export to Lake (fw_copy).', 'Run id: r9.', 'Open Chunker, Runs, for details.']);
     expect(n.targetConfigs[0]).toEqual({ id: 'system_email', conf: { includeResults: false, emailRecipient: { to: 'a@x.io' }, subject: text.subject, body: text.body } });
   });
 
@@ -87,10 +87,10 @@ describe('alert notification targets: pure parts', () => {
     const n = (to: string) => alertNotificationId({ id: 'mail', type: 'smtp', to }, 'aabc');
     expect(n('a@x.io, b@x.io')).toBe(n('a@x.io;b@x.io'));
     expect(n('a@x.io')).not.toBe(n('c@x.io'));
-    expect(alertNotificationId({ id: 'Ops Slack!' }, 'aabc')).toBe('search_splitter_alert_aabc__ops_slack_notify');
+    expect(alertNotificationId({ id: 'Ops Slack!' }, 'aabc')).toBe('chunker_alert_aabc__ops_slack_notify');
     // Logs reads the target from the channel, in this build's form and the older per-target one.
-    expect(targetOfChannel('search_splitter_alert_aabc__ops_slack_notify')).toBe('ops_slack');
-    expect(targetOfChannel('search_splitter_alert_system_email_8nxobv_notify')).toBe('system_email_8nxobv');
+    expect(targetOfChannel('chunker_alert_aabc__ops_slack_notify')).toBe('ops_slack');
+    expect(targetOfChannel('chunker_alert_system_email_8nxobv_notify')).toBe('system_email_8nxobv');
   });
 
   it('email targets need valid recipients', () => {
@@ -112,7 +112,7 @@ describe('alert notification targets: pure parts', () => {
     expect(s.schedule).toMatchObject({ enabled: true, cronSchedule: '22 12 7 12 *', tz: 'UTC', jitterPercent: 0, notifications: { disabled: false } });
     // Cribl only accepts letters, digits, spaces, _ and - in saved-search names (HTTP 400 otherwise).
     expect(s.name).toMatch(/^[a-zA-Z0-9 _-]+$/);
-    expect(s.name).toBe('Search Splitter alert Nightly fw prod aabc');
+    expect(s.name).toBe('Chunker alert Nightly fw prod aabc');
     const n = alertNotification({ id: 'mail', type: 'smtp', to: 'a@x.io' }, 'aabc', { message: 'm', subject: 's', body: 'b' });
     expect(n).toMatchObject({ condition: 'search', conf: { savedQueryId: s.id, triggerType: 'resultsCount', triggerComparator: '>', triggerCount: 0 }, targets: ['mail'] });
     expect(n.targetConfigs[0]).toMatchObject({ id: 'mail', conf: { emailRecipient: { to: 'a@x.io' } } });
@@ -150,7 +150,7 @@ describe('alert notification targets: engine', () => {
     const ids = [...t.cribl.saved.keys()];
     expect(ids).toHaveLength(1);
     const saved = t.cribl.saved.get(ids[0])!;
-    const alert = ids[0].slice('search_splitter_alert_'.length);
+    const alert = ids[0].slice('chunker_alert_'.length);
     expect(saved.query).toContain(`alert_id == "${alert}"`);
     expect([...t.cribl.notifications.keys()].sort()).toEqual([alertNotificationId({ id: 'mail', type: 'smtp', to: 'a@x.io' }, alert), alertNotificationId({ id: 'ops_slack' }, alert)].sort());
     const events = [...t.cribl.jobs.values()].filter((j) => j.query.includes(`export to lake ${ALERTS_DATASET}`));
@@ -159,7 +159,7 @@ describe('alert notification targets: engine', () => {
     // The event is written before the search that reads it.
     const calls = t.cribl.calls;
     expect(calls.findIndex((c) => c.startsWith('POST /m/default_search/search/jobs'))).toBeLessThan(calls.findIndex((c) => c === 'POST /m/default_search/search/saved'));
-    expect(r.log.some((l) => /Alert queued for Slack ops_slack, Email mail \(to a@x.io\)\. Cribl runs the alert search search_splitter_alert_a\w+ at \d\d:\d\d UTC/.test(l.message))).toBe(true);
+    expect(r.log.some((l) => /Alert queued for Slack ops_slack, Email mail \(to a@x.io\)\. Cribl runs the alert search chunker_alert_a\w+ at \d\d:\d\d UTC/.test(l.message))).toBe(true);
   });
 
   it('each run gets its own alert search; the same alert queued twice is still one search', async () => {
@@ -258,7 +258,7 @@ describe('alert notifications: System Messages, updates and test email', () => {
     const r = await t.until((x) => !!x.alerted);
     expect(r.alerted).toMatchObject({ notified: ['system_notifications'] });
     const [n] = [...t.cribl.notifications.values()];
-    expect(n.id).toMatch(/^search_splitter_alert_a\w+__system_notifications_notify$/);
+    expect(n.id).toMatch(/^chunker_alert_a\w+__system_notifications_notify$/);
     expect(n.targets).toEqual(['system_notifications']);
     expect(n.targetConfigs).toEqual([{ id: 'system_notifications', conf: { includeResults: false } }]);
   });
@@ -301,14 +301,14 @@ describe('alert tests and alert search cleanup', () => {
     const t = setup({});
     await t.api.postSystemMessage(systemTestMessage(1_800_000_000_000, 'someone'));
     expect(t.cribl.systemMessages).toHaveLength(1);
-    expect(t.cribl.systemMessages[0]).toMatchObject({ severity: 'info', title: 'Search Splitter test message' });
+    expect(t.cribl.systemMessages[0]).toMatchObject({ severity: 'info', title: 'Chunker test message' });
   });
 
   it('idle alert searches: none recorded, or last alert over 30 minutes ago', () => {
     const now = 10 * ALERT_IDLE_MS;
-    const ids = ['search_splitter_alert_a', 'search_splitter_alert_b', 'search_splitter_alert_c', 'someone_else'];
-    const keys = [`${ALERT_MARK_PREFIX}search_splitter_alert_a/${now - 60_000}`, `${ALERT_MARK_PREFIX}search_splitter_alert_b/${now - ALERT_IDLE_MS - 1}`, `${ALERT_MARK_PREFIX}search_splitter_alert_b/1`];
-    expect(idleAlertSearches(ids, keys, now)).toEqual(['search_splitter_alert_b', 'search_splitter_alert_c']);
+    const ids = ['chunker_alert_a', 'chunker_alert_b', 'chunker_alert_c', 'someone_else'];
+    const keys = [`${ALERT_MARK_PREFIX}chunker_alert_a/${now - 60_000}`, `${ALERT_MARK_PREFIX}chunker_alert_b/${now - ALERT_IDLE_MS - 1}`, `${ALERT_MARK_PREFIX}chunker_alert_b/1`];
+    expect(idleAlertSearches(ids, keys, now)).toEqual(['chunker_alert_b', 'chunker_alert_c']);
   });
 
   it('cleanup deletes idle alert searches (and leftover per-target ones) and stale markers, keeps busy ones, and never touches others', async () => {
@@ -316,7 +316,7 @@ describe('alert tests and alert search cleanup', () => {
     const now = 1_800_000_000_000;
     const busy = alertSavedSearchId('abusy');
     const idle = alertSavedSearchId('aidle');
-    const leftover = 'search_splitter_alert_ops_slack';
+    const leftover = 'chunker_alert_ops_slack';
     for (const id of [busy, idle, leftover]) t.cribl.saved.set(id, { id });
     t.cribl.notifications.set(alertNotificationId(bell, 'aidle'), { ...alertNotification(bell, 'aidle', { message: 'm', subject: 's', body: 'b' }) });
     t.cribl.saved.set('my_report', { id: 'my_report' });

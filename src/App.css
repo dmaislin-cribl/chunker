@@ -649,3 +649,9 @@ body.dark .panel .panel, body.dark .panel .mono { background: token('color.backg
 /* Stream Replay diagram (ConceptDiagrams StreamReplayDiagram): the feedback loop from Stream back to the run. */
 .cc-feedback { fill: none; stroke: token('color.foreground.subtle'); stroke-width: 2; stroke-dasharray: 6 5; }
 .cc-feedback.is-busy { stroke: token('color.border.warning.strong'); }
+
+/* A card's hint wraps inside the card, even a long run name with no spaces (1.3.57). */
+.metric-hint {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -50,7 +50,7 @@ export default function RunAlertPanel({ events, setEvents, lakeCache, stageMessa
 
   return (
     <div className="panel stack-md">
-      <HelpHeading help={`When the run finishes, the Runs page shows a banner until someone dismisses it. You can also notify Cribl's System Messages (the notification bell) and the notification targets set up in Cribl (Webhook, Slack, PagerDuty, Amazon SNS, Email, including Cribl.Cloud's system_email), the same ones Cribl Search alerts use. Email targets have Send test email. Logs shows each alert's saved search and when Cribl sent the notification. Cribl only sends notifications from scheduled saved searches, so for each alert the app writes one event to the Lake dataset search_splitter_alerts and creates a saved search for it, search_splitter_alert_<alert>, that runs once at the next minute and notifies every chosen target. Notifications arrive ${ALERT_DELAY_TEXT} after the run finishes, for successes, failures and errors alike, plus the target's own delivery time. The app deletes each alert search about 30 minutes later.`}>
+      <HelpHeading help={`When the run finishes, the Runs page shows a banner until someone dismisses it. You can also notify Cribl's System Messages (the notification bell) and the notification targets set up in Cribl (Webhook, Slack, PagerDuty, Amazon SNS, Email, including Cribl.Cloud's system_email), the same ones Cribl Search alerts use. Email targets have Send test email. Logs shows each alert's saved search and when Cribl sent the notification. Cribl only sends notifications from scheduled saved searches, so for each alert the app writes one event to the Lake dataset chunker_alerts and creates a saved search for it, chunker_alert_<alert>, that runs once at the next minute and notifies every chosen target. Notifications arrive ${ALERT_DELAY_TEXT} after the run finishes, for successes, failures and errors alike, plus the target's own delivery time. The app deletes each alert search about 30 minutes later.`}>
         Alerts
       </HelpHeading>
       <div className="stack-xs" role="group" aria-label="Alert when">
@@ -89,7 +89,7 @@ export default function RunAlertPanel({ events, setEvents, lakeCache, stageMessa
         <Checkbox checked={stageMessages} onChange={(e) => setStageMessages(e.target.checked)}>Post a short System Message (the Cribl bell) at each stage</Checkbox>
         <Text variant="body-sm-normal" color="subtle">
           {stageMessages
-            ? `One line each, at once: started, on hold in Stream, ${lakeCache ? 'cache ready to deliver, delivering, ' : ''}finished or failed. For example: "fw replay": cache ready, 30,000 events. Choose Deliver in Search Splitter.`
+            ? `One line each, at once: started, on hold in Stream, ${lakeCache ? 'cache ready to deliver, delivering, ' : ''}finished or failed. For example: "fw replay": cache ready, 30,000 events. Choose Deliver in Chunker.`
             : 'Off: the bell gets nothing unless System Messages is picked under Notify.'}
         </Text>
       </div>

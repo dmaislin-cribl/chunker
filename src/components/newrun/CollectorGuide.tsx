@@ -19,7 +19,7 @@ const STATE: Record<GuideState, { text: string; appearance: 'success' | 'info' |
 };
 
 /** The Worker ARN the user confirmed, per group. An AWS principal name, not a secret. */
-const ARN_KEY = (group: string) => `search-splitter-worker-arn:${group}`;
+const ARN_KEY = (group: string) => `chunker-worker-arn:${group}`;
 function storedArn(group: string): string {
   try {
     return localStorage.getItem(ARN_KEY(group)) ?? '';

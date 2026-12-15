@@ -144,7 +144,7 @@ describe('alerts', () => {
     const run = createRun(config({ name: 'Nightly "fw"' }), 'backend', 'r9', 0);
     run.status = 'completed_with_errors';
     const q = alertQuery(run, { group: 'alerts' });
-    expect(q).toMatch(/^print sourcetype="search_splitter:alert", run_id="r9", run_name="Nightly \\"fw\\"", status="completed_with_errors"/);
+    expect(q).toMatch(/^print sourcetype="chunker:alert", run_id="r9", run_name="Nightly \\"fw\\"", status="completed_with_errors"/);
     expect(q).toMatch(/\| send group=alerts$/);
   });
 

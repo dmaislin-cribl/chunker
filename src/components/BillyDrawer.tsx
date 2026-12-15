@@ -8,7 +8,7 @@ import { queryTips } from '../../shared/optimize';
 import type { DeliveryMode } from '../../shared/types';
 import { api } from '../lib/clients';
 
-const APP_ID = window.CRIBL_APP_ID ?? 'search-splitter';
+const APP_ID = window.CRIBL_APP_ID ?? 'chunker';
 
 interface Turn {
   role: 'user' | 'assistant';

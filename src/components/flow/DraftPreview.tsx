@@ -31,7 +31,7 @@ interface Props {
 function DraftPreview({ config, eventsPerChunk, selected, onSelect, pending }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const view = usePanelView('flow:newrun', 'medium');
-  const pop = usePopout('search-splitter-flow-newrun', `${config.name ? `${config.name}: ` : ''}your run, step by step · Search Splitter`);
+  const pop = usePopout('chunker-flow-newrun', `${config.name ? `${config.name}: ` : ''}your run, step by step · Chunker`);
   const clock = useFlowClock(ref, 14_000, 0.4, !!pop.container);
   const valid = config.latest > config.earliest && config.chunkSeconds > 0;
   const cfg = useMemo(() => {

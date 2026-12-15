@@ -6,11 +6,11 @@
 // app creates one saved search for that alert, scheduled once for the next minute, with one
 // notification per target.
 //
-//   alert event   print ..., alert_id="<alert>" | export to lake search_splitter_alerts
-//   saved search  search_splitter_alert_<alert>: dataset="search_splitter_alerts" | where alert_id == "<alert>"
+//   alert event   print ..., alert_id="<alert>" | export to lake chunker_alerts
+//   saved search  chunker_alert_<alert>: dataset="chunker_alerts" | where alert_id == "<alert>"
 //                 over [-1h, now), cron "<minute> <hour> <day> <month> *" (UTC), at least
 //                 ALERT_LEAD_MS after the event; notification per target: results count > 0
-//   notification  search_splitter_alert_<alert>__<key>_notify -> the target
+//   notification  chunker_alert_<alert>__<key>_notify -> the target
 //
 // It can only find its own event, so it notifies exactly once. jitterPercent: 0 turns off Cribl's
 // random start delay (default 20% of the schedule interval, capped at 1 hour; for a once-a-year cron
@@ -168,7 +168,7 @@ export const SYSTEM_EMAIL_TARGET = 'system_email';
  * not found". 1.3.16: the alert's text is written into the notification itself when the run
  * finishes. Cribl fills {{resultSet[0].field}} only when the target includes search results, so
  * with includeResults off (no table) some orgs mailed the placeholder as it was. */
-export const ALERT_SUBJECT = 'Search Splitter';
+export const ALERT_SUBJECT = 'Chunker';
 
 /** What one alert says: a short line (bell, Slack, webhooks), an email subject and a few-line body. */
 export interface AlertText {
@@ -216,7 +216,7 @@ export function alertText(run: AlertSubject, override: { status?: string; messag
     `Chunks: ${done} of ${leaves.length} done${failed ? `, ${failed} failed` : ''}.`,
     `Delivery: ${deliveryWord(run.config)}.`,
     `Run id: ${run.id}.`,
-    'Open Search Splitter, Runs, for details.',
+    'Open Chunker, Runs, for details.',
   ].join('\n');
   const lakeShort = lakeBad ? ' Some events are not in Lake yet: see the run\'s Validation tab.' : '';
   return { message: `${ALERT_SUBJECT}: ${line}${lakeShort}`, subject: `${ALERT_SUBJECT}: "${name}" ${word}${lakeBad ? ', events missing in Lake' : ''}`, body };
@@ -428,7 +428,7 @@ export function notifyEventQuery(run: AlertSubject, alert: string, nowSec: numbe
   const failed = leaves.filter((c) => c.status === 'failed').length;
   const fields = [
     `_time=${Math.floor(nowSec)}`,
-    `sourcetype=${kqlString('search_splitter:alert')}`,
+    `sourcetype=${kqlString('chunker:alert')}`,
     `run_id=${kqlString(run.id)}`,
     `run_name=${kqlString(run.config.name)}`,
     `status=${kqlString(override.status ?? run.status)}`,
@@ -454,7 +454,7 @@ export function alertMessage(run: Pick<AlertSubject, 'status' | 'config'>, done:
  * anything else with HTTP 400. */
 export function alertSavedSearchName(runName: string, alert: string): string {
   const name = runName.replace(/[^a-zA-Z0-9 _-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
-  return `Search Splitter alert ${name ? `${name} ` : ''}${alert}`.slice(0, 256);
+  return `Chunker alert ${name ? `${name} ` : ''}${alert}`.slice(0, 256);
 }
 
 /** Body for POST /m/default_search/search/saved: one alert's search, scheduled once. */
@@ -462,7 +462,7 @@ export function alertSavedSearch(alert: string, runName: string, nowMs: number) 
   return {
     id: alertSavedSearchId(alert),
     name: alertSavedSearchName(runName, alert),
-    description: 'Created by the Search Splitter app for one run alert. It runs once, a minute or two after the run finishes, notifies the alert\'s targets, and the app deletes it about 30 minutes later.',
+    description: 'Created by the Chunker app for one run alert. It runs once, a minute or two after the run finishes, notifies the alert\'s targets, and the app deletes it about 30 minutes later.',
     query: `dataset=${kqlString(ALERTS_DATASET)} | where alert_id == ${kqlString(alert)} | project message, run_id`,
     earliest: ALERT_EARLIEST,
     latest: ALERT_LATEST,
@@ -507,7 +507,7 @@ export interface StoredNotification {
 
 /** Run ids of test alerts start with this, so Logs can tell them from real runs. */
 export const TEST_ALERT_PREFIX = 'testalert';
-export const TEST_ALERT_NAME = 'Search Splitter test alert';
+export const TEST_ALERT_NAME = 'Chunker test alert';
 
 /** A pretend finished run for Send test alert: same event, same saved searches, same notification. */
 export function testAlertRun(nowMs: number): AlertSubject {
@@ -538,9 +538,9 @@ export function testAlertMessage(targets: NotifyTarget[]): string {
 
 export function systemTestMessage(nowMs: number, user?: string): SystemMessage {
   return {
-    id: `search_splitter_test_${nowMs.toString(36)}`,
+    id: `chunker_test_${nowMs.toString(36)}`,
     severity: 'info',
-    title: 'Search Splitter test message',
+    title: 'Chunker test message',
     text: `Test message${user ? ` from ${user}` : ''}: run messages will show here.`,
     time: nowMs,
   };

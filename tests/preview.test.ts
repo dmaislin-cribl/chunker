@@ -41,19 +41,19 @@ describe('preview mode: a made-up Cribl where everything is set up', () => {
     expect(eventsIn(q, 0, 3600) + eventsIn(q, 3600, 7200)).toBe(eventsIn(q, 0, 7200));
     expect(eventsIn(q, 0, 3600)).toBeGreaterThan(1000);
     // The Splunk count and the chunk read the same source.
-    const spl = `dataset="search_splitter_splunk_oneshot" query='search index=fw'`;
+    const spl = `dataset="chunker_splunk_oneshot" query='search index=fw'`;
     expect(eventsIn(`${spl} | summarize n=sum(tolong(count))`, 0, 60)).toBe(eventsIn(`${spl} | export to lake x`, 0, 60));
     expect(sampleRows(q, 100, 200, 3).map((r) => r._time)).toEqual([100, 133, 166]);
   });
 
   it('is connected to Splunk Cloud with the DDAA calls, and to every other tool', async () => {
     const t = preview();
-    const p = await t.api.httpProvider('search_splitter_splunk');
+    const p = await t.api.httpProvider('chunker_splunk');
     expect(providerHasDdaa(p!)).toBe(true);
     expect(readProvider([...t.providers.values()][0])?.endpoints[0].url).toContain(new URL(PREVIEW_SPLUNK_HOST).host);
     const ids = (await t.api.searchDatasets()).map((d) => d.id);
     expect(ids).toContain(splunkDatasetId('ddaa_restore'));
-    expect(ids.some((id) => id.startsWith('search_splitter_exabeam'))).toBe(true);
+    expect(ids.some((id) => id.startsWith('chunker_exabeam'))).toBe(true);
     expect(t.providers.size).toBeGreaterThan(5);
     const res = await t.f('/api/v1/endpoints/engine', { method: 'POST' });
     expect((await res.json()).ok).toBe(true);
@@ -88,12 +88,12 @@ describe('preview mode: a made-up Cribl where everything is set up', () => {
     const t = preview();
     const spl = 'search index=fw';
     const done = await t.run({
-      query: `dataset="search_splitter_splunk_oneshot" query='${spl}' earliest='{{earliest:epoch}}' latest='{{latest:epoch}}'`,
+      query: `dataset="chunker_splunk_oneshot" query='${spl}' earliest='{{earliest:epoch}}' latest='{{latest:epoch}}'`,
       delivery: 'export',
       export: { kind: 'lake', datasetId: 'fw_from_splunk', lakeId: 'default', create: { retentionDays: 30 }, tag: true },
       splunk: {
-        mode: 'oneshot', spl, dataset: 'search_splitter_splunk_oneshot',
-        restore: { indexes: ['fw'], via: 'app', requestedAt: Date.UTC(2026, 11, 10, 12), baseline: 0, pollMinutes: 10, maxWaitHours: 48, countDataset: 'search_splitter_splunk_oneshot', statusDataset: splunkDatasetId('ddaa_status'), clearDataset: splunkDatasetId('ddaa_clear') },
+        mode: 'oneshot', spl, dataset: 'chunker_splunk_oneshot',
+        restore: { indexes: ['fw'], via: 'app', requestedAt: Date.UTC(2026, 11, 10, 12), baseline: 0, pollMinutes: 10, maxWaitHours: 48, countDataset: 'chunker_splunk_oneshot', statusDataset: splunkDatasetId('ddaa_status'), clearDataset: splunkDatasetId('ddaa_clear') },
       },
     });
     expect(done.status).toBe('completed');
@@ -142,7 +142,7 @@ describe('preview mode: a made-up Cribl where everything is set up', () => {
 
   it('offers plain sample datasets with familiar names', async () => {
     const t = preview();
-    const ids = (await t.api.searchDatasets()).map((d) => d.id).filter((id) => !id.startsWith('search_splitter_'));
+    const ids = (await t.api.searchDatasets()).map((d) => d.id).filter((id) => !id.startsWith('chunker_'));
     expect(ids).toEqual(expect.arrayContaining(['firewall_logs', 'web_access', 'dns_logs', 'windows_security', 'okta_auth', 'cloudtrail_archive']));
   });
 });

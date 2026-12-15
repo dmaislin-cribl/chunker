@@ -23,8 +23,12 @@ export interface RunStats {
   bytes?: number;
   scanned?: number;
   measured: number;
-  /** Search time summed over finished chunks, ms. */
+  /** Search time summed over finished chunks, ms (more than the run took: chunks run in parallel). */
   searchMs: number;
+  /** When the run started (1.3.57; older summaries fall back to createdAt). */
+  startedAt?: number;
+  /** Start to finish, ms, once the run finished: the real time it took. */
+  elapsedMs?: number;
   /** Seconds of data the run covers. */
   windowSec: number;
   /** Chunks re-run from Validation. */
@@ -60,6 +64,8 @@ export function runStats(run: Run): RunStats {
     if (run.cache?.send === 'completed' && run.cache.sendEvents !== undefined) s.delivered = run.cache.sendEvents;
   }
   if (FINISHED.has(run.status)) s.verdict = runVerdict(run).verdict;
+  s.startedAt = run.startedAt ?? run.createdAt;
+  if (run.finishedAt && run.finishedAt >= s.startedAt) s.elapsedMs = run.finishedAt - s.startedAt;
   return s;
 }
 
@@ -88,18 +94,23 @@ export interface Totals {
   reruns: number;
   verdicts: Record<RunVerdictKind | 'running', number>;
   byDelivery: Partial<Record<DeliveryMode, { runs: number; found: number; delivered: number }>>;
-  /** The slowest run by search time. */
-  slowest?: { id: string; name: string; searchMs: number };
+  /** Wall-clock time the runs took, start to finish: runs that overlap count once. Running ones count up to now. */
+  wallMs: number;
+  /** Runs measured in wallMs. */
+  timed: number;
+  /** The run that took longest, start to finish. */
+  longest?: { id: string; name: string; ms: number };
 }
 
 /** Adds up the runs created within `period` of `now`. `stats` overrides a summary's own (backfilled from the run). */
-export function totals(sums: Array<Pick<RunSummary, 'id' | 'name' | 'createdAt' | 'delivery' | 'stats'>>, period: Period, now: number, stats: Map<string, RunStats> = new Map()): Totals {
+export function totals(sums: Array<Pick<RunSummary, 'id' | 'name' | 'createdAt' | 'delivery' | 'stats'> & Partial<Pick<RunSummary, 'status' | 'finishedAt'>>>, period: Period, now: number, stats: Map<string, RunStats> = new Map()): Totals {
   const t: Totals = {
     runs: 0, counted: 0, chunks: 0, done: 0, failed: 0, found: 0, delivered: 0, dropped: 0, source: 0, sourceRuns: 0, foundWhereCounted: 0,
-    bytes: 0, scanned: 0, measured: 0, searchMs: 0, windowSec: 0, reruns: 0,
+    bytes: 0, scanned: 0, measured: 0, searchMs: 0, windowSec: 0, reruns: 0, wallMs: 0, timed: 0,
     verdicts: { verified: 0, review: 0, unchecked: 0, 'no-send': 0, running: 0 }, byDelivery: {},
   };
   const since = period === 'all' ? -Infinity : now - PERIOD_MS[period];
+  const spans: Array<[number, number]> = [];
   for (const r of sums) {
     if (r.createdAt < since) continue;
     t.runs++;
@@ -114,9 +125,31 @@ export function totals(sums: Array<Pick<RunSummary, 'id' | 'name' | 'createdAt' 
     t.verdicts[s.verdict ?? 'running']++;
     const b = (t.byDelivery[r.delivery] ??= { runs: 0, found: 0, delivered: 0 });
     b.runs++; b.found += s.found ?? 0; b.delivered += s.delivered ?? 0;
-    if (!t.slowest || s.searchMs > t.slowest.searchMs) t.slowest = { id: r.id, name: r.name, searchMs: s.searchMs };
+    const start = s.startedAt ?? r.createdAt;
+    const end = r.finishedAt ?? (r.status === 'running' ? now : undefined);
+    if (end !== undefined && end > start) {
+      spans.push([start, end]);
+      const ms = s.elapsedMs ?? end - start;
+      if (!t.longest || ms > t.longest.ms) t.longest = { id: r.id, name: r.name, ms };
+    }
   }
+  t.timed = spans.length;
+  t.wallMs = unionMs(spans);
   return t;
+}
+
+/** Total length of time intervals, counting overlaps once. */
+export function unionMs(spans: Array<[number, number]>): number {
+  let total = 0;
+  let cur: [number, number] | undefined;
+  for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
+    if (cur && a <= cur[1]) cur[1] = Math.max(cur[1], b);
+    else {
+      if (cur) total += cur[1] - cur[0];
+      cur = [a, b];
+    }
+  }
+  return total + (cur ? cur[1] - cur[0] : 0);
 }
 
 /** Bytes as KB, MB, GB, TB (powers of 1,024, as Cribl shows them). */

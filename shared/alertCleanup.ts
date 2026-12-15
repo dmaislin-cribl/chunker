@@ -1,10 +1,10 @@
-// Alert saved searches (search_splitter_alert_<alert>, one per alert, engine/alerts.ts queueAlert)
+// Alert saved searches (chunker_alert_<alert>, one per alert, engine/alerts.ts queueAlert)
 // run once, a minute or two after the alert. The app deletes them once idle: 30 minutes after the
 // alert, well past when Cribl sends it. Leftover per-target searches from 1.3.5–1.3.8 have no
 // marker since 1.3.9 and go at the next check. Each queued alert leaves a KV marker
 // alertsearch/<saved search id>/<ms>; the backend checks every 10 minutes (two calls).
 import { ApiError, type CriblApi } from './api.js';
-import { ALERT_SEARCH_PREFIX } from './ids.js';
+import { isAlertSearchId } from './ids.js';
 import type { KvStore } from './store.js';
 
 export const ALERT_MARK_PREFIX = 'alertsearch/';
@@ -38,7 +38,7 @@ export function lastAlertTimes(markerKeys: string[]): Map<string, number> {
 /** The app's alert searches with no alert in the last ALERT_IDLE_MS (none recorded counts as idle). */
 export function idleAlertSearches(savedIds: string[], markerKeys: string[], now: number): string[] {
   const last = lastAlertTimes(markerKeys);
-  return savedIds.filter((id) => id.startsWith(ALERT_SEARCH_PREFIX) && (last.get(id) ?? 0) < now - ALERT_IDLE_MS);
+  return savedIds.filter((id) => isAlertSearchId(id) && (last.get(id) ?? 0) < now - ALERT_IDLE_MS);
 }
 
 export interface AlertSearchInfo {
@@ -53,7 +53,7 @@ export interface AlertSearchInfo {
 
 /** The app's alert searches in Cribl, with their last alert (Cleanup > Alert searches). */
 export async function alertSearches(api: Pick<CriblApi, 'listSavedSearchIds'>, kv: Pick<KvStore, 'keys'>): Promise<AlertSearchInfo[]> {
-  const [ids, keys, foreign] = await Promise.all([api.listSavedSearchIds(ALERT_SEARCH_PREFIX), kv.keys(ALERT_MARK_PREFIX), kv.keys(ALERT_FOREIGN_PREFIX)]);
+  const [ids, keys, foreign] = await Promise.all([api.listSavedSearchIds().then((ids) => ids.filter(isAlertSearchId)), kv.keys(ALERT_MARK_PREFIX), kv.keys(ALERT_FOREIGN_PREFIX)]);
   const last = lastAlertTimes(keys);
   const theirs = new Set(foreign.map((k) => k.slice(ALERT_FOREIGN_PREFIX.length)));
   return ids.map((id) => {
@@ -84,7 +84,7 @@ export const isAlertCleanupMinute = (now: number) => Math.floor(now / 60_000) % 
 export async function cleanupAlertSearches(api: CleanupApi, kv: Kv, now: number, maxCalls = Infinity): Promise<{ deleted: string[]; errors: string[] }> {
   if (maxCalls < ALERT_CLEANUP_MIN_CALLS) return { deleted: [], errors: [] };
   let left = maxCalls - ALERT_CLEANUP_MIN_CALLS;
-  const [ids, keys, foreign] = await Promise.all([api.listSavedSearchIds(ALERT_SEARCH_PREFIX), kv.keys(ALERT_MARK_PREFIX), kv.keys(ALERT_FOREIGN_PREFIX)]);
+  const [ids, keys, foreign] = await Promise.all([api.listSavedSearchIds().then((ids) => ids.filter(isAlertSearchId)), kv.keys(ALERT_MARK_PREFIX), kv.keys(ALERT_FOREIGN_PREFIX)]);
   const theirs = new Set(foreign.map((k) => k.slice(ALERT_FOREIGN_PREFIX.length)));
   const idle = new Set(idleAlertSearches(ids, keys, now).filter((id) => !theirs.has(id)));
   const last = lastAlertTimes(keys);

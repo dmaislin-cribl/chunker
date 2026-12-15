@@ -12,8 +12,8 @@ describe('default run name', () => {
     expect(defaultRunBase(undefined, ['web_logs'])).toBe('web_logs');
     expect(defaultRunBase(undefined, ['fw.logs'])).toBe('fw_logs');
     expect(defaultRunBase('Search a long range', ['a', 'b', 'c', 'd', 'e'])).toBe('Search_a_long_range_a_b_c_and_2_more');
-    expect(defaultRunBase(undefined, [])).toBe('Search_Splitter');
-    expect(runNameBase('  ??  ')).toBe('Search_Splitter');
+    expect(defaultRunBase(undefined, [])).toBe('Chunker');
+    expect(runNameBase('  ??  ')).toBe('Chunker');
     expect(runNameBase('a'.repeat(80))).toHaveLength(60);
   });
 });

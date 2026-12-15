@@ -87,7 +87,7 @@ describe('progress digests: pure', () => {
 
   it('New run previews a digest', () => {
     const [p] = alertPreviews({ runId: 'r', name: 'fw', config: { delivery: 'direct' }, chunks: 100 }, ['progress'], false, { progressEveryJobs: 20 });
-    expect(p.text.subject).toBe('Search Splitter: "fw" progress');
+    expect(p.text.subject).toBe('Chunker: "fw" progress');
     expect(p.text.message).toMatch(/20 more jobs finished .* 240,000 events\. 20 of 100 done\./);
   });
 
@@ -96,9 +96,9 @@ describe('progress digests: pure', () => {
     const ac = (found: number) => ({ state: 'completed' as const, dueAt: 0, sentAt: 0, waitSeconds: 300, targets: [{ key: 'send', group: 'default', outputId: 'o', dataset: 'web', marker: 'm', expected: 30, found }] });
     const ok = alertText({ ...base, arrivalCheck: ac(30) });
     expect(ok.body).toMatch(/Lake arrival: .*web \(o\): 30 of 30 sent/);
-    expect(ok.subject).toBe('Search Splitter: "fw" finished');
+    expect(ok.subject).toBe('Chunker: "fw" finished');
     const bad = alertText({ ...base, arrivalCheck: ac(12) });
-    expect(bad.subject).toBe('Search Splitter: "fw" finished, events missing in Lake');
+    expect(bad.subject).toBe('Chunker: "fw" finished, events missing in Lake');
     expect(bad.message).toMatch(/not in Lake yet/);
   });
 });
@@ -120,7 +120,7 @@ describe('progress digests: engine', () => {
   });
 
   it('a run routed to a Lake Destination sends its success alert after the Lake arrival check, with the result', async () => {
-    const routing: StreamRouting = { mode: 'route', outputs: ['search_splitter_lake_web'], lakeOutputs: [{ datasetId: 'web' }], cleanup: 'remove' };
+    const routing: StreamRouting = { mode: 'route', outputs: ['chunker_lake_web'], lakeOutputs: [{ datasetId: 'web' }], cleanup: 'remove' };
     const t = setup({ delivery: 'direct', send: { group: 'default', tee: false, routing }, alert: { events: ['failure', 'success'], notify: slack } }, 30);
     await t.store.saveRun(t.run);
     const ended = await t.until((r) => r.status === 'completed');
@@ -136,7 +136,7 @@ describe('progress digests: engine', () => {
   });
 
   it('a run that finishes with errors alerts at once, without waiting for the Lake check', async () => {
-    const routing: StreamRouting = { mode: 'route', outputs: ['search_splitter_lake_web'], lakeOutputs: [{ datasetId: 'web' }], cleanup: 'remove' };
+    const routing: StreamRouting = { mode: 'route', outputs: ['chunker_lake_web'], lakeOutputs: [{ datasetId: 'web' }], cleanup: 'remove' };
     const t = setup({ delivery: 'direct', retries: 0, send: { group: 'default', tee: false, routing }, alert: { events: ['failure', 'success'], notify: slack } });
     let n = 0;
     t.cribl.planner = (j) => (/\| where sc_route == /.test(j.query) || j.query.includes(ALERTS_DATASET) ? { polls: 1, final: 'completed', count: 10 } : n++ === 0 ? { polls: 1, final: 'failed' } : { polls: 1, final: 'completed', count: 10, sent: 10 });

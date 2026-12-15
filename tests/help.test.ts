@@ -13,13 +13,19 @@ describe('per-user preferences', () => {
     expect((await store.userPrefs('u1')).tourDismissed).toBe(false);
   });
 
-  it('encodes user IDs that contain slashes or pipes in the key', async () => {
+  it('keeps user IDs with @ or | to characters Cribl allows in a key (live HTTP 400 otherwise)', async () => {
     const urls: string[] = [];
     const cribl = new FakeCribl();
     const store = new RunStore(new KvStore((u, i) => { urls.push(String(u)); return cribl.fetch(u, i); }, '/api/v1'));
     await store.saveUserPrefs('okta|abc/1', { tourDismissed: true });
-    expect(urls.at(-1)).toContain('/kvstore/prefs/okta%7Cabc/1');
+    expect(urls.at(-1)).toContain('/kvstore/prefsx/6f6b74617c6162632f31');
     expect(await store.userPrefs('okta|abc/1')).toEqual({ tourDismissed: true });
+    await store.saveUserPrefs('pat@example.com', { tourDismissed: true });
+    expect(urls.at(-1)).toMatch(/\/kvstore\/prefsx\/[0-9a-f]+$/);
+    expect(await store.userPrefs('pat@example.com')).toEqual({ tourDismissed: true });
+    expect(await store.userPrefs('okta|abc/1')).toEqual({ tourDismissed: true });
+    await store.saveUserPrefs('u_1', { tourDismissed: true });
+    expect(urls.at(-1)).toContain('/kvstore/prefs/u_1');
   });
 });
 

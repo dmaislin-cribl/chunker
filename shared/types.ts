@@ -284,7 +284,7 @@ export interface StreamRouting {
   deploy?: 'auto' | 'manual';
   /** Ignored since 1.3.7 (see `deploy`). */
   deployOthers?: boolean;
-  /** Route mode: Cribl Lake Destinations the app creates (id search_splitter_lake_<dataset>) and
+  /** Route mode: Cribl Lake Destinations the app creates (id chunker_lake_<dataset>) and
    * routes to, each for a Lake dataset it creates first if asked. Their ids are also in `outputs`. */
   lakeOutputs?: LakeOutputPlan[];
   /** Route mode: existing Destinations among `outputs` that are Cribl Lake (type cribl_lake), noted
@@ -904,7 +904,8 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   engine: 'auto',
   defaultConcurrency: 2,
-  maxConcurrency: 8,
+  // 1.3.57: no app limit by default; New run holds runs to what Cribl Search allows (shared/searchCapacity.ts).
+  maxConcurrency: 1000,
   retries: 2,
   pollIntervalSeconds: 3,
   backendPollSeconds: 10,

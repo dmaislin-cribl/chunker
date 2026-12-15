@@ -29,12 +29,12 @@ describe.skipIf(!live)('live alert confirm', () => {
   it('finds a real alert notification in Cribl\'s notifications log through the engine', async () => {
     const api = await connect();
     const now = Math.floor(Date.now() / 1000);
-    const latest = await api.runAndWait('dataset="cribl_internal_logs" | where source endswith "/notifications.log" and channel startswith "search_splitter_alert_" | summarize at=max(_time) by channel | sort by at desc | limit 1', now - 86_400, now, 1, 120_000);
+    const latest = await api.runAndWait('dataset="cribl_internal_logs" | where source endswith "/notifications.log" and channel startswith "chunker_alert_" | summarize at=max(_time) by channel | sort by at desc | limit 1', now - 86_400, now, 1, 120_000);
     const row = latest.rows[0];
     if (!row) { log('no app alert notification in the last 24 hours; nothing to check'); return; }
     const channel = String(row.channel);
-    const alert = channel.match(/^search_splitter_alert_([0-9a-z]+)__/)![1];
-    const target = channel.replace(/^search_splitter_alert_[0-9a-z]+__/, '').replace(/_notify$/, '');
+    const alert = channel.match(/^chunker_alert_([0-9a-z]+)__/)![1];
+    const target = channel.replace(/^chunker_alert_[0-9a-z]+__/, '').replace(/_notify$/, '');
     const fireAt = Math.floor(Number(row.at)) * 1000 - 30_000;
     const confirm: AlertConfirm = { state: 'pending', alert, fireAt, targets: [{ id: target, channel }], checkAt: 0 };
     const run = { id: 'live', config: { name: 'live' }, log: [], alerted: { at: fireAt, confirm } } as unknown as Run;

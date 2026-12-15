@@ -7,7 +7,7 @@ import { KvStore, RunStore } from '../shared/store.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
 
-const ctx = { appId: 'search-splitter', invocationId: 'inv-1' };
+const ctx = { appId: 'chunker', invocationId: 'inv-1' };
 
 async function tick(body: unknown = { scheduleId: 'engine-tick', scheduledFor: new Date().toISOString() }) {
   const p = onRequest(new Request('https://leader.test/endpoints/engine', { method: 'POST', body: JSON.stringify(body) }), ctx);
@@ -24,7 +24,7 @@ describe('backend engine endpoint', () => {
 
   it('answers the capability probe', async () => {
     const res = await onRequest(new Request('https://leader.test/endpoints/engine'), ctx);
-    expect(await res.json()).toMatchObject({ ok: true, app: 'search-splitter' });
+    expect(await res.json()).toMatchObject({ ok: true, app: 'chunker' });
   });
 
   it('is cheap when idle', async () => {

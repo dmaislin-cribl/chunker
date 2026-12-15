@@ -1,7 +1,7 @@
 // Checks an app package before it ships: the files Cribl needs are there, the version matches
 // (package.json, or the expected version given as the second argument, e.g. from a v* tag), Strict
 // mode stays off, and no source maps, env files or tests slipped in.
-// Usage: node scripts/verify-package.mjs build/search-splitter-1.3.5.tgz [1.3.5]
+// Usage: node scripts/verify-package.mjs build/chunker-1.3.5.tgz [1.3.5]
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 
@@ -40,10 +40,10 @@ const pkg = JSON.parse(entries.get('package.json')?.toString('utf8') ?? '{}');
 const expected = expectArg?.replace(/^v/, '') ?? JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 const problems = [];
-for (const p of ['package.json', 'README.md', 'static/index.html', 'static/search-splitter-skill.md', 'default/policies.yml', 'default/backend.yml', 'default/schedules.yml', 'default/proxies.yml', 'default/backend/engine.js', 'default/backend/agent.js']) {
+for (const p of ['package.json', 'README.md', 'static/index.html', 'static/chunker-skill.md', 'default/policies.yml', 'default/backend.yml', 'default/schedules.yml', 'default/proxies.yml', 'default/backend/engine.js', 'default/backend/agent.js']) {
   if (!has(p)) problems.push(`missing ${p}`);
 }
-if (pkg.name !== 'search-splitter') problems.push(`name is ${pkg.name}`);
+if (pkg.name !== 'chunker') problems.push(`name is ${pkg.name}`);
 if (pkg.version !== expected) problems.push(`version is ${pkg.version}, expected ${expected}`);
 if (pkg.cribl?.type !== 'app') problems.push('cribl.type is not "app"');
 if (pkg.cribl?.appAuthMode !== 'legacy') problems.push(`cribl.appAuthMode is ${JSON.stringify(pkg.cribl?.appAuthMode)}, must be "legacy"`);
@@ -54,4 +54,4 @@ if (problems.length) {
   console.error(`verify-package ${tgz}:\n  ${problems.join('\n  ')}`);
   process.exit(1);
 }
-console.log(`verify-package: ${tgz} is search-splitter ${pkg.version} with ${list.length} entries.`);
+console.log(`verify-package: ${tgz} is chunker ${pkg.version} with ${list.length} entries.`);

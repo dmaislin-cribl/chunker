@@ -134,7 +134,7 @@ export default function CreateTargetModal({ isOpen, onClose, onCreated, existing
                       {text('Topic ARN', 'topicArn', 'arn:aws:sns:us-east-1:123456789012:alerts')}
                       <SelectField label="Topic type" items={opts([['standard', 'Standard'], ['fifo', 'FIFO']])} value={f.topicType} onChange={(k: Key | null) => k && set({ topicType: String(k) as TargetForm['topicType'] })} />
                     </div>
-                    {f.topicType === 'fifo' && text('Message group ID', 'messageGroupId', 'search-splitter')}
+                    {f.topicType === 'fifo' && text('Message group ID', 'messageGroupId', 'chunker')}
                   </>
                 )}
                 <SelectField label="AWS credentials" items={opts([['auto', 'Automatic (Cribl\'s role or environment)'], ['manual', 'Access key and secret key']])} value={f.awsAuthenticationMethod} onChange={(k: Key | null) => k && set({ awsAuthenticationMethod: String(k) as TargetForm['awsAuthenticationMethod'] })} />

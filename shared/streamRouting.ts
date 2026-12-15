@@ -11,7 +11,7 @@
 import { CUSTOM_URL_GROUP, lakeOutputId, MARKER_FIELD, MAX_ROUTED_OUTPUTS, markerFor, sharedRouteKey, targetMarker, validateSendTarget } from './query.js';
 import type { CacheDestination, RunConfig, SendTarget, StreamRouting, StreamSetup } from './types.js';
 
-import { assertAppId, CRIBL_HTTP_ID, LAKE_OUTPUT_PREFIX, ROUTE_PREFIX } from './ids.js';
+import { assertAppId, CRIBL_HTTP_ID, isAppId, isAppLakeOutput, LAKE_OUTPUT_PREFIX, ROUTE_PREFIX } from './ids.js';
 
 export { CRIBL_HTTP_ID, LAKE_OUTPUT_PREFIX, ROUTE_PREFIX };
 export const CRIBL_HTTP_INPUT = `cribl_http:${CRIBL_HTTP_ID}`;
@@ -33,7 +33,7 @@ export function buildLakeOutput(datasetId: string): RawConf {
     onBackpressure: 'block',
     systemFields: ['cribl_pipe'],
     streamtags: [],
-    description: `Added by the Search Splitter app: writes to Cribl Lake dataset ${datasetId}. Kept between runs; remove it in Stream when no Route uses it.`,
+    description: `Added by the Chunker app: writes to Cribl Lake dataset ${datasetId}. Kept between runs; remove it in Stream when no Route uses it.`,
   };
 }
 
@@ -104,7 +104,7 @@ export function checkCriblHttp(input: RawConf | undefined): SourceCheck {
 /** Destinations a user can route to: not the `default` alias, not Output Routers, not our own. */
 export function pickableOutputs(outputs: RawConf[]): Array<{ id: string; type: string; format?: ObjectFormat }> {
   return outputs
-    .filter((o) => typeof o.id === 'string' && o.type !== 'default' && o.type !== 'router' && (!String(o.id).startsWith(ROUTE_PREFIX) || String(o.id).startsWith(LAKE_OUTPUT_PREFIX)))
+    .filter((o) => typeof o.id === 'string' && o.type !== 'default' && o.type !== 'router' && (!isAppId(String(o.id)) || isAppLakeOutput(String(o.id))))
     .map((o) => {
       const format = objectStoreFormat(o);
       return { id: String(o.id), type: String(o.type ?? ''), ...(format ? { format } : {}) };
@@ -200,24 +200,24 @@ export function buildRoute(s: StreamSetup, runName: string): RawConf {
   if (s.shared) {
     return {
       id: s.routeId,
-      name: `Search Splitter: reusable route to ${s.outputs.join(', ')}`.slice(0, 120),
+      name: `Chunker: reusable route to ${s.outputs.join(', ')}`.slice(0, 120),
       filter: routeFilter(s.marker),
       pipeline: pipelineOf(s),
       output: s.routerId ?? s.outputs[0],
       final: true,
       disabled: false,
-      description: `Added by the Search Splitter app as a reusable Route: every run that routes to ${s.outputs.join(', ')} in this group sends its events (${MARKER_FIELD}=${s.marker}) here${pipelineOf(s) === PASSTHRU ? ' unchanged' : ` through Pipeline ${pipelineOf(s)}`}. Kept between runs; remove it in Stream when no longer needed.`,
+      description: `Added by the Chunker app as a reusable Route: every run that routes to ${s.outputs.join(', ')} in this group sends its events (${MARKER_FIELD}=${s.marker}) here${pipelineOf(s) === PASSTHRU ? ' unchanged' : ` through Pipeline ${pipelineOf(s)}`}. Kept between runs; remove it in Stream when no longer needed.`,
     };
   }
   return {
     id: s.routeId,
-    name: `Search Splitter: ${runName}`.slice(0, 120),
+    name: `Chunker: ${runName}`.slice(0, 120),
     filter: routeFilter(s.marker),
     pipeline: pipelineOf(s),
     output: s.routerId ?? s.outputs[0],
     final: true,
     disabled: false,
-    description: `Added by the Search Splitter app for one run. Sends its events (${MARKER_FIELD}=${s.marker})${pipelineOf(s) === PASSTHRU ? ' unchanged' : ` through Pipeline ${pipelineOf(s)}`} to ${s.outputs.join(', ')}. Removed or disabled when the run ends.`,
+    description: `Added by the Chunker app for one run. Sends its events (${MARKER_FIELD}=${s.marker})${pipelineOf(s) === PASSTHRU ? ' unchanged' : ` through Pipeline ${pipelineOf(s)}`} to ${s.outputs.join(', ')}. Removed or disabled when the run ends.`,
   };
 }
 
@@ -227,8 +227,8 @@ export function buildRouter(s: StreamSetup): RawConf {
   return {
     id: s.routerId,
     type: 'router',
-    description: `Added by the Search Splitter app for one run: copies its events to ${s.outputs.join(', ')}.`,
-    rules: s.outputs.map((o, i) => ({ filter: 'true', output: o, final: i === s.outputs.length - 1, description: `Search Splitter → ${o}` })),
+    description: `Added by the Chunker app for one run: copies its events to ${s.outputs.join(', ')}.`,
+    rules: s.outputs.map((o, i) => ({ filter: 'true', output: o, final: i === s.outputs.length - 1, description: `Chunker → ${o}` })),
   };
 }
 

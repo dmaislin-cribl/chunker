@@ -27,7 +27,7 @@ export function runDestinations(config: Pick<RunConfig, 'lake' | 'send'>): Cache
 }
 
 /** Route targets for summaries: the app's own Lake Destinations read as their dataset
- * ("Lake dataset fw_replay"), never as search_splitter_lake_fw_replay. */
+ * ("Lake dataset fw_replay"), never as chunker_lake_fw_replay. */
 export function routedText(outputs: string[], plans: Array<{ datasetId: string }> = []): string {
   const ds = (o: string) => plans.find((p) => lakeOutputId(p.datasetId) === o)?.datasetId ?? o.slice(LAKE_OUTPUT_PREFIX.length);
   return outputs.map((o) => (o.startsWith(LAKE_OUTPUT_PREFIX) ? `Lake dataset ${ds(o)}` : o)).join(', ');

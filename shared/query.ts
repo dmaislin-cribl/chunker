@@ -426,7 +426,7 @@ export function alertQuery(run: Pick<Run, 'id' | 'status' | 'config' | 'chunks' 
   const done = leaves.filter((c) => c.status === 'completed').length;
   const failed = leaves.filter((c) => c.status === 'failed').length;
   const fields = [
-    `sourcetype=${kqlString('search_splitter:alert')}`,
+    `sourcetype=${kqlString('chunker:alert')}`,
     `run_id=${kqlString(run.id)}`,
     `run_name=${kqlString(run.config.name)}`,
     `status=${kqlString(run.status)}`,
@@ -434,7 +434,7 @@ export function alertQuery(run: Pick<Run, 'id' | 'status' | 'config' | 'chunks' 
     `chunks=${leaves.length}`,
     `chunks_completed=${done}`,
     `chunks_failed=${failed}`,
-    `message=${kqlString(`Search Splitter run "${run.config.name}" finished ${run.status.replaceAll('_', ' ')}: ${done} of ${leaves.length} chunks completed${failed ? `, ${failed} failed` : ''}.`)}`,
+    `message=${kqlString(`Chunker run "${run.config.name}" finished ${run.status.replaceAll('_', ' ')}: ${done} of ${leaves.length} chunks completed${failed ? `, ${failed} failed` : ''}.`)}`,
   ];
   return `print ${fields.join(', ')} | ${sendClause({ group: target.group, url: target.url, tee: false })}`;
 }

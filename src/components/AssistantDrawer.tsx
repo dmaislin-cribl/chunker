@@ -18,7 +18,7 @@ import { currentUserKey } from '../lib/env';
 import { fmtAgo } from '../lib/format';
 import { friendlyError, ReplyText } from './BillyDrawer';
 
-const APP_ID = window.CRIBL_APP_ID ?? 'search-splitter';
+const APP_ID = window.CRIBL_APP_ID ?? 'chunker';
 /** The longest one message may keep Billy busy, tool steps included. */
 const LOOP_TIMEOUT_MS = 5 * 60_000;
 
@@ -228,7 +228,7 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
           {turns.length === 0 && (
             <div className="stack-md">
               <Text as="p">
-                Billy can use everything in Search Splitter: list and explain runs, their chunks, logs and validation; plan a run, start it or run
+                Billy can use everything in Chunker: list and explain runs, their chunks, logs and validation; plan a run, start it or run
                 one again; pause, resume, resize, retry, re-run chunks or stop it; send a Lake cache and clean up Stream Routes; look at search
                 jobs and their results, run a quick search, cancel a job; read the app&apos;s logs and health, and sum up what happened while you
                 were away; size and create a Lakehouse engine; and create or change schedules and settings. He knows which page you are on. Every

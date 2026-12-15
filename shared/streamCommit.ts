@@ -36,7 +36,7 @@ export function commitTarget(s: StreamSetup, stage: CommitStage): boolean {
 
 export function commitMessage(run: Pick<Run, 'id' | 'config'>, s: StreamSetup, stage: CommitStage): string {
   const what = stage === 'setup' ? `add ${s.shared ? 'the reusable ' : ''}Route ${s.routeId}` : `clean up Route ${s.routeId}`;
-  return `Search Splitter: ${what} for run "${run.config.name}" (${run.id})`.slice(0, 200);
+  return `Chunker: ${what} for run "${run.config.name}" (${run.id})`.slice(0, 200);
 }
 
 /** Reads what a commit would contain. Read-only. */

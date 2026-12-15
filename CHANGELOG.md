@@ -3,6 +3,36 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.57
+
+- **Search Splitter is now Chunker.** The app name, app ID (`chunker`), Help, README, the Tour, Welcome, Billy and the
+  AI skill (`chunker-skill.md`) all say Chunker, and the release file is `chunker-1.3.57.tgz`. A new app ID installs
+  as a separate app, next to Search Splitter: install Chunker, let Search Splitter's runs finish, export its templates
+  and import them into Chunker (the old template files import as they are), then uninstall Search Splitter. New
+  objects in Stream and Search are named `chunker_*`; Cleanup still lists Search Splitter's `search_splitter_*` Routes,
+  Output Routers, Lake Destinations and alert searches, and deletes them when you ask. The GitHub repositories are renamed too: the source is
+  `dmaislin-cribl/chunker` and Import from Git uses `https://github.com/dmaislin-cribl/chunker-app` (GitHub redirects
+  the old `search-splitter` and `search-splitter-app` links).
+- **Parallel searches at a time goes up to what Cribl Search allows.** New run (and **Change parallel searches** on a
+  run, and Billy) read the Usage Groups, Cribl Search's limits and the Leader's CPU count, and the searches running
+  now: *Cribl Search allows 4 searches at a time now (set by dynamic concurrency on a 4-CPU Leader), and it can grow to
+  32 as load allows; 1 is running, so 3 are free.* With **dynamic concurrency** (Cribl's default) the field goes up to
+  its ceiling, a percentage of the Leader's CPUs (800% of 32 CPUs is 256), and warns when a run asks for more than is
+  free now. Percentage Usage Group limits (such as `25%`), which the app used to skip, are now worked out the way
+  Cribl does. The fixed maximum of 20 is gone: Settings' maximum is an app-wide limit up to 1,000 (the default), and
+  20 still applies when Cribl's limits can't be read. Two read-only permissions are new:
+  `GET /m/default_search/system/search-limits` and `GET /system/info`.
+- **Runs page: Run time, start to finish.** The **Search time** card added up every search's time, which counts
+  parallel searches several times over (60 chunks showed 1h 10m for a run that took 32 minutes). It is now **Run
+  time**: how long the runs took by the clock, overlapping runs counted once, with the searches' added-up time and how
+  much running them in parallel saved underneath. Long run names in a card's hint wrap inside the card.
+- **Fixed: "The finish alert could not be sent … (HTTP 400)".** Cribl's app store accepts only letters, digits, `/`,
+  `_`, `.` and `-` in a key, and the alert record from 1.3.55 used `:` and `@`, so on a live Leader every alert was
+  held back. The same rule broke two other things, now fixed too: **Recount for late data** never scheduled its
+  recount (`late~` in the key), and per-user preferences (the Tour, Welcome, Easy or Expert mode) didn't save for
+  user IDs with `@` or `|`. Every key is now checked before it is written, and the test Leader refuses bad keys the
+  way Cribl does.
+
 ## 1.3.56
 
 - **Alert limit you set.** With alert targets picked, New run's Alerts has **Alert limit**: **At most this many alerts**

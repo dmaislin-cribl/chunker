@@ -114,7 +114,7 @@ export function previewPlan(job: Pick<FakeJob, 'query' | 'earliest' | 'latest'>,
     const n = (mem.restoreChecks[key] = (mem.restoreChecks[key] ?? 0) + 1);
     return quick([{ n: n <= 1 ? 0 : events }]);
   }
-  if (/^\s*print\b/.test(q) || /\| export to lake search_splitter_alerts/.test(q)) return { polls: 0, final: 'completed', count: 1 };
+  if (/^\s*print\b/.test(q) || /\| export to lake chunker_alerts/.test(q)) return { polls: 0, final: 'completed', count: 1 };
   if (/^\s*\.show objects/.test(q)) {
     return quick([...q.matchAll(/'([^']+)'|"([^"]+)"/g)].slice(0, 5).map((m) => ({ dataset: m[1] ?? m[2], datasetType: 'cribl_lake', objects: Math.max(1, Math.round(events / 20_000)), bytes: events * 380, largest: 48_000_000, failed: 0 })));
   }
@@ -179,6 +179,10 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
     { id: 'system_notifications', type: 'bulletin_message' },
     { id: 'ops_slack', type: 'slack' },
   ];
+  // Search capacity: a 32-CPU Leader with dynamic concurrency at 800% (up to 256), now at 48.
+  cribl.searchLimits = { maxConcurrentSearches: '50%', dynamicMaxConcurrentSearches: { enabled: true, min: '2', max: '800%', initial: '100%', dynamicCap: 48 } };
+  cribl.leaderCpus = 32;
+  cribl.usageGroups = [{ id: 'system', rules: {} }, { id: 'default', rules: {} }];
   cribl.otherJobs = [
     { id: 'preview_other_1', query: 'dataset="firewall_logs" | summarize count() by action', status: 'completed', user: 'alice', displayUsername: 'alice' },
     { id: 'preview_other_2', query: 'dataset="web_access" | where status >= 500', status: 'running', user: 'bob', displayUsername: 'bob' },
@@ -232,7 +236,7 @@ export function previewRouter(cribl: FakeCribl, providers: Providers, kick: () =
     }
     if (/^\/m\/default_search\/search\/srr\//.test(path)) return json({ items: [{ allowed: true }] });
     if (/^\/ai\//.test(path)) return json({ message: 'Billy isn\'t available in preview mode.' }, 404);
-    if (path === '/system/info') return json({ items: [{ version: 'preview', BUILD: 'preview' }] });
+    if (path === '/system/info') return json({ items: [{ version: 'preview', BUILD: 'preview', cpus: Array.from({ length: cribl.leaderCpus ?? 32 }, () => ({ model: 'preview' })) }] });
     const res = await cribl.fetch(input, init);
     // A new Search dataset can be exported into, like a Lake dataset.
     if (path === '/m/default_search/search/datasets' && method === 'POST' && res.ok) {

@@ -7,12 +7,12 @@ const job = (id: string, created: number, over: Partial<SearchJobInfo> = {}): Se
 describe('appJobs', () => {
   it('keeps jobs tagged with the app id, adds recorded ones, marks missing as expired, newest first', () => {
     const scanned = [
-      job('run1', 50, { appId: 'search-splitter', appOwned: true }),
+      job('run1', 50, { appId: 'chunker', appOwned: true }),
       job('mine', 40),
-      job('est', 30, { appId: 'search-splitter', query: '.show objects' }),
+      job('est', 30, { appId: 'chunker', query: '.show objects' }),
     ];
     const tracked = [{ id: 'old', query: 'q', at: 10 }, { id: 'gone', query: 'g', at: 5 }, { id: 'est', query: 'x', at: 30 }];
-    const out = appJobs(scanned, tracked, [job('old', 10)], 'search-splitter');
+    const out = appJobs(scanned, tracked, [job('old', 10)], 'chunker');
     expect(out.map((j) => j.id)).toEqual(['run1', 'est', 'old', 'gone']);
     expect(out[3]!.status).toBe('expired');
   });
@@ -20,20 +20,20 @@ describe('appJobs', () => {
 
 describe('jobSource', () => {
   it('names where a job came from', () => {
-    expect(jobSource(job('a', 1), 'search-splitter', 'Results tab')).toBe('Results tab');
-    expect(jobSource(job('a', 1, { appOwned: true }), 'search-splitter')).toBe('A run (server-side engine)');
-    expect(jobSource(job('a', 1, { query: 'x | extend sc_run="1"' }), 'search-splitter')).toBe('A run');
-    expect(jobSource(job('a', 1, { appId: 'search-splitter', query: '.show objects' }), 'search-splitter')).toBe('New run estimate');
-    expect(jobSource(job('a', 1, { appId: 'search-splitter' }), 'search-splitter')).toBe('This app');
-    expect(jobSource(job('a', 1), 'search-splitter')).toBe('—');
+    expect(jobSource(job('a', 1), 'chunker', 'Results tab')).toBe('Results tab');
+    expect(jobSource(job('a', 1, { appOwned: true }), 'chunker')).toBe('A run (server-side engine)');
+    expect(jobSource(job('a', 1, { query: 'x | extend sc_run="1"' }), 'chunker')).toBe('A run');
+    expect(jobSource(job('a', 1, { appId: 'chunker', query: '.show objects' }), 'chunker')).toBe('New run estimate');
+    expect(jobSource(job('a', 1, { appId: 'chunker' }), 'chunker')).toBe('This app');
+    expect(jobSource(job('a', 1), 'chunker')).toBe('—');
   });
 });
 
 describe('appIdsOf', () => {
   it('matches the dev id and the bare id', () => {
-    expect(appIdsOf('__dev__search-splitter')).toEqual(['__dev__search-splitter', 'search-splitter']);
-    expect(appIdsOf(undefined)).toEqual(['search-splitter']);
-    expect(appJobs([{ id: 'a', query: '', status: 'completed', appOwned: false, appId: 'search-splitter', raw: {} }], [], [], appIdsOf('__dev__search-splitter'))).toHaveLength(1);
+    expect(appIdsOf('__dev__chunker')).toEqual(['__dev__chunker', 'chunker']);
+    expect(appIdsOf(undefined)).toEqual(['chunker']);
+    expect(appJobs([{ id: 'a', query: '', status: 'completed', appOwned: false, appId: 'chunker', raw: {} }], [], [], appIdsOf('__dev__chunker'))).toHaveLength(1);
   });
 });
 
@@ -45,7 +45,7 @@ describe('jobRuns and jobOwner', () => {
     ] }]);
     expect(m.get('j1')).toEqual({ runId: 'r1', runName: 'FW backfill', owner: 'Ada Lovelace' });
     expect(m.get('j0')?.runId).toBe('r1');
-    const srv = { appOwned: true, status: 'completed', user: 'search-splitter' } as const;
+    const srv = { appOwned: true, status: 'completed', user: 'chunker' } as const;
     expect(jobOwner(srv, m.get('j1'))).toBe('Ada Lovelace');
     expect(jobOwner(srv)).toBe('This app (server-side)');
     expect(jobOwner({ appOwned: false, status: 'completed', displayUser: 'Bob' }, m.get('j1'))).toBe('Bob');

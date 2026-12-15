@@ -76,7 +76,7 @@ export default function StreamTargetPanel({ group, routing, onChange, runId, tar
   const reuse = routing.mode === 'route' && !!routing.reuse;
   const filter = routeFilter(marker);
   const set = (patch: Partial<StreamRouting>) => onChange({ ...routing, ...patch });
-  // The app's own Lake Destinations (search_splitter_lake_*) are managed under Cribl Lake datasets
+  // The app's own Lake Destinations (chunker_lake_*) are managed under Cribl Lake datasets
   // below, by dataset name, so they never show here as a second, oddly named way to pick the same thing.
   const isAppLake = (id: string) => id.startsWith(LAKE_OUTPUT_PREFIX);
   const outputItems = (info?.outputs ?? []).filter((o) => !isAppLake(o.id)).map((o) => ({ id: o.id, label: o.id, description: o.type === 'cribl_search_engine' ? 'cribl_search_engine (Lakehouse)' : o.format ? `${o.type}, writes ${OBJECT_FORMAT_LABEL[o.format]}` : o.type }));

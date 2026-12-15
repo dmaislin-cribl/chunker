@@ -73,6 +73,8 @@ import type { RunSummary } from '../../shared/types';
 import type { Schedule } from '../../shared/schedules';
 import { DEFAULT_TAG_FIELD, suggestTags } from '../../shared/tags';
 import { capacityOf } from '../../shared/stagger';
+import { capacityText, concurrencyMax, FALLBACK_MAX, overCapacityText } from '../../shared/searchCapacity';
+import { appMemberIds, useSearchCapacity } from '../lib/useSearchCapacity';
 import { effectiveResultsLimit, groupFor, type UsageGroup } from '../../shared/usageGroups';
 import BillyDrawer from '../components/BillyDrawer';
 import { CollectSourcePanel, CollectTargetPanel, DEFAULT_COLLECT } from '../components/newrun/CollectPanel';
@@ -420,8 +422,11 @@ export default function NewRunPage() {
 
   // The row limit follows the results limit chunks really run under, until you set it yourself.
   // Concurrent-search limit from the Usage Group, when it is a plain count (shared/stagger.ts).
-  const searchCap = useMemo(() => (usageGroups ? capacityOf(usageGroups, [window.CRIBL_APP_ID ?? 'search-splitter']) : undefined), [usageGroups]);
-  const usageLimit = usageGroups ? effectiveResultsLimit(usageGroups, groupFor(usageGroups, [window.CRIBL_APP_ID ?? 'search-splitter'])).effective : undefined;
+  // What Cribl Search allows (Usage Groups, dynamic concurrency, CPUs) and what is free now.
+  const capacity = useSearchCapacity();
+  const searchCap = useMemo(() => capacity?.now ?? (usageGroups ? capacityOf(usageGroups, appMemberIds()) : undefined), [capacity, usageGroups]);
+  const concurrencyCeiling = concurrencyMax(settings.maxConcurrency, capacity ?? undefined);
+  const usageLimit = usageGroups ? effectiveResultsLimit(usageGroups, groupFor(usageGroups, appMemberIds())).effective : undefined;
   useEffect(() => {
     if (rowLimitTouched) return;
     const n = maxResults ?? usageLimit;
@@ -862,7 +867,8 @@ export default function NewRunPage() {
       latest,
       rowLimit,
       maxChunks: settings.maxChunks,
-      maxConcurrency: settings.maxConcurrency,
+      // Suggest no more than Cribl Search allows now.
+      maxConcurrency: Math.min(concurrencyCeiling, searchCap ?? FALLBACK_MAX),
       estimatedEvents: est?.events,
       rowBound: rowLimitApplies({ delivery, export: delivery === 'export' ? { kind: exportKind, datasetId: '', tag: false, tee: exportTee } : undefined }),
       peakFactor: est?.peak,
@@ -874,7 +880,7 @@ export default function NewRunPage() {
       ...(httpSource && sourceLimit > 0 ? { sourceLimit } : {}),
       partitionSeconds: srcAdvice?.coarse ? (srcAdvice.layout ? partitionSeconds(srcAdvice.layout.timeUnit) : 86_400) : undefined,
     };
-  }, [earliest, latest, rowLimit, settings.maxChunks, settings.maxConcurrency, estimate, delivery, exportKind, exportTee, writes, timeoutMin, srcAdvice, httpSource, sourceLimit]);
+  }, [earliest, latest, rowLimit, settings.maxChunks, concurrencyCeiling, searchCap, estimate, delivery, exportKind, exportTee, writes, timeoutMin, srcAdvice, httpSource, sourceLimit]);
   const presets = useMemo(() => (sizingInput ? chunkPresets(sizingInput) : []), [sizingInput]);
   const suggestion = useMemo(
     () => presets.find((p) => p.id === preset)?.suggestion ?? presets.find((p) => p.id === 'balanced')?.suggestion ?? (sizingInput ? suggestChunking(sizingInput) : undefined),
@@ -1520,13 +1526,15 @@ export default function NewRunPage() {
             <NumberField
               label="Parallel searches at a time"
               min={1}
-              max={settings.maxConcurrency}
+              max={concurrencyCeiling}
               value={concurrency}
-              onChange={(v) => { const n = Number.isFinite(v) ? v : 1; if (n !== concurrency) manualSize(); setConcurrency(n); }}
-              appearance={searchCap !== undefined && concurrency > searchCap ? 'warning' : 'default'}
-              helperText={searchCap !== undefined && concurrency > searchCap
-                ? `Your Usage Group allows ${searchCap} searches at a time, so Cribl queues or refuses the rest and the run slows down to match. ${searchCap} or fewer is better.`
-                : `Up to ${settings.maxConcurrency}${searchCap !== undefined ? ` (your Usage Group allows ${searchCap} searches at a time)` : ''}. Lower this if Cribl Search throttles new searches.`}
+              onChange={(v) => { const n = Number.isFinite(v) ? Math.min(concurrencyCeiling, v) : 1; if (n !== concurrency) manualSize(); setConcurrency(n); }}
+              appearance={capacity && overCapacityText(concurrency, capacity) ? 'warning' : 'default'}
+              helperText={capacity
+                ? `Up to ${fmtNum(concurrencyCeiling)}. ${capacityText(capacity)}${overCapacityText(concurrency, capacity) ? ` ${overCapacityText(concurrency, capacity)}` : ''}`
+                : searchCap !== undefined && concurrency > searchCap
+                  ? `Your Usage Group allows ${searchCap} searches at a time, so Cribl queues or refuses the rest and the run slows down to match. ${searchCap} or fewer is better.`
+                  : `Up to ${fmtNum(concurrencyCeiling)}${capacity === null ? " (the app could not read Cribl Search's limits)" : ''}. Lower this if Cribl Search throttles new searches.`}
             />
             <StartOptions
               value={startChoice}
@@ -1539,8 +1547,9 @@ export default function NewRunPage() {
               refreshing={summariesBusy}
               outside={outside}
               usageGroups={usageGroups}
-              memberIds={[window.CRIBL_APP_ID ?? 'search-splitter']}
-              settingsMax={settings.maxConcurrency}
+              memberIds={appMemberIds()}
+              limit={searchCap}
+              settingsMax={concurrencyCeiling}
             />
     </>
   );

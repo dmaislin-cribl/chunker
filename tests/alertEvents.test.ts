@@ -76,7 +76,7 @@ describe('Lake cache: two notifications', () => {
     const first = t.alertEventsWritten();
     expect(first).toHaveLength(1);
     expect(first[0]).toMatch(/status="cache_ready"/);
-    expect(first[0]).toMatch(/cache ready, [0-9,]+ events. Choose Deliver in Search Splitter/);
+    expect(first[0]).toMatch(/cache ready, [0-9,]+ events. Choose Deliver in Chunker/);
 
     await t.store.queueCommand({ id: 'k1', runId: 'r1', type: 'send', at: t.now() });
     const done = await t.until((r) => r.status === 'completed' && !!r.alerted);
@@ -98,8 +98,8 @@ describe('Lake cache: two notifications', () => {
 describe('Lake datasets in route summaries', () => {
   it('shows the app Lake Destination as its dataset', async () => {
     const { routedText } = await import('../shared/deliver.ts');
-    expect(routedText(['devnull', 'search_splitter_lake_fw_replay'], [{ datasetId: 'fw_replay' }])).toBe('devnull, Lake dataset fw_replay');
-    expect(routedText(['search_splitter_lake_web_1'], [{ datasetId: 'web-1' }])).toBe('Lake dataset web-1');
+    expect(routedText(['devnull', 'chunker_lake_fw_replay'], [{ datasetId: 'fw_replay' }])).toBe('devnull, Lake dataset fw_replay');
+    expect(routedText(['chunker_lake_web_1'], [{ datasetId: 'web-1' }])).toBe('Lake dataset web-1');
   });
 });
 
@@ -116,8 +116,8 @@ describe('System Messages at each stage', () => {
     await t.until((r) => r.status === 'waiting_to_send' && !!r.stageMessages?.includes('ready'));
     await t.store.queueCommand({ id: 'k1', runId: 'r1', type: 'send', at: t.now() });
     await t.until((r) => r.status === 'completed' && !!r.stageMessages?.includes('completed'));
-    expect(posted.map((m) => m.title)).toEqual(['Search Splitter: started', 'Search Splitter: ready to deliver', 'Search Splitter: delivering', 'Search Splitter: finished']);
-    expect(posted[1].text).toMatch(/^".+": cache ready, [\d,]+ events\. Choose Deliver in Search Splitter\.$/);
+    expect(posted.map((m) => m.title)).toEqual(['Chunker: started', 'Chunker: ready to deliver', 'Chunker: delivering', 'Chunker: finished']);
+    expect(posted[1].text).toMatch(/^".+": cache ready, [\d,]+ events\. Choose Deliver in Chunker\.$/);
     for (const m of posted) expect(m.text.length).toBeLessThan(110);
     expect(new Set(posted.map((m) => m.id)).size).toBe(posted.length);
   });

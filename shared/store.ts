@@ -42,6 +42,15 @@ import {
 export const ALERT_LEDGER_PREFIX = 'alertsent/';
 /** The engine couldn't save a run: `runerr/<runId>` = {count, first, at, message} (shared/driver.ts). */
 export const SAVE_ERROR_PREFIX = 'runerr/';
+/** The characters Cribl's App Platform KV store accepts in a key (anything else answers HTTP 400). */
+export const KV_KEY = /^[A-Za-z0-9/_.-]+$/;
+/** `s` with every character a KV key can't hold replaced by `_`. */
+export const kvSafe = (s: string): string => s.replace(/[^A-Za-z0-9/_.-]/g, '_');
+/** Throws before the request when Cribl would refuse the key, naming it. */
+export function assertKvKey(key: string): void {
+  if (!KV_KEY.test(key)) throw new Error(`"${key}" is not a valid app store key: Cribl allows only letters, digits, / _ . and -.`);
+}
+
 export class KvStore {
   private readonly fetchFn: FetchFn;
   private readonly base: string;
@@ -54,6 +63,7 @@ export class KvStore {
   }
 
   private url(key: string): string {
+    assertKvKey(key);
     return `${this.base}/kvstore/${key.split('/').map(encodeURIComponent).join('/')}`;
   }
 
@@ -191,7 +201,8 @@ function streamHoldOf(run: Run): Pick<RunSummary, 'streamHold' | 'streamCleanup'
  * Wake-up markers share the schedules' `schedules/next/<id>/<epoch>` keys, so the backend's one
  * list call per tick finds them; this prefix (never a schedule id) tells them apart.
  */
-export const LATE_WAKE_PREFIX = 'late~';
+/** `.` because schedule ids are base36 and KV keys refuse `~` (1.3.57; `late~` never saved on a live Leader). */
+export const LATE_WAKE_PREFIX = 'late.';
 export const lateWakeId = (runId: string): string => `${LATE_WAKE_PREFIX}${runId}`;
 
 export function needsEngine(run: Run): boolean {
@@ -231,7 +242,13 @@ export interface TrackedJob {
   latest?: number | string;
 }
 
-/** Preferences kept per Cribl user, under prefs/<user id>. */
+/** A user's prefs key: `prefs/<user id>`, or `prefsx/<hex of the id>` when the id has a character a
+ * KV key can't hold (`@` in an email, `|` in an SSO id). Hex is unambiguous, so no two users share one. */
+export function prefsKey(user: string): string {
+  return KV_KEY.test(user) ? `prefs/${user}` : `prefsx/${[...new TextEncoder().encode(user)].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Preferences kept per Cribl user, under prefsKey(user). */
 export interface UserPrefs {
   /** Older builds: the user chose "Don't show this again" on the tour (no longer read). */
   tourDismissed?: boolean;
@@ -304,7 +321,7 @@ export class RunStore {
     const now = Date.now();
     const hit = this.prefsRead.get(user);
     if (hit && now - hit.at < RunStore.PREFS_TTL_MS) return hit.value.then((p) => structuredClone(p));
-    const value = this.kv.get<UserPrefs>(`prefs/${user}`).then((p) => p ?? {});
+    const value = this.kv.get<UserPrefs>(prefsKey(user)).then((p) => p ?? {});
     const read = { at: now, value };
     this.prefsRead.set(user, read);
     value.catch(() => { if (this.prefsRead.get(user) === read) this.prefsRead.delete(user); });
@@ -313,7 +330,7 @@ export class RunStore {
 
   async saveUserPrefs(user: string, prefs: UserPrefs): Promise<void> {
     this.prefsRead.delete(user);
-    await this.kv.put(`prefs/${user}`, prefs);
+    await this.kv.put(prefsKey(user), prefs);
     this.prefsRead.set(user, { at: Date.now(), value: Promise.resolve(structuredClone(prefs)) });
   }
 
@@ -441,16 +458,16 @@ export class RunStore {
 
   /**
    * The alert ledger, kept apart from the run so it holds even when the run can't be saved:
-   * `alertsent/<runId>/<key>@<ms>`, written before an alert is sent. One list and one write.
+   * `alertsent/<runId>/<key>/<ms>` (`:` in the key becomes `_`: KV keys allow only KV_KEY characters), written before an alert is sent. One list and one write.
    */
   async claimAlert(runId: string, key: string, at: number, max: number, windowMs = 3_600_000): Promise<'new' | 'seen' | 'cap'> {
     const prefix = `${ALERT_LEDGER_PREFIX}${runId}/`;
     const keys = await this.kv.keys(prefix);
-    const safe = key.replace(/[^\w:.-]/g, '_');
-    if (keys.some((k) => k.slice(prefix.length).replace(/@\d+$/, '') === safe)) return 'seen';
-    const recent = keys.filter((k) => at - Number(k.match(/@(\d+)$/)?.[1] ?? 0) < windowMs).length;
+    const safe = kvSafe(key);
+    if (keys.some((k) => k.slice(prefix.length).replace(/\/\d+$/, '') === safe)) return 'seen';
+    const recent = keys.filter((k) => at - Number(k.match(/\/(\d+)$/)?.[1] ?? 0) < windowMs).length;
     if (recent >= max) return 'cap';
-    await this.kv.put(`${prefix}${safe}@${at}`, { at });
+    await this.kv.put(`${prefix}${safe}/${at}`, { at });
     return 'new';
   }
 

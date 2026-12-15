@@ -14,5 +14,5 @@ export const CALL_BUDGET_PER_TICK = 25;
 export const TICK_WORK_MS = 50_000;
 export const LEASE_TTL_MS = 90_000;
 
-export const APP_ID = 'search-splitter';
+export const APP_ID = 'chunker';
 export const ENGINE_VERSION = 2;

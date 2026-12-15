@@ -57,17 +57,17 @@ describe('stream routing: pure planning', () => {
   });
 
   it('offers real Destinations only (not the default alias, routers or our own)', () => {
-    expect(pickableOutputs([{ id: 'default', type: 'default' }, { id: 'r', type: 'router' }, { id: 'search_splitter_x', type: 'router' }, { id: 'devnull', type: 'devnull' }, { id: 'hec', type: 'splunk_hec' }]).map((o) => o.id)).toEqual(['devnull', 'hec']);
+    expect(pickableOutputs([{ id: 'default', type: 'default' }, { id: 'r', type: 'router' }, { id: 'chunker_x', type: 'router' }, { id: 'devnull', type: 'devnull' }, { id: 'hec', type: 'splunk_hec' }]).map((o) => o.id)).toEqual(['devnull', 'hec']);
   });
 
   it('one Destination: a passthru Route straight to it; several: through one Output Router', () => {
     const [one] = plannedSetups('r1', config(direct(routing())));
-    expect(one).toMatchObject({ key: 'send', routeId: 'search_splitter_r1_send', marker: 'r1_send', routerId: undefined });
+    expect(one).toMatchObject({ key: 'send', routeId: 'chunker_r1_send', marker: 'r1_send', routerId: undefined });
     expect(buildRoute(one, 'x')).toMatchObject({ pipeline: 'passthru', output: 'splunk_hec', final: true, filter: "__inputId=='cribl_http:in_cribl_http' && sc_route=='r1_send'" });
     const [many] = plannedSetups('r1', config(direct(routing({ outputs: ['splunk_hec', 's3_archive', 'devnull'] }))));
-    expect(buildRoute(many, 'x').output).toBe('search_splitter_r1_send');
+    expect(buildRoute(many, 'x').output).toBe('chunker_r1_send');
     const router = buildRouter(many);
-    expect(router).toMatchObject({ type: 'router', id: 'search_splitter_r1_send' });
+    expect(router).toMatchObject({ type: 'router', id: 'chunker_r1_send' });
     expect((router.rules as Array<{ output: string; final: boolean }>).map((r) => [r.output, r.final])).toEqual([['splunk_hec', false], ['s3_archive', false], ['devnull', true]]);
   });
 
@@ -81,7 +81,7 @@ describe('stream routing: pure planning', () => {
   it('adds the Route at the top and leaves every other route, group and comment as it was', () => {
     const t = newStreamGroup().routes;
     const before = JSON.stringify(t);
-    const route = { id: 'search_splitter_r1_send', name: 'x' };
+    const route = { id: 'chunker_r1_send', name: 'x' };
     const next = withRoute(t, route);
     expect(next.routes[0]).toBe(route);
     expect(JSON.stringify({ ...next, routes: next.routes.slice(1) })).toBe(before);
@@ -113,10 +113,10 @@ describe('stream routing: pure planning', () => {
     expect(planStreamChanges([s], () => ({ mode: 'route', outputs: ['a', 'b'], cleanup: 'disable' }))).toEqual([{
       key: 'send',
       group: 'default',
-      route: { id: 'search_splitter_r1_send', to: 'search_splitter_r1_send', pipeline: 'passthru', filter: "__inputId=='cribl_http:in_cribl_http' && sc_route=='r1_send'", reusable: false },
-      router: { id: 'search_splitter_r1_send', outputs: ['a', 'b'] },
+      route: { id: 'chunker_r1_send', to: 'chunker_r1_send', pipeline: 'passthru', filter: "__inputId=='cribl_http:in_cribl_http' && sc_route=='r1_send'", reusable: false },
+      router: { id: 'chunker_r1_send', outputs: ['a', 'b'] },
       createDatasets: [{ id: 'web', retentionDays: 7 }],
-      lakeDestinations: [{ id: 'search_splitter_lake_web', dataset: 'web' }],
+      lakeDestinations: [{ id: 'chunker_lake_web', dataset: 'web' }],
       enableSource: false,
       commitFiles: ['groups/default/local/cribl/pipelines/route.yml', 'groups/default/local/cribl/outputs.yml'],
       afterRun: 'disabled',
@@ -126,8 +126,8 @@ describe('stream routing: pure planning', () => {
   it('summarizes exactly what changes, for the Start confirmation', () => {
     const setups = plannedSetups('r1', config(direct(routing({ outputs: ['a', 'b'] }))));
     const lines = routingSummary(setups, () => ({ mode: 'route', outputs: ['a', 'b'], cleanup: 'remove', enableSource: true }));
-    expect(lines.join('\n')).toMatch(/Route search_splitter_r1_send/);
-    expect(lines.join('\n')).toMatch(/Adds Output Router search_splitter_r1_send, copying every event to a, b/);
+    expect(lines.join('\n')).toMatch(/Route chunker_r1_send/);
+    expect(lines.join('\n')).toMatch(/Adds Output Router chunker_r1_send, copying every event to a, b/);
     expect(lines.join('\n')).toMatch(/on hold until pipelines\/route.yml, outputs.yml, inputs.yml in default are committed and deployed: Review, commit and deploy on the run page/);
     expect(lines.join('\n')).toMatch(/Turns on the Cribl HTTP Source in_cribl_http/);
     expect(lines.join('\n')).toMatch(/When the run ends, the app removes what it added \(the Route, the Output Router\); commit and deploy default again/);
@@ -141,9 +141,9 @@ describe('stream routing: engine', () => {
     await t.store.saveRun(t.run);
     let r = await t.drive();
     expect(r!.streamSetup![0]).toMatchObject({ state: 'pending', awaiting: 'commit', commitFiles: ['groups/default/local/cribl/pipelines/route.yml', 'groups/default/local/cribl/outputs.yml'] });
-    expect(r!.log.some((l) => l.level === 'warn' && /^On hold: added Route search_splitter_r1_send .*commit pipelines\/route.yml, outputs.yml in Worker Group default and deploy it/.test(l.message))).toBe(true);
-    expect(t.g.routes.routes[0]).toMatchObject({ id: 'search_splitter_r1_send', output: 'search_splitter_r1_send', pipeline: 'passthru' });
-    expect(t.g.outputs.get('search_splitter_r1_send')).toMatchObject({ type: 'router' });
+    expect(r!.log.some((l) => l.level === 'warn' && /^On hold: added Route chunker_r1_send .*commit pipelines\/route.yml, outputs.yml in Worker Group default and deploy it/.test(l.message))).toBe(true);
+    expect(t.g.routes.routes[0]).toMatchObject({ id: 'chunker_r1_send', output: 'chunker_r1_send', pipeline: 'passthru' });
+    expect(t.g.outputs.get('chunker_r1_send')).toMatchObject({ type: 'router' });
     expect(t.g.commits).toHaveLength(0);
     expect(t.g.deploys).toHaveLength(0);
     // Still on hold 30 s later: nothing committed, no chunk started.
@@ -163,9 +163,9 @@ describe('stream routing: engine', () => {
     const done = await t.until((x) => x.status !== 'running');
     expect(done.status).toBe('completed');
     expect(done.streamSetup![0]).toMatchObject({ cleanup: 'completed', written: false, cleanupUncommitted: true, commitFiles: ['groups/default/local/cribl/pipelines/route.yml', 'groups/default/local/cribl/outputs.yml'] });
-    expect(done.log.some((l) => /^Removed Route search_splitter_r1_send, Output Router search_splitter_r1_send in Worker Group default\. To finish, commit pipelines\/route.yml, outputs.yml/.test(l.message))).toBe(true);
+    expect(done.log.some((l) => /^Removed Route chunker_r1_send, Output Router chunker_r1_send in Worker Group default\. To finish, commit pipelines\/route.yml, outputs.yml/.test(l.message))).toBe(true);
     expect(t.g.routes.routes.map((x) => x.id)).toEqual(['r_fw', 'default']);
-    expect(t.g.outputs.has('search_splitter_r1_send')).toBe(false);
+    expect(t.g.outputs.has('chunker_r1_send')).toBe(false);
     expect(t.g.commits).toHaveLength(1);
     // It keeps checking for the commit and deploy that make the cleanup live.
     expect(needsEngine(done)).toBe(true);
@@ -180,7 +180,7 @@ describe('stream routing: engine', () => {
     const live = (await t.drive())!;
     expect(live.streamSetup![0]).toMatchObject({ cleanup: 'completed', cleanupLiveAt: expect.any(Number) });
     expect(live.streamSetup![0].cleanupUncommitted).toBeUndefined();
-    expect(live.log.at(-1)!.message).toMatch(/^Cleanup is live in Stream: Route search_splitter_r1_send, Output Router search_splitter_r1_send are gone in Worker Group default \(version \w{7}\)\.$/);
+    expect(live.log.at(-1)!.message).toMatch(/^Cleanup is live in Stream: Route chunker_r1_send, Output Router chunker_r1_send are gone in Worker Group default \(version \w{7}\)\.$/);
     expect(needsEngine(live)).toBe(false);
   });
 
@@ -279,7 +279,7 @@ describe('stream routing: engine', () => {
     expect(r!.streamSetup![0]).toMatchObject({ state: 'pending', awaiting: 'commit' });
     expect(r!.log.some((l) => l.level === 'warn' && /pipelines\/route.yml in Worker Group default already has someone else's uncommitted edits/.test(l.message))).toBe(true);
     expect(t.g.commits).toHaveLength(0);
-    expect(t.g.routes.routes[0].id).toBe('search_splitter_r1_send');
+    expect(t.g.routes.routes[0].id).toBe('chunker_r1_send');
   });
 
   it('a missing Destination fails before anything is written', async () => {
@@ -300,7 +300,7 @@ describe('stream routing: engine', () => {
     expect(r!.log.some((l) => /Trying again/.test(l.message))).toBe(true);
     expect(r!.streamSetup![0].error).toMatch(/^Trying again \(attempt 2\)/);
     r = await t.until((x) => x.streamSetup![0].state === 'ready', 30_000, 20);
-    expect(t.g.routes.routes.filter((x) => x.id === 'search_splitter_r1_send')).toHaveLength(1);
+    expect(t.g.routes.routes.filter((x) => x.id === 'chunker_r1_send')).toHaveLength(1);
     expect(r.streamSetup![0].error).toBeUndefined();
   });
 
@@ -308,14 +308,14 @@ describe('stream routing: engine', () => {
     const d = setup(direct(routing({ cleanup: 'disable', outputs: ['splunk_hec', 'devnull'] })));
     await d.store.saveRun(d.run);
     const done = await d.until((r) => r.status !== 'running');
-    expect(d.g.routes.routes[0]).toMatchObject({ id: 'search_splitter_r1_send', disabled: true });
+    expect(d.g.routes.routes[0]).toMatchObject({ id: 'chunker_r1_send', disabled: true });
     expect(done.streamSetup![0].cleanup).toBe('completed');
 
     const k = setup(direct(routing({ cleanup: 'keep' })));
     await k.store.saveRun(k.run);
     const kept = await k.until((r) => r.status !== 'running');
     expect(kept.streamSetup![0].cleanup).toBe('skipped');
-    expect(k.g.routes.routes[0]).toMatchObject({ id: 'search_splitter_r1_send' });
+    expect(k.g.routes.routes[0]).toMatchObject({ id: 'chunker_r1_send' });
     expect(k.g.routes.routes[0].disabled).toBeFalsy();
     // Clean up now removes a kept Route.
     const after = await applyCommand(kept, { id: 'c1', runId: 'r1', type: 'cleanupStream', at: 1, cleanupMode: 'remove' }, { api: k.api, now: k.now, engine: 'backend' });
@@ -341,7 +341,7 @@ describe('stream routing: engine', () => {
     const cleaned = await t.until((r) => r.streamSetup![0].cleanup === 'completed');
     expect(cleaned.status).toBe('completed');
     expect(cleaned.streamSetup![0].cleanupUncommitted).toBe(true);
-    expect(t.g.routes.routes.some((r) => r.id === 'search_splitter_r1_send')).toBe(false);
+    expect(t.g.routes.routes.some((r) => r.id === 'chunker_r1_send')).toBe(false);
   });
 
   it('a stopped run removes its Route too, and Retry sets it up again', async () => {
@@ -353,14 +353,14 @@ describe('stream routing: engine', () => {
     await t.store.saveRun(stopped, { wasActive: true });
     const done = await t.until((r) => r.streamSetup![0].cleanup === 'completed');
     expect(done.status).toBe('canceled');
-    expect(t.g.routes.routes.some((r) => r.id === 'search_splitter_r1_send')).toBe(false);
+    expect(t.g.routes.routes.some((r) => r.id === 'chunker_r1_send')).toBe(false);
     const retried = await applyCommand(done, { id: 'rt', runId: 'r1', type: 'retry', at: t.now() + 2 }, { api: t.api, now: t.now, engine: 'backend' });
     expect(retried.streamSetup![0]).toMatchObject({ state: 'pending', cleanup: 'pending' });
     await t.store.saveRun(retried, { wasActive: false });
     t.cribl.planner = () => ({ polls: 0, final: 'completed', count: 3 });
     const again = await t.until((r) => r.streamSetup![0].state === 'ready');
     expect(again.status).toBe('running');
-    expect(t.g.routes.routes[0].id).toBe('search_splitter_r1_send');
+    expect(t.g.routes.routes[0].id).toBe('chunker_r1_send');
   });
 
   it('Lake cache: each routed Stream destination gets its own Route and marker', async () => {
@@ -378,7 +378,7 @@ describe('stream routing: engine', () => {
     await t.store.saveRun(t.run);
     const r = await t.drive();
     expect(r!.streamSetup!.every((s) => s.state === 'pending' && s.awaiting === 'commit')).toBe(true);
-    expect(t.g.routes.routes.slice(0, 2).map((x) => x.id).sort()).toEqual(['search_splitter_r1_d1', 'search_splitter_r1_d2']);
+    expect(t.g.routes.routes.slice(0, 2).map((x) => x.id).sort()).toEqual(['chunker_r1_d1', 'chunker_r1_d2']);
   });
 });
 
@@ -401,7 +401,7 @@ describe('stream routing: reusable Route', () => {
     const [b] = plannedSetups('r9', config(direct(reuse({ outputs: ['s3_archive', 'splunk_hec'] }))));
     expect(a).toMatchObject({ shared: true, marker: b.marker, routeId: b.routeId, outputs: ['s3_archive', 'splunk_hec'] });
     expect(a.marker).toBe(sharedRouteKey('default', ['splunk_hec', 's3_archive']));
-    expect(a.routeId).toBe(`search_splitter_${a.marker}`);
+    expect(a.routeId).toBe(`chunker_${a.marker}`);
     const [other] = plannedSetups('r1', config(direct(reuse({ outputs: ['splunk_hec'] }))));
     expect(other.marker).not.toBe(a.marker);
     const [prod] = plannedSetups('r1', config(direct(reuse(), 'prod')));
@@ -541,77 +541,77 @@ describe('stream routing: the user commits and deploys', () => {
     const done = await t.until((r) => r.streamSetup![0].cleanup === 'completed', 5_000, 30, false);
     expect(done.status).toBe('canceled');
     expect(done.streamSetup![0].cleanupUncommitted).toBe(true);
-    expect(t.g.routes.routes.some((r) => r.id === 'search_splitter_r1_send')).toBe(false);
+    expect(t.g.routes.routes.some((r) => r.id === 'chunker_r1_send')).toBe(false);
     expect(t.g.commits).toHaveLength(0);
   });
 });
 
 describe('stream routing: Cribl Lake Destinations', () => {
   it('creates the Lake dataset and a Cribl Lake Destination, routes there, and removes the Destination after the run', async () => {
-    const r = routing({ outputs: ['splunk_hec', 'search_splitter_lake_fw_replay'], lakeOutputs: [{ datasetId: 'fw_replay', create: { retentionDays: 14 } }] });
+    const r = routing({ outputs: ['splunk_hec', 'chunker_lake_fw_replay'], lakeOutputs: [{ datasetId: 'fw_replay', create: { retentionDays: 14 } }] });
     const t = setup(direct(r));
     expect(t.run.streamSetup![0].lakeOutputs).toEqual([{ datasetId: 'fw_replay', create: { retentionDays: 14 } }]);
     await t.store.saveRun(t.run);
     const first = await t.drive();
-    expect(first!.streamSetup![0]).toMatchObject({ state: 'pending', awaiting: 'commit', createdDatasets: ['fw_replay'], createdOutputs: ['search_splitter_lake_fw_replay'] });
+    expect(first!.streamSetup![0]).toMatchObject({ state: 'pending', awaiting: 'commit', createdDatasets: ['fw_replay'], createdOutputs: ['chunker_lake_fw_replay'] });
     expect(first!.streamSetup![0].commitFiles).toEqual(['groups/default/local/cribl/pipelines/route.yml', 'groups/default/local/cribl/outputs.yml']);
     expect(t.cribl.datasets.has('fw_replay')).toBe(true);
-    expect(t.g.outputs.get('search_splitter_lake_fw_replay')).toMatchObject({ type: 'cribl_lake', destPath: 'fw_replay', storageLocationId: 'cribl_lake' });
-    const router = t.g.outputs.get('search_splitter_r1_send')!;
-    expect((router.rules as Array<{ output: string }>).map((x) => x.output)).toEqual(['splunk_hec', 'search_splitter_lake_fw_replay']);
+    expect(t.g.outputs.get('chunker_lake_fw_replay')).toMatchObject({ type: 'cribl_lake', destPath: 'fw_replay', storageLocationId: 'cribl_lake' });
+    const router = t.g.outputs.get('chunker_r1_send')!;
+    expect((router.rules as Array<{ output: string }>).map((x) => x.output)).toEqual(['splunk_hec', 'chunker_lake_fw_replay']);
     const ended = await t.until((x) => x.status !== 'running');
     // Stream still holds staged files for the Lake Destination: cleanup waits for the Lake arrival check.
     expect(ended.arrivalCheck?.state).toBe('pending');
     expect(ended.streamSetup![0].cleanup).toBe('pending');
-    expect(t.g.outputs.has('search_splitter_lake_fw_replay')).toBe(true);
+    expect(t.g.outputs.has('chunker_lake_fw_replay')).toBe(true);
     const done = await t.until((x) => x.streamSetup![0].cleanup === 'completed', 30_000);
     expect(done.arrivalCheck?.state).toBe('completed');
-    expect(done.streamSetup![0]).toMatchObject({ cleanup: 'completed', removedOutputs: ['search_splitter_lake_fw_replay'], cleanupUncommitted: true });
-    expect(t.g.outputs.has('search_splitter_r1_send')).toBe(false);
-    expect(t.g.outputs.has('search_splitter_lake_fw_replay')).toBe(false);
+    expect(done.streamSetup![0]).toMatchObject({ cleanup: 'completed', removedOutputs: ['chunker_lake_fw_replay'], cleanupUncommitted: true });
+    expect(t.g.outputs.has('chunker_r1_send')).toBe(false);
+    expect(t.g.outputs.has('chunker_lake_fw_replay')).toBe(false);
     expect(t.cribl.datasets.has('fw_replay')).toBe(true); // the dataset and its events stay
-    expect(done.log.some((l) => /Cribl Lake Destination search_splitter_lake_fw_replay[^]*The Lake dataset fw_replay and its events stay in Lake/.test(l.message))).toBe(true);
+    expect(done.log.some((l) => /Cribl Lake Destination chunker_lake_fw_replay[^]*The Lake dataset fw_replay and its events stay in Lake/.test(l.message))).toBe(true);
   });
 
   it('keeps a Lake Destination it created when another Route still sends to it', async () => {
-    const r = routing({ outputs: ['search_splitter_lake_web'], lakeOutputs: [{ datasetId: 'web' }] });
+    const r = routing({ outputs: ['chunker_lake_web'], lakeOutputs: [{ datasetId: 'web' }] });
     const t = setup(direct(r));
     await t.store.saveRun(t.run);
     await t.until((x) => x.streamSetup![0].state === 'ready');
-    t.g.routes = { ...t.g.routes, routes: [...t.g.routes.routes, { id: 'human_lake', filter: 'true', output: 'search_splitter_lake_web' }] };
+    t.g.routes = { ...t.g.routes, routes: [...t.g.routes.routes, { id: 'human_lake', filter: 'true', output: 'chunker_lake_web' }] };
     const done = await t.until((x) => x.status !== 'running' && x.streamSetup![0].cleanup !== 'pending', 30_000);
     expect(done.streamSetup![0].removedOutputs).toBeUndefined();
-    expect(t.g.outputs.has('search_splitter_lake_web')).toBe(true);
-    expect(done.log.some((l) => /Kept search_splitter_lake_web: another Route or Output Router still sends to it/.test(l.message))).toBe(true);
+    expect(t.g.outputs.has('chunker_lake_web')).toBe(true);
+    expect(done.log.some((l) => /Kept chunker_lake_web: another Route or Output Router still sends to it/.test(l.message))).toBe(true);
   });
 
   it('one Lake dataset alone: the Route points straight at its Destination; an existing one is reused and stays', async () => {
-    const r = routing({ outputs: ['search_splitter_lake_web'], lakeOutputs: [{ datasetId: 'web' }] });
+    const r = routing({ outputs: ['chunker_lake_web'], lakeOutputs: [{ datasetId: 'web' }] });
     const t = setup(direct(r));
-    t.g.outputs.set('search_splitter_lake_web', { id: 'search_splitter_lake_web', type: 'cribl_lake', destPath: 'web' });
+    t.g.outputs.set('chunker_lake_web', { id: 'chunker_lake_web', type: 'cribl_lake', destPath: 'web' });
     await t.store.saveRun(t.run);
     const first = await t.drive();
     expect(first!.streamSetup![0].createdOutputs).toBeUndefined();
-    expect(t.g.routes.routes[0]).toMatchObject({ output: 'search_splitter_lake_web' });
+    expect(t.g.routes.routes[0]).toMatchObject({ output: 'chunker_lake_web' });
     expect(first!.streamSetup![0].commitFiles).toEqual(['groups/default/local/cribl/pipelines/route.yml']);
     await t.until((x) => x.status !== 'running');
-    expect(t.g.outputs.has('search_splitter_lake_web')).toBe(true);
+    expect(t.g.outputs.has('chunker_lake_web')).toBe(true);
   });
 
   it('offers the app\'s Lake Destinations and Lakehouse Destinations, not its routers', () => {
-    expect(pickableOutputs([{ id: 'search_splitter_lake_web', type: 'cribl_lake' }, { id: 'search_splitter_r1_send', type: 'router' }, { id: 'search_splitter_x', type: 'devnull' }, { id: 'CS_Lakehouse_Engine', type: 'cribl_search_engine' }]).map((o) => o.id))
-      .toEqual(['CS_Lakehouse_Engine', 'search_splitter_lake_web']);
+    expect(pickableOutputs([{ id: 'chunker_lake_web', type: 'cribl_lake' }, { id: 'chunker_r1_send', type: 'router' }, { id: 'chunker_x', type: 'devnull' }, { id: 'CS_Lakehouse_Engine', type: 'cribl_search_engine' }]).map((o) => o.id))
+      .toEqual(['chunker_lake_web', 'CS_Lakehouse_Engine']);
   });
 
   it('validates the dataset names and the AI spec builds the same routing', async () => {
-    expect(validateRouting(routing({ outputs: ['search_splitter_lake_bad_name'], lakeOutputs: [{ datasetId: 'bad name' }] }), { group: 'default', tee: false })).toMatch(/not a valid Lake dataset/);
+    expect(validateRouting(routing({ outputs: ['chunker_lake_bad_name'], lakeOutputs: [{ datasetId: 'bad name' }] }), { group: 'default', tee: false })).toMatch(/not a valid Lake dataset/);
     expect(validateRouting(routing({ outputs: ['splunk_hec'], lakeOutputs: [{ datasetId: 'web' }] }), { group: 'default', tee: false })).toMatch(/missing from the Destinations/);
     const { routingFromSpec } = await import('../shared/agent/spec.ts');
     expect(routingFromSpec({ routeToLake: [{ dataset: 'fw_replay', createDataset: true }] })).toMatchObject({
-      mode: 'route', outputs: ['search_splitter_lake_fw_replay'], lakeOutputs: [{ datasetId: 'fw_replay', create: { retentionDays: 30 } }],
+      mode: 'route', outputs: ['chunker_lake_fw_replay'], lakeOutputs: [{ datasetId: 'fw_replay', create: { retentionDays: 30 } }],
     });
-    const [s] = plannedSetups('r1', config(direct(routing({ outputs: ['search_splitter_lake_web'], lakeOutputs: [{ datasetId: 'web', create: { retentionDays: 7 } }] }))));
-    expect(routingSummary([s], () => undefined).join('\n')).toMatch(/Creates Lake dataset web \(7 days retention[^]*Adds Cribl Lake Destination search_splitter_lake_web/);
+    const [s] = plannedSetups('r1', config(direct(routing({ outputs: ['chunker_lake_web'], lakeOutputs: [{ datasetId: 'web', create: { retentionDays: 7 } }] }))));
+    expect(routingSummary([s], () => undefined).join('\n')).toMatch(/Creates Lake dataset web \(7 days retention[^]*Adds Cribl Lake Destination chunker_lake_web/);
   });
 });
 
@@ -625,12 +625,12 @@ describe('stream routing: safe Routing table writes', () => {
       if (raced) return;
       raced = true;
       // Someone saves the copy they read before the app's write, plus a Route of their own.
-      g.routes = { ...g.routes, routes: [...g.routes.routes.filter((r) => r.id !== 'search_splitter_r1_send'), { id: 'human_new', filter: 'true', output: 'devnull' }] };
+      g.routes = { ...g.routes, routes: [...g.routes.routes.filter((r) => r.id !== 'chunker_r1_send'), { id: 'human_new', filter: 'true', output: 'devnull' }] };
     };
     await t.store.saveRun(t.run);
     const r = await t.drive();
     expect(r!.streamSetup![0].awaiting).toBe('commit');
-    expect(t.g.routes.routes.map((x) => x.id)).toEqual(['search_splitter_r1_send', 'r_fw', 'default', 'human_new']);
+    expect(t.g.routes.routes.map((x) => x.id)).toEqual(['chunker_r1_send', 'r_fw', 'default', 'human_new']);
     expect(t.cribl.calls.filter((c) => ROUTES.test(c))).toHaveLength(2);
   });
 
@@ -639,7 +639,7 @@ describe('stream routing: safe Routing table writes', () => {
     let fights = 0;
     t.cribl.afterRoutesPatch = (g) => {
       if (fights++ >= 3) return;
-      g.routes = { ...g.routes, routes: g.routes.routes.filter((r) => r.id !== 'search_splitter_r1_send') };
+      g.routes = { ...g.routes, routes: g.routes.routes.filter((r) => r.id !== 'chunker_r1_send') };
     };
     await t.store.saveRun(t.run);
     let r = await t.drive();
@@ -647,12 +647,12 @@ describe('stream routing: safe Routing table writes', () => {
     expect(r!.streamSetup![0].error).toMatch(/kept changing while the app wrote to it/);
     expect(t.g.commits).toHaveLength(0);
     r = await t.until((x) => x.streamSetup![0].state === 'ready', 30_000, 20);
-    expect(t.g.routes.routes[0].id).toBe('search_splitter_r1_send');
+    expect(t.g.routes.routes[0].id).toBe('chunker_r1_send');
   });
 
   it('a step repeated after a crash does not write the table again when the Route is already in place', async () => {
     const t = setup(direct(routing()));
-    const route = buildRoute({ routeId: 'search_splitter_r1_send', marker: 'r1_send', outputs: ['splunk_hec'] } as never, 'x');
+    const route = buildRoute({ routeId: 'chunker_r1_send', marker: 'r1_send', outputs: ['splunk_hec'] } as never, 'x');
     t.g.routes = withRoute(t.g.routes, route);
     await t.store.saveRun(t.run);
     await t.drive();
@@ -665,7 +665,7 @@ describe('stream routing: safe Routing table writes', () => {
     await t.store.saveRun(t.run);
     let r = await t.drive();
     expect(r!.streamSetup![0]).toMatchObject({ state: 'pending' });
-    expect(r!.streamSetup![0].error).toMatch(/^Waiting for another Search Splitter run to finish changing Worker Group default/);
+    expect(r!.streamSetup![0].error).toMatch(/^Waiting for another Chunker run to finish changing Worker Group default/);
     expect(t.cribl.calls.some((c) => ROUTES.test(c))).toBe(false);
     await t.store.releaseLease('stream/default', 'another-run');
     r = await t.until((x) => x.streamSetup![0].state === 'ready', 15_000, 10);
@@ -715,7 +715,7 @@ describe('stream routing: Pipeline choice', () => {
     await t.store.saveRun(t.run);
     const first = await t.drive();
     expect(first!.streamSetup![0].awaiting).toBe('commit');
-    expect(t.g.routes.routes[0]).toMatchObject({ id: 'search_splitter_r1_send', pipeline: 'main' });
+    expect(t.g.routes.routes[0]).toMatchObject({ id: 'chunker_r1_send', pipeline: 'main' });
 
     const u = setup(direct(routing({ pipeline: 'nope' })));
     await u.store.saveRun(u.run);
@@ -776,7 +776,7 @@ describe('Commit and deploy from the run page (after review)', () => {
     const review = await reviewCommit(t.api, r, s, 'setup');
     expect(review.files).toEqual(['groups/default/local/cribl/pipelines/route.yml']);
     expect(review.leftAlone).toEqual(['groups/default/local/cribl/pipelines/other.yml']);
-    expect(review.diffs['groups/default/local/cribl/pipelines/route.yml']).toContain('+  - id: search_splitter_route');
+    expect(review.diffs['groups/default/local/cribl/pipelines/route.yml']).toContain('+  - id: chunker_route');
     expect(review.added[0].conf).toMatchObject({ id: s.routeId, filter: expect.stringContaining('sc_route==') });
     expect(review.message).toMatch(/run ".*" \(r1\)/);
     expect(review.blocked).toBeUndefined();

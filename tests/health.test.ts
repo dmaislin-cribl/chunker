@@ -48,7 +48,7 @@ describe('engine health', () => {
     const run = createRun(config({ concurrency: 4 }), 'backend', 'r1', 0);
     expect(waitingReason(run, 0)).toBeUndefined();
     expect(waitingReason({ ...run, throttle: { limit: 1, at: 0 } }, 0)).toMatch(/running 1 of 4/);
-    const s = { key: 'send', group: 'default', marker: 'm', routeId: 'search_splitter_r1_send', outputs: ['devnull'], state: 'pending' as const, cleanup: 'pending' as const };
+    const s = { key: 'send', group: 'default', marker: 'm', routeId: 'chunker_r1_send', outputs: ['devnull'], state: 'pending' as const, cleanup: 'pending' as const };
     expect(waitingReason({ ...run, streamSetup: [{ ...s, awaiting: 'deploy' }] }, 0)).toMatch(/deploy Worker Group default/);
   });
 

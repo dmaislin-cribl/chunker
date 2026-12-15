@@ -92,7 +92,7 @@ export default function WelcomePage({ onAsk }: { onAsk: () => void }) {
       Toast.error('Could not save that choice. Try again in a moment.');
       return;
     }
-    Toast.success('Search Splitter now starts on New run. Open Welcome any time from the menu.');
+    Toast.success('Chunker now starts on New run. Open Welcome any time from the menu.');
     navigate('/runs/new');
   };
 
@@ -105,7 +105,7 @@ export default function WelcomePage({ onAsk }: { onAsk: () => void }) {
       <div className="content">
         <section className="span-12 welcome-hero" aria-labelledby="welcome-title">
           <div className="stack-md">
-            <Text variant="body-sm-semibold" color="subtle">SEARCH SPLITTER</Text>
+            <Text variant="body-sm-semibold" color="subtle">CHUNKER</Text>
             <h1 id="welcome-title" className="welcome-title">{WELCOME_TITLE}</h1>
             <Text FORCE__className="welcome-lead">{WELCOME_LEAD}</Text>
             <div className="row">

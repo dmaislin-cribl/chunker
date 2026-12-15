@@ -2,22 +2,23 @@
 // to this app only, plus the engine log each run keeps in KV.
 //
 // Checked on a live org (1.3.5):
-//   searches.log                       stats.appId == "search-splitter" on every search the app
+//   searches.log                       stats.appId == "chunker" on every search the app
 //                                      starts (run chunks, delivery, count checks, the alert saved
 //                                      searches); stats.id is the job id, stats.status the outcome
-//   app-backend.log                    cid == "app:search-splitter" (the app's server-side engine)
-//   notifications.log                  channel == "search_splitter_alert_<alert>__<key>_notify": Cribl fired
+//   app-backend.log                    cid == "app:chunker" (the app's server-side engine)
+//   notifications.log                  channel == "chunker_alert_<alert>__<key>_notify": Cribl fired
 //                                      the alert notification (the message, with the alert rows)
-//   service/notifications/cribl.log    lines that mention search_splitter_alert_ (setting up the
+//   service/notifications/cribl.log    lines that mention chunker_alert_ (setting up the
 //                                      notification, and any send errors)
 // Email delivery itself happens outside the workspace, so it is not in these logs; Send test email
 // (POST /notification-targets/<id>/test) reports delivery errors.
 
 import { isTestAlertId, targetOfChannel } from './notify.js';
 import { kqlString } from './query.js';
+import { isAlertSearchId } from './ids.js';
 import type { LogEntry, Run } from './types.js';
 
-export const APP_ID = 'search-splitter';
+export const APP_ID = 'chunker';
 export const INTERNAL_LOGS_DATASET = 'cribl_internal_logs';
 export const LOG_AREAS = ['run', 'search', 'notification', 'backend'] as const;
 export type LogArea = (typeof LOG_AREAS)[number];
@@ -79,8 +80,8 @@ export function appLogsQuery(f: AppLogFilter = {}): string {
   const bad = f.errorsOnly;
   const search = `(source endswith "searches.log" and stats.appId == ${app} and ${bad ? '(level in ("warn", "error") or stats.status in ("failed", "canceled"))' : '(message == "search finished" or level != "info")'})`;
   const backend = `(source endswith "app-backend.log" and cid == ${kqlString(`app:${APP_ID}`)} and ${bad ? 'level in ("warn", "error")' : 'message != "tick complete"'})`;
-  const fired = bad ? '' : ' or (source endswith "/log/notifications.log" and channel startswith "search_splitter_alert_")';
-  const service = `(source endswith "service/notifications/cribl.log" and _raw contains "search_splitter_alert_"${bad ? ' and level in ("warn", "error")' : ''})`;
+  const fired = bad ? '' : ' or (source endswith "/log/notifications.log" and channel startswith "chunker_alert_")';
+  const service = `(source endswith "service/notifications/cribl.log" and _raw contains "chunker_alert_"${bad ? ' and level in ("warn", "error")' : ''})`;
   return [
     `cribl dataset=${kqlString(INTERNAL_LOGS_DATASET)} (source="*searches.log" or source="*app-backend.log" or source="*notifications.log" or source="*service/notifications/cribl.log")`,
     `where (${search} or ${backend}${fired} or ${service})${run}`,
@@ -119,7 +120,7 @@ export function parseLogRow(r: Record<string, unknown>): AppLogRow {
     const rid = runIdIn(q);
     return { at, area, level, message: `${what}${facts ? ` (${facts})` : ''}${reason ? `: ${reason}` : ''}`, jobId: str(r.job) || undefined, runId: isTestAlertId(rid) ? undefined : rid, detail: q || undefined };
   }
-  if (area === 'notification' && str(r.channel).startsWith('search_splitter_alert_') && !raw) {
+  if (area === 'notification' && isAlertSearchId(str(r.channel)) && !raw) {
     const target = targetOfChannel(str(r.channel));
     const id = runIdIn(message);
     // Send test alert: a pretend run, so there is no run page to link to.

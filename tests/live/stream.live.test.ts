@@ -5,13 +5,13 @@
 //   shapes. Changes nothing.
 //
 //   Writes (LIVE=1 LIVE_STREAM=1): a Direct to Stream run on GROUP (default `default`) that routes
-//   to Destination `devnull` through one Route search_splitter_<run>_send. The engine adds the Route
+//   to Destination `devnull` through one Route chunker_<run>_send. The engine adds the Route
 //   and holds the run; the app never commits or deploys, so the test then plays the user: it
 //   commits only pipelines/route.yml and DEPLOYS THE GROUP. The run sends a few hundred sample
 //   events, cleanup removes the Route, and the test commits and deploys again. Then it checks that
 //   the Routing table is exactly as it was.
-//   With LIVE_STREAM_LAKE=1 a second run routes to Lake dataset search_splitter_livetest (created with
-//   1 day of retention) through the Lake Destination search_splitter_lake_search_splitter_livetest.
+//   With LIVE_STREAM_LAKE=1 a second run routes to Lake dataset chunker_livetest (created with
+//   1 day of retention) through the Lake Destination chunker_lake_chunker_livetest.
 //   Both are kept for later runs unless LIVE_CLEANUP_LAKE=1 (then the Destination is deleted,
 //   outputs.yml committed and deployed, and the dataset deleted). A Lake Destination the run itself
 //   created is removed by its cleanup.
@@ -35,7 +35,7 @@ const live = env.LIVE === '1';
 const writes = live && env.LIVE_STREAM === '1';
 const DATASET = env.LIVE_DATASET ?? 'cribl_search_sample';
 const GROUP = env.LIVE_GROUP ?? 'default';
-const LAKE_DS = 'search_splitter_livetest';
+const LAKE_DS = 'chunker_livetest';
 const log = (...a: unknown[]) => console.log('[live-stream]', ...a);
 
 async function connect() {
@@ -87,12 +87,12 @@ async function drive(run: Run, deps: { api: CriblApi; store: RunStore; raw: Raw;
     const s = r.streamSetup?.[0];
     // On hold for the user: commit and deploy what the app added.
     if (s?.awaiting === 'commit' && !userCommits.length) {
-      const c = await userCommitAndDeploy(deps, configFiles(GROUP, { router: !!s.routerId || !!s.createdOutputs?.length, input: !!s.enabledSource }), `Search Splitter live test: route for ${run.id}`);
+      const c = await userCommitAndDeploy(deps, configFiles(GROUP, { router: !!s.routerId || !!s.createdOutputs?.length, input: !!s.enabledSource }), `Chunker live test: route for ${run.id}`);
       if (c) userCommits.push(c);
     }
     if (r.status !== 'running' && (!s || ['completed', 'failed', 'skipped'].includes(s.cleanup))) {
       if (s?.cleanupUncommitted) {
-        const c = await userCommitAndDeploy(deps, configFiles(GROUP, { router: !!s.routerId || !!s.removedOutputs?.length }), `Search Splitter live test: cleanup for ${run.id}`);
+        const c = await userCommitAndDeploy(deps, configFiles(GROUP, { router: !!s.routerId || !!s.removedOutputs?.length }), `Chunker live test: cleanup for ${run.id}`);
         if (c) userCommits.push(c);
       }
       return Object.assign(r, { userCommits });
@@ -125,13 +125,13 @@ describe.skipIf(!live)(`live Stream: Worker Group ${GROUP} (read-only)`, () => {
     const groups = await api.listUsageGroups().catch((e: unknown) => (log('usage groups unreadable', String(e)), undefined));
     if (groups) {
       log('usage group rules', JSON.stringify(groups.map((g) => ({ id: g.id, rules: Object.fromEntries(Object.entries(g.rules ?? {}).map(([k, v]) => [k, v?.limit])) }))));
-      log('concurrent-search capacity for the app', capacityOf(groups, ['search-splitter']));
+      log('concurrent-search capacity for the app', capacityOf(groups, ['chunker']));
     }
   }, 120_000);
 });
 
 /** Routes this test file made (runs lst…, lsl…) that an earlier, interrupted test left behind. */
-const LEFTOVER = /^search_splitter_ls[tl][a-z0-9]+_send$/;
+const LEFTOVER = /^chunker_ls[tl][a-z0-9]+_send$/;
 
 /** The commit really holds the Routing table (pipelines/route.yml), not just a commit id. */
 async function expectRouteFileIn(api: CriblApi, commit: string | undefined) {
@@ -168,13 +168,13 @@ describe.skipIf(!writes)(`live Stream: route to devnull on ${GROUP} (WRITES: the
     const st = await api.versionStatus(GROUP);
     const outputsFile = `groups/${GROUP}/local/cribl/outputs.yml`;
     if (uncommittedPaths(st).has(outputsFile) && (await api.streamOutputs(GROUP)).some((o) => o.id === lakeOutputId(LAKE_DS))) {
-      const done = await userCommitAndDeploy(c, [outputsFile], `Search Splitter live test: commit the test Lake Destination ${lakeOutputId(LAKE_DS)} left by an interrupted run`);
+      const done = await userCommitAndDeploy(c, [outputsFile], `Chunker live test: commit the test Lake Destination ${lakeOutputId(LAKE_DS)} left by an interrupted run`);
       log('committed the leftover test Lake Destination', lakeOutputId(LAKE_DS), done?.slice(0, 7));
     }
     const stale = table.routes.map((r) => String(r.id)).filter((id) => LEFTOVER.test(id));
     if (!stale.length) return;
     await api.saveRoutesTable(GROUP, stale.reduce((t, id) => withoutRoute(t, id, 'remove'), table));
-    const commit = await userCommitAndDeploy(c, configFiles(GROUP, {}), `Search Splitter live test: remove leftover test Routes ${stale.join(', ')}`);
+    const commit = await userCommitAndDeploy(c, configFiles(GROUP, {}), `Chunker live test: remove leftover test Routes ${stale.join(', ')}`);
     log('removed leftover test Routes', stale.join(', '), 'commit', commit?.slice(0, 7));
   }, 120_000);
 
@@ -231,7 +231,7 @@ describe.skipIf(!writes)(`live Stream: route to devnull on ${GROUP} (WRITES: the
     expect(routeIds(await deps.api.routesTable(GROUP))).toEqual(routeIds(before));
     if (env.LIVE_CLEANUP_LAKE === '1') {
       await deps.api.deleteStreamOutput(GROUP, lakeOutputId(LAKE_DS));
-      await userCommitAndDeploy(deps, [`groups/${GROUP}/local/cribl/outputs.yml`], 'Search Splitter live test: remove the test Lake Destination');
+      await userCommitAndDeploy(deps, [`groups/${GROUP}/local/cribl/outputs.yml`], 'Chunker live test: remove the test Lake Destination');
       await deps.api.deleteDataset('default', LAKE_DS).catch((e: unknown) => log('dataset delete', String(e)));
       log('removed', lakeOutputId(LAKE_DS), 'and', LAKE_DS);
     } else log('kept', lakeOutputId(LAKE_DS), 'and dataset', LAKE_DS, '(LIVE_CLEANUP_LAKE=1 removes them)');

@@ -22,7 +22,7 @@ export async function createCache(run: Run, deps: EngineDeps): Promise<boolean> 
       lake.lakeId,
       lake.datasetId,
       lake.retentionDays,
-      `Temporary cache for a Search Splitter run (${run.config.name}). Safe to delete once the run is finished.`,
+      `Temporary cache for a Chunker run (${run.config.name}). Safe to delete once the run is finished.`,
       lake.searchVersion,
     );
     cache.create = 'completed';

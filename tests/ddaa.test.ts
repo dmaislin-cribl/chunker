@@ -27,15 +27,15 @@ describe('DDAA helpers', () => {
   it('counts with tstats through the oneshot dataset, over the run range', () => {
     expect(restoreCountSpl(['fw'])).toBe('| tstats count where index=fw');
     expect(restoreCountSpl(['fw', 'my idx'])).toBe('| tstats count where (index=fw OR index="my idx")');
-    const q = restoreCountQuery('search_splitter_splunk_oneshot', ['fw']);
-    expect(q).toBe(`dataset="search_splitter_splunk_oneshot" query='| tstats count where index=fw' startTime='{{earliest:epoch}}' endTime='{{latest:epoch}}' | summarize n=sum(tolong(count))`);
+    const q = restoreCountQuery('chunker_splunk_oneshot', ['fw']);
+    expect(q).toBe(`dataset="chunker_splunk_oneshot" query='| tstats count where index=fw' startTime='{{earliest:epoch}}' endTime='{{latest:epoch}}' | summarize n=sum(tolong(count))`);
   });
 
   it('builds one call per index for each DDAA step', () => {
-    expect(ddaaQuery('search_splitter_splunk_ddaa_size', 'fw')).toBe(`dataset="search_splitter_splunk_ddaa_size" index='fw' startTime='{{earliest:epoch}}' endTime='{{latest:epoch}}'`);
-    expect(ddaaQuery('search_splitter_splunk_ddaa_restore', 'fw', { email: 'a@b.c' })).toContain(`email='a@b.c'`);
-    expect(ddaaQuery('search_splitter_splunk_ddaa_status', 'fw')).toBe(`dataset="search_splitter_splunk_ddaa_status" index='fw'`);
-    expect(ddaaQuery('search_splitter_splunk_ddaa_clear', 'fw', { restoreId: 'r9' })).toBe(`dataset="search_splitter_splunk_ddaa_clear" index='fw' restoreId='r9'`);
+    expect(ddaaQuery('chunker_splunk_ddaa_size', 'fw')).toBe(`dataset="chunker_splunk_ddaa_size" index='fw' startTime='{{earliest:epoch}}' endTime='{{latest:epoch}}'`);
+    expect(ddaaQuery('chunker_splunk_ddaa_restore', 'fw', { email: 'a@b.c' })).toContain(`email='a@b.c'`);
+    expect(ddaaQuery('chunker_splunk_ddaa_status', 'fw')).toBe(`dataset="chunker_splunk_ddaa_status" index='fw'`);
+    expect(ddaaQuery('chunker_splunk_ddaa_clear', 'fw', { restoreId: 'r9' })).toBe(`dataset="chunker_splunk_ddaa_clear" index='fw' restoreId='r9'`);
     for (const e of ddaaEndpoints('https://h:8089')) expect(e.url).toContain('${index}');
   });
 
@@ -124,8 +124,8 @@ function setup(restore: Partial<RestoreConfig> = {}, plan: { counts?: number[]; 
   const store = new RunStore(new KvStore(f, '/api/v1'));
   let clock = 1_700_000_000_000;
   const now = () => clock;
-  const rc: RestoreConfig = { indexes: ['fw'], via: 'app', requestedAt: clock, baseline: 0, pollMinutes: 10, maxWaitHours: 48, countDataset: 'search_splitter_splunk_oneshot', ...restore };
-  const cfg: Partial<RunConfig> = { latest: 1_000 + 2 * 86_400, splunk: { mode: 'oneshot', spl: 'index=fw', dataset: 'search_splitter_splunk_oneshot', restore: rc } };
+  const rc: RestoreConfig = { indexes: ['fw'], via: 'app', requestedAt: clock, baseline: 0, pollMinutes: 10, maxWaitHours: 48, countDataset: 'chunker_splunk_oneshot', ...restore };
+  const cfg: Partial<RunConfig> = { latest: 1_000 + 2 * 86_400, splunk: { mode: 'oneshot', spl: 'index=fw', dataset: 'chunker_splunk_oneshot', restore: rc } };
   const run = createRun(config(cfg), 'browser', 'r1', clock);
   const counts = [...(plan.counts ?? [])];
   const statuses = [...(plan.status ?? [])];
@@ -178,7 +178,7 @@ describe('engine: restore from DDAA, then copy', () => {
   });
 
   it('ends the wait when Splunk says Success', async () => {
-    const t = setup({ statusDataset: 'search_splitter_splunk_ddaa_status' }, { counts: [0], status: ['In progress', 'Success'] });
+    const t = setup({ statusDataset: 'chunker_splunk_ddaa_status' }, { counts: [0], status: ['In progress', 'Success'] });
     await t.store.saveRun(t.run);
     const done = await t.until((r) => r.status !== 'running');
     expect(done.status).toBe('completed');
@@ -186,7 +186,7 @@ describe('engine: restore from DDAA, then copy', () => {
   });
 
   it('fails the run when Splunk reports Failed or Expired', async () => {
-    const t = setup({ statusDataset: 'search_splitter_splunk_ddaa_status' }, { counts: [0], status: ['Pending', 'Failed'] });
+    const t = setup({ statusDataset: 'chunker_splunk_ddaa_status' }, { counts: [0], status: ['Pending', 'Failed'] });
     await t.store.saveRun(t.run);
     const done = await t.until((r) => r.status !== 'running');
     expect(done.status).toBe('failed');
@@ -225,7 +225,7 @@ describe('engine: restore from DDAA, then copy', () => {
   });
 
   it('Clear restore asks Splunk to clear each index', async () => {
-    const t = setup({ clearDataset: 'search_splitter_splunk_ddaa_clear', indexes: ['fw', 'dns'] }, { counts: [7, 7] });
+    const t = setup({ clearDataset: 'chunker_splunk_ddaa_clear', indexes: ['fw', 'dns'] }, { counts: [7, 7] });
     await t.store.saveRun(t.run);
     await t.until((r) => r.status !== 'running');
     await t.command('clearRestore');

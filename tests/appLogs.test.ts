@@ -5,9 +5,9 @@ describe('Logs page: the app\'s own lines', () => {
   it('reads only this app\'s lines from cribl_internal_logs', () => {
     const q = appLogsQuery({ limit: 50 });
     expect(q).toMatch(/^cribl dataset="cribl_internal_logs" /);
-    expect(q).toContain('stats.appId == "search-splitter"');
-    expect(q).toContain('cid == "app:search-splitter"');
-    expect(q).toContain('channel startswith "search_splitter_alert_"');
+    expect(q).toContain('stats.appId == "chunker"');
+    expect(q).toContain('cid == "app:chunker"');
+    expect(q).toContain('channel startswith "chunker_alert_"');
     expect(q).toContain('message != "tick complete"');
     expect(q).toMatch(/\| limit 50$/);
     // Search terms can't use startswith (Cribl: "no viable alternative"); it must be in the where.
@@ -30,7 +30,7 @@ describe('Logs page: the app\'s own lines', () => {
   });
 
   it('shows a fired alert notification with the run it was about (live row shape)', () => {
-    const r = parseLogRow({ _time: 1796598362.911, area: 'notification', channel: 'search_splitter_alert_system_email_8nxobv_notify', message: 'Search Splitter run alert.\n{"_time":1796597951,"run_name":"bb","status":"completed","run_id":"mxcftf5b3mk60"}' });
+    const r = parseLogRow({ _time: 1796598362.911, area: 'notification', channel: 'chunker_alert_system_email_8nxobv_notify', message: 'Chunker run alert.\n{"_time":1796597951,"run_name":"bb","status":"completed","run_id":"mxcftf5b3mk60"}' });
     expect(r).toMatchObject({ area: 'notification', level: 'info', runId: 'mxcftf5b3mk60', message: 'Cribl sent the alert notification system_email_8nxobv' });
   });
 
@@ -44,10 +44,10 @@ describe('Logs page: the app\'s own lines', () => {
   });
 
   it('test alerts (Send test alert) say so and link to no run', () => {
-    const row = parseLogRow({ _time: 1796601900, area: 'notification', channel: 'search_splitter_alert_system_notifications_notify', message: 'Search Splitter run alert.\n{"run_id":"testalertmxabc12","status":"test"}' });
+    const row = parseLogRow({ _time: 1796601900, area: 'notification', channel: 'chunker_alert_system_notifications_notify', message: 'Chunker run alert.\n{"run_id":"testalertmxabc12","status":"test"}' });
     expect(row.message).toBe('Cribl sent the test alert notification system_notifications');
     expect(row.runId).toBeUndefined();
-    const search = parseLogRow({ _time: 1796601900, area: 'search', message: 'search finished', status: 'completed', q: 'print run_id="testalertmxabc12" | export to lake search_splitter_alerts' });
+    const search = parseLogRow({ _time: 1796601900, area: 'search', message: 'search finished', status: 'completed', q: 'print run_id="testalertmxabc12" | export to lake chunker_alerts' });
     expect(search.runId).toBeUndefined();
   });
 });

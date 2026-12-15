@@ -1,3 +1,4 @@
+import { CONCURRENCY_LIMIT } from './searchCapacity.js';
 import { validateCollect, validateCollectTarget } from './collect.js';
 import { linkRuns, type StartMode } from './stagger.js';
 import { asHistoryRun, historyChunks, validateHistory } from './historySource.js';
@@ -67,8 +68,8 @@ export function validateSetup(config: RunConfig, settings: Settings): SetupIssue
     errors.push(`This would create ${n.toLocaleString()} chunks. The limit is ${settings.maxChunks.toLocaleString()}. Use a larger chunk size or a shorter time range.`);
   }
   step = 1;
-  if (!(config.concurrency >= 1 && config.concurrency <= settings.maxConcurrency)) {
-    errors.push(`Run between 1 and ${settings.maxConcurrency} parallel searches at a time.`);
+  if (!(config.concurrency >= 1 && config.concurrency <= Math.min(settings.maxConcurrency, CONCURRENCY_LIMIT))) {
+    errors.push(`Run between 1 and ${Math.min(settings.maxConcurrency, CONCURRENCY_LIMIT).toLocaleString('en-US')} parallel searches at a time.`);
   }
   for (const f of config.extraFields) {
     const e = validateExtraField(f);

@@ -70,7 +70,7 @@ export default function App() {
         <TourProvider>
         <div className="shell">
           <div className="shell-nav">
-          <VerticalNavigation aria-label="Search Splitter navigation">
+          <VerticalNavigation aria-label="Chunker navigation">
             <VerticalNavigation.ItemList>
               <VerticalNavigation.Item as={NavLink} label="Welcome" icon={<CircleInfo />} href="/welcome" isActive={is('/welcome')} />
               <VerticalNavigation.Item as={NavLink} label="Runs" icon={<HomeOutlined />} href="/" isActive={is('/')} />

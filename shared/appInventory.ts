@@ -1,9 +1,9 @@
 // The Cleanup page's inventory: what the app left in Stream (its Routes, Output Routers and Cribl
-// Lake Destinations, all search_splitter_*) and the Lake datasets it created, with who owns each
+// Lake Destinations, all chunker_*) and the Lake datasets it created, with who owns each
 // and whether anything still uses it. Pure, except deleteStreamItem, which changes one item.
 import type { CriblApi } from './api.js';
 import { GROUP_LOCK_MS, changeRoutingTable, outputUsed } from './engine/stream.js';
-import { ALERTS_DATASET, APP_PREFIX, LAKE_OUTPUT_PREFIX, assertAppId, lakeOutputId } from './ids.js';
+import { ALERTS_DATASET, assertAppId, isAppId, isAppLakeOutput, isSharedRouteId, lakeOutputId, stripAppPrefix } from './ids.js';
 import { type GitStatus, type RoutesTable, configFiles, hasRoute, pendingConflicts, withoutRoute } from './streamRouting.js';
 import type { Run } from './types.js';
 
@@ -44,9 +44,9 @@ export interface RunInfo {
   active: boolean;
 }
 
-/** The run id in a Route or Output Router id (search_splitter_<runId>_<key>), given the runs known. */
+/** The run id in a Route or Output Router id (chunker_<runId>_<key>), given the runs known. */
 export function ownerRun(id: string, runs: RunInfo[]): RunInfo | undefined {
-  const rest = id.slice(APP_PREFIX.length);
+  const rest = stripAppPrefix(id) ?? '';
   return runs.filter((r) => rest.startsWith(`${r.id}_`)).sort((a, b) => b.id.length - a.id.length)[0];
 }
 
@@ -62,8 +62,8 @@ export function classifyGroup(group: string, table: RoutesTable, outputs: Array<
   ];
   for (const r of table.routes) {
     const id = String(r.id ?? '');
-    if (!id.startsWith(APP_PREFIX)) continue;
-    const shared = id.startsWith(`${APP_PREFIX}shared_`);
+    if (!isAppId(id)) continue;
+    const shared = isSharedRouteId(id);
     const owner = shared ? undefined : ownerRun(id, runs);
     items.push({
       group, kind: 'route', id, runId: owner?.id, runName: owner?.name, disabled: r.disabled === true, usedBy: [],
@@ -73,9 +73,9 @@ export function classifyGroup(group: string, table: RoutesTable, outputs: Array<
   }
   for (const o of outputs) {
     const id = String(o.id ?? '');
-    if (!id.startsWith(APP_PREFIX)) continue;
-    const lake = id.startsWith(LAKE_OUTPUT_PREFIX);
-    const shared = id.startsWith(`${APP_PREFIX}shared_`);
+    if (!isAppId(id)) continue;
+    const lake = isAppLakeOutput(id);
+    const shared = isSharedRouteId(id);
     const owner = lake ? creators.get(id) : shared ? undefined : ownerRun(id, runs);
     const usedBy = sendersTo(id);
     const active = !lake && owner?.active;
@@ -152,10 +152,10 @@ export function lakeDestinationFor(dataset: string, groups: GroupInventory[]): S
  */
 export async function deleteStreamItem(api: Pick<CriblApi, 'routesTable' | 'saveRoutesTable' | 'streamOutputs' | 'deleteStreamOutput'>, item: Pick<StreamItem, 'group' | 'kind' | 'id'>, activeRunIds: string[], lock?: (name: string, ttlMs: number) => Promise<(() => Promise<void>) | undefined>): Promise<void> {
   assertAppId(item.id, kindLabel[item.kind], 'delete');
-  const owner = activeRunIds.find((r) => item.id.slice(APP_PREFIX.length).startsWith(`${r}_`));
+  const owner = activeRunIds.find((r) => (stripAppPrefix(item.id) ?? '').startsWith(`${r}_`));
   if (owner && item.kind !== 'lake') throw new Error(`Run ${owner} is still using ${streamItemLabel(item)}. Stop it first.`);
   const release = lock ? await lock(`stream/${item.group}`, GROUP_LOCK_MS) : undefined;
-  if (lock && !release) throw new Error(`A Search Splitter run is changing Worker Group ${item.group} right now. Try again in a minute.`);
+  if (lock && !release) throw new Error(`A Chunker run is changing Worker Group ${item.group} right now. Try again in a minute.`);
   try {
     if (item.kind === 'route') {
       const table = await api.routesTable(item.group);

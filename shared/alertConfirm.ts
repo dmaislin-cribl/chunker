@@ -1,6 +1,6 @@
 // Did Cribl send the alert? Each alert's saved search fires one notification per target, and Cribl's
 // notifications.log records each one, with the notification id as the channel
-// (search_splitter_alert_<alert>__<key>_notify, shared/notify.ts). A few minutes after the alert's
+// (chunker_alert_<alert>__<key>_notify, shared/notify.ts). A few minutes after the alert's
 // send time the engine searches cribl_internal_logs for those channels, so the run's Activity says
 // whether Cribl sent each target's notification. Cribl doesn't report delivery, so "sent" means Cribl
 // handed it to the target, not that an email arrived.

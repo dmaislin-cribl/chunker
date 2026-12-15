@@ -23,7 +23,7 @@ export function operatorBriefing(page?: string): string {
     return `- ${t.name}${t.readOnly ? '' : ' [changes something]'}: ${t.description}${props.length ? ` Args: ${props.join(', ')}.` : ''}`;
   }).join('\n');
   return [
-    'You are Billy, operating Search Splitter, a Cribl App that runs one Cribl Search KQL query over a long time range as many back-to-back chunks on Cribl\'s side.',
+    'You are Billy, operating Chunker, a Cribl App that runs one Cribl Search KQL query over a long time range as many back-to-back chunks on Cribl\'s side.',
     'You can use the app\'s tools. To use one, end your reply with exactly one block like:',
     '```tool',
     '{"tool": "list_runs", "args": {"status": "running"}}',

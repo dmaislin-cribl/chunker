@@ -5,12 +5,13 @@ import type { UsageGroup } from './usageGroups.js';
 //   - in tests:        a fake fetch
 // Every path used here must be declared in config/policies.yml (policiesOnly / Strict mode).
 
+import { cpusOf, type SearchLimits } from './searchCapacity.js';
 import { capacityOf, ingestOf, type GroupLoad, type GroupSize, type OutputHealth } from './streamLoad.js';
 import type { LakeLayout, LakeSearchVersion } from './types.js';
 import type { GitStatus, RoutesTable } from './streamRouting.js';
 import { readCollectStats, runBody, type CollectJobInfo } from './collect.js';
 import { collectErrorAdvice, identityFromEnv, savedS3, searchS3Source, type AccessCheck, type CloudIdentity, type GroupCloud, type SearchS3Source } from './collectSetup.js';
-import { ALERT_SEARCH_PREFIX, assertAppId, CRIBL_HTTP_ID } from './ids.js';
+import { APP_PREFIX, assertAppId, CRIBL_HTTP_ID, isAlertSearchId } from './ids.js';
 import { fillTimeTokens } from './query.js';
 import { readProvider, type HttpProvider } from './httpProvider.js';
 import type { StoredNotification, SystemMessage } from './notify.js';
@@ -940,7 +941,7 @@ export class CriblApi {
     if (!upd.ok) return toError(upd);
   }
 
-  /** Deletes one of the app's own Destinations (search_splitter_*). Missing counts as deleted. */
+  /** Deletes one of the app's own Destinations (chunker_*, or chunker_* from before the rename). Missing counts as deleted. */
   async deleteStreamOutput(group: string, id: string): Promise<void> {
     assertAppId(id, 'Destination', 'delete');
     const res = await this.call(this.gp(group, `/system/outputs/${encodeURIComponent(id)}`), { method: 'DELETE' });
@@ -1128,7 +1129,7 @@ export class CriblApi {
 
   /** Deletes one of the app's own alert saved searches (refuses any other id). Gone already is fine. */
   async deleteSavedSearch(id: string): Promise<void> {
-    if (!id.startsWith(ALERT_SEARCH_PREFIX)) throw new Error(`Refusing to delete saved search ${id}: the app deletes only its own (${ALERT_SEARCH_PREFIX}…).`);
+    if (!isAlertSearchId(id)) throw new Error(`Refusing to delete saved search ${id}: the app deletes only its own alert searches (${APP_PREFIX}alert_…).`);
     const res = await this.call(`/m/${SEARCH_GROUP}/search/saved/${encodeURIComponent(id)}`, { method: 'DELETE' });
     if (res.status === 404) return;
     if (!res.ok) return toError(res);
@@ -1252,6 +1253,22 @@ export class CriblApi {
   }
   // ---- Lakehouse engines ------------------------------------------------------------------------
 
+  /** Cribl Search's limits, with dynamic concurrency's live cap (shared/searchCapacity.ts). */
+  async searchLimits(): Promise<SearchLimits | undefined> {
+    const res = await this.call(`/m/${SEARCH_GROUP}/system/search-limits`);
+    if (!res.ok) return toError(res);
+    const body = await res.json();
+    const item = Array.isArray(body?.items) ? body.items[0] : body;
+    return item && typeof item === 'object' ? (item as SearchLimits) : undefined;
+  }
+
+  /** The Leader's CPU count (GET /system/info), which percentage search limits are shares of. */
+  async leaderCpus(): Promise<number | undefined> {
+    const res = await this.call('/system/info');
+    if (!res.ok) return toError(res);
+    return cpusOf(await res.json());
+  }
+
   /** Usage Groups visible to the caller (all of them for a Search Admin, else only their own). */
   async listUsageGroups(): Promise<UsageGroup[]> {
     const res = await this.call(`/m/${SEARCH_GROUP}/search/usage-groups`);
@@ -1363,7 +1380,7 @@ export class CriblApi {
    * `update` is set (PATCH takes a partial provider). Only the app's own provider ids are written.
    */
   async saveHttpProvider(body: { id: string } & Record<string, unknown>, update: boolean): Promise<void> {
-    if (!body.id.startsWith('search_splitter_')) throw new Error(`Refusing to write provider ${body.id}: the app only writes its own (search_splitter_*).`);
+    if (!body.id.startsWith(APP_PREFIX)) throw new Error(`Refusing to write provider ${body.id}: the app only writes its own (${APP_PREFIX}*).`);
     const path = `/m/${SEARCH_GROUP}/search/dataset-providers${update ? `/${encodeURIComponent(body.id)}` : ''}`;
     const res = await this.call(path, { method: update ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!res.ok) return toError(res);
@@ -1371,7 +1388,7 @@ export class CriblApi {
 
   /** Creates a Generic HTTP API dataset on a provider. Returns false if it already exists. */
   async createHttpDataset(body: { id: string; provider: string } & Record<string, unknown>): Promise<boolean> {
-    if (!body.id.startsWith('search_splitter_')) throw new Error(`Refusing to create dataset ${body.id}: the app only creates its own (search_splitter_*).`);
+    if (!body.id.startsWith(APP_PREFIX)) throw new Error(`Refusing to create dataset ${body.id}: the app only creates its own (${APP_PREFIX}*).`);
     const res = await this.call(`/m/${SEARCH_GROUP}/search/datasets`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (res.status === 409) return false;
     if (!res.ok) {

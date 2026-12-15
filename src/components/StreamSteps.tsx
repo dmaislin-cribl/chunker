@@ -7,7 +7,7 @@ export type StreamStepsVariant = 'hold' | 'cleanup' | 'preview';
 
 /** The commit message the steps suggest. */
 export function stepsCommitMessage(variant: StreamStepsVariant, runName?: string): string {
-  return variant === 'cleanup' ? `Search Splitter: remove the Route${runName ? ` for run ${runName}` : ''}` : `Search Splitter: add the Route${runName ? ` for run ${runName}` : ''}`;
+  return variant === 'cleanup' ? `Chunker: remove the Route${runName ? ` for run ${runName}` : ''}` : `Chunker: add the Route${runName ? ` for run ${runName}` : ''}`;
 }
 
 /** Step texts, also used by tests and the agent. */

@@ -1,17 +1,20 @@
 import { Alert, Button, Modal, NumberField, Text } from '@capra/core';
 import { useEffect, useState } from 'react';
 import type { Run } from '../../shared/types';
+import { capacityText, type SearchCapacity } from '../../shared/searchCapacity';
 
 interface Props {
   run: Run;
   isOpen: boolean;
   onClose: () => void;
   maxConcurrency: number;
+  /** What Cribl Search allows and what is free now; null when it couldn't be read. */
+  capacity?: SearchCapacity | null;
   onApply: (concurrency: number) => Promise<void>;
 }
 
 /** A running or paused run: change how many searches run at a time, without touching the ones running (1.3.25). */
-export default function ParallelModal({ run, isOpen, onClose, maxConcurrency, onApply }: Props) {
+export default function ParallelModal({ run, isOpen, onClose, maxConcurrency, capacity, onApply }: Props) {
   const [n, setN] = useState(run.config.concurrency);
   const [saving, setSaving] = useState(false);
   useEffect(() => {
@@ -40,6 +43,12 @@ export default function ParallelModal({ run, isOpen, onClose, maxConcurrency, on
         ? `When you resume, up to ${n} searches run at a time.`
         : `Up to ${n - Math.min(was, n)} more ${n - was === 1 ? 'search starts' : 'searches start'} within about a minute (searches start 10 seconds apart at most), next to the ${running} running now.`;
 
+  // This run's searches already hold slots; only the extra ones need free ones.
+  const extra = Math.max(0, n - running);
+  const short = capacity?.available !== undefined && extra > capacity.available
+    ? `${extra} more ${extra === 1 ? 'search needs' : 'searches need'} a free slot and ${capacity.available} ${capacity.available === 1 ? 'is' : 'are'} free now: Cribl Search queues the rest until searches finish${capacity.dynamic && capacity.ceiling > capacity.now ? ' or the dynamic cap grows' : ''}, and the run slows to match.`
+    : undefined;
+
   return (
     <Modal
       isOpen={isOpen}
@@ -59,7 +68,9 @@ export default function ParallelModal({ run, isOpen, onClose, maxConcurrency, on
           {`The run is set to ${was} at a time and has ${running} ${running === 1 ? 'search' : 'searches'} running now. A change applies to the searches that start next; running searches always finish.`}
         </Text>
         <NumberField label="Parallel searches at a time" min={1} max={maxConcurrency} value={n}
-          onChange={(v) => setN(Number.isFinite(v) ? Math.max(1, Math.min(maxConcurrency, Math.round(v))) : 1)} />
+          onChange={(v) => setN(Number.isFinite(v) ? Math.max(1, Math.min(maxConcurrency, Math.round(v))) : 1)}
+          helperText={`Up to ${maxConcurrency.toLocaleString('en-US')}.${capacity ? ` ${capacityText(capacity)}` : capacity === null ? " The app could not read Cribl Search's limits." : ''}`} />
+        {short && <Alert appearance="warning" layout="inline">{short}</Alert>}
         {run.config.tuneConcurrency && <Text variant="body-sm-normal" color="subtle">Throughput tuning is on: the run goes to your new number and measures again from there, and still steps down if Cribl Search is saturated.</Text>}
         {effect && <Alert appearance="info" layout="inline">{effect}</Alert>}
       </div>

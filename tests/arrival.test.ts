@@ -15,7 +15,7 @@ import { runVerdict, validateRun } from '../shared/validate.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
 
-const lakeRoute = (over: Partial<StreamRouting> = {}): StreamRouting => ({ mode: 'route', outputs: ['search_splitter_lake_web'], lakeOutputs: [{ datasetId: 'web' }], cleanup: 'remove', ...over });
+const lakeRoute = (over: Partial<StreamRouting> = {}): StreamRouting => ({ mode: 'route', outputs: ['chunker_lake_web'], lakeOutputs: [{ datasetId: 'web' }], cleanup: 'remove', ...over });
 const direct = (r: StreamRouting, over: Partial<RunConfig> = {}): Partial<RunConfig> => ({ delivery: 'direct', send: { group: 'default', tee: false, routing: r }, ...over });
 const isLakeCount = (q: string) => /\| where sc_route == /.test(q);
 
@@ -77,17 +77,17 @@ describe('Lake arrival check: pure', () => {
   it('tells the user how long the check adds', () => {
     const text = arrivalDelayText(config(direct(lakeRoute(), { lakeArrivalWaitSeconds: 450 })));
     expect(text).toMatch(/adds at least 7 min 30 s after the last send/);
-    expect(text).toMatch(/search_splitter_lake_web/);
+    expect(text).toMatch(/chunker_lake_web/);
     expect(text).toMatch(/Not fully verified/);
     expect(text).toMatch(/Stream cleanup/);
   });
 
   it('counts by the run\'s sc_route marker; a reusable Route is flagged as shared', () => {
     const run = createRun(config(direct(lakeRoute())), 'backend', 'r1', 0);
-    expect(arrivalTargets(run)).toEqual([{ key: 'send', group: 'default', outputId: 'search_splitter_lake_web', dataset: 'web', marker: 'r1_send' }]);
+    expect(arrivalTargets(run)).toEqual([{ key: 'send', group: 'default', outputId: 'chunker_lake_web', dataset: 'web', marker: 'r1_send' }]);
     expect(arrivalCountQuery('web', 'r1_send')).toBe('dataset="web" | where sc_route == "r1_send" | summarize n=count()');
     const shared = createRun(config(direct(lakeRoute({ reuse: true }))), 'backend', 'r2', 0);
-    expect(arrivalTargets(shared)[0]).toMatchObject({ shared: true, marker: sharedRouteKey('default', ['search_splitter_lake_web']) });
+    expect(arrivalTargets(shared)[0]).toMatchObject({ shared: true, marker: sharedRouteKey('default', ['chunker_lake_web']) });
   });
 
   it('Lake cache runs: the expected count and the last send come from that destination\'s delivery batches', async () => {
@@ -139,7 +139,7 @@ describe('Lake arrival check: engine', () => {
     expect(ac.dueAt - ac.sentAt).toBe(300_000);
     expect(needsEngine(ended)).toBe(true);
     expect(ended.streamSetup![0].cleanup).toBe('pending');
-    expect(t.g.outputs.has('search_splitter_lake_web')).toBe(true);
+    expect(t.g.outputs.has('chunker_lake_web')).toBe(true);
     // Verdict and the run page while waiting.
     expect(validateRun(ended).find((c) => c.id === 'lake-arrival')).toMatchObject({ state: 'unknown', waiting: true });
     expect(runVerdict(ended).verdict).toBe('unchecked');
@@ -157,9 +157,9 @@ describe('Lake arrival check: engine', () => {
     expect(done.arrivalCheck!.startedAt! - done.arrivalCheck!.sentAt).toBeGreaterThanOrEqual(300_000);
     expect(done.arrivalCheck!.targets[0]).toMatchObject({ found: 30, expected: 30 });
     expect(validateRun(done).find((c) => c.id === 'lake-arrival')!.state).toBe('pass');
-    expect(done.log.some((l) => /Lake arrival: Counted in Lake 5 minutes or more after the last send\. web \(search_splitter_lake_web\): 30 of 30 sent/.test(l.message))).toBe(true);
+    expect(done.log.some((l) => /Lake arrival: Counted in Lake 5 minutes or more after the last send\. web \(chunker_lake_web\): 30 of 30 sent/.test(l.message))).toBe(true);
     const cleaned = await t.until((x) => x.streamSetup![0].cleanup === 'completed');
-    expect(cleaned.streamSetup![0].removedOutputs).toEqual(['search_splitter_lake_web']);
+    expect(cleaned.streamSetup![0].removedOutputs).toEqual(['chunker_lake_web']);
   });
 
   it('counts again once a minute while events are still landing, and reports what is still missing', async () => {

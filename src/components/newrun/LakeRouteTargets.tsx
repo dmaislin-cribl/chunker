@@ -22,7 +22,7 @@ function loadLake(): Promise<string[] | string> {
 /**
  * Route mode: send the events into Cribl Lake datasets through Stream. The user only picks or names
  * the dataset; the app adds the Stream side itself (a Cribl Lake Destination
- * search_splitter_lake_<dataset>, and the dataset when it is new) and routes to it with the other
+ * chunker_lake_<dataset>, and the dataset when it is new) and routes to it with the other
  * Destinations. Lakehouse datasets are reached through an existing Cribl Lakehouse
  * (cribl_search_engine) Destination, picked in the list above.
  */

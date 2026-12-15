@@ -32,7 +32,7 @@ export default function CreateEngineModal({ isOpen, onClose, onCreated }: { isOp
     if (!id.trim() || bad || taken) return;
     setSaving(true);
     try {
-      const created = await api.createEngine(id.trim(), size, 'Created from Search Splitter');
+      const created = await api.createEngine(id.trim(), size, 'Created from Chunker');
       if (!created) {
         Toast.error(`An engine named ${id.trim()} already exists.`);
         return;

@@ -71,7 +71,7 @@ export function Metric({ label, value, hint, action, help, tone }: { label: stri
       <Card.Content>
         <div className="stack-sm">
           <Text variant="metric-lg">{value}</Text>
-          {hint && <Text variant="body-sm-normal" color="subtle">{hint}</Text>}
+          {hint && <div className="metric-hint"><Text variant="body-sm-normal" color="subtle">{hint}</Text></div>}
         </div>
       </Card.Content>
     </Card>

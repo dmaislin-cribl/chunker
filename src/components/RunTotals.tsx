@@ -93,8 +93,12 @@ export default function RunTotals({ runs }: { runs: RunSummary[] }) {
           hint={`${fmtNum(t.done)} of ${plural(t.chunks, 'chunk')} done${t.failed ? ` · ${fmtNum(t.failed)} failed` : ''}${t.reruns ? ` · ${fmtNum(t.reruns)} re-run` : ''}`} />
       </div>
       <div className="span-3">
-        <Metric label="Search time" help="Time the chunks' searches took, added up (chunks run in parallel, so this is more than the wall-clock time)." value={t.searchMs ? fmtDuration(t.searchMs) : '—'}
-          hint={t.done ? `${fmtDuration(t.searchMs / t.done)} per chunk${t.slowest?.searchMs ? ` · longest: ${t.slowest.name}` : ''}` : '—'} />
+        <Metric label="Run time" help="How long the runs took, start to finish, by the clock: runs that overlap count once, and a running run counts up to now. Searches run in parallel, so their times added up (the hint) are more than this; the ratio is how much parallel searches saved."
+          value={t.timed ? fmtDuration(t.wallMs) : '—'}
+          hint={t.timed ? [
+            t.searchMs ? `Searches took ${fmtDuration(t.searchMs)} added up${t.wallMs && t.searchMs > t.wallMs * 1.05 ? `, ${(t.searchMs / t.wallMs).toFixed(1)}× faster in parallel` : ''}` : '',
+            t.longest && t.timed > 1 ? `longest: ${t.longest.name}, ${fmtDuration(t.longest.ms)}` : '',
+          ].filter(Boolean).join(' · ') || `${plural(t.timed, 'run')} timed` : 'No run has started yet'} />
       </div>
       <div className="span-3">
         <Metric label="Validation" tone={!finished ? undefined : t.verdicts.review ? 'warning' : passed === finished ? 'success' : undefined} help="Finished runs by their Validation verdict. Open a run's Validation tab for the chunks behind it." value={finished ? `${fmtNum(passed)} of ${fmtNum(finished)} passed` : '—'}

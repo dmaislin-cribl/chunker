@@ -199,7 +199,7 @@ describe('late recount', () => {
     for (let i = 0; i < 100 && r?.status !== 'completed'; i++, clock += 5_000) r = await driveRun('r1', { api, store, engine: 'backend', now: () => clock });
     expect(r!.lateCheck?.state).toBe('pending');
     expect(await store.activeRunIds('backend')).toEqual([]);
-    const wake = [...cribl.kv.keys()].filter((k) => k.startsWith('schedules/next/late~r1/'));
+    const wake = [...cribl.kv.keys()].filter((k) => k.startsWith('schedules/next/late.r1/'));
     expect(wake).toHaveLength(1);
     // Not due yet: nothing happens.
     await fireDueSchedules(store, { now: clock, holder: 'h', leaseMs: 60_000, canSpend: () => true });
@@ -207,7 +207,7 @@ describe('late recount', () => {
     clock = r!.lateCheck!.dueAt + 1_000;
     await fireDueSchedules(store, { now: clock, holder: 'h', leaseMs: 60_000, canSpend: () => true });
     expect(await store.activeRunIds('backend')).toEqual(['r1']);
-    expect([...cribl.kv.keys()].some((k) => k.startsWith('schedules/next/late~'))).toBe(false);
+    expect([...cribl.kv.keys()].some((k) => k.startsWith('schedules/next/late.'))).toBe(false);
     for (let i = 0; i < 30 && r?.lateCheck?.state !== 'completed'; i++, clock += 60_000) r = await driveRun('r1', { api, store, engine: 'backend', now: () => clock });
     expect(r!.lateCheck).toMatchObject({ state: 'completed', checked: 3 });
     expect(await store.activeRunIds('backend')).toEqual([]);

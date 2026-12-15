@@ -8,13 +8,13 @@ community maintainers, so expect a best-effort response.
 
 ## What the app can touch
 
-Search Splitter runs inside Cribl with the permissions listed in `config/policies.yml`. Each grant
+Chunker runs inside Cribl with the permissions listed in `config/policies.yml`. Each grant
 is described in the README's Permissions section.
 
 - **Search:** it runs and cancels its own search jobs. It also creates and deletes its own cache
   datasets (`SearchChunker2_Cache_*`).
 - **Stream (only when a run routes to Stream):**
-  - It adds and removes its own Routes, Output Routers and Lake Destinations (`search_splitter_*`).
+  - It adds and removes its own Routes, Output Routers and Lake Destinations (`chunker_*`).
   - It can turn on the `in_cribl_http` Source.
   - It commits only the files it changed and deploys the Worker Group.
 

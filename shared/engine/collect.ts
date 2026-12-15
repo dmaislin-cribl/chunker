@@ -63,7 +63,7 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
       const cloud = await deps.api.groupCloud(g).catch(() => undefined);
       if (cloud?.provider === 'azure') throw new Refused(`Worker Group ${g} runs on Azure, and Azure-based Workers have no AWS identity, so the S3 Collector couldn't sign in with a role. Save an S3 Collector with access keys (or a secret) in Stream and choose A saved Collector, or use an AWS-based group.`);
     }
-    const want = buildCollector(cfg.source, `Saved by the Search Splitter app for Stream Replay (first used by run ${run.config.name}).`);
+    const want = buildCollector(cfg.source, `Saved by the Chunker app for Stream Replay (first used by run ${run.config.name}).`);
     if (have && sameCollector(have, want)) {
       ready(run, now, `Using Collector ${id}, saved by an earlier run, in Worker Group ${g}${target(cfg)}. Nothing changed in Stream.`);
       return true;
@@ -86,7 +86,7 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
       ready(run, deps.now(), `Collector ${id} has nothing to commit in Worker Group ${g}; starting now.`);
       return true;
     }
-    const commit = await deps.api.commitFiles(g, ours, `Search Splitter: Collector ${id} for Stream Replay run ${run.config.name}`);
+    const commit = await deps.api.commitFiles(g, ours, `Chunker: Collector ${id} for Stream Replay run ${run.config.name}`);
     if (!commit) {
       ready(run, deps.now(), `Collector ${id} was already committed in Worker Group ${g}; starting now.`);
       return true;

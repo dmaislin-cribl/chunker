@@ -42,7 +42,7 @@ describe('progress of slow waits', () => {
   });
 
   it('Stream Lake staging: counts down the file-close time after the last chunk', () => {
-    const run = finishedChunks(createRun(config({ delivery: 'direct', send: { group: 'default', routing: { mode: 'route', outputs: ['search_splitter_lake_fw'], lakeOutputs: [{ datasetId: 'fw' }] } } as never }), 'backend', 'r3', T0), T0);
+    const run = finishedChunks(createRun(config({ delivery: 'direct', send: { group: 'default', routing: { mode: 'route', outputs: ['chunker_lake_fw'], lakeOutputs: [{ datasetId: 'fw' }] } } as never }), 'backend', 'r3', T0), T0);
     const w = lakeStaging(run, T0 + 60_000)!;
     expect(w.leftMs).toBe(240_000);
     expect(w.percent).toBe(20);

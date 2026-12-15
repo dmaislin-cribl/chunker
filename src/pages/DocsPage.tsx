@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTour } from '../components/Tour';
 import { CACHE_DATASET_PREFIX, ENGINE_SIZES } from '../../shared/types';
-import SKILL from '../../skills/search-splitter/SKILL.md?raw';
+import SKILL from '../../skills/chunker/SKILL.md?raw';
 import FlowDemo from '../components/flow/FlowDemo';
 import DeliveryExplainer from '../components/DeliveryExplainer';
 import { CoordinatorDiagram, RecoveryDiagram, StreamReplayDiagram, TuningDiagram } from '../components/flow/ConceptDiagrams';
@@ -12,7 +12,7 @@ import { CoordinatorDiagram, RecoveryDiagram, StreamReplayDiagram, TuningDiagram
 async function copySkill() {
   try {
     await navigator.clipboard.writeText(SKILL);
-    Toast.success('Skill copied. Save it as SKILL.md in a search-splitter folder in your AI client\'s skills directory.');
+    Toast.success('Skill copied. Save it as SKILL.md in a chunker folder in your AI client\'s skills directory.');
   } catch {
     Toast.error('Could not copy (the browser blocked the clipboard). Use Download SKILL.md instead.');
   }
@@ -46,9 +46,9 @@ export default function DocsPage() {
       <div className="content">
       <div className="span-9 doc">
       <Prose as="article" ref={article}>
-        <h1>Search Splitter help</h1>
+        <h1>Chunker help</h1>
         <p>
-          Search Splitter runs one KQL query over a long time range as many smaller searches, called chunks, so each search stays
+          Chunker runs one KQL query over a long time range as many smaller searches, called chunks, so each search stays
           under a data source&apos;s row limit. Chunks are back-to-back windows with no gaps or overlaps. Runs execute on Cribl, keep
           going when you close the browser, and can deliver their events to Stream, a Lake cache, or a Lake or Lakehouse dataset.
         </p>
@@ -127,7 +127,7 @@ export default function DocsPage() {
           the restore steps answer with believable results, runs finish in a minute or two, a DDAA restore is ready in seconds, and counts
           always add up. Alerts are shown but never sent, and Ask Billy isn&apos;t available. The sample datasets have familiar names
           (<code>firewall_logs</code>, <code>web_access</code>, <code>dns_logs</code>, <code>windows_security</code>, <code>okta_auth</code>,
-          <code>cloudtrail_archive</code>); the app&apos;s own connection datasets (<code>search_splitter_…</code>) are hidden from the lists.
+          <code>cloudtrail_archive</code>); the app&apos;s own connection datasets (<code>chunker_…</code>) are hidden from the lists.
           Cancel and Delete in Jobs and logs work, running searches too. A banner that stays at the top of every page,
           <strong>PREVIEW MODE: made-up data, nothing is real</strong>, and an orange frame around the app say you are in preview,
           with <em>Start over</em> (back to the sample setup, starting from Welcome) and <em>Leave preview</em>. Preview runs stay in that browser tab until you
@@ -210,7 +210,7 @@ export default function DocsPage() {
         <p>
           The Runs page adds up the runs created in the last 24 hours, 7 days, 30 days or all time: runs by delivery, data searched
           (bytes and events read, from Cribl job metrics; the hint says how many chunks Cribl measured), events found, delivered and
-          dropped, the source check for runs that counted the source again, time covered and chunks done, search time added up, and how
+          dropped, the source check for runs that counted the source again, time covered and chunks done, run time (start to finish by the clock, overlapping runs counted once, beside the searches' time added up and how much running them in parallel saved), and how
           many finished runs passed Validation.
         </p>
         <h3>A run</h3>
@@ -294,12 +294,12 @@ export default function DocsPage() {
         </p>
         <h3 id="page-cleanup">Cleanup</h3>
         <p>
-          Everything the app may leave behind, in tabs. <em>Stream items</em> lists every <code>search_splitter_*</code> Route, Output
+          Everything the app may leave behind, in tabs. <em>Stream items</em> lists every <code>chunker_*</code> Route, Output
           Router and Cribl Lake Destination in each Worker Group, with the run that added it and a status: <em>In use</em> (a running
           run needs it, or something else sends to it), <em>Left over</em> or <em>Reusable Route</em>. Delete a left-over one after a
           confirmation: the app changes only Stream&apos;s working config, then shows the commit and deploy steps for that group.
           <em> Lake datasets</em> lists the datasets the app created (behind Lake Destinations, export targets and{' '}
-          <code>search_splitter_alerts</code>); the app never deletes them, and <em>Open in Datasets to delete</em> takes you to the
+          <code>chunker_alerts</code>); the app never deletes them, and <em>Open in Datasets to delete</em> takes you to the
           dataset, where <em>Delete dataset</em> asks you to type its name. <em>Alert searches</em> lists the app&apos;s alert saved
           searches, <em>Other</em> the Cribl HTTP Sources runs turned on. The old Cache datasets page is the <em>Cache datasets</em> tab.
         </p>
@@ -446,8 +446,8 @@ export default function DocsPage() {
         </ul>
         <p>
           New run shows a recommendation. It adds up the searches the new runs and the runs already going would run at once, and
-          compares that with your Usage Group&apos;s concurrent-search limit when the app can read it as a number (otherwise
-          Settings&apos; <em>Most parallel searches at a time</em>). For a single run, <em>When to start</em> offers Now, In N minutes, or After
+          compares that with what Cribl Search allows now (your Usage Groups and dynamic concurrency; see Search capacity), or, when the
+          app can&apos;t read that, Settings&apos; <em>Parallel searches at a time (maximum)</em>. For a single run, <em>When to start</em> offers Now, In N minutes, or After
           another run finishes. Schedules have <em>Spread start by up to</em>: each start moves by a stable 0 to N minutes, so schedules
           due at the same time don&apos;t launch together, and the time range each run covers stays the same. Whatever you choose,
           the engine still slows down on its own when Cribl throttles or its search queue is full. <em>Room to start now</em> says what
@@ -455,6 +455,25 @@ export default function DocsPage() {
           and <em>Refresh</em> reads it at once. The server-side engine has 25 Cribl calls a minute and starts every free slot in one step,
           so a run set to N at a time runs N (before 1.3.21 it could run one when searches took about a minute).
         </p>
+
+        <h3 id="search-capacity">Search capacity</h3>
+        <p>
+          <em>Parallel searches at a time</em> goes up to what Cribl Search allows, which New run reads when it opens and every 30 seconds
+          (and <em>Change parallel searches</em> when you open it), for example: <em>Cribl Search allows 4 searches at a time now (set by
+          dynamic concurrency on a 4-CPU Leader), and it can grow to 32 as load allows; 1 is running, so 3 are free.</em>
+        </p>
+        <ul>
+          <li><strong>Dynamic concurrency</strong> (on by default in Cribl Search) moves the system&apos;s Overall limit with CPU and memory
+            load, up to a ceiling that is a percentage of the Leader&apos;s CPUs: 800% of 32 CPUs is 256. The field goes up to that ceiling;
+            above what Cribl allows now, the extra searches wait in Cribl&apos;s queue until the cap grows or others finish.</li>
+          <li><strong>A percentage on a Usage Group limit</strong> is a share of that group&apos;s Overall limit when it has a number, else of
+            the system&apos;s current cap; with dynamic concurrency off, of the Leader&apos;s CPUs. Fractions round up, at least 1.</li>
+          <li><strong>The tightest limit wins</strong>, and <strong>free now</strong> is that limit minus everyone&apos;s running searches.</li>
+          <li>Settings&apos; <em>Parallel searches at a time (maximum)</em> is an app-wide limit on top (1,000 by default). When the app
+            can&apos;t read Cribl&apos;s limits, it allows up to 20, as before.</li>
+          <li>The server-side engine has 25 Cribl calls a minute and checking a running search is one call, so with far more searches
+            running than that, Cribl still runs them all but the engine notices finished ones a little later.</li>
+        </ul>
 
         <h3 id="results-limit">Results limit and Usage Groups</h3>
         <p>
@@ -592,7 +611,7 @@ export default function DocsPage() {
         <p>
           <em>Post a short System Message at each stage</em> (on by default) puts one line in the Cribl notification bell when the run
           starts, goes on hold in Stream, has its cache ready to deliver, starts delivering, and finishes or fails, for example{' '}
-          <code>&quot;fw replay&quot;: cache ready, 30,000 events. Choose Deliver in Search Splitter.</code> The app posts these itself, so they
+          <code>&quot;fw replay&quot;: cache ready, 30,000 events. Choose Deliver in Chunker.</code> The app posts these itself, so they
           appear at once. Notifications to targets are one short line too.
           Under <em>Alerts</em> in New run (and in a schedule), tick any combination: <em>If it fails or finishes with errors</em>,{' '}
           <em>When it finishes with no errors</em>, <em>While it runs: a progress digest</em> and, for Lake cache runs, <em>When the cache is complete</em> (every chunk is in and the
@@ -607,7 +626,7 @@ export default function DocsPage() {
           Cribl&apos;s error if it can&apos;t. <em>Send test message</em> puts a test message in System Messages now, and <em>Send test alert</em>
           sends a test through the same path as a run&apos;s alert to every picked target, within about 1 to 3 minutes. Each notification is
           a short summary written into the notification, with no Cribl template variables and no result table: one line, such as
-          <code>Search Splitter: &quot;fw replay&quot; finished: 24 of 24 chunks.</code>, and for email a subject naming the run and its
+          <code>Chunker: &quot;fw replay&quot; finished: 24 of 24 chunks.</code>, and for email a subject naming the run and its
           outcome plus a few lines (outcome, chunks, delivery, run id). Alerts go out only after the run ends (or when the cache is
           ready), never at the start; an email that seems early belongs to an earlier run or a test alert, and its subject says which.
           Email can take a few minutes more than other targets, and the run page counts down to when Cribl sends it. No target yet? Choose <em>New target…</em> to create a Slack, Webhook, PagerDuty, Amazon
@@ -627,8 +646,8 @@ export default function DocsPage() {
         </p>
         <p>
           Cribl only sends notifications from scheduled saved searches, so the app does it this way: when the run finishes, it writes
-          one alert event to the Lake dataset <code>search_splitter_alerts</code> (kept 30 days), then creates a saved search for that
-          alert, <code>search_splitter_alert_&lt;alert&gt;</code>, scheduled once for the next whole minute (at least a minute
+          one alert event to the Lake dataset <code>chunker_alerts</code> (kept 30 days), then creates a saved search for that
+          alert, <code>chunker_alert_&lt;alert&gt;</code>, scheduled once for the next whole minute (at least a minute
           away). It reads only that alert&apos;s event and notifies every picked target once, with the run name, status and chunk counts.
           Cribl sends it about 1 to 3 minutes after the run finishes, whether it completed, failed or ended with errors, plus the
           target&apos;s own delivery time. The app deletes each alert search about 30 minutes later; <em>Health</em> lists them under
@@ -796,7 +815,7 @@ export default function DocsPage() {
         </p>
         <p>
           <strong>Commit and deploy.</strong> For a Lake dataset or an S3 bucket, at Start the app saves its own Collector
-          (<code>search_splitter_lake_&lt;dataset&gt;</code> or <code>search_splitter_s3_&lt;bucket_path&gt;</code>; a later run for the
+          (<code>chunker_lake_&lt;dataset&gt;</code> or <code>chunker_s3_&lt;bucket_path&gt;</code>; a later run for the
           same data reuses it with nothing to write), commits only that change (<code>jobs.yml</code>) and deploys the group, then waits
           until the group runs that version before the first chunk. This is the one place the app commits and deploys by itself, because
           you chose it in New run. It stops first, writing nothing, when the group has someone else&apos;s uncommitted Collector changes,
@@ -884,7 +903,7 @@ export default function DocsPage() {
           </li>
           <li>
             <strong>One run at a time per Worker Group.</strong> Two runs never change the same Routing table at once: the second shows
-            &quot;Waiting for another Search Splitter run to finish changing …&quot; and carries on when the first is done. The table is saved
+            &quot;Waiting for another Chunker run to finish changing …&quot; and carries on when the first is done. The table is saved
             whole, so after each save the app reads it back; if someone saved Routes at the same moment, it applies its Route again on top
             of their table, up to three times, then waits and tries later. A person saving in Stream in the second between the app&apos;s
             read and its save can still be overwritten, because Cribl has no compare-and-set for the Routing table.
@@ -930,7 +949,7 @@ export default function DocsPage() {
           <li>
             <strong>Cribl Lake and Lakehouse.</strong> Under <em>Cribl Lake datasets (optional)</em>, pick a Lake dataset or name a new one,
             then choose <em>Add dataset</em>; it is listed under <em>This run writes to</em>. You create nothing in Stream: the run
-            creates the dataset if it is new, adds a Cribl Lake Destination for it (<code>search_splitter_lake_&lt;dataset&gt;</code>, the same
+            creates the dataset if it is new, adds a Cribl Lake Destination for it (<code>chunker_lake_&lt;dataset&gt;</code>, the same
             settings Cribl uses for one made in Stream) and routes to it, alone or with other Destinations. These app Destinations are
             not listed under <em>Stream Destinations</em>, so the dataset is chosen in one place only. A Lake Destination the run created is removed with
             the rest at cleanup (the dataset stays); one that was already there is reused and left alone. For a Lakehouse dataset, pick the group&apos;s Cribl Lakehouse Destination (type
@@ -940,7 +959,7 @@ export default function DocsPage() {
             <strong>Reusable Route (the default).</strong> New runs use <em>A reusable Route for every run to these Destinations</em>
             unless you choose <em>A Route just for this run</em> (two commits and deploys, nothing left in Stream; runs, templates and
             schedules saved before 1.3.10 keep the Route they had). Its id and marker come from the Worker Group, the set of Destinations and the Pipeline
-            (<code>search_splitter_shared_&lt;hash&gt;</code>), so every such run shares it. The first run adds it and waits for your commit and
+            (<code>chunker_shared_&lt;hash&gt;</code>), so every such run shares it. The first run adds it and waits for your commit and
             deploy; later runs find it in place and start at once, with nothing to commit. If someone changed or disabled it, the next run puts it
             back. New run previews the Route (position, id, name, filter, Pipeline, output, Final) and says whether it is already in Stream. <em>When the run ends</em>
             you choose to keep it (recommended, other runs and schedules use it), disable it or remove it; the app does so only when no other active
@@ -989,7 +1008,7 @@ export default function DocsPage() {
         <p>
           <strong>Connect to Splunk</strong> (once): enter the search head (port 8089 unless you give another) and a Splunk token or a user
           and password, then Connect. The app lists what it will create and waits for you: one Generic HTTP API provider,
-          <code> search_splitter_splunk</code>, and five datasets on it (oneshot, job, status, results, indexes); on Splunk Cloud also the
+          <code> chunker_splunk</code>, and five datasets on it (oneshot, job, status, results, indexes); on Splunk Cloud also the
           four DDAA restore calls and their datasets (ddaa_size, ddaa_restore, ddaa_status, ddaa_clear). The token is stored in the
           provider&apos;s Authorization header in Cribl; the app keeps no copy. <em>Change</em> asks for the token again, since Cribl
           doesn&apos;t show it back. Your own providers and datasets are never changed.
@@ -1051,7 +1070,7 @@ export default function DocsPage() {
         </p>
         <p>
           Same three steps as Splunk. <strong>1. Connect</strong> (once): the address, region or site and a key. The app lists what it
-          will create and waits for you: one Generic HTTP API provider, <code>search_splitter_&lt;tool&gt;</code>, and one dataset per kind
+          will create and waits for you: one Generic HTTP API provider, <code>chunker_&lt;tool&gt;</code>, and one dataset per kind
           of data. Keys stay in the provider in Cribl; the app keeps no copy. <strong>2. What to copy</strong>: the kind of data and a
           query in the tool&apos;s own language; the app builds the KQL query from it (read-only in the Data step). <strong>Where it lands</strong>
           is step 3. Each chunk asks for its own window and keeps each event&apos;s own time. Chunks are sized under each API&apos;s limit per
@@ -1319,7 +1338,7 @@ export default function DocsPage() {
         <h3>Claude, Cursor and other AI clients</h3>
         <p>
           The same tools are available to AI clients outside Cribl through the app&apos;s agent endpoint,{' '}
-          <code>/api/v1/a/search-splitter/endpoints/agent</code>.
+          <code>/api/v1/a/chunker/endpoints/agent</code>.
         </p>
         <ul>
           <li><code>GET</code> lists the tools in MCP shape.</li>
@@ -1327,7 +1346,7 @@ export default function DocsPage() {
           <li>Changes return <code>needs_confirmation</code> first and run only when called again with <code>confirm: true</code>.</li>
         </ul>
         <p>
-          Install the Search Splitter skill in your AI client, for example in <code>~/.claude/skills/search-splitter/SKILL.md</code> for Claude
+          Install the Chunker skill in your AI client, for example in <code>~/.claude/skills/chunker/SKILL.md</code> for Claude
           Code. It tells the client how to authenticate with a Cribl API token, which tools exist, and to ask you before every change. It works
           alongside the Cribl MCP server, which the client can use to explore data first.
         </p>
@@ -1364,12 +1383,12 @@ export default function DocsPage() {
           not as you, so a run can only do what those policies allow. Exports and sends also need Search runtime permissions
           (export to Lake or Search, send to a Worker Group or URL). Creating a Lakehouse engine or dataset, deleting datasets and
           Dataset Intelligence each need their own grants. Routing to Stream Destinations reads each group&apos;s Sources, Destinations, the list of Pipelines,
-          Routes, Git status and the files changed since its deployed version. It writes only the app&apos;s own objects (<code>search_splitter_*</code>): the
+          Routes, Git status and the files changed since its deployed version. It writes only the app&apos;s own objects (<code>chunker_*</code>): the
           run&apos;s Route, its Output Router and Cribl Lake Destinations, plus a new Lake dataset when you name one and the Cribl HTTP Source when you
           asked to turn it on. It commits and deploys only when you press <em>Commit and deploy</em> after reviewing the diff, with grants for <code>version/diff</code>, <code>version/commit</code> and the group deploy; the engine never calls them. Cribl policies can&apos;t limit a grant to an id prefix, so the Destinations grant covers the whole
           group; the app&apos;s code refuses to change any Destination it didn&apos;t create. Alerts to notification targets need the grants to list and create notification
           targets and to create saved searches and their notifications. Stream Replay lists, reads and saves Collectors
-          (<code>/m/&lt;group&gt;/lib/jobs</code>; it writes only <code>search_splitter_*</code> ones, never with credentials), runs, reads
+          (<code>/m/&lt;group&gt;/lib/jobs</code>; it writes only <code>chunker_*</code> ones, never with credentials), runs, reads
           and cancels Collector jobs (<code>/m/&lt;group&gt;/jobs</code>), and commits and deploys the Collector it saved. The Stream capacity
           card reads the Workers list and queries the
           workspace&apos;s metrics (<code>/master/workers</code>, <code>/system/metrics/query</code>; the query is a POST but changes
@@ -1396,7 +1415,7 @@ export default function DocsPage() {
         <h3>Why don&apos;t my run&apos;s searches show in Cribl Search History?</h3>
         <p>
           Runs search as the app, so History lists their jobs under All History (not My History), with the user
-          <code> search-splitter</code> and the display name &quot;unknown&quot;. Cribl takes both from the token that starts the search,
+          <code> chunker</code> and the display name &quot;unknown&quot;. Cribl takes both from the token that starts the search,
           and the app can&apos;t change them there. The app&apos;s Search jobs page and Export results show the person who created the run as the Owner, and Started from names the run; a job whose run was deleted shows <em>This app (server-side)</em>.
         </p>
         <h3>Why does Open in Cribl Search open a new tab?</h3>

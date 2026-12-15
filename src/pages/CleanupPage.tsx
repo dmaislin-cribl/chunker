@@ -77,7 +77,7 @@ const datasetColumns = defineColumns<DatasetRow>([
 const WHY: Record<AppDataset['why'], string> = {
   lake_destination: 'A Cribl Lake Destination (Stream replay)',
   export: 'Export from a run',
-  alerts: 'Run alerts (search_splitter_alert_* searches read it)',
+  alerts: 'Run alerts (chunker_alert_* searches read it)',
 };
 
 interface Inventory {
@@ -197,7 +197,7 @@ export default function CleanupPage() {
           <>
             <div className="span-12">
               <Text variant="body-sm-normal" color="subtle">
-                {'Routes, Output Routers and Cribl Lake Destinations named search_splitter_* in every Worker Group. Runs remove their own when they end; what is left here is from kept or disabled Routes, failed cleanups, reusable Routes or older versions. Deleting changes Stream’s working config only: commit and deploy the group afterwards.'}
+                {'Routes, Output Routers and Cribl Lake Destinations named chunker_* in every Worker Group. Runs remove their own when they end; what is left here is from kept or disabled Routes, failed cleanups, reusable Routes or older versions. Deleting changes Stream’s working config only: commit and deploy the group afterwards.'}
               </Text>
             </div>
             {pendingGroups.map((g) => (
@@ -215,7 +215,7 @@ export default function CleanupPage() {
             ))}
             <div className="span-12">
               {rows.length === 0 ? (
-                <EmptyState illustration="EmptyFolder" title="Nothing left in Stream" description="No Worker Group has a search_splitter_* Route, Output Router or Cribl Lake Destination." />
+                <EmptyState illustration="EmptyFolder" title="Nothing left in Stream" description="No Worker Group has a chunker_* Route, Output Router or Cribl Lake Destination." />
               ) : (
                 <div className="table-scroll">
                   <Table

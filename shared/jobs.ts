@@ -55,8 +55,8 @@ export function appJobs(
 }
 
 /** Where a job came from, for the Search jobs table. */
-/** The app ids a job of this app can carry: the platform's (`__dev__search-splitter` in dev) and the bare id. */
-export function appIdsOf(platformId: string | undefined, fallback = 'search-splitter'): string[] {
+/** The app ids a job of this app can carry: the platform's (`__dev__chunker` in dev) and the bare id. */
+export function appIdsOf(platformId: string | undefined, fallback = 'chunker'): string[] {
   return [...new Set([platformId ?? fallback, (platformId ?? fallback).replace(/^__dev__/, ''), fallback])];
 }
 

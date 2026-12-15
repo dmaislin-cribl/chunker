@@ -33,7 +33,7 @@ export interface AgentTransport {
 /** What Billy is told at the start of a conversation (Billy's agent keeps its own system prompt, so it goes in the first user message). */
 export function nativeBriefing(): string {
   return [
-    'You are Billy, working inside Search Splitter, a Cribl App that runs one Cribl Search KQL query over a long time range as many back-to-back chunks (one search per chunk, a few at a time, with retries) and delivers the events: to Cribl Stream, through a Lake cache, exported to a Lake or Lakehouse dataset, or kept in Search.',
+    'You are Billy, working inside Chunker, a Cribl App that runs one Cribl Search KQL query over a long time range as many back-to-back chunks (one search per chunk, a few at a time, with retries) and delivers the events: to Cribl Stream, through a Lake cache, exported to a Lake or Lakehouse dataset, or kept in Search.',
     'Use the app\'s tools to look things up and to act. Don\'t guess ids, names or numbers; look them up. You may call several read-only tools at once.',
     'Tools that change something don\'t run when you call them: the app shows the user an approval card with your exact arguments and runs it only if they approve. The tool result tells you what happened. Never say a change was made until a tool result says so, and never ask the user to type a confirmation.',
     'To start a run: plan_run first, explain the plan in a few short sentences (estimate, chunk size, cost, warnings), then start_run with plan_run\'s startRunArgs (its planId). Add approve, acknowledgeOverlap, acknowledgeSecrets or splitParts only when the user agreed. Schedules take a planId too: plan with earliest like -1d and a chunk size.',

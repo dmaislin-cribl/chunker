@@ -77,7 +77,7 @@ class BrowserEngine {
       this.driving = driving;
       if (ids.length) this.listeners.forEach((l) => l());
     } catch (e) {
-      console.warn('Search Splitter: browser engine pass failed', e);
+      console.warn('Chunker: browser engine pass failed', e);
     } finally {
       this.busy = false;
     }

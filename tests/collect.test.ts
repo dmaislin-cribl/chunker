@@ -37,8 +37,8 @@ const finished = (r: Run) => r.status !== 'running';
 describe('Stream Replay: Collectors', () => {
   it('names the app\'s Collectors and builds them without credentials', () => {
     expect(collectorId({ kind: 'saved', id: 'Windows' })).toBe('Windows');
-    expect(collectorId({ kind: 'lake', dataset: 'Windows XML' })).toBe('search_splitter_lake_windows_xml');
-    expect(collectorId({ kind: 's3', bucket: 'my-archive', path: '/fw/' })).toBe('search_splitter_s3_my_archive_fw');
+    expect(collectorId({ kind: 'lake', dataset: 'Windows XML' })).toBe('chunker_lake_windows_xml');
+    expect(collectorId({ kind: 's3', bucket: 'my-archive', path: '/fw/' })).toBe('chunker_s3_my_archive_fw');
     const s3 = buildCollector({ kind: 's3', bucket: "o'neil", path: '/fw/${_time:%Y}/', region: 'us-east-1', assumeRoleArn: 'arn:aws:iam::123:role/replay' }, 'd');
     expect(s3.collector).toMatchObject({ type: 's3', conf: { bucket: "'o\\'neil'", awsAuthenticationMethod: 'auto', enableAssumeRole: true, assumeRoleArn: 'arn:aws:iam::123:role/replay', region: 'us-east-1' } });
     expect(JSON.stringify(s3)).not.toMatch(/secret|accessKey/i);
@@ -91,14 +91,14 @@ describe('Stream Replay: the engine', () => {
     await t.store.saveRun(t.run);
     const r = await t.until(finished);
     expect(r.status).toBe('completed');
-    expect(t.g.savedJobs.get('search_splitter_lake_windows_xml')?.collector).toMatchObject({ type: 'cribl_lake', conf: { dataset: 'windows_xml' } });
+    expect(t.g.savedJobs.get('chunker_lake_windows_xml')?.collector).toMatchObject({ type: 'cribl_lake', conf: { dataset: 'windows_xml' } });
     expect(t.g.commits).toHaveLength(1);
     expect(t.g.commits[0].files).toEqual([`${DIR}/jobs.yml`]);
     expect(t.g.deploys.map((d) => d.version)).toEqual([t.g.commits[0].commit]);
     expect(t.g.pending.has(`${DIR}/outputs.yml`)).toBe(true);
     expect([...t.g.collectRuns.values()].every((x) => x.body.input.output === 'devnull' && x.body.input.sendToRoutes === false)).toBe(true);
     expect(r.log.some((l) => /Committed .*jobs\.yml and deployed Worker Group default/.test(l.message))).toBe(true);
-    expect(r.log.some((l) => /is running Collector search_splitter_lake_windows_xml/.test(l.message))).toBe(true);
+    expect(r.log.some((l) => /is running Collector chunker_lake_windows_xml/.test(l.message))).toBe(true);
 
     // A second run for the same dataset reuses the Collector: nothing to write, commit or deploy.
     const again = createRun(config({ delivery: 'collect', query: '', collect: { group: 'default', source: { kind: 'lake', dataset: 'windows_xml' } } }), 'browser', 'r2', 1_700_000_000_000);
@@ -116,7 +116,7 @@ describe('Stream Replay: the engine', () => {
     const r = await t.until(finished);
     expect(r.status).toBe('failed');
     expect(r.collect?.error).toMatch(/committed but not deployed \(.*outputs\.yml\).*Deploy or revert them in Stream/);
-    expect(t.g.savedJobs.has('search_splitter_lake_windows_xml')).toBe(false);
+    expect(t.g.savedJobs.has('chunker_lake_windows_xml')).toBe(false);
     expect(t.g.deploys).toHaveLength(0);
   });
 

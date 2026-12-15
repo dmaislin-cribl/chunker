@@ -67,6 +67,8 @@ import { confirmWarning, confirmDanger } from '../lib/confirm';
 import ResendAlertModal from '../components/ResendAlertModal';
 import AlertLimitModal from '../components/AlertLimitModal';
 import { alertLimit, alertLimitText } from '../../shared/notify';
+import { concurrencyMax } from '../../shared/searchCapacity';
+import { useSearchCapacity } from '../lib/useSearchCapacity';
 
 /** The engine should save a heartbeat at least once a minute; warn well after that. */
 const STALE_MS = 4 * 60_000;
@@ -170,6 +172,8 @@ export default function RunDetailPage() {
   const [resendOpen, setResendOpen] = useState(false);
   const [limitOpen, setLimitOpen] = useState(false);
   const [parallelOpen, setParallelOpen] = useState(false);
+  // Read only while a dialog that changes parallel searches is open.
+  const capacity = useSearchCapacity(parallelOpen || resizeOpen);
   const [queriesOpen, setQueriesOpen] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
@@ -189,9 +193,9 @@ export default function RunDetailPage() {
   const pct = run ? Math.round(runStats(run, Date.now()).fraction * 100) : 0;
   useEffect(() => {
     if (!run) return;
-    document.title = `${run.status === 'running' ? `${pct}% · ` : ''}${run.config.name} · Search Splitter`;
+    document.title = `${run.status === 'running' ? `${pct}% · ` : ''}${run.config.name} · Chunker`;
     return () => {
-      document.title = 'Search Splitter';
+      document.title = 'Chunker';
     };
   }, [run, pct]);
 
@@ -494,14 +498,15 @@ export default function RunDetailPage() {
         isOpen={resizeOpen}
         onClose={() => setResizeOpen(false)}
         maxChunks={settings.maxChunks}
-        maxConcurrency={settings.maxConcurrency}
+        maxConcurrency={concurrencyMax(settings.maxConcurrency, capacity ?? undefined)}
         onApply={(c) => act('Change chunk size', () => sendCommand(run, 'resize', c), c.chunkSeconds ? 'Chunk size changed for the chunks that had not started.' : 'Changed.')}
       />
       <ParallelModal
         run={run}
         isOpen={parallelOpen}
         onClose={() => setParallelOpen(false)}
-        maxConcurrency={settings.maxConcurrency}
+        maxConcurrency={concurrencyMax(settings.maxConcurrency, capacity ?? undefined)}
+        capacity={capacity}
         onApply={(n) => act('Change parallel searches', () => sendCommand(run, 'resize', { concurrency: n }), `Set to ${n} at a time. Running searches carry on; the change applies to the next ones to start, within a minute.`)}
       />
       <DiagnoseModal run={run} isOpen={diagOpen} onClose={() => setDiagOpen(false)} onDone={setDiagnosis} />

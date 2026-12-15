@@ -23,7 +23,7 @@ export async function createExportDataset(run: Run, deps: EngineDeps): Promise<b
       const engineId = t.create!.engineId!;
       // 1) A new engine: ask for it once, then wait (across ticks) until it is Ready.
       if (t.create!.newEngine && cache.engineRequestedAt === undefined) {
-        const created = await deps.api.createEngine(engineId, t.create!.newEngine.tierSize, `Created by Search Splitter for run "${run.config.name}".`);
+        const created = await deps.api.createEngine(engineId, t.create!.newEngine.tierSize, `Created by Chunker for run "${run.config.name}".`);
         cache.engineRequestedAt = now;
         log(run, now, 'info', created ? `Requested lakehouse engine ${engineId} (${t.create!.newEngine.tierSize}). Waiting for it to be Ready.` : `Lakehouse engine ${engineId} already exists; using it.`);
       }
@@ -44,7 +44,7 @@ export async function createExportDataset(run: Run, deps: EngineDeps): Promise<b
         return false; // check again next pass; chunks wait for the dataset
       }
       // 2) The dataset on that engine.
-      const created = await deps.api.createSearchDataset(t.datasetId, engineId, t.create!.retentionDays, `Created by Search Splitter for run "${run.config.name}".`);
+      const created = await deps.api.createSearchDataset(t.datasetId, engineId, t.create!.retentionDays, `Created by Chunker for run "${run.config.name}".`);
       cache.create = 'completed';
       createDone(run);
       log(run, now, 'info', created ? `Created Search dataset ${t.datasetId} on engine ${engineId}.` : `Search dataset ${t.datasetId} already exists; exporting into it.`);
@@ -52,7 +52,7 @@ export async function createExportDataset(run: Run, deps: EngineDeps): Promise<b
     }
     const conflict = lakeNameConflict(t.datasetId, await deps.api.listDatasets(t.lakeId ?? 'default'));
     if (conflict) throw new Error(conflict);
-    const created = await createLakeDatasetLogged(run, deps, t.lakeId ?? 'default', t.datasetId, t.create!, `Created by Search Splitter for run "${run.config.name}".`);
+    const created = await createLakeDatasetLogged(run, deps, t.lakeId ?? 'default', t.datasetId, t.create!, `Created by Chunker for run "${run.config.name}".`);
     cache.create = 'completed';
     createDone(run);
     log(run, now, 'info', created ? `Created Lake dataset ${t.datasetId}${t.create!.searchVersion ? ` (Search ${t.create!.searchVersion})` : ''}${layoutText(t.create)}.` : `Lake dataset ${t.datasetId} already exists; exporting into it.`);

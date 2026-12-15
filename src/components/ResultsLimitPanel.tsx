@@ -17,7 +17,7 @@ import { fmtNum } from '../lib/format';
 import HelpTip from './HelpTip';
 import { confirmDanger } from '../lib/confirm';
 
-const APP_ID = window.CRIBL_APP_ID ?? 'search-splitter';
+const APP_ID = window.CRIBL_APP_ID ?? 'chunker';
 
 interface Props {
   groups?: UsageGroup[];

@@ -61,7 +61,7 @@ export async function raiseCacheAlert(run: Run, deps: EngineDeps): Promise<void>
   const now = deps.now();
   const events = run.cache?.verifyCount ?? 0;
   const auto = !!run.config.lake?.autoSend;
-  const message = `"${run.config.name}": cache ready, ${events.toLocaleString('en-US')} events. ${run.cache?.sendRequested || auto ? 'Delivering now.' : 'Choose Deliver in Search Splitter.'}`;
+  const message = `"${run.config.name}": cache ready, ${events.toLocaleString('en-US')} events. ${run.cache?.sendRequested || auto ? 'Delivering now.' : 'Choose Deliver in Chunker.'}`;
   const notify = run.config.alert?.notify ?? [];
   if (!notify.length) {
     run.cacheAlerted = { at: now };
@@ -153,7 +153,7 @@ export async function queueAlert(api: AlertApi, run: AlertSubject, targets: Noti
   }
   // Mark first, so the idle cleanup (shared/alertCleanup.ts) never deletes a search an alert is about to use.
   await mark?.([savedId], nowMs).catch(() => undefined);
-  await api.createDataset(ALERTS_LAKE, ALERTS_DATASET, ALERTS_RETENTION_DAYS, 'Search Splitter run alerts, read by the search_splitter_alert_* saved searches.');
+  await api.createDataset(ALERTS_LAKE, ALERTS_DATASET, ALERTS_RETENTION_DAYS, 'Chunker run alerts, read by the chunker_alert_* saved searches.');
   const nowSec = Math.floor(nowMs / 1000);
   try {
     await api.createJob(notifyEventQuery(run, alert, nowSec, override), nowSec - 60, nowSec);
@@ -316,10 +316,10 @@ export async function checkAlertTargets(run: Run, deps: EngineDeps): Promise<voi
   log(run, now, 'warn', `Alert target ${missing.join(', ')} ${missing.length === 1 ? 'no longer exists' : 'no longer exist'} in Cribl, so this run's alerts can't reach ${missing.length === 1 ? 'it' : 'them'}${left.length ? `; they still go to ${left.map((t) => t.id).join(', ')}` : ''}. Pick a target that exists (Run again, or edit the schedule or template).`);
   if (!left.length) {
     await deps.api.postSystemMessage({
-      id: `search_splitter_${run.id}_targets`,
+      id: `chunker_${run.id}_targets`,
       severity: 'warn',
       time: now,
-      title: 'Search Splitter: alert target missing',
+      title: 'Chunker: alert target missing',
       text: `"${run.config.name}" can't send its alerts: ${missing.join(', ')} no longer exists in Cribl.`,
     }).catch(() => undefined);
   }

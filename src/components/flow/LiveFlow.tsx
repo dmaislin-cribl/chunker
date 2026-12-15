@@ -27,7 +27,7 @@ const STATUS: Record<Run['status'], { text: string; appearance: 'info' | 'succes
 export default function LiveFlow({ run, onOpen }: { run: Run; onOpen: (step: FlowStepId) => void }) {
   const view = usePanelView('flow:run', 'medium');
   const model = useMemo(() => modelFromRun(run, flowLabels(run.config)), [run]);
-  const pop = usePopout(`search-splitter-flow-${run.id}`, `${run.config.name || 'Run'}: how the data is moving · Search Splitter`);
+  const pop = usePopout(`chunker-flow-${run.id}`, `${run.config.name || 'Run'}: how the data is moving · Chunker`);
   const stats = runStats(run, Date.now());
   const s = STATUS[run.status];
   const live = run.status === 'running';

@@ -36,7 +36,7 @@ policies:
 
 
   # Run alerts through Cribl notification targets (shared/notify.ts). List the targets for the Alerts
-  # picker; for each alert the engine creates one saved search (search_splitter_alert_<alert>),
+  # picker; for each alert the engine creates one saved search (chunker_alert_<alert>),
   # scheduled once for the next minute, with one notification per chosen target.
   # It never edits or deletes saved searches it didn't create. DELETE: it deletes its own alert
   # searches 30 minutes after their alert (and leftover per-target ones from 1.3.5–1.3.8), or when
@@ -86,11 +86,11 @@ policies:
   # picker), its Pipelines (the Route sends through passthru unless the run picks another), the Routing table, uncommitted changes and the deployed version.
   # Write, only for runs that chose routing and after the user confirmed at Start:
   #   - inputs PATCH: turns in_cribl_http on, only when the user ticked "Turn it on".
-  #   - outputs POST/PATCH/DELETE: one Output Router per run, id search_splitter_<run>_<dest>, and
-  #     Cribl Lake Destinations search_splitter_lake_<dataset>; cleanup deletes only the ones the run
+  #   - outputs POST/PATCH/DELETE: one Output Router per run, id chunker_<run>_<dest>, and
+  #     Cribl Lake Destinations chunker_lake_<dataset>; cleanup deletes only the ones the run
   #     created and nothing else sends to. The app refuses to delete any other id (shared/api.ts
   #     deleteStreamOutput).
-  #   - routes PATCH: adds one Route search_splitter_<run>_<dest> (passthru or the chosen Pipeline) at the top of the table
+  #   - routes PATCH: adds one Route chunker_<run>_<dest> (passthru or the chosen Pipeline) at the top of the table
   #     and later removes or disables only that Route; every other Route is sent back unchanged.
   # Commit and deploy happen only when a person presses Commit and deploy on the run page, after a
   # review that shows the exact files and their diff (version/diff). The app then commits only the
@@ -103,8 +103,8 @@ policies:
   # someone commits and deploys in Stream, as before; it reads version/status and the deployed
   # version (configVersion) to see when that happened. Cleanup works the same way.
   # The Cleanup page reads routes and outputs in every group and, only after you confirm, deletes
-  # one left-over search_splitter_* Route (routes PATCH) or output (outputs DELETE) nothing else sends to.
-  # A reusable Route (search_splitter_shared_<hash>, one per group and Destination set) is added the same
+  # one left-over chunker_* Route (routes PATCH) or output (outputs DELETE) nothing else sends to.
+  # A reusable Route (chunker_shared_<hash>, one per group and Destination set) is added the same
   # way, once. By default it is kept for later runs; a run can instead disable or remove it at the
   # end, unless another active run still uses it.
   - object: '/m/*/system/inputs/*'
@@ -196,7 +196,7 @@ policies:
 
   # Generic HTTP API providers: read one provider's endpoints, so New run and plan_run can check that a
   # query passes the API's own arguments, its time range above all. Connect to Splunk (Migrate from
-  # Splunk) creates or updates the app's own provider, search_splitter_splunk, after the user confirms
+  # Splunk) creates or updates the app's own provider, chunker_splunk, after the user confirms
   # (POST on the collection, PATCH on it); its datasets are POSTed on the datasets collection above.
   - object: '/m/default_search/search/dataset-providers'
     actions: ['POST']
@@ -243,6 +243,13 @@ policies:
     actions: ['POST']
   - object: '/ai/q/agents/:agentId'
     actions: ['POST']
+  # Search capacity (1.3.57, shared/searchCapacity.ts): read-only. The search limits say whether
+  # dynamic concurrency is on and its live cap; the Leader's CPU count turns percentage limits into
+  # counts. Together with the Usage Groups they set how many parallel searches a run may use.
+  - object: '/m/default_search/system/search-limits'
+    actions: ['GET']
+  - object: '/system/info'
+    actions: ['GET']
   # Usage Groups: read the Results limit that applies to chunks (GET), and raise it when the user
   # confirms (PATCH replaces the whole group; Cribl requires Search Admin for that).
   - object: '/m/default_search/search/usage-groups'

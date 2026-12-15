@@ -40,18 +40,18 @@ describe('the provider and datasets', () => {
     const p = readProvider(body)!;
     const names = endpointParams(p, ['oneshot']).map((x) => x.name).sort();
     expect(names).toEqual(['endTime', 'query', 'startTime']);
-    expect(oneshotQuery(connectedConfig('oneshot', 'index=fw'))).toMatch(/^dataset="search_splitter_splunk_oneshot" query='search index=fw/);
+    expect(oneshotQuery(connectedConfig('oneshot', 'index=fw'))).toMatch(/^dataset="chunker_splunk_oneshot" query='search index=fw/);
     expect(connectionHost(p)).toBe('https://splunk.example.com:8089');
   });
   it('one dataset per endpoint, on the app\'s provider', () => {
-    expect(splunkDatasetBody('results', 'h')).toMatchObject({ id: 'search_splitter_splunk_results', type: 'api_http', provider: SPLUNK_PROVIDER_ID, enabledEndpoints: ['results'] });
-    expect(connectedConfig('paged', 'index=fw', 5000)).toEqual({ mode: 'paged', spl: 'index=fw', dataset: 'search_splitter_splunk_job', statusDataset: 'search_splitter_splunk_status', resultsDataset: 'search_splitter_splunk_results', pageSize: 5000 });
+    expect(splunkDatasetBody('results', 'h')).toMatchObject({ id: 'chunker_splunk_results', type: 'api_http', provider: SPLUNK_PROVIDER_ID, enabledEndpoints: ['results'] });
+    expect(connectedConfig('paged', 'index=fw', 5000)).toEqual({ mode: 'paged', spl: 'index=fw', dataset: 'chunker_splunk_job', statusDataset: 'chunker_splunk_status', resultsDataset: 'chunker_splunk_results', pageSize: 5000 });
   });
   it('says what it will create, and only what is missing', () => {
     const fresh = describeConnect('https://h:8089', false, []);
-    expect(fresh[0]).toMatch(/^Create a Generic HTTP API provider, search_splitter_splunk/);
+    expect(fresh[0]).toMatch(/^Create a Generic HTTP API provider, chunker_splunk/);
     expect(fresh[1]).toMatch(/Create 5 datasets/);
-    expect(describeConnect('https://h:8089', true, ['search_splitter_splunk_oneshot', 'search_splitter_splunk_job', 'search_splitter_splunk_status', 'search_splitter_splunk_results'])[1]).toBe('Create the dataset on it: search_splitter_splunk_indexes.');
+    expect(describeConnect('https://h:8089', true, ['chunker_splunk_oneshot', 'chunker_splunk_job', 'chunker_splunk_status', 'chunker_splunk_results'])[1]).toBe('Create the dataset on it: chunker_splunk_indexes.');
   });
   it('the API client only writes the app\'s own providers and datasets', async () => {
     const calls: string[] = [];
@@ -60,7 +60,7 @@ describe('the provider and datasets', () => {
     await expect(api.createHttpDataset({ id: 'mine', provider: 'x' })).rejects.toThrow(/only creates its own/);
     await api.saveHttpProvider({ id: SPLUNK_PROVIDER_ID }, false);
     await api.saveHttpProvider({ id: SPLUNK_PROVIDER_ID }, true);
-    expect(calls).toEqual(['POST /api/v1/m/default_search/search/dataset-providers', 'PATCH /api/v1/m/default_search/search/dataset-providers/search_splitter_splunk']);
+    expect(calls).toEqual(['POST /api/v1/m/default_search/search/dataset-providers', 'PATCH /api/v1/m/default_search/search/dataset-providers/chunker_splunk']);
   });
 });
 

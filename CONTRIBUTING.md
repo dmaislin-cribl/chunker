@@ -1,6 +1,6 @@
 # Contributing
 
-Search Splitter is a community-built Cribl App Platform app. Developer notes (architecture, the
+Chunker is a community-built Cribl App Platform app. Developer notes (architecture, the
 engine, Stream routing rules, the KV layout) are in [AGENTS.md](AGENTS.md); read it first.
 
 ## Dev loop
@@ -22,7 +22,7 @@ and deploys it, so run it only on a group where that is fine.
 - **UI:** Capra components and `token()` styling only, following the Capra page templates
   (https://capra.cribl.io/llms.txt). No other UI libraries, no raw colors.
 - **State:** runs, schedules, settings and health live in the app's KV store. No browser storage.
-- **Stream:** the app only creates, changes or deletes ids that start with `search_splitter_`. The
+- **Stream:** the app only creates, changes or deletes ids that start with `chunker_`. The
   one exception is turning on `in_cribl_http`. `assertAppId` (shared/ids.ts) enforces this in code,
   and the test guard in `tests/fakeCribl.ts` fails any test that breaks it.
 - **Auth:** keep `cribl.appAuthMode: "legacy"`. The build fails otherwise.
@@ -30,7 +30,7 @@ and deploys it, so run it only on a group where that is fine.
 - **Docs:** a change that alters behavior, options or permissions updates all of these:
   - README.md
   - the in-app Help (src/pages/DocsPage.tsx, Welcome, Tour)
-  - both skill copies (skills/search-splitter/SKILL.md and public/search-splitter-skill.md, which must be identical)
+  - both skill copies (skills/chunker/SKILL.md and public/chunker-skill.md, which must be identical)
   - AGENTS.md
   - config/policies.yml comments, when grants change
   - CHANGELOG.md

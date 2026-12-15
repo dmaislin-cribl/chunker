@@ -1,9 +1,9 @@
 {
-  "name": "search-splitter",
+  "name": "chunker",
   "private": true,
-  "version": "1.3.56",
+  "version": "1.3.57",
   "type": "module",
-  "displayName": "Search Splitter",
+  "displayName": "Chunker",
   "description": "Run a long Cribl Search time range as many smaller chunked searches. A server-side engine keeps runs going when the browser is closed.",
   "license": "Apache-2.0",
   "author": "David Maislin & Kevin Morris",

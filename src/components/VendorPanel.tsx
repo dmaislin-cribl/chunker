@@ -38,7 +38,7 @@ export function vendorDraftFrom(c: VendorConfig | undefined, vendor?: string): V
     query: c?.query ?? '',
     params: c?.params ?? {},
     custom: c?.custom ?? DEFAULT_CUSTOM,
-    customName: c?.provider?.replace(/^search_splitter_api_/, '') || 'custom',
+    customName: c?.provider?.replace(/^chunker_api_/, '') || 'custom',
   };
 }
 

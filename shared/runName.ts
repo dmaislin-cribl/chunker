@@ -9,7 +9,7 @@ export function runNameStamp(d: Date): string {
 
 /** Letters, digits and underscores only, at most `max` characters (60). */
 export function runNameBase(text: string, max = 60): string {
-  return text.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, max).replace(/_+$/, '') || 'Search_Splitter';
+  return text.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, max).replace(/_+$/, '') || 'Chunker';
 }
 
 /** At most this many dataset names go in the name; the rest are "and_N_more". */
@@ -18,7 +18,7 @@ const NAMED_DATASETS = 3;
 /**
  * What the run does and what it reads: the goal's title, then the datasets chosen (up to three, then
  * "and_N_more"), e.g. Stream_Replay_firewall_logs. Either alone when there is only one;
- * Search_Splitter when there is neither.
+ * Chunker when there is neither.
  */
 export function defaultRunBase(goalTitle: string | undefined, datasets: readonly string[]): string {
   const named = datasets.filter((d) => d.trim()).slice(0, NAMED_DATASETS);

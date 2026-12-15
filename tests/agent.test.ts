@@ -9,8 +9,8 @@ import { createRun } from '../shared/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { DEFAULT_SETTINGS, ENGINE_SIZES, ENGINE_SIZE_INFO } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
-import SKILL from '../skills/search-splitter/SKILL.md?raw';
-import SHIPPED from '../public/search-splitter-skill.md?raw';
+import SKILL from '../skills/chunker/SKILL.md?raw';
+import SHIPPED from '../public/chunker-skill.md?raw';
 import { config } from './helpers.ts';
 
 const NOW = Date.UTC(2026, 11, 5, 12);
@@ -115,9 +115,9 @@ describe('plan_run and start_run', () => {
     const none: any = await callTool(ctx, 'plan_run', { spec: { earliest: '-1d', chunk: '1h', splunk: { mode: 'oneshot', spl: 'index=fw' } } });
     expect(none.status).toBe('error');
     expect(JSON.stringify(none)).toMatch(/Connect to Splunk/);
-    vi.spyOn(api, 'searchDatasets').mockResolvedValue([{ id: 'search_splitter_splunk_oneshot', type: 'api_http', provider: 'search_splitter_splunk' } as never]);
+    vi.spyOn(api, 'searchDatasets').mockResolvedValue([{ id: 'chunker_splunk_oneshot', type: 'api_http', provider: 'chunker_splunk' } as never]);
     const out: any = await callTool(ctx, 'plan_run', { spec: { earliest: '-1d', chunk: '1h', splunk: { mode: 'paged', spl: 'index=fw' } } });
-    expect(out.result.startRunArgs.spec.splunk).toMatchObject({ dataset: 'search_splitter_splunk_job', resultsDataset: 'search_splitter_splunk_results', statusDataset: 'search_splitter_splunk_status' });
+    expect(out.result.startRunArgs.spec.splunk).toMatchObject({ dataset: 'chunker_splunk_job', resultsDataset: 'chunker_splunk_results', statusDataset: 'chunker_splunk_status' });
   });
   it('plans without changing anything, using a given event count', async () => {
     const { ctx, store, cribl } = setup();
@@ -169,7 +169,7 @@ describe('plan_run and start_run', () => {
     const plan: any = await callTool(ctx, 'plan_run', { spec });
     expect(plan.status, JSON.stringify(plan)).toBe('ok');
     expect(plan.result.problems ?? []).toEqual([]);
-    expect(plan.result.warnings.join(' ')).toMatch(/saves Collector search_splitter_lake_windows_xml in Worker Group default.*commits only that change and deploys default/);
+    expect(plan.result.warnings.join(' ')).toMatch(/saves Collector chunker_lake_windows_xml in Worker Group default.*commits only that change and deploys default/);
     expect(plan.result.estimate.note).toMatch(/Stream Replay runs no search/);
     const done: any = await callTool(ctx, 'start_run', { spec, events: 1000 }, true);
     expect(done.status, JSON.stringify(done)).toBe('ok');
@@ -366,12 +366,12 @@ describe('Billy protocol', () => {
 
 describe('agent endpoint', () => {
   afterEach(() => vi.unstubAllGlobals());
-  const ctx = { appId: 'search-splitter', user: { username: 'claude' } };
+  const ctx = { appId: 'chunker', user: { username: 'claude' } };
 
   it('lists the tools in MCP shape', async () => {
     const res = await onRequest(new Request('https://leader.test/endpoints/agent'), ctx);
     const body = await res.json();
-    expect(body).toMatchObject({ ok: true, app: 'search-splitter' });
+    expect(body).toMatchObject({ ok: true, app: 'chunker' });
     expect(body.tools.map((t: { name: string }) => t.name)).toContain('start_run');
   });
 
@@ -395,7 +395,7 @@ describe('skill', () => {
   it('ships the same skill in the package and keeps it generic', () => {
     const src = SKILL;
     expect(SHIPPED).toBe(src);
-    expect(src).toMatch(/^---\nname: search-splitter\ndescription: /);
+    expect(src).toMatch(/^---\nname: chunker\ndescription: /);
     for (const t of AGENT_TOOLS) expect(src).toContain(t.name);
     expect(src).not.toMatch(/demo-|maislin|david|taktak|\/Users\//i);
   });

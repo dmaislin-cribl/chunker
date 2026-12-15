@@ -161,7 +161,7 @@ export interface AdvisorContext {
 export function advisorBriefing(c: AdvisorContext): string {
   const est = c.estimate;
   const lines = [
-    'You are helping someone set up a run in Search Splitter, a Cribl App that runs one Cribl Search KQL query over a long time range as many back-to-back chunks (one search per chunk, a few at a time, with retries).',
+    'You are helping someone set up a run in Chunker, a Cribl App that runs one Cribl Search KQL query over a long time range as many back-to-back chunks (one search per chunk, a few at a time, with retries).',
     '',
     'Ways a run can deliver events (pick the one that fits the goal):',
     '- direct: each chunk ends with | send to a Cribl Stream Worker Group as it finishes. Best for replaying or backfilling to Stream and on to any destination. A chunk retried after a partial failure can send some events twice.',

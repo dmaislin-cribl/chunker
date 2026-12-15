@@ -11,9 +11,9 @@ interface TourStep {
 
 export const TOUR_STEPS: TourStep[] = [
   {
-    title: 'Welcome to Search Splitter',
+    title: 'Welcome to Chunker',
     body: [
-      'Search Splitter runs one KQL query over a long time range as many smaller searches, called chunks. Each chunk stays under the row limit, so nothing is cut off, and chunks sit back to back with no gaps or overlaps.',
+      'Chunker runs one KQL query over a long time range as many smaller searches, called chunks. Each chunk stays under the row limit, so nothing is cut off, and chunks sit back to back with no gaps or overlaps.',
       'This tour takes about a minute. You can open it again from Tour in the menu, Welcome explains what the app is for, and every page has Help and small ? tips.',
     ],
   },
@@ -57,7 +57,7 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Runs execute on Cribl',
     body: [
       'A server-side engine runs every run on Cribl with the app\'s approved permissions. Close the browser and the run keeps going. You can run several at once; each keeps its own parallel searches at a time.',
-      'Because the app starts the searches, Cribl Search History lists them under All History with the user search-splitter.',
+      'Because the app starts the searches, Cribl Search History lists them under All History with the user chunker.',
     ],
   },
   {

@@ -34,8 +34,8 @@ interface Props {
 /** Made-up source names for a goal's demo, so a migration shows where it reads from. */
 function goalDatasets(t: Template): string[] | undefined {
   if (t.id === 'splunk') return ['splunk_oneshot'];
-  if (t.vendor === 'api') return ['search_splitter_api_logs'];
-  if (t.vendor) return [`search_splitter_${t.vendor}_logs`];
+  if (t.vendor === 'api') return ['chunker_api_logs'];
+  if (t.vendor) return [`chunker_${t.vendor}_logs`];
   if (t.id === 'repartition') return ['security_lake'];
   return undefined;
 }
@@ -55,7 +55,7 @@ export default function FlowDemo({ method = DEMO_DEFAULTS.method, fixed, control
   const ref = useRef<HTMLDivElement>(null);
   const [c, setC] = useState<DemoChoices>({ ...DEMO_DEFAULTS, method });
   const [step, setStep] = useState<FlowStepId>('run');
-  const pop = usePopout(`search-splitter-flow-${collapseKey ?? 'demo'}`, 'Example run · Search Splitter');
+  const pop = usePopout(`chunker-flow-${collapseKey ?? 'demo'}`, 'Example run · Chunker');
   const clock = useFlowClock(ref, periodMs, undefined, !!pop.container);
   const model = useMemo(() => demoModel(c, clock.t), [c, clock.t]);
   const set = (patch: Partial<DemoChoices>) => {

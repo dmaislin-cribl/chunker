@@ -51,12 +51,12 @@ describe('event tags', () => {
 describe('results limit', () => {
   const system: UsageGroup = { id: 'system', enabled: true, rules: { maxResultsPerSearch: { type: 'maxResultsPerSearch', limit: 1_000_000 } } };
   const def: UsageGroup = { id: 'default', enabled: true, rules: {}, users: { 'me@example.com': {} }, usersCount: 1 };
-  const power: UsageGroup = { id: 'power', enabled: true, description: 'p', rules: { maxResultsPerSearch: { limit: 2_000_000 }, maxExecutors: { limit: 10 } }, users: { 'search-splitter': {}, x: {} }, usersCount: 2 };
+  const power: UsageGroup = { id: 'power', enabled: true, description: 'p', rules: { maxResultsPerSearch: { limit: 2_000_000 }, maxExecutors: { limit: 10 } }, users: { 'chunker': {}, x: {} }, usersCount: 2 };
 
   it('finds the member group, else default; a non-admin sees only their group', () => {
-    expect(groupFor([system, def, power], ['search-splitter'])!.id).toBe('power');
+    expect(groupFor([system, def, power], ['chunker'])!.id).toBe('power');
     expect(groupFor([system, def, power], ['someone'])!.id).toBe('default');
-    expect(groupFor([{ id: 'analysts', rules: {} }], ['search-splitter'])!.id).toBe('analysts');
+    expect(groupFor([{ id: 'analysts', rules: {} }], ['chunker'])!.id).toBe('analysts');
   });
   it('caps a group by the system limit and defaults to 50,000', () => {
     expect(effectiveResultsLimit([system, def, power], power)).toMatchObject({ effective: 1_000_000, setBy: 'system' });

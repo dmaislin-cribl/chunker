@@ -46,7 +46,7 @@ type Planner = (job: Omit<FakeJob, 'plan' | 'status' | 'polls'>, nth: number) =>
  */
 export const GUARD_VIOLATIONS: string[] = [];
 
-const APP_ID = /^search_splitter_./;
+const APP_ID = /^chunker_./;
 const otherRoutes = (t: { routes?: Record<string, any>[] }) => JSON.stringify((t.routes ?? []).filter((r) => !APP_ID.test(String(r.id))));
 
 export interface FakeStreamGroup {
@@ -206,6 +206,10 @@ export class FakeCribl {
   planner: Planner = () => ({ polls: 1, final: 'completed', count: 10 });
   /** Search history entries from outside the app (people, dashboards, scheduled searches). */
   otherJobs: Record<string, unknown>[] = [];
+  /** Search capacity (1.3.57): what GET search-limits, /system/info and usage-groups answer; unset answers 404. */
+  searchLimits?: Record<string, unknown>;
+  leaderCpus?: number;
+  usageGroups?: Array<Record<string, unknown>>;
   /** Search datasets returned by GET /search/datasets. */
   searchDatasetList: Record<string, unknown>[] = [];
   intelligence = new Map<string, { status: string; content?: string }>();
@@ -279,9 +283,9 @@ export class FakeCribl {
     const om = rest.match(/^\/system\/outputs\/([^/]+)$/);
     if (om && !APP_ID.test(decodeURIComponent(om[1]))) return `${method === 'DELETE' ? 'deleted' : 'changed'} Destination ${decodeURIComponent(om[1])}`;
     if (rest === '/routes/default' && method === 'PATCH' && otherRoutes(parsed()) !== otherRoutes(g.routes)) return "changed another Route's content or order";
-    // Stream Replay: the app saves only its own Collectors (search_splitter_…), and never with keys.
+    // Stream Replay: the app saves only its own Collectors (chunker_…), and never with keys.
     const lj = rest === '/lib/jobs' ? String(parsed().id) : rest.match(/^\/lib\/jobs\/([^/]+)$/)?.[1];
-    if (lj !== undefined && method !== 'GET' && !String(decodeURIComponent(lj)).startsWith('search_splitter_')) return `changed Collector ${lj}`;
+    if (lj !== undefined && method !== 'GET' && !String(decodeURIComponent(lj)).startsWith('chunker_')) return `changed Collector ${lj}`;
     if (lj !== undefined && /secret|accessKey|awsApiKey/i.test(body ?? '')) return 'saved a Collector with credentials';
     return undefined;
   }
@@ -298,6 +302,11 @@ export class FakeCribl {
     const body = typeof init.body === 'string' ? init.body : undefined;
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
 
+    // ---- Search capacity (live shapes, 2026-12-15)
+    if (path === '/m/default_search/system/search-limits' && method === 'GET') return this.searchLimits ? json({ items: [this.searchLimits], count: 1 }) : json({ message: 'Not found' }, 404);
+    if (path === '/system/info' && method === 'GET') return this.leaderCpus ? json({ items: [{ cpus: Array.from({ length: this.leaderCpus }, () => ({ model: 'cpu' })) }], count: 1 }) : json({ message: 'Not found' }, 404);
+    if (path === '/m/default_search/search/usage-groups' && method === 'GET' && this.usageGroups) return json({ items: this.usageGroups, count: this.usageGroups.length });
+
     // ---- KV
     if (path === '/kvstore/keys' && method === 'POST') {
       const { prefix } = JSON.parse(body ?? '{}');
@@ -305,6 +314,8 @@ export class FakeCribl {
     }
     if (path.startsWith('/kvstore/')) {
       const key = decodeURIComponent(path.slice('/kvstore/'.length));
+      // Cribl's KV store answers 400 for a key outside [A-Za-z0-9/_.-] (seen live, 1.3.56).
+      if (!/^[A-Za-z0-9/_.-]+$/.test(key)) return json({ message: 'Invalid key' }, 400);
       if (method === 'GET') return this.kv.has(key) ? new Response(this.kv.get(key)) : new Response('', { status: 404 });
       if (method === 'PUT') {
         this.kv.set(key, body ?? '');
@@ -320,7 +331,7 @@ export class FakeCribl {
     const jobsBase = '/m/default_search/search/jobs';
     if (path === jobsBase && method === 'GET') {
       // Search history: this app's jobs plus otherJobs (searches from outside the app), newest first.
-      const mine = [...this.jobs.values()].map((j) => ({ id: j.id, query: j.query, status: j.status, user: 'search-splitter', appId: 'search-splitter' }));
+      const mine = [...this.jobs.values()].map((j) => ({ id: j.id, query: j.query, status: j.status, user: 'chunker', appId: 'chunker' }));
       return json({ items: [...this.otherJobs, ...mine.reverse()], count: this.otherJobs.length + mine.length });
     }
     if (path === jobsBase && method === 'POST') {
@@ -400,7 +411,7 @@ export class FakeCribl {
         return json({ metrics: { sendMetrics: { eventsOut: job.plan.sent, droppedEvents: job.plan.dropped ?? 0 } } });
       }
       if (sub === '/results') return new Response(this.results(job));
-      if (sub === '') return json({ items: [{ id: job.id, query: job.query, status: job.status, user: 'search-splitter', appId: 'search-splitter', completionInfo: job.plan.provisionFail ? undefined : job.canceled && job.status === 'completed' ? 'User canceled execution' : job.plan.reason, ...(job.plan.provisionFail ? { errorStateConfig: { coordinated: true, errors: [{ category: 'cpe_cold_start_timeout', message: 'Cold start timed out waiting for instance' }] } } : {}) }] });
+      if (sub === '') return json({ items: [{ id: job.id, query: job.query, status: job.status, user: 'chunker', appId: 'chunker', completionInfo: job.plan.provisionFail ? undefined : job.canceled && job.status === 'completed' ? 'User canceled execution' : job.plan.reason, ...(job.plan.provisionFail ? { errorStateConfig: { coordinated: true, errors: [{ category: 'cpe_cold_start_timeout', message: 'Cold start timed out waiting for instance' }] } } : {}) }] });
     }
 
     // ---- Lake datasets
@@ -645,7 +656,7 @@ export class FakeCribl {
       }
       if (rest.startsWith('/version/diff') && method === 'GET') {
         const file = url.searchParams.get('filename') ?? '';
-        return json({ count: 1, items: [{ diffJson: g.pending.has(file) ? [{ oldName: file, newName: file, blocks: [{ header: '@@ -1,2 +1,3 @@', lines: [{ type: 'context', content: ' routes:' }, { type: 'insert', content: '+  - id: search_splitter_route' }] }] }] : [] }] });
+        return json({ count: 1, items: [{ diffJson: g.pending.has(file) ? [{ oldName: file, newName: file, blocks: [{ header: '@@ -1,2 +1,3 @@', lines: [{ type: 'context', content: ' routes:' }, { type: 'insert', content: '+  - id: chunker_route' }] }] }] : [] }] });
       }
       if (rest === '/version' && method === 'GET') return json({ count: 0, items: this.groupLog(g) });
       if (rest === '/version/status' && method === 'GET') return json({ count: 1, items: [{ modified: [...g.pending], created: [], deleted: [], not_added: [], conflicted: [], renamed: [], staged: [], files: [] }] });

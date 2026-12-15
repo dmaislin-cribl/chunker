@@ -2,9 +2,10 @@
 // starts N minutes apart, or all at once when the search capacity allows. Also the deterministic
 // jitter schedules use so many schedules due at the same minute don't all launch together.
 
+import { readCapacity, resolveCapacity, type SearchCapacity } from './searchCapacity.js';
 import type { CriblApi } from './api.js';
 import type { Run, RunSummary } from './types.js';
-import { groupFor, SYSTEM_GROUP, type UsageGroup } from './usageGroups.js';
+import type { UsageGroup } from './usageGroups.js';
 
 /** How several runs (split parts, or a batch) start. */
 export type StartMode = 'sequential' | 'staggered' | 'parallel';
@@ -82,7 +83,7 @@ export function activeLoad(summaries: Pick<RunSummary, 'status' | 'concurrency' 
   };
 }
 
-/** The Usage Group's concurrent-search limit when it is a plain number (a percentage of CPUs can't be read as a count). */
+/** The Usage Group's concurrent-search limit when it is a plain number (resolveCapacity turns percentages into counts). */
 export function searchLimitOf(rules: Record<string, { limit?: number | string } | undefined> | undefined): number | undefined {
   for (const key of ['maxConcurrentAdhocSearchesPerUser', 'maxConcurrentSearches']) {
     const v = rules?.[key]?.limit;
@@ -118,7 +119,7 @@ export function startAdvice(p: { runs: number; concurrency: number; active: { ru
   const outside = p.outside ?? 0;
   const peak = p.active.searches + outside + newSearches;
   const lines: string[] = [];
-  const cap = `${capacity} searches at a time (${capacityFrom === 'usage group' ? 'your Usage Group limit' : "Settings' most parallel searches at a time; the app could not read your Usage Group's limit"})`;
+  const cap = `${capacity} searches at a time (${capacityFrom === 'usage group' ? 'what Cribl Search allows now: Usage Groups and dynamic concurrency' : "Settings' most parallel searches at a time; the app could not read Cribl Search's limits"})`;
   if (p.active.runs) {
     const now = p.active.runningNow;
     lines.push(`${p.active.runs} ${p.active.runs === 1 ? 'run is' : 'runs are'} going, set to use up to ${p.active.searches} ${p.active.searches === 1 ? 'search' : 'searches'} at a time${now !== undefined ? `; ${now} ${now === 1 ? 'search is' : 'searches are'} running right now` : ''}.`);
@@ -149,20 +150,15 @@ export function waitingToStart(run: Pick<Run, 'startAt' | 'chunks'>, now: number
   return !!run.startAt && run.startAt > now && !run.chunks.some((c) => c.attempts > 0 || (c.tries ?? 0) > 0);
 }
 
-/** The concurrent-search limit for `user`, from Cribl Search Usage Groups (one call). Undefined if unreadable. */
-export async function searchCapacity(api: Pick<CriblApi, 'listUsageGroups'>, user?: string): Promise<number | undefined> {
-  try {
-    return capacityOf(await api.listUsageGroups(), user ? [user] : []);
-  } catch {
-    return undefined;
-  }
+/** How many searches Cribl Search lets `user` run at once now (Usage Groups, dynamic concurrency, CPUs). Undefined if unreadable. */
+export async function searchCapacity(api: Pick<CriblApi, 'listUsageGroups' | 'searchLimits' | 'leaderCpus' | 'listJobs'>, user?: string): Promise<SearchCapacity | undefined> {
+  return readCapacity(api, user ? [user] : [], { running: false }).catch(() => undefined);
 }
 
-/** The member's concurrent-search limit: their group's, capped by the system group's. */
+/** The member's concurrent-search limit from the Usage Groups alone (percentages need the search limits and
+ * CPUs: shared/searchCapacity.ts resolveCapacity has the full picture). */
 export function capacityOf(groups: UsageGroup[], ids: string[]): number | undefined {
-  const mine = searchLimitOf(groupFor(groups, ids)?.rules);
-  const system = searchLimitOf(groups.find((g) => g.id === SYSTEM_GROUP)?.rules);
-  return mine !== undefined && system !== undefined ? Math.min(mine, system) : mine ?? system;
+  return resolveCapacity({ groups, memberIds: ids })?.now;
 }
 
 /** Enabled schedules (other than `excludeId`) whose next start falls within 5 minutes of the same time of day as `atSec`. */

@@ -206,7 +206,7 @@ export async function setupStreamRouting(run: Run, deps: EngineDeps): Promise<bo
           for (const l of lakeMissing) {
             // The Lake dataset first (Lake `default`), then the Cribl Lake Destination that writes to it.
             if (l.create && !s.createdDatasets?.includes(l.datasetId)) {
-              const made = await createLakeDatasetLogged(run, deps, 'default', l.datasetId, l.create, `Created by the Search Splitter app for run ${run.config.name} (${run.id}), written through Stream.`);
+              const made = await createLakeDatasetLogged(run, deps, 'default', l.datasetId, l.create, `Created by the Chunker app for run ${run.config.name} (${run.id}), written through Stream.`);
               if (made) {
                 (s.createdDatasets ??= []).push(l.datasetId);
                 log(run, deps.now(), 'info', `Created Lake dataset ${l.datasetId} (${l.create.retentionDays} days retention)${layoutText(l.create)}.`);
@@ -312,7 +312,7 @@ class SetupRefused extends Error {}
 export const GROUP_LOCK_MS = 5 * 60_000;
 /** Lease waits are retried this often. */
 const LOCK_RETRY_MS = 15_000;
-const LOCK_WAIT = 'Waiting for another Search Splitter run to finish changing';
+const LOCK_WAIT = 'Waiting for another Chunker run to finish changing';
 /** Times the app re-applies its Routing table change when another writer overwrote it. */
 export const TABLE_WRITE_ATTEMPTS = 3;
 

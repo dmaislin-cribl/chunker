@@ -8,7 +8,7 @@ import { HelpHeading } from './HelpTip';
 const IDLE_MIN = ALERT_IDLE_MS / 60_000;
 
 /**
- * Cleanup > Alert searches: the app's alert saved searches (search_splitter_alert_<alert>, one per alert, run once).
+ * Cleanup > Alert searches: the app's alert saved searches (chunker_alert_<alert>, one per alert, run once).
  * The engine deletes each one 30 minutes after its alert; Delete removes one now. Per-target ones
  * left by 1.3.5–1.3.8 have no marker and go at the next cleanup.
  */
@@ -43,7 +43,7 @@ export default function AlertSearchesCard() {
   return (
     <Card>
       <Card.Header>
-        <HelpHeading help={`Cribl only sends notifications from scheduled saved searches, so each alert gets its own, search_splitter_alert_<alert>, which runs once at the next minute and notifies the alert's targets. The engine deletes each one ${IDLE_MIN} minutes after its alert (it checks every 10 minutes). Older per-target searches (search_splitter_alert_<target>, every 5 minutes) from earlier versions are deleted at the next check.`}>
+        <HelpHeading help={`Cribl only sends notifications from scheduled saved searches, so each alert gets its own, chunker_alert_<alert>, which runs once at the next minute and notifies the alert's targets. The engine deletes each one ${IDLE_MIN} minutes after its alert (it checks every 10 minutes). Older per-target searches (chunker_alert_<target>, every 5 minutes) from earlier versions are deleted at the next check.`}>
           Alert searches
         </HelpHeading>
       </Card.Header>

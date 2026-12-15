@@ -14,4 +14,4 @@ const end = rest.search(/\n## /);
 const body = (end < 0 ? rest : rest.slice(0, end)).trim();
 console.log(`${body}
 
-Install: Import from file with search-splitter-${v}.tgz, Import from URL with this asset's link, or Import from Git with https://github.com/dmaislin-cribl/search-splitter-app. Check the download with \`shasum -a 256 -c search-splitter-${v}.tgz.sha256\`.`);
+Install: Import from file with chunker-${v}.tgz, Import from URL with this asset's link, or Import from Git with https://github.com/dmaislin-cribl/chunker-app. Check the download with \`shasum -a 256 -c chunker-${v}.tgz.sha256\`.`);

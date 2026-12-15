@@ -13,8 +13,8 @@ import { DDAA_ROLES } from './ddaa.js';
 import { splunkEndpoints, type SplunkConfig, type SplunkEndpointRole } from './splunk.js';
 import { jsString } from './vendors.js';
 
-export const SPLUNK_PROVIDER_ID = 'search_splitter_splunk';
-export const SPLUNK_DATASET_PREFIX = 'search_splitter_splunk_';
+export const SPLUNK_PROVIDER_ID = 'chunker_splunk';
+export const SPLUNK_DATASET_PREFIX = 'chunker_splunk_';
 
 export const splunkDatasetId = (role: SplunkEndpointRole) => `${SPLUNK_DATASET_PREFIX}${role}`;
 
@@ -60,7 +60,7 @@ export function splunkProviderBody(host: string, auth: SplunkAuth, ddaa = false)
   return {
     id: SPLUNK_PROVIDER_ID,
     type: 'api_http',
-    description: `Splunk search head ${host}, created by Search Splitter (Migrate from Splunk).`,
+    description: `Splunk search head ${host}, created by Chunker (Migrate from Splunk).`,
     authenticationMethod: 'none',
     paginationMethod: 'none',
     availableEndpoints: splunkEndpoints(host, ddaa).map((e) => ({
@@ -75,7 +75,7 @@ export function splunkProviderBody(host: string, auth: SplunkAuth, ddaa = false)
 }
 
 export function splunkDatasetBody(role: SplunkEndpointRole, host: string) {
-  return { id: splunkDatasetId(role), type: 'api_http', provider: SPLUNK_PROVIDER_ID, enabledEndpoints: [role], description: `Splunk ${role} on ${host} (Search Splitter, Migrate from Splunk).` };
+  return { id: splunkDatasetId(role), type: 'api_http', provider: SPLUNK_PROVIDER_ID, enabledEndpoints: [role], description: `Splunk ${role} on ${host} (Chunker, Migrate from Splunk).` };
 }
 
 export const SPLUNK_ROLES: SplunkEndpointRole[] = ['oneshot', 'job', 'status', 'results', 'indexes'];

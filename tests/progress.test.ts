@@ -65,8 +65,8 @@ describe('progress dialogs and the Lake staging note', () => {
   });
 
   it('Lake Destinations: the ones the app creates and existing cribl_lake ones, only when routed to', () => {
-    const r = routing({ outputs: ['devnull', 'search_splitter_lake_fw', 'my_lake'], lakeOutputs: [{ datasetId: 'fw' }], lakeDestinations: ['my_lake', 'gone'] });
-    expect(lakeDestinationsOf(r)).toEqual(['search_splitter_lake_fw', 'my_lake']);
+    const r = routing({ outputs: ['devnull', 'chunker_lake_fw', 'my_lake'], lakeOutputs: [{ datasetId: 'fw' }], lakeDestinations: ['my_lake', 'gone'] });
+    expect(lakeDestinationsOf(r)).toEqual(['chunker_lake_fw', 'my_lake']);
     expect(lakeDestinationsOf(routing())).toEqual([]);
     expect(lakeStagingText(['my_lake'])).toMatch(new RegExp(`${LAKE_STAGING_SECONDS} seconds by default.*about 5 minutes`));
   });

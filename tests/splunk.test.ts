@@ -211,7 +211,7 @@ describe('engine: Splunk job + pages', () => {
   });
 
   it('Lake cache: every page of an attempt carries the same tag, so the cache count adds up', async () => {
-    const lake = { lakeId: 'default', datasetId: 'SearchSplitter_Cache_r1', retentionDays: 7, exportClause: 'export to lake {dataset}', deleteAfterSend: true, autoSend: false };
+    const lake = { lakeId: 'default', datasetId: 'Chunker_Cache_r1', retentionDays: 7, exportClause: 'export to lake {dataset}', deleteAfterSend: true, autoSend: false };
     const t = setup({ delivery: 'lake', lake, send: { group: 'default', tee: false }, splunk: PAGED, query: splunkRunQuery(PAGED) });
     splunk(t, 25_000);
     await t.store.saveRun(t.run);

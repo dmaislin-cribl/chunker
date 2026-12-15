@@ -3,7 +3,12 @@
 // policies can't express a prefix (a grant covers /m/*/system/outputs/* whole), so this is the guard.
 
 /** Everything the app creates in Stream and Search (Routes, Output Routers, Destinations, alerts). */
-export const APP_PREFIX = 'search_splitter_';
+export const APP_PREFIX = 'chunker_';
+/** What the app's objects were called before it was renamed Chunker (1.3.57). Cleanup still lists,
+ * and may delete, what the Search Splitter app left; nothing new is made with it. */
+export const LEGACY_APP_PREFIXES = ['search_splitter_'] as const;
+/** Every prefix of an object the app (or Search Splitter, its earlier name) made. */
+export const APP_PREFIXES: readonly string[] = [APP_PREFIX, ...LEGACY_APP_PREFIXES];
 /** Routes and Output Routers. */
 export const ROUTE_PREFIX = APP_PREFIX;
 /** Cribl Lake Destinations the app creates for a Lake dataset (kept after runs; offered in pickers). */
@@ -21,9 +26,27 @@ export function lakeOutputId(datasetId: string): string {
   return `${LAKE_OUTPUT_PREFIX}${datasetId.replace(/[^A-Za-z0-9_]/g, '_')}`.slice(0, 120);
 }
 
-export function isAppId(id: unknown): id is string {
-  return typeof id === 'string' && id.startsWith(APP_PREFIX) && id.length > APP_PREFIX.length;
+/** The prefix `id` starts with (chunker_, or search_splitter_ from before the rename), if any. */
+export function appPrefixOf(id: string): string | undefined {
+  return APP_PREFIXES.find((p) => id.startsWith(p) && id.length > p.length);
 }
+
+/** `id` without its app prefix, or undefined when it isn't the app's. */
+export const stripAppPrefix = (id: string): string | undefined => {
+  const p = appPrefixOf(id);
+  return p === undefined ? undefined : id.slice(p.length);
+};
+
+export function isAppId(id: unknown): id is string {
+  return typeof id === 'string' && appPrefixOf(id) !== undefined;
+}
+
+/** A Cribl Lake Destination the app made, under either name. */
+export const isAppLakeOutput = (id: string): boolean => stripAppPrefix(id)?.startsWith('lake_') === true;
+/** A reusable Route or Output Router (one per group and Destination set), under either name. */
+export const isSharedRouteId = (id: string): boolean => stripAppPrefix(id)?.startsWith('shared_') === true;
+/** An alert saved search the app made, under either name. */
+export const isAlertSearchId = (id: string): boolean => stripAppPrefix(id)?.startsWith('alert_') === true;
 
 /** Throws unless `id` is one of the app's own objects. `what` names it in the error ("Route", "Destination"). */
 export function assertAppId(id: unknown, what: string, action = 'change'): asserts id is string {

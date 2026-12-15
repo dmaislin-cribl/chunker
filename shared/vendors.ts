@@ -1,7 +1,7 @@
 // Migrate from another tool (New run goals: Exabeam, Grafana, Elastic, Datadog, Databricks, Cortex
 // XSIAM, and "any API"). One catalog: per tool, how to reach it (host, sign-in), and per kind of data
 // (logs, metrics, traces, spans, events, alerts…) the API call that returns one chunk's window. Connect
-// creates the app's own Generic HTTP API provider (search_splitter_<tool>) and one dataset per call;
+// creates the app's own Generic HTTP API provider (chunker_<tool>) and one dataset per call;
 // the run's query is `dataset=… query='…' startTime='{{earliest…}}' endTime='{{latest…}}' | <transform>`.
 // Splunk has its own module (shared/splunk.ts); XSIAM's XQL is asynchronous and runs on Splunk's
 // job + pages engine (SplunkConfig.api = 'xsiam').
@@ -637,7 +637,7 @@ export function catalogBySignal(): Record<Signal, string[]> {
 
 // ---- ids, the provider and its datasets -----------------------------------------------------------
 
-export const VENDOR_PREFIX = 'search_splitter_';
+export const VENDOR_PREFIX = 'chunker_';
 
 export function providerId(v: Vendor, b: Backend, customName?: string): string {
   if (v.id === CUSTOM_ID) return `${VENDOR_PREFIX}api_${slug(customName || 'custom')}`;
@@ -681,7 +681,7 @@ export function vendorProviderBody(c: Connection) {
   return {
     id,
     type: 'api_http',
-    description: `${c.vendor.name}${c.vendor.backends.length > 1 ? ` ${c.backend.label}` : ''} at ${c.host}, created by Search Splitter (Migrate from ${c.vendor.name}).`,
+    description: `${c.vendor.name}${c.vendor.backends.length > 1 ? ` ${c.backend.label}` : ''} at ${c.host}, created by Chunker (Migrate from ${c.vendor.name}).`,
     paginationMethod: 'none',
     ...(login
       ? {
@@ -715,7 +715,7 @@ export function vendorDatasetBodies(c: Connection): Array<{ id: string; type: st
   const pid = providerId(c.vendor, c.backend, c.customName);
   return backendEndpoints(c.backend, c.host, c.custom).map((e) => ({
     id: datasetIdFor(pid, e.name), type: 'api_http', provider: pid, enabledEndpoints: [e.name],
-    description: `${c.vendor.name} ${e.name} at ${c.host} (Search Splitter).`,
+    description: `${c.vendor.name} ${e.name} at ${c.host} (Chunker).`,
   }));
 }
 

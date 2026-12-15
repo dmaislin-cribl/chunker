@@ -20,7 +20,7 @@ describe('Billy requests', () => {
     expect(kqlRequest('errors by host', ['fw'], 'dataset="fw"', ['host'])).toEqual({
       messages: [{ role: 'user', content: 'errors by host' }], datasets: [{ id: 'fw' }], fieldDescriptions: { host: {} }, currentKqlQuery: 'dataset="fw"',
     });
-    expect(JSON.parse(atob(xContext('search-splitter')))).toEqual({ uiMode: 'search', app: { id: 'search-splitter' } });
+    expect(JSON.parse(atob(xContext('chunker')))).toEqual({ uiMode: 'search', app: { id: 'chunker' } });
   });
 
   it('calls the confirmed routes with the right shapes', async () => {
@@ -30,8 +30,8 @@ describe('Billy requests', () => {
       if (url.endsWith('/ai/q/kql')) return new Response(JSON.stringify({ kql: '```kql\ncribl | dataset="fw" | summarize count() by host\n```' }));
       return new Response(JSON.stringify({ role: 'assistant', content: 'Use direct.', name: 'cribl_copilot' }));
     }, '/api/v1');
-    expect(await api.billyKql('count by host', ['fw'], '', [], 'search-splitter')).toBe('dataset="fw" | summarize count() by host');
-    expect(await api.billyChat('cribl_copilot', [{ role: 'user', content: 'hi' }], 'sess', 'search-splitter')).toBe('Use direct.');
+    expect(await api.billyKql('count by host', ['fw'], '', [], 'chunker')).toBe('dataset="fw" | summarize count() by host');
+    expect(await api.billyChat('cribl_copilot', [{ role: 'user', content: 'hi' }], 'sess', 'chunker')).toBe('Use direct.');
     expect(calls.map((c) => c.url)).toEqual(['/api/v1/ai/q/kql', '/api/v1/ai/q/agents/cribl_copilot']);
     const body = JSON.parse(String(calls[1].init?.body));
     expect(body).toMatchObject({ messages: [{ role: 'user', content: 'hi' }], sessionId: 'sess', stream: false, tools: [] });

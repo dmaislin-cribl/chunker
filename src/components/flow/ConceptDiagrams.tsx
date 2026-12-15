@@ -178,10 +178,10 @@ export function StreamReplayDiagram({ collector = false }: { collector?: boolean
           ? "The app starts one Collector run in the Worker Group per chunk, each over its own window. The Collector reads the archive (S3, Cribl Lake or any saved Collector's source) and the group sends the events to the Destination you chose, or through its Routes. While the run goes, it reads the group's metrics every 2 minutes: when a Destination it sends to backs up, it runs one fewer Collector at a time; after 6 minutes clear it adds one back. Live data in the group keeps flowing."
           : "Before the run, New run compares the replay's rate with the Worker Group's size (a Cribl-managed group by its ingest a day; a hybrid group by 480 GB a day in and out per ARM Worker Process, 200 per x86) and its last 15 minutes of load, and offers fewer searches at a time when it won't fit. While the run sends, it reads the group's metrics every 2 minutes: when a Destination it sends to, or the Cribl HTTP Source, backs up, it runs one fewer search at a time; after 6 minutes clear it adds one back. Live data in the group keeps flowing."}>
         <svg viewBox="0 0 1000 284" className="flow-svg concept-svg" role="img" aria-label={collector
-          ? `Search Splitter starts ${lanes} Collector runs at a time in a Stream Worker Group; the Collector reads the archive and the group sends to Lake, Lakehouse and a SIEM. ${note}.`
-          : `Search Splitter sends ${lanes} searches at a time to a Stream Worker Group that routes to Lake, Lakehouse and a SIEM. ${note}.`}>
+          ? `Chunker starts ${lanes} Collector runs at a time in a Stream Worker Group; the Collector reads the archive and the group sends to Lake, Lakehouse and a SIEM. ${note}.`
+          : `Chunker sends ${lanes} searches at a time to a Stream Worker Group that routes to Lake, Lakehouse and a SIEM. ${note}.`}>
           <rect className="cc-exec" x={20} y={86} width={170} height={90} rx={10} />
-          <text className="flow-small" x={105} y={114} textAnchor="middle">Search Splitter</text>
+          <text className="flow-small" x={105} y={114} textAnchor="middle">Chunker</text>
           <text className="flow-metric" x={105} y={148} textAnchor="middle">{lanes}</text>
           <text className="flow-small flow-subtle" x={105} y={166} textAnchor="middle">{collector ? 'Collector runs at a time' : 'searches at a time'}</text>
           {[0, 1, 2, 3].map((i) => {

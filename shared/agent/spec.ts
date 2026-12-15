@@ -40,7 +40,7 @@ export interface SpecDestination {
   enableSource?: boolean;
   /** routeTo: use one reusable Route for every run to these Destinations (kept between runs). */
   routeReuse?: boolean;
-  /** Route to Cribl Lake datasets through Lake Destinations the app creates (search_splitter_lake_<dataset>). */
+  /** Route to Cribl Lake datasets through Lake Destinations the app creates (chunker_lake_<dataset>). */
   routeToLake?: SpecLakeRoute[];
   /** Ignored since 1.3.7: the engine never commits or deploys on its own. Accepted so older specs still load. */
   routeDeploy?: 'auto' | 'manual';
@@ -132,7 +132,7 @@ export interface RunSpec {
   enableSource?: boolean;
   /** routeTo: use one reusable Route for every run to these Destinations (kept between runs). */
   routeReuse?: boolean;
-  /** Route to Cribl Lake datasets through Lake Destinations the app creates (search_splitter_lake_<dataset>). */
+  /** Route to Cribl Lake datasets through Lake Destinations the app creates (chunker_lake_<dataset>). */
   routeToLake?: SpecLakeRoute[];
   /** Ignored since 1.3.7: the engine never commits or deploys on its own. Accepted so older specs still load. */
   routeDeploy?: 'auto' | 'manual';

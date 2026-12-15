@@ -1,4 +1,5 @@
 // User commands (pause, resume, stop, retry, resize, deliver…) applied to a saved run.
+import { CONCURRENCY_LIMIT } from '../searchCapacity.js';
 import { collectApi } from './collect.js';
 import { leafChunks, replanUnstarted } from '../chunking.js';
 import { needsEngine } from '../store.js';
@@ -60,7 +61,7 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       const parts: string[] = [];
       if (cmd.concurrency && cmd.concurrency >= 1 && cmd.concurrency !== run.config.concurrency) {
         const was = run.config.concurrency;
-        run.config.concurrency = Math.floor(cmd.concurrency);
+        run.config.concurrency = Math.min(CONCURRENCY_LIMIT, Math.floor(cmd.concurrency));
         if (run.throttle && run.throttle.limit > run.config.concurrency) delete run.throttle;
         // Throughput tuning: the user's new number is where it goes now, not only a new ceiling; tuning
         // measures again from there (and still steps down if Cribl Search is saturated).

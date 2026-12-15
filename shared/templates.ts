@@ -6,7 +6,9 @@
 import { cacheDatasetId } from './runs.js';
 import type { RunConfig } from './types.js';
 
-export const TEMPLATE_KIND = 'search-splitter-templates';
+export const TEMPLATE_KIND = 'chunker-templates';
+/** Template files exported before the app was renamed Chunker (1.3.57) still import. */
+const TEMPLATE_KINDS: readonly string[] = [TEMPLATE_KIND, 'search-splitter-templates'];
 export const TEMPLATE_FILE_VERSION = 1;
 export const MAX_TEMPLATES = 200;
 
@@ -86,8 +88,8 @@ export function parseTemplateFile(text: string, now: number): { templates: RunTe
     return { templates: [], problems: ['The file is not JSON.'] };
   }
   const d = doc as Partial<TemplateFile> & Partial<RunTemplate>;
-  const items: unknown[] = d?.kind === TEMPLATE_KIND ? (Array.isArray(d.templates) ? d.templates : []) : d && typeof d === 'object' && 'config' in d ? [d] : [];
-  if (d?.kind === TEMPLATE_KIND && typeof d.v === 'number' && d.v > TEMPLATE_FILE_VERSION) {
+  const items: unknown[] = TEMPLATE_KINDS.includes(String(d?.kind)) ? (Array.isArray(d.templates) ? d.templates : []) : d && typeof d === 'object' && 'config' in d ? [d] : [];
+  if (TEMPLATE_KINDS.includes(String(d?.kind)) && typeof d.v === 'number' && d.v > TEMPLATE_FILE_VERSION) {
     return { templates: [], problems: [`The file is from a newer version of the app (format ${d.v}). Upgrade the app to import it.`] };
   }
   if (!items.length) return { templates: [], problems: ['No templates found in the file.'] };

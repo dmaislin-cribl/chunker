@@ -70,7 +70,7 @@ describe('values reach the API unchanged', () => {
   ];
   for (const [vendor, backend, stream, params, pick] of cases) {
     it(`${vendor} ${stream}: JSON body`, () => {
-      const cfg: VendorConfig = { vendor, ...(backend ? { backend } : {}), backend: backend ?? vendorById(vendor)!.backends[0].id, stream, query: NASTY, params, provider: 'search_splitter_x' };
+      const cfg: VendorConfig = { vendor, ...(backend ? { backend } : {}), backend: backend ?? vendorById(vendor)!.backends[0].id, stream, query: NASTY, params, provider: 'chunker_x' };
       const q = fillTimeTokens(vendorRunQuery(cfg), 1_700_000_000, 1_700_003_600);
       const { stream: s } = resolve(cfg);
       const body = criblBody(s!.body!, kqlArgs(q)) as never;
@@ -139,7 +139,7 @@ describe('values reach the API unchanged', () => {
 describe('the provider the app writes', () => {
   it('quotes every header value (Cribl evaluates them) and keeps to its own ids', () => {
     const body = vendorProviderBody(conn('datadog', undefined, { apiKey: 'k1', appKey: 'k2' }, 'https://api.datadoghq.eu'));
-    expect(body).toMatchObject({ id: 'search_splitter_datadog', type: 'api_http', authenticationMethod: 'none', paginationMethod: 'none' });
+    expect(body).toMatchObject({ id: 'chunker_datadog', type: 'api_http', authenticationMethod: 'none', paginationMethod: 'none' });
     expect(body.availableEndpoints.map((e) => e.name)).toEqual(['logs', 'spans', 'metrics', 'events', 'audit']);
     for (const e of body.availableEndpoints) {
       expect(e.headers).toContainEqual({ name: 'DD-API-KEY', value: "'k1'" });
@@ -148,7 +148,7 @@ describe('the provider the app writes', () => {
     }
     expect(body.availableEndpoints[0]).toMatchObject({ method: 'POST_BODY', url: 'https://api.datadoghq.eu/api/v2/logs/events/search', dataField: 'data' });
     expect(body.availableEndpoints[0].headers).toContainEqual({ name: 'Content-Type', value: "'application/json'" });
-    for (const v of VENDORS) for (const b of v.backends) expect(providerId(v, b)).toMatch(/^search_splitter_/);
+    for (const v of VENDORS) for (const b of v.backends) expect(providerId(v, b)).toMatch(/^chunker_/);
   });
   it('Exabeam and Sentinel sign in with Cribl\'s login authentication', () => {
     const ex: Record<string, unknown> = vendorProviderBody(conn('exabeam', undefined, { clientId: 'id1', clientSecret: 's1' }, 'https://api.us-east.exabeam.cloud'));
@@ -159,20 +159,20 @@ describe('the provider the app writes', () => {
     expect(criblBody(sn.postBody as string, { username: 'c', password: 's' })).toBe('grant_type=client_credentials&client_id=c&client_secret=s&scope=https%3A%2F%2Fapi.loganalytics.io%2F.default');
   });
   it('one dataset per endpoint; Grafana gets a provider per part; XSIAM adds the XQL status and results', () => {
-    expect(vendorDatasetBodies(conn('grafana', 'loki')).map((d) => d.id)).toEqual(['search_splitter_grafana_loki_logs']);
+    expect(vendorDatasetBodies(conn('grafana', 'loki')).map((d) => d.id)).toEqual(['chunker_grafana_loki_logs']);
     expect(vendorDatasetBodies(conn('xsiam', undefined, { key: 'k', keyId: '7' })).map((d) => d.id)).toEqual([
-      'search_splitter_xsiam_xql', 'search_splitter_xsiam_alerts', 'search_splitter_xsiam_incidents', 'search_splitter_xsiam_audit', 'search_splitter_xsiam_xql_status', 'search_splitter_xsiam_xql_results',
+      'chunker_xsiam_xql', 'chunker_xsiam_alerts', 'chunker_xsiam_incidents', 'chunker_xsiam_audit', 'chunker_xsiam_xql_status', 'chunker_xsiam_xql_results',
     ]);
     const lines = describeVendorConnect(conn('grafana', 'loki'), false, []);
-    expect(lines[0]).toMatch(/Create a Generic HTTP API provider, search_splitter_grafana_loki, that calls Grafana at https:\/\/api.example.com \(1 endpoint\)/);
+    expect(lines[0]).toMatch(/Create a Generic HTTP API provider, chunker_grafana_loki, that calls Grafana at https:\/\/api.example.com \(1 endpoint\)/);
   });
   it('Custom: the endpoint the user described, under its own name', () => {
     const c: CustomEndpoint = { url: '/v2/logs?from=${startTime}&to=${endTime}&q=${query}', method: 'GET', dataField: 'items', time: 'epoch_ms', timeField: 'ts', timeUnit: 'auto', limit: 500 };
     const v = vendorById(CUSTOM_ID)!;
-    expect(providerId(v, v.backends[0], 'Acme Logs!')).toBe('search_splitter_api_acme_logs');
+    expect(providerId(v, v.backends[0], 'Acme Logs!')).toBe('chunker_api_acme_logs');
     expect(backendEndpoints(v.backends[0], 'https://api.acme.io', c)).toEqual([{ name: 'events', method: 'GET', url: 'https://api.acme.io/v2/logs?from=${startTime}&to=${endTime}&q=${query}', dataField: 'items' }]);
-    const parts = vendorRunParts({ vendor: CUSTOM_ID, backend: 'custom', stream: 'events', query: 'level:error', provider: 'search_splitter_api_acme', custom: c });
-    expect(parts.query).toBe(`dataset="search_splitter_api_acme_events" query='level%3Aerror' startTime='{{earliest:epoch_ms}}' endTime='{{latest:epoch_ms}}'${customStream(c).transform}`);
+    const parts = vendorRunParts({ vendor: CUSTOM_ID, backend: 'custom', stream: 'events', query: 'level:error', provider: 'chunker_api_acme', custom: c });
+    expect(parts.query).toBe(`dataset="chunker_api_acme_events" query='level%3Aerror' startTime='{{earliest:epoch_ms}}' endTime='{{latest:epoch_ms}}'${customStream(c).transform}`);
     expect(parts.sourceLimit).toBe(500);
     expect(customStream({ ...c, url: '/v2/logs?from=${startTime}&to=${endTime}' }).query).toBeUndefined();
   });
@@ -180,8 +180,8 @@ describe('the provider the app writes', () => {
 
 describe('the run', () => {
   it('Datadog logs: the query, the per-call limit', () => {
-    const parts = vendorRunParts({ vendor: 'datadog', backend: 'api', stream: 'logs', query: 'service:web', provider: 'search_splitter_datadog' });
-    expect(parts.query).toMatch(/^dataset="search_splitter_datadog_logs" query='service:web' startTime='\{\{earliest:ms\}\}' endTime='\{\{latest:ms\}\}' \| extend _vt=todouble\(todatetime\(tostring\(attributes.timestamp\)\)\)/);
+    const parts = vendorRunParts({ vendor: 'datadog', backend: 'api', stream: 'logs', query: 'service:web', provider: 'chunker_datadog' });
+    expect(parts.query).toMatch(/^dataset="chunker_datadog_logs" query='service:web' startTime='\{\{earliest:ms\}\}' endTime='\{\{latest:ms\}\}' \| extend _vt=todouble\(todatetime\(tostring\(attributes.timestamp\)\)\)/);
     expect(parts.sourceLimit).toBe(5000);
     expect(parts.splunk).toBeUndefined();
   });
@@ -196,23 +196,23 @@ describe('the run', () => {
     expect(vendorProblems({ vendor: CUSTOM_ID, backend: 'custom', stream: 'events', query: '', provider: 'p', custom: { url: '/x', method: 'GET', dataField: '', time: 'iso' } })[0]).toMatch(/\$\{startTime\} and \$\{endTime\}/);
   });
   it('XSIAM XQL runs as a job: start the query, wait, read the results once', () => {
-    const cfg: VendorConfig = { vendor: 'xsiam', backend: 'api', stream: 'xql', query: 'dataset = xdr_data | filter x = "a`b"', provider: 'search_splitter_xsiam' };
+    const cfg: VendorConfig = { vendor: 'xsiam', backend: 'api', stream: 'xql', query: 'dataset = xdr_data | filter x = "a`b"', provider: 'chunker_xsiam' };
     const s = xsiamJobConfig(cfg);
-    expect(s).toMatchObject({ api: 'xsiam', mode: 'paged', dataset: 'search_splitter_xsiam_xql', statusDataset: 'search_splitter_xsiam_xql_status', resultsDataset: 'search_splitter_xsiam_xql_results' });
+    expect(s).toMatchObject({ api: 'xsiam', mode: 'paged', dataset: 'chunker_xsiam_xql', statusDataset: 'chunker_xsiam_xql_status', resultsDataset: 'chunker_xsiam_xql_results' });
     const parts = vendorRunParts(cfg);
     expect(parts.splunk).toEqual(s);
     expect(parts.query).toBe(pagedQuery(s));
     const jq = fillTimeTokens(jobQuery(s), 1_700_000_000, 1_700_003_600);
     const body = criblBody(resolve(cfg).stream!.body!, kqlArgs(jq)) as { request_data: { query: string; timeframe: { from: number; to: number } } };
     expect(body.request_data).toMatchObject({ query: 'dataset = xdr_data | filter x = "a`b"', timeframe: { from: 1_700_000_000_000, to: 1_700_003_600_000 } });
-    expect(pageQuery(s, 'Q1', 1000, 1000)).toMatch(/^dataset="search_splitter_xsiam_xql_results" sid='Q1' \| extend _time=/);
+    expect(pageQuery(s, 'Q1', 1000, 1000)).toMatch(/^dataset="chunker_xsiam_xql_results" sid='Q1' \| extend _time=/);
     expect(readSid([{ reply: 'abc_inv' }])).toBe('abc_inv');
     expect(readStatus([{ status: 'PENDING' }])).toEqual({ done: false });
     expect(readStatus([{ status: 'SUCCESS', number_of_results: 42 }])).toEqual({ done: true, resultCount: 42 });
     expect(readStatus([{ status: 'FAIL', error: { message: 'bad XQL' } }])).toMatchObject({ done: true, failed: 'bad XQL' });
   });
   it('ids for datasets follow the provider', () => {
-    expect(datasetIdFor('search_splitter_elastic', 'search')).toBe('search_splitter_elastic_search');
+    expect(datasetIdFor('chunker_elastic', 'search')).toBe('chunker_elastic_search');
   });
 });
 
@@ -220,7 +220,7 @@ describe('the run', () => {
 
 
 describe('engine: XSIAM XQL', () => {
-  const cfgV: VendorConfig = { vendor: 'xsiam', backend: 'api', stream: 'xql', query: 'dataset = xdr_data', provider: 'search_splitter_xsiam' };
+  const cfgV: VendorConfig = { vendor: 'xsiam', backend: 'api', stream: 'xql', query: 'dataset = xdr_data', provider: 'chunker_xsiam' };
   function setup(found: (earliest: number, latest: number) => number) {
     const cribl = new FakeCribl();
     const f = (u: string, i?: RequestInit) => cribl.fetch(u, i);
@@ -231,9 +231,9 @@ describe('engine: XSIAM XQL', () => {
     const run = createRun(config({ delivery: 'search', rowLimit: 50_000, earliest: 0, latest: 7200, chunkSeconds: 7200, minChunkSeconds: 60, query: parts.query, splunk: parts.splunk, vendor: cfgV }), 'browser', 'r1', clock);
     const seen = { starts: 0, reads: 0 };
     cribl.planner = (j) => {
-      if (/^dataset="search_splitter_xsiam_xql" /.test(j.query)) { seen.starts++; return { final: 'completed', rows: [{ reply: `Q${seen.starts}` }] }; }
-      if (/^dataset="search_splitter_xsiam_xql_status"/.test(j.query)) return { final: 'completed', rows: [{ status: 'SUCCESS', number_of_results: found(j.earliest, j.latest) }] };
-      if (/^dataset="search_splitter_xsiam_xql_results"/.test(j.query)) { seen.reads++; const n = found(j.earliest, j.latest); return { final: 'completed', count: n, sent: n, dropped: 0 }; }
+      if (/^dataset="chunker_xsiam_xql" /.test(j.query)) { seen.starts++; return { final: 'completed', rows: [{ reply: `Q${seen.starts}` }] }; }
+      if (/^dataset="chunker_xsiam_xql_status"/.test(j.query)) return { final: 'completed', rows: [{ status: 'SUCCESS', number_of_results: found(j.earliest, j.latest) }] };
+      if (/^dataset="chunker_xsiam_xql_results"/.test(j.query)) { seen.reads++; const n = found(j.earliest, j.latest); return { final: 'completed', count: n, sent: n, dropped: 0 }; }
       return { final: 'completed', count: 0 };
     };
     const until = async (pred: (r: Run) => boolean) => {

@@ -46,7 +46,7 @@ export function runReport(run: Run, now = Date.now()): string {
   const lines: string[] = [
     `# Run report: ${c.name}`,
     '',
-    `Generated ${isoMs(now)} by Search Splitter.`,
+    `Generated ${isoMs(now)} by Chunker.`,
     '',
     '## Summary',
     '',
