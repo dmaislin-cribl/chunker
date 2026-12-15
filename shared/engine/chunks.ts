@@ -6,7 +6,7 @@ import { keptResultsCapCount, retrySafe, rowLimitApplies, sourceCapped } from '.
 import { chunkQuery, newCacheTag, writesAsItRuns } from '../query.js';
 import { jobTool, readSid, readStatus, runPageSize } from '../splunk.js';
 import type { Chunk, Run, RunStatus } from '../types.js';
-import { type EngineDeps, LAUNCH_GRACE_MS, MAX_POLL_ERRORS, type PollErrors, backoffMs, errMessage, failAttempt, isQueryError, log, permissionFailure, permissionHint, queryErrorText } from './core.js';
+import { type EngineDeps, LAUNCH_GRACE_MS, MAX_POLL_ERRORS, type PollErrors, backoffMs, errMessage, failAttempt, isQueryError, log, noteCanceledOutside, permissionFailure, permissionHint, queryErrorText } from './core.js';
 
 export async function pollChunks(run: Run, deps: EngineDeps): Promise<void> {
   const timeoutMs = run.config.jobTimeoutMinutes * 60_000;
@@ -104,6 +104,9 @@ export async function pollChunks(run: Run, deps: EngineDeps): Promise<void> {
         // A Splunk status or page search is part of an attempt already counted: don't give one back.
         if (c.splunk && c.splunk.phase !== 'job') { c.attempts += 1; c.tries = (c.tries ?? 0) + 1; }
         throttle(run, c, now, run.chunks.filter((x) => x.status === 'running' || x.status === 'launching').length, reason);
+      } else if (status === 'canceled' && noteCanceledOutside(run, now, run.config.delivery === 'collect' ? 'Collector job' : 'search', c.jobId, failure.reason, c.id)) {
+        // Canceled in Cribl Search or Stream (not by the app): stepRun stops the whole run.
+        return;
       } else if (status === 'canceled') {
         failAttempt(run, c, now, reason, false);
       } else if (retrySafe(run)) {

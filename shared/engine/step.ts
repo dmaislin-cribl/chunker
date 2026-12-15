@@ -17,6 +17,7 @@ import { lateRecountDue, runLateRecount, scheduleLateRecount } from './late.js';
 import { arrivalDue, runArrival, scheduleArrival } from './arrival.js';
 import { restoreChoreDue, restoreChores, restoreHolding, stepRestore } from './restore.js';
 import { collectApi, collectPending, setupCollect } from './collect.js';
+import { stopCanceledOutside } from './stop.js';
 import { checkCleanupLive, cleanupStreamRouting, routingCleanupDue, routingPending, setupStreamRouting, watchRouting } from './stream.js';
 
 export interface StepResult {
@@ -86,6 +87,7 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
       }
       if (run.status === 'running' && run.cache && newEngineDestinations(run.config.lake?.destinations).length) await requestDestinationEngines(run, deps);
       await pollChunks(run, jobs);
+      if (await stoppedOutside(run, jobs)) return finishAfterAlert(run, before, now, deps);
       if (run.status === 'running' || run.status === 'paused') {
         const note = await trackSearchLoad(run, deps.now(), deps.api, deps.canSpend);
         if (note) log(run, deps.now(), note.level, note.message);
@@ -117,6 +119,7 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
         }
       }
     }
+    if (await stoppedOutside(run, jobs)) return finishAfterAlert(run, before, now, deps);
     if (cacheAlertDue(run)) await raiseCacheAlert(run, deps);
     if (run.status === 'waiting_to_send' && run.cache?.sendRequested) {
       if (run.config.lake?.destinations?.length) {
@@ -124,6 +127,7 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
         await deliverAll(run, deps);
       }
       else await sendAndCleanup(run, deps);
+      if (await stoppedOutside(run, jobs)) return finishAfterAlert(run, before, now, deps);
     }
     // Routed to a Lake Destination: count the events in Lake once Stream has closed its files.
     if (TERMINAL.has(run.status)) scheduleArrival(run, deps.now());
@@ -145,6 +149,17 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
   }
   await postStageMessage(run, deps).catch(() => undefined);
   return finish(run, before, now, deps);
+}
+
+/** A job of the run was canceled in Cribl Search or Stream (noteCanceledOutside): stop the whole run. */
+async function stoppedOutside(run: Run, deps: EngineDeps): Promise<boolean> {
+  if (!run.canceledOutside) return false;
+  const o = run.canceledOutside;
+  delete run.canceledOutside;
+  if (TERMINAL.has(run.status)) return false;
+  run.stoppedOutside = o;
+  await stopCanceledOutside(run, deps, deps.now(), o);
+  return true;
 }
 
 async function finishAfterAlert(run: Run, before: string, now: number, deps: EngineDeps): Promise<StepResult> {

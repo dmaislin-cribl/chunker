@@ -33,7 +33,7 @@ import { kqlString } from './query.js';
 import type { AlertEvent, NotifyTarget, Run, RunAlert, RunConfig } from './types.js';
 
 /** What an alert event says about a run (a real one, or Send test alert's pretend one). */
-export type AlertSubject = Pick<Run, 'id' | 'status' | 'chunks'> & Partial<Pick<Run, 'arrivalCheck'>> & { config: Pick<RunConfig, 'name' | 'delivery'> & Partial<Pick<RunConfig, 'export'>> };
+export type AlertSubject = Pick<Run, 'id' | 'status' | 'chunks'> & Partial<Pick<Run, 'arrivalCheck' | 'alertsHeld'>> & { config: Pick<RunConfig, 'name' | 'delivery'> & Partial<Pick<RunConfig, 'export' | 'alert'>> };
 
 export type { NotifyTarget };
 
@@ -126,12 +126,13 @@ export function alertsOnStatus(alert: Pick<RunAlert, 'events' | 'on'> | undefine
 }
 
 /** Keeps only the events that apply to the delivery (cache_ready needs a Lake cache); none = no alert. */
-export function alertFor(events: AlertEvent[], lakeCache: boolean, notify: NotifyTarget[], send?: RunAlert['send'], cadence?: Pick<RunAlert, 'progressEveryJobs' | 'progressEveryMinutes'>): RunAlert | undefined {
+export function alertFor(events: AlertEvent[], lakeCache: boolean, notify: NotifyTarget[], send?: RunAlert['send'], cadence?: Pick<RunAlert, 'progressEveryJobs' | 'progressEveryMinutes' | 'limit'>): RunAlert | undefined {
   const ev = ALERT_EVENT_ORDER.filter((e) => events.includes(e) && (e !== 'cache_ready' || lakeCache));
   if (!ev.length) return undefined;
   const targets = notify.filter((t) => t.id).map((t) => (t.type === 'smtp' ? t : { id: t.id, type: t.type }));
   const c = ev.includes('progress') ? progressCadence(cadence) : undefined;
-  return { events: ev, ...(c ? { progressEveryJobs: c.jobs, progressEveryMinutes: c.minutes } : {}), ...(targets.length ? { notify: targets } : {}), ...(send ? { send } : {}) };
+  const lim = cadence?.limit ? alertLimit(cadence) : undefined;
+  return { events: ev, ...(c ? { progressEveryJobs: c.jobs, progressEveryMinutes: c.minutes } : {}), ...(lim ? { limit: { count: lim.count, minutes: lim.minutes, ...(lim.finishCounts ? { finishCounts: true } : {}) } } : {}), ...(targets.length ? { notify: targets } : {}), ...(send ? { send } : {}) };
 }
 
 export const ALERTS_LAKE = 'default';
@@ -207,9 +208,11 @@ export function alertText(run: AlertSubject, override: { status?: string; messag
   const ac = status === 'completed' && run.arrivalCheck && run.arrivalCheck.state !== 'pending' && run.arrivalCheck.state !== 'running' ? run.arrivalCheck : undefined;
   const lake = ac ? `Lake arrival: ${describeArrival(ac)}` : '';
   const lakeBad = ac ? arrivalState(ac) === 'fail' : false;
+  const held = heldText(run.alertsHeld);
   const body = [
     line,
     ...(lake ? [lake.replace(/[\r\n]+/g, ' ').replace(/\{\{|\}\}/g, '')] : []),
+    ...(held ? [held] : []),
     `Chunks: ${done} of ${leaves.length} done${failed ? `, ${failed} failed` : ''}.`,
     `Delivery: ${deliveryWord(run.config)}.`,
     `Run id: ${run.id}.`,
@@ -217,6 +220,13 @@ export function alertText(run: AlertSubject, override: { status?: string; messag
   ].join('\n');
   const lakeShort = lakeBad ? ' Some events are not in Lake yet: see the run\'s Validation tab.' : '';
   return { message: `${ALERT_SUBJECT}: ${line}${lakeShort}`, subject: `${ALERT_SUBJECT}: "${name}" ${word}${lakeBad ? ', events missing in Lake' : ''}`, body };
+}
+
+/** Alerts held back by the alert limit that no sent alert has mentioned yet. */
+export function heldText(h: AlertSubject['alertsHeld']): string | undefined {
+  const n = (h?.count ?? 0) - (h?.told ?? 0);
+  if (!h || n <= 0) return undefined;
+  return `The alert limit held back ${n} ${n === 1 ? 'alert' : 'alerts'} since ${new Date(h.first).toISOString().slice(0, 16).replace('T', ' ')} UTC.`;
 }
 
 export interface AlertPreview {
@@ -312,8 +322,63 @@ export function alertId(runId: string, nowMs: number, key?: string): string {
   return key ? `a${fnv(runId)}${fnv(key)}${fnv(`${runId}|${key}`)}` : `a${Math.floor(nowMs).toString(36)}${fnv(runId)}`;
 }
 
-/** At most this many alerts per run in any hour (digests are at least 5 minutes apart, so 12 is the honest most). */
-export const MAX_ALERTS_PER_HOUR = 20;
+/** The alert limit a run gets when it sets none: at most 20 alerts in any hour. */
+export const ALERT_LIMIT_DEFAULT = { count: 20, minutes: 60 };
+export const ALERT_LIMIT_COUNT_RANGE: [number, number] = [1, 500];
+/** 5 minutes to 7 days. */
+export const ALERT_LIMIT_MINUTES_RANGE: [number, number] = [5, 10_080];
+/** Choices offered for the time frame (minutes); any whole number in range is accepted. */
+export const ALERT_LIMIT_WINDOWS = [15, 60, 240, 720, 1440, 10_080] as const;
+
+export interface AlertLimit {
+  count: number;
+  minutes: number;
+  /** The finish alert counts toward the limit too (and can be held back). Off: it always goes out. */
+  finishCounts: boolean;
+}
+
+/** The run's alert limit (RunAlert.limit), with defaults and bounds applied. */
+export function alertLimit(alert: Pick<RunAlert, 'limit'> | undefined): AlertLimit {
+  return {
+    count: clampInt(alert?.limit?.count, ALERT_LIMIT_COUNT_RANGE, ALERT_LIMIT_DEFAULT.count),
+    minutes: clampInt(alert?.limit?.minutes, ALERT_LIMIT_MINUTES_RANGE, ALERT_LIMIT_DEFAULT.minutes),
+    finishCounts: !!alert?.limit?.finishCounts,
+  };
+}
+
+/** "15 minutes", "1 hour", "4 hours", "1 day", "7 days", "90 minutes". */
+export function windowText(minutes: number): string {
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  if (minutes % 1440 === 0) return plural(minutes / 1440, 'day');
+  if (minutes % 60 === 0) return plural(minutes / 60, 'hour');
+  return plural(minutes, 'minute');
+}
+
+/** "any hour", "any 4 hours", "any day", "any 7 days". */
+export function anyWindow(minutes: number): string {
+  return `any ${windowText(minutes).replace(/^1 /, '')}`;
+}
+
+/** "At most 20 alerts in any hour" style, for the UI, logs and Billy. */
+export function alertLimitText(l: AlertLimit): string {
+  return `at most ${l.count} ${l.count === 1 ? 'alert' : 'alerts'} in ${anyWindow(l.minutes)}${l.finishCounts ? ', the finish alert included' : '; the finish alert always goes out'}`;
+}
+
+/** Problems with a limit typed in the UI or given to Billy (none = fine). */
+export function validateAlertLimit(limit: RunAlert['limit']): string[] {
+  if (!limit) return [];
+  const out: string[] = [];
+  const [cl, ch] = ALERT_LIMIT_COUNT_RANGE;
+  const [ml, mh] = ALERT_LIMIT_MINUTES_RANGE;
+  if (!Number.isInteger(limit.count) || limit.count < cl || limit.count > ch) out.push(`The alert limit must be a whole number of alerts from ${cl} to ${ch}.`);
+  if (!Number.isInteger(limit.minutes) || limit.minutes < ml || limit.minutes > mh) out.push(`The alert limit's time frame must be from ${ml} minutes to ${windowText(mh)}.`);
+  return out;
+}
+
+/** How many alerts at most this alert key may find already sent in the window: the finish alert skips the limit unless it counts. */
+export function alertCap(l: AlertLimit, key: string): number {
+  return key.startsWith('finish:') && !l.finishCounts ? Number.POSITIVE_INFINITY : l.count;
+}
 
 /** The saved search for one alert. */
 export function alertSavedSearchId(alert: string): string {

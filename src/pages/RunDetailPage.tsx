@@ -65,6 +65,8 @@ import { slowestChunk, type Diagnosis } from '../../shared/flow';
 import { runReport } from '../../shared/report';
 import { confirmWarning, confirmDanger } from '../lib/confirm';
 import ResendAlertModal from '../components/ResendAlertModal';
+import AlertLimitModal from '../components/AlertLimitModal';
+import { alertLimit, alertLimitText } from '../../shared/notify';
 
 /** The engine should save a heartbeat at least once a minute; warn well after that. */
 const STALE_MS = 4 * 60_000;
@@ -166,6 +168,7 @@ export default function RunDetailPage() {
     };
   }, [id, run?.updatedAt, stopAskedAt]);
   const [resendOpen, setResendOpen] = useState(false);
+  const [limitOpen, setLimitOpen] = useState(false);
   const [parallelOpen, setParallelOpen] = useState(false);
   const [queriesOpen, setQueriesOpen] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
@@ -469,6 +472,7 @@ export default function RunDetailPage() {
               {(active || !!run.pendingCancels?.length) && <Menu.Item label="Force stop (when Stop doesn't work)" onPress={confirmForceStop} />}
               {active && <Menu.Item label="Copy settings to a new run" onPress={() => navigate('/runs/new', { state: runAgainState(run) })} />}
               {TERMINAL_RUN.has(run.status) && <Menu.Item label={run.config.alert?.notify?.length ? 'Send the alert again…' : 'Send an alert…'} onPress={confirmResend} />}
+              {!!run.config.alert?.notify?.length && <Menu.Item label="Alert limit…" onPress={() => setLimitOpen(true)} />}
               <Menu.Item label="Save as template" onPress={() => setTemplateOpen(true)} />
               <Menu.Item label="Logs: searches, errors and alerts" onPress={() => navigate(`/logs?run=${encodeURIComponent(run.id)}`)} />
               {run.engine === 'browser' && backend?.available && (active ? true : run.status !== 'completed') && (
@@ -482,6 +486,7 @@ export default function RunDetailPage() {
         navigation={<TabNav aria-label="Run sections" activeKey={tab} items={tabs} />}
       />
       {resendOpen && <ResendAlertModal run={run} onClose={() => setResendOpen(false)} onSent={() => void refresh()} />}
+      {limitOpen && <AlertLimitModal run={run} onClose={() => setLimitOpen(false)} onSaved={() => void refresh()} />}
       <SaveTemplateModal isOpen={templateOpen} config={run.config} onClose={() => setTemplateOpen(false)} />
       {exportCandidates && <ExportResultsModal title={`Export results: ${run.config.name}`} fileBase={`${run.config.name}_${run.id}`} candidates={exportCandidates} timeZone={run.config.timeZone} fromRun={{ runId: run.id, runName: run.config.name }} onClose={() => setExportCandidates(undefined)} />}
       <ResizeModal
@@ -569,6 +574,24 @@ export default function RunDetailPage() {
           <div className="span-12">
             <Alert appearance="warning" title={`${run.load.queued} ${run.load.queued === 1 ? 'search is' : 'searches are'} waiting in the Cribl Search queue`} action={{ label: 'Change parallel searches', onClick: () => setParallelOpen(true) }}>
               {`${loadText(run.load, run.config.concurrency)}${run.status === 'running' ? ' Pause is at the top of the page.' : ''} Seen since ${fmtStamp(run.load.since)}${run.load.checkedAt ? `; Search history last read ${fmtStamp(run.load.checkedAt)}` : ''}.`}
+            </Alert>
+          </div>
+        )}
+        {run.status === 'canceled' && run.stoppedOutside && (
+          <div className="span-12">
+            <Alert appearance="info" title={`Stopped because its ${run.stoppedOutside.what} was canceled in ${run.config.delivery === 'collect' ? 'Cribl Stream' : 'Cribl Search'}`}>
+              {`${run.stoppedOutside.what[0].toUpperCase()}${run.stoppedOutside.what.slice(1)} ${run.stoppedOutside.jobId} was canceled ${fmtAgo(run.stoppedOutside.at)}${run.stoppedOutside.reason ? ` (${run.stoppedOutside.reason.replace(/\.$/, '')})` : ''}, outside the app's Stop. The app stopped the rest of the run the same way Stop does: its other searches were canceled and nothing failed or alerted as a failure. Use Retry to run what didn't finish.`}
+            </Alert>
+          </div>
+        )}
+        {(run.alertsHeld?.count ?? 0) > 0 && (
+          <div className="span-12">
+            <Alert
+              appearance="warning"
+              title={`The alert limit held back ${run.alertsHeld!.count} ${run.alertsHeld!.count === 1 ? 'alert' : 'alerts'}`}
+              action={run.config.alert?.notify?.length ? { label: 'Change the limit', onClick: () => setLimitOpen(true) } : undefined}
+            >
+              {`This run's limit is ${alertLimitText(alertLimit(run.config.alert))}. The last one was held back ${fmtAgo(run.alertsHeld!.last)}. Activity lists each, and the next alert that goes out says how many were held back.`}
             </Alert>
           </div>
         )}

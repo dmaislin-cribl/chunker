@@ -26,9 +26,9 @@ export interface EngineDeps {
   /**
    * Claims one alert of a run before it is sent (shared/store.ts claimAlert): 'new' the first time,
    * 'seen' when it was already sent (a step repeated after the run couldn't be saved), 'cap' past
-   * MAX_ALERTS_PER_HOUR. Throws when the claim can't be recorded; then nothing is sent.
+   * the run's alert limit (shared/notify.ts alertLimit). Throws when the claim can't be recorded; then nothing is sent.
    */
-  claimAlert?: (runId: string, key: string, at: number) => Promise<'new' | 'seen' | 'cap'>;
+  claimAlert?: (runId: string, key: string, at: number, limit: { max: number; windowMs: number }) => Promise<'new' | 'seen' | 'cap'>;
 }
 
 /** A launch intent older than this with no job id means the engine died mid-launch. */
@@ -216,4 +216,17 @@ export async function createLakeDatasetLogged(
     log(run, deps.now(), 'warn', `Cribl did not take the format or Lake Partitions for ${id}, so it was created with Cribl's defaults (still partitioned by hour). Set them in Cribl Lake if you need them. ${r.layoutRefused}`);
   }
   return r.created;
+}
+
+/**
+ * Records that one of the run's jobs was canceled outside the app's own Stop (in Cribl Search, Stream,
+ * or the app's Jobs page). Returns true when the caller should treat it as that, not as a failure:
+ * stepRun then stops the whole run (shared/engine/stop.ts). Cribl's own queue-full cancels are
+ * throttling and never count. Only while the run is going: a terminal run's checks just fail.
+ */
+export function noteCanceledOutside(run: Run, now: number, what: string, jobId: string, reason?: string, chunkId?: string): boolean {
+  if (reason && /queue limit reached|search queue (is )?full|too many (concurrent|queued) searches/i.test(reason)) return false;
+  if (!['running', 'paused', 'waiting_to_send'].includes(run.status)) return false;
+  run.canceledOutside ??= { at: now, jobId, what, ...(reason ? { reason } : {}), ...(chunkId ? { chunkId } : {}) };
+  return true;
 }

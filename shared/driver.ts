@@ -5,7 +5,6 @@ import type { CriblApi } from './api.js';
 import { markAlertSearches } from './alertCleanup.js';
 import { applyCommand, stepRun, type EngineDeps } from './engine.js';
 import { canDrive } from './migrate.js';
-import { MAX_ALERTS_PER_HOUR } from './notify.js';
 import { needsEngine, SAVE_ERROR_PREFIX, summarize, type RunStore } from './store.js';
 import type { EngineKind, Run } from './types.js';
 
@@ -57,7 +56,7 @@ export async function driveRun(runId: string, opts: DriveOptions): Promise<Run |
     canSpend: opts.canSpend,
     checkpoint: (r) => opts.store.kv.put(`runs/doc/${r.id}`, r),
     markAlertSearches: (ids, at) => markAlertSearches(opts.store.kv, ids, at),
-    claimAlert: (rid, key, at) => opts.store.claimAlert(rid, key, at, MAX_ALERTS_PER_HOUR),
+    claimAlert: (rid, key, at, limit) => opts.store.claimAlert(rid, key, at, limit.max, limit.windowMs),
     routeInUse: (routeId, except) => opts.store.runsUsingRoute(routeId, except),
     lock: async (name, ttlMs) => {
       const holder = `${opts.engine}:${runId}:${now()}`;

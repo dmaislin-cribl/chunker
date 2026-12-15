@@ -5,7 +5,7 @@ import { chunksToCount, compareCounts, deliveredCount, describeCheck, chunkCount
 import type { Run } from '../types.js';
 import { enterWaitingToSend } from './cache.js';
 import { isQueueFull } from './chunks.js';
-import { type EngineDeps, VERIFY_DEADLINE_MS, VERIFY_INTERVAL_MS, errMessage, log } from './core.js';
+import { type EngineDeps, VERIFY_DEADLINE_MS, VERIFY_INTERVAL_MS, errMessage, log, noteCanceledOutside } from './core.js';
 import { verifyFailedOrWait } from './exports.js';
 import { setFinal } from './step.js';
 
@@ -34,6 +34,7 @@ export async function checkCounts(run: Run, deps: EngineDeps): Promise<void> {
     delete k.jobId;
     if (status !== 'completed') {
       const reason = (await deps.api.jobFailureReason(jobId).catch(() => undefined)) ?? `The count search ${status}.`;
+      if (status === 'canceled' && noteCanceledOutside(run, now, 'count search', jobId, reason)) return;
       if (isQueueFull(reason)) k.tries = Math.max(0, (k.tries ?? 1) - 1); // throttled: not a real try
       k.error = reason;
       continue;
@@ -123,7 +124,9 @@ export async function settleCount(
   const jobId = cache.verifyJobId;
   delete cache.verifyJobId;
   if (status !== 'completed') {
-    verifyFailedOrWait(run, now, (await deps.api.jobFailureReason(jobId)) ?? `The count search ${status}.`);
+    const reason = await deps.api.jobFailureReason(jobId);
+    if (status === 'canceled' && noteCanceledOutside(run, now, 'cache count search', jobId, reason)) return undefined;
+    verifyFailedOrWait(run, now, reason ?? `The count search ${status}.`);
       return undefined;
   }
 

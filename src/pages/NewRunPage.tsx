@@ -282,7 +282,7 @@ export default function NewRunPage() {
   const [collect, setCollect] = useState<CollectConfig>(from?.collect ?? DEFAULT_COLLECT);
   const [launchGap, setLaunchGap] = useState(from ? from.launchGapSeconds ?? 0 : DEFAULT_LAUNCH_GAP_SECONDS);
   const [alertEvs, setAlertEvs] = useState<AlertEvent[]>(alertEvents(from?.alert));
-  const [alertCadence, setAlertCadence] = useState<Pick<RunAlert, 'progressEveryJobs' | 'progressEveryMinutes'>>({ progressEveryJobs: from?.alert?.progressEveryJobs, progressEveryMinutes: from?.alert?.progressEveryMinutes });
+  const [alertCadence, setAlertCadence] = useState<Pick<RunAlert, 'progressEveryJobs' | 'progressEveryMinutes' | 'limit'>>({ progressEveryJobs: from?.alert?.progressEveryJobs, progressEveryMinutes: from?.alert?.progressEveryMinutes, limit: from?.alert?.limit });
   const [stageMsgs, setStageMsgs] = useState(from?.stageMessages ?? true);
   const [alertNotify, setAlertNotify] = useState<NotifyTarget[]>(from?.alert?.notify ?? []);
   const [ackSecrets, setAckSecrets] = useState(false);

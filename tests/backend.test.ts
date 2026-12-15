@@ -56,7 +56,7 @@ describe('backend engine endpoint', () => {
     await store.saveRun(createRun(config({ latest: 1_000 + 10 * 86_400, concurrency: 3 }), 'backend', 'r1', Date.now()));
 
     let last: { calls: number } | undefined;
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 15; i++) {
       last = await tick();
       expect(last!.calls).toBeLessThanOrEqual(CALL_BUDGET_PER_TICK);
       const run = await store.getRun('r1');

@@ -6,7 +6,7 @@ import type { Run, StreamRouting, StreamSetup } from '../types.js';
 import { CREATE_RETRY_MS, type EngineDeps, backoffMs, createLakeDatasetLogged, errMessage, isTransient, layoutText, log, permissionHint } from './core.js';
 import { setFinal } from './step.js';
 import { arrivalHolding } from './arrival.js';
-import { queueAlert } from './alerts.js';
+import { heldReason, queueAlert } from './alerts.js';
 import { LAKE_ARRIVAL_MIN_SECONDS, lastSentAt, stagedLakeOutputs } from '../arrival.js';
 
 function routingOf(run: Run, s: StreamSetup): StreamRouting | undefined {
@@ -557,7 +557,8 @@ export async function watchRouting(run: Run, deps: EngineDeps): Promise<void> {
     if (notify.length) {
       const r = await queueAlert(deps.api, run, notify, now, { status: running ? 'paused' : 'on hold', message: `"${run.config.name}" ${running ? 'paused' : 'on hold'}: ${problem}.` }, deps.markAlertSearches, { key: `stream:${s.group}:${run.log.filter((l) => /^(Paused|Delivery on hold): /.test(l.message)).length}`, claim: deps.claimAlert }).catch((e) => ({ ready: [], problems: [errMessage(e)] }));
       if (r.ready.length) log(run, now, 'info', `Alert queued for ${r.ready.map((t) => t.id).join(', ')}.`);
-      if (r.problems.length) log(run, now, 'warn', `Could not alert ${r.problems.join('; ')}.`);
+      if ('held' in r && r.held) log(run, now, 'info', `The alert held back: ${heldReason(run)}.`);
+      else if (r.problems.length) log(run, now, 'warn', `Could not alert ${r.problems.join('; ')}.`);
     }
   }
 }

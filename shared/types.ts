@@ -628,6 +628,9 @@ export interface RunAlert {
   /** Cribl notification targets (Webhook, Slack, PagerDuty, SNS, Email) to notify, through one
    * scheduled saved search per target (shared/notify.ts). Missing or empty = in-app only. */
   notify?: NotifyTarget[];
+  /** At most `count` alerts in any `minutes` (shared/notify.ts alertLimit; default 20 an hour). The finish
+   * alert still goes out over the limit unless `finishCounts` is set. */
+  limit?: { count: number; minutes: number; finishCounts?: boolean };
   /** Older runs only: one alert event sent to Stream (`print ... | send`). New run no longer offers it. */
   send?: { group: string; url?: string };
 }
@@ -773,6 +776,13 @@ export interface Run {
   pendingCancels?: string[];
   /** When each pending cancel first failed (epoch ms); given up after CANCEL_GIVE_UP_MS. */
   pendingCancelSince?: Record<string, number>;
+  /** One of the run's searches (or Collector jobs) was canceled outside the app's own Stop, in Cribl
+   * Search or Stream: the engine stops the whole run instead of failing that chunk (shared/engine/stop.ts). */
+  canceledOutside?: { at: number; jobId: string; what: string; reason?: string; chunkId?: string };
+  /** The last time that stopped the run (shown on the run page; Retry clears it). */
+  stoppedOutside?: { at: number; jobId: string; what: string; reason?: string; chunkId?: string };
+  /** Alerts the run's alert limit held back (RunAlert.limit), with the first and last time. */
+  alertsHeld?: { count: number; first: number; last: number; /** How many of them a later alert has mentioned. */ told?: number };
   /** Restore from DDAA first (RunConfig.splunk.restore): the wait before any chunk (shared/engine/restore.ts). */
   restore?: RestoreState;
   /** When the finish alert was handled, and how. */
@@ -843,7 +853,7 @@ export interface RunSummary {
 }
 
 /** `retryFailed` only resets chunks that already failed, so it is safe while a run is going. */
-export type CommandType = 'stop' | 'retry' | 'retryFailed' | 'rerunChunks' | 'send' | 'deleteCache' | 'pause' | 'resume' | 'resize' | 'cleanupStream' | 'checkCleanup' | 'refreshCounts' | 'restoreReady' | 'restoreFailed' | 'clearRestore' | 'resendAlert';
+export type CommandType = 'stop' | 'retry' | 'retryFailed' | 'rerunChunks' | 'send' | 'deleteCache' | 'pause' | 'resume' | 'resize' | 'cleanupStream' | 'checkCleanup' | 'refreshCounts' | 'restoreReady' | 'restoreFailed' | 'clearRestore' | 'resendAlert' | 'alertLimit';
 
 export interface Command {
   id: string;
@@ -863,6 +873,8 @@ export interface Command {
   chunkIds?: string[];
   /** resendAlert: send to these targets (and keep them as the run's targets). Missing = the run's own. */
   notify?: NotifyTarget[];
+  /** alertLimit: the run's new alert limit (RunAlert.limit); null = back to the default. */
+  alertLimit?: RunAlert['limit'] | null;
 }
 
 export interface Settings {

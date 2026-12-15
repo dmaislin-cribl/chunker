@@ -388,8 +388,7 @@ export class FakeCribl {
         return json({ items: [{ status: job.status }] });
       }
       if (sub === '/cancel') {
-        job.canceled = true;
-        job.status = 'canceled';
+        this.cancelInSearch(job.id);
         return new Response(null, { status: 200 });
       }
       if (sub === '/metrics') {
@@ -401,7 +400,7 @@ export class FakeCribl {
         return json({ metrics: { sendMetrics: { eventsOut: job.plan.sent, droppedEvents: job.plan.dropped ?? 0 } } });
       }
       if (sub === '/results') return new Response(this.results(job));
-      if (sub === '') return json({ items: [{ id: job.id, query: job.query, status: job.status, user: 'search-splitter', appId: 'search-splitter', completionInfo: job.plan.provisionFail ? undefined : job.plan.reason, ...(job.plan.provisionFail ? { errorStateConfig: { coordinated: true, errors: [{ category: 'cpe_cold_start_timeout', message: 'Cold start timed out waiting for instance' }] } } : {}) }] });
+      if (sub === '') return json({ items: [{ id: job.id, query: job.query, status: job.status, user: 'search-splitter', appId: 'search-splitter', completionInfo: job.plan.provisionFail ? undefined : job.canceled && job.status === 'completed' ? 'User canceled execution' : job.plan.reason, ...(job.plan.provisionFail ? { errorStateConfig: { coordinated: true, errors: [{ category: 'cpe_cold_start_timeout', message: 'Cold start timed out waiting for instance' }] } } : {}) }] });
     }
 
     // ---- Lake datasets
@@ -715,6 +714,17 @@ export class FakeCribl {
     }
     return json({ message: `fake: no route for ${method} ${path}` }, 501);
   };
+
+  /**
+   * Cancels a search the way Cribl Search does, from its UI or the API: the job ends with status
+   * `completed` and completionInfo "User canceled execution" (seen live 2026-12-15), not `canceled`.
+   */
+  cancelInSearch(jobId: string): void {
+    const job = this.jobs.get(jobId);
+    if (!job || job.status !== 'running') return;
+    job.canceled = true;
+    job.status = 'completed';
+  }
 
   private finish(job: FakeJob) {
     job.status = job.plan.final ?? 'completed';

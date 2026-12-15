@@ -2,7 +2,7 @@
 import { ApiError, isTerminalJobStatus } from '../api.js';
 import { CONFIRM_GIVE_UP_MS, CONFIRM_RETRY_MS, confirmQuery, confirmRange, confirmText, newConfirm, readConfirm } from '../alertConfirm.js';
 import type { CriblApi } from '../api.js';
-import { ALERTS_DATASET, alertEvents, alertsOnStatus, ALERTS_LAKE, ALERTS_RETENTION_DAYS, ALERT_DELAY_TEXT, type AlertSubject, type NotifyTarget, alertFireAt, alertId, alertNotification, alertSavedSearch, alertTargets, alertText, alertSavedSearchId, describeTarget, notifyEventQuery, SYSTEM_EMAIL_TARGET, SYSTEM_MESSAGES_TARGET, MAX_ALERTS_PER_HOUR, progressDue, progressMessage, testAlertMessage, testAlertRun } from '../notify.js';
+import { ALERTS_DATASET, alertEvents, alertsOnStatus, ALERTS_LAKE, ALERTS_RETENTION_DAYS, ALERT_DELAY_TEXT, type AlertSubject, type NotifyTarget, alertFireAt, alertId, alertNotification, alertSavedSearch, alertTargets, alertText, alertSavedSearchId, describeTarget, notifyEventQuery, SYSTEM_EMAIL_TARGET, SYSTEM_MESSAGES_TARGET, alertCap, alertLimit, alertLimitText, anyWindow, progressDue, progressMessage, testAlertMessage, testAlertRun } from '../notify.js';
 import { arrivalHolding } from './arrival.js';
 import { alertQuery } from '../query.js';
 import type { Run } from '../types.js';
@@ -42,7 +42,8 @@ export async function raiseProgressAlert(run: Run, deps: EngineDeps): Promise<vo
     }
     run.progressAlerted = { at: now, done, count, notified: r.ready.map((t) => t.id), ...(r.problems.length ? { error: r.problems.join('; ') } : {}) };
     if (r.ready.length) log(run, now, 'info', `Progress digest ${count} queued for ${r.ready.map(describeTarget).join(', ')} (${ALERT_DELAY_TEXT}): ${message}`);
-    if (r.problems.length) log(run, now, 'warn', `Could not send progress digest ${count} to ${r.problems.join('; ')}.`);
+    if (r.held) log(run, now, 'info', `Progress digest ${count} held back: ${heldReason(run)}.`);
+    else if (r.problems.length) log(run, now, 'warn', `Could not send progress digest ${count} to ${r.problems.join('; ')}.`);
   } catch (e) {
     // Counted as sent, so a broken target doesn't retry every step; the next digest tries again.
     run.progressAlerted = { at: now, done, count, error: errMessage(e) };
@@ -71,7 +72,8 @@ export async function raiseCacheAlert(run: Run, deps: EngineDeps): Promise<void>
     const r = await queueAlert(deps.api, run, notify, now, { status: 'cache_ready', message }, deps.markAlertSearches, { key: 'cache_ready', claim: deps.claimAlert });
     run.cacheAlerted = { at: now, notified: r.ready.map((t) => t.id), ...(r.problems.length ? { error: r.problems.join('; ') } : {}) };
     if (r.ready.length) log(run, now, 'info', `Cache-complete alert queued for ${r.ready.map(describeTarget).join(', ')} (${ALERT_DELAY_TEXT}).`);
-    if (r.problems.length) log(run, now, 'warn', `Could not send the cache-complete alert to ${r.problems.join('; ')}.`);
+    if (r.held) log(run, now, 'info', `The cache-complete alert held back: ${heldReason(run)}.`);
+    else if (r.problems.length) log(run, now, 'warn', `Could not send the cache-complete alert to ${r.problems.join('; ')}.`);
   } catch (e) {
     run.cacheAlerted = { at: now, error: errMessage(e) };
     log(run, now, 'warn', `Could not send the cache-complete alert: ${errMessage(e)}${notifyHint(e)}.`);
@@ -115,6 +117,8 @@ export interface QueueResult {
   alert?: string;
   /** This alert was already sent (the ledger has it): nothing was sent again. */
   repeat?: boolean;
+  /** Held back by the run's alert limit (RunAlert.limit): nothing was sent. */
+  held?: boolean;
   savedId?: string;
   fireAt?: number;
 }
@@ -131,15 +135,21 @@ export async function queueAlert(api: AlertApi, run: AlertSubject, targets: Noti
   const fail = (why: string): QueueResult => ({ ready: [], problems: [why], alert, savedId, fireAt });
   // At most once: the ledger is written before anything is sent, and apart from the run, so a step
   // that repeats because the run couldn't be saved finds it and sends nothing.
+  const lim = alertLimit(run.config.alert);
   if (once?.claim) {
     let c: 'new' | 'seen' | 'cap';
     try {
-      c = await once.claim(run.id, once.key, nowMs);
+      c = await once.claim(run.id, once.key, nowMs, { max: alertCap(lim, once.key), windowMs: lim.minutes * 60_000 });
     } catch (e) {
       return fail(`recording the alert before sending it, so it was not sent (it could otherwise go out twice): ${errMessage(e)}`);
     }
     if (c === 'seen') return { ready: alertTargets(targets), problems: [], alert, savedId, fireAt, repeat: true };
-    if (c === 'cap') return fail(`this run already sent ${MAX_ALERTS_PER_HOUR} alerts in the last hour, so no more are sent for now`);
+    if (c === 'cap') {
+      // Held back by the run's alert limit: counted, so the run page and the next alert can say so.
+      const h = run.alertsHeld;
+      run.alertsHeld = { count: (h?.count ?? 0) + 1, first: h?.first ?? nowMs, last: nowMs };
+      return { ...fail(`the alert limit (${lim.count} in ${anyWindow(lim.minutes)}) was reached, so it was held back. Change the limit under Alerts`), held: true };
+    }
   }
   // Mark first, so the idle cleanup (shared/alertCleanup.ts) never deletes a search an alert is about to use.
   await mark?.([savedId], nowMs).catch(() => undefined);
@@ -166,6 +176,8 @@ export async function queueAlert(api: AlertApi, run: AlertSubject, targets: Noti
       problems.push(`${describeTarget(t)}: ${errMessage(e)}${notifyHint(e)}`);
     }
   }
+  // This alert's text mentioned the held-back ones (alertText): don't mention them again.
+  if (ready.length && run.alertsHeld) run.alertsHeld.told = run.alertsHeld.count;
   return { ready, problems, alert, savedId, fireAt };
 }
 
@@ -204,7 +216,13 @@ async function notifyTargets(run: Run, targets: NotifyTarget[], deps: EngineDeps
     ...(ready.length && r.alert && r.fireAt ? { confirm: newConfirm(r.alert, r.fireAt, ready) } : {}),
   };
   if (ready.length) log(run, now, 'info', `Alert queued for ${ready.map(describeTarget).join(', ')}. Cribl runs the alert search ${r.savedId} at ${new Date(r.fireAt!).toISOString().slice(11, 16)} UTC and notifies ${ready.length === 1 ? 'it' : 'them'} then (${ALERT_DELAY_TEXT}).`);
-  if (problems.length) log(run, now, 'warn', `Could not alert ${problems.join('; ')}. The alert is still shown on the Runs page.`);
+  if (r.held) log(run, now, 'info', `The finish alert held back: ${heldReason(run)}. It is still shown on the Runs page.`);
+  else if (problems.length) log(run, now, 'warn', `Could not alert ${problems.join('; ')}. The alert is still shown on the Runs page.`);
+}
+
+/** Why an alert was held back, for the run's log. */
+export function heldReason(run: Pick<Run, 'config'>): string {
+  return `the alert limit is ${alertLimitText(alertLimit(run.config.alert))}, and it was reached. Change it under Alerts on New run, or with Send alert`;
 }
 
 function notifyHint(e: unknown): string {
@@ -332,7 +350,8 @@ export async function resendAlert(run: Run, deps: EngineDeps): Promise<void> {
       ...(r.ready.length && r.alert && r.fireAt ? { confirm: newConfirm(r.alert, r.fireAt, r.ready) } : { confirm: undefined }),
     };
     if (r.ready.length) log(run, now, 'info', `Alert sent again${req.by ? ` for ${req.by}` : ''}: queued for ${r.ready.map(describeTarget).join(', ')}. Cribl runs the alert search ${r.savedId} at ${new Date(r.fireAt!).toISOString().slice(11, 16)} UTC (${ALERT_DELAY_TEXT}).`);
-    if (r.problems.length) log(run, now, 'warn', `Could not send the alert again to ${r.problems.join('; ')}.`);
+    if (r.held) log(run, now, 'info', `Sending the alert again held back: ${heldReason(run)}.`);
+    else if (r.problems.length) log(run, now, 'warn', `Could not send the alert again to ${r.problems.join('; ')}.`);
   } catch (e) {
     log(run, now, 'warn', `Could not send the alert again: ${errMessage(e)}${notifyHint(e)}.`);
   }

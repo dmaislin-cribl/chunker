@@ -443,13 +443,13 @@ export class RunStore {
    * The alert ledger, kept apart from the run so it holds even when the run can't be saved:
    * `alertsent/<runId>/<key>@<ms>`, written before an alert is sent. One list and one write.
    */
-  async claimAlert(runId: string, key: string, at: number, maxPerHour: number): Promise<'new' | 'seen' | 'cap'> {
+  async claimAlert(runId: string, key: string, at: number, max: number, windowMs = 3_600_000): Promise<'new' | 'seen' | 'cap'> {
     const prefix = `${ALERT_LEDGER_PREFIX}${runId}/`;
     const keys = await this.kv.keys(prefix);
     const safe = key.replace(/[^\w:.-]/g, '_');
     if (keys.some((k) => k.slice(prefix.length).replace(/@\d+$/, '') === safe)) return 'seen';
-    const recent = keys.filter((k) => at - Number(k.match(/@(\d+)$/)?.[1] ?? 0) < 3_600_000).length;
-    if (recent >= maxPerHour) return 'cap';
+    const recent = keys.filter((k) => at - Number(k.match(/@(\d+)$/)?.[1] ?? 0) < windowMs).length;
+    if (recent >= max) return 'cap';
     await this.kv.put(`${prefix}${safe}@${at}`, { at });
     return 'new';
   }

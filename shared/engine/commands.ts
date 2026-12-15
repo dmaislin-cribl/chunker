@@ -2,13 +2,13 @@
 import { collectApi } from './collect.js';
 import { leafChunks, replanUnstarted } from '../chunking.js';
 import { needsEngine } from '../store.js';
-import { describeTarget, normalizeRecipients, validateNotify } from '../notify.js';
+import { alertLimit, alertLimitText, describeTarget, normalizeRecipients, validateAlertLimit, validateNotify } from '../notify.js';
 import type { Command, NotifyTarget, Run } from '../types.js';
-import { TERMINAL, rememberCancel } from './chunks.js';
-import { type EngineDeps, clone, isChunkTerminal, log, resetChunk } from './core.js';
-import { failBatch } from './delivery.js';
+import { TERMINAL } from './chunks.js';
+import { type EngineDeps, clone, log, resetChunk } from './core.js';
 import { reactivateRouting, routingRetryDone, watchCleanup } from './stream.js';
 import { refreshCounts } from './refresh.js';
+import { stopRun } from './stop.js';
 import { clearRestore, markRestoreReady, restoreConfig } from './restore.js';
 
 /** A retried run counts again from scratch, including its late recount and its Lake arrival check
@@ -37,38 +37,7 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
   const wasActive = needsEngine(run);
   switch (cmd.type) {
     case 'stop': {
-      const cancel = async (id: string) => {
-        // Cancels that fail, or don't fit this step's call budget, are retried on later steps.
-        if (deps.canSpend && !deps.canSpend(1)) rememberCancel(run, id, now);
-        else if (!(await deps.api.cancelJob(id))) rememberCancel(run, id, now);
-      };
-      for (const c of run.chunks) {
-        if (c.jobId && (c.status === 'running' || c.status === 'launching')) await cancel(c.jobId);
-        if (!isChunkTerminal(c)) {
-          c.status = 'canceled';
-          c.completedAt = now;
-          delete c.notBefore;
-        }
-      }
-      if (run.cache) {
-        if (run.cache.verifyJobId) await cancel(run.cache.verifyJobId);
-        if (run.cache.send === 'running' && run.cache.sendJobId) await cancel(run.cache.sendJobId);
-        for (const b of run.cache.deliveries ?? []) {
-          if (b.status !== 'running') continue;
-          if (b.jobId) await cancel(b.jobId);
-          failBatch(b, now, 'Canceled while delivering. Some events may already have been delivered.');
-        }
-        if (run.cache.verify === 'running') run.cache.verify = 'pending';
-        if (run.cache.send === 'running') {
-          run.cache.send = 'failed';
-          run.cache.error = 'Canceled while sending. Some events may already have been delivered.';
-        }
-        delete run.cache.verifyJobId;
-        run.cache.sendRequested = false;
-      }
-      run.status = 'canceled';
-      run.finishedAt = now;
-      log(run, now, 'info', `Stopped by ${cmd.by ?? 'user'}.${run.pendingCancels?.length ? ` ${run.pendingCancels.length} ${run.pendingCancels.length === 1 ? 'search' : 'searches'} could not be canceled yet; the engine keeps trying.` : ''}`);
+      await stopRun(run, deps, now, `Stopped by ${cmd.by ?? 'user'}.`);
       break;
     }
     case 'pause': {
@@ -123,6 +92,8 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       break;
     }
     case 'retry': {
+      delete run.stoppedOutside;
+      delete run.canceledOutside;
       // A restore that failed or timed out waits again from now; a ready one stays ready.
       if (run.restore?.state === 'failed') run.restore = { state: 'waiting', since: now, checks: 0 };
       // A Collector setup that failed (refused or errored) is checked again from the start.
@@ -254,6 +225,17 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       }
       run.alertResend = { at: now, ...(cmd.by ? { by: cmd.by } : {}) };
       log(run, now, 'info', `${cmd.by ?? 'Someone'} asked to send the alert again, to ${notify.map((t) => t.id).join(', ')}.`);
+      break;
+    }
+    case 'alertLimit': {
+      // Any time, running or finished: from now on the run sends at most this many alerts in the window.
+      const lim = cmd.alertLimit ?? undefined;
+      if (validateAlertLimit(lim).length) break;
+      const alert = { ...(run.config.alert ?? { events: [] }) };
+      if (lim) alert.limit = { count: lim.count, minutes: lim.minutes, ...(lim.finishCounts ? { finishCounts: true } : {}) };
+      else delete alert.limit;
+      run.config = { ...run.config, alert };
+      log(run, now, 'info', `${cmd.by ?? 'Someone'} set the alert limit to ${alertLimitText(alertLimit(alert))}${lim ? '' : ' (the default)'}.`);
       break;
     }
     case 'cleanupStream': {

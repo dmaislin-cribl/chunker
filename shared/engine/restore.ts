@@ -11,7 +11,7 @@ import {
 } from '../ddaa.js';
 import { ALERT_DELAY_TEXT, describeTarget } from '../notify.js';
 import type { Run } from '../types.js';
-import { queueAlert } from './alerts.js';
+import { heldReason, queueAlert } from './alerts.js';
 import { TERMINAL } from './chunks.js';
 import { type EngineDeps, errMessage, log } from './core.js';
 
@@ -101,7 +101,8 @@ export async function markRestoreReady(run: Run, deps: EngineDeps, by: NonNullab
     const r = await queueAlert(deps.api, run, notify, now, { status: 'restore_ready', message }, deps.markAlertSearches, { key: 'restore_ready', claim: deps.claimAlert });
     st.alerted = { at: now, notified: r.ready.map((t) => t.id), ...(r.problems.length ? { error: r.problems.join('; ') } : {}) };
     if (r.ready.length) log(run, now, 'info', `Restore-ready alert queued for ${r.ready.map(describeTarget).join(', ')} (${ALERT_DELAY_TEXT}).`);
-    if (r.problems.length) log(run, now, 'warn', `Could not send the restore-ready alert to ${r.problems.join('; ')}.`);
+    if (r.held) log(run, now, 'info', `The restore-ready alert held back: ${heldReason(run)}.`);
+    else if (r.problems.length) log(run, now, 'warn', `Could not send the restore-ready alert to ${r.problems.join('; ')}.`);
   } catch (e) {
     st.alerted = { at: now, error: errMessage(e) };
     log(run, now, 'warn', `Could not send the restore-ready alert: ${errMessage(e)}.`);

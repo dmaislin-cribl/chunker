@@ -1,7 +1,7 @@
 import { validateCollect, validateCollectTarget } from './collect.js';
 import { linkRuns, type StartMode } from './stagger.js';
 import { asHistoryRun, historyChunks, validateHistory } from './historySource.js';
-import { validateNotify } from './notify.js';
+import { validateAlertLimit, validateNotify } from './notify.js';
 import { validateDestinations } from './deliver.js';
 import { TARGET_SEP } from './store.js';
 import { countChunks, planChunks } from './chunking.js';
@@ -91,6 +91,7 @@ export function validateSetup(config: RunConfig, settings: Settings): SetupIssue
     if (e) errors.push(`Alert: ${e}`);
   }
   for (const e of validateNotify(config.alert?.notify)) errors.push(`Alert: ${e}`);
+  errors.push(...validateAlertLimit(config.alert?.limit));
   step = 1;
   if (config.maxResults !== undefined && !(Number.isInteger(config.maxResults) && config.maxResults >= 1 && config.maxResults <= 10_000_000)) {
     errors.push('The results limit must be a whole number from 1 to 10,000,000.');

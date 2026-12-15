@@ -3,6 +3,23 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.56
+
+- **Alert limit you set.** With alert targets picked, New run's Alerts has **Alert limit**: **At most this many alerts**
+  (1 to 500) **In any** 15 minutes, 1 hour, 4 hours, 12 hours, 1 day or 7 days (20 in any hour by default, as before).
+  Progress digests, cache ready, the restore alert, Stream pauses and Send alert all count. An alert over the limit isn't
+  sent: Activity says it was held back (Info, not a warning), the run page counts them with **Change the limit**, and the
+  next alert that goes out says how many were held back since when. The finish alert still goes out unless you tick
+  **The finish alert counts too**. Change it on any run, also while it runs, from the run's … menu, **Alert limit…**.
+  Billy takes `alertLimitCount`, `alertLimitMinutes` and `alertLimitFinishCounts`.
+- **Fixed: a search canceled in Cribl Search counted as a finished chunk.** Cribl reports a canceled search as
+  completed, saying "User canceled execution" only in the job's details (checked live), so the app took the partial
+  results as the chunk's. The app now reads those details once when a search ends. When one of a run's searches is
+  canceled in Cribl Search (or a Stream Replay Collector job in Stream), the app stops the whole run the way Stop does:
+  it cancels the run's other searches, starts nothing more, and the run ends Stopped with no failed chunk and no failure
+  alert. The run page names the canceled search; **Retry** runs what didn't finish. Cribl's own cancels for a full
+  search queue are still throttling.
+
 ## 1.3.55
 
 - **Fixed: a run the app store wouldn't save sent an alert on every engine tick, and Stop didn't stick.** Each tick

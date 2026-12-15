@@ -2,7 +2,7 @@
 // build. Defaults match New run's for a new run (src/pages/NewRunPage.tsx), so a run started by an
 // agent behaves like one started from the form with the same choices.
 
-import { progressCadence } from '../notify.js';
+import { ALERT_LIMIT_DEFAULT, alertLimit, progressCadence } from '../notify.js';
 import { LATE_RECOUNT_MAX_MINUTES } from '../countCheck.js';
 import { LAKE_ARRIVAL_MAX_SECONDS, LAKE_ARRIVAL_MIN_SECONDS, stagedLakeOutputs } from '../arrival.js';
 import { DEFAULT_LAUNCH_GAP_SECONDS, DEFAULT_STALL_MINUTES } from '../flow.js';
@@ -190,6 +190,10 @@ export interface RunSpec {
   progressEveryJobs?: number;
   /** ...or every this many minutes with at least one finished (default 30). */
   progressEveryMinutes?: number;
+  /** At most this many alerts in any alertLimitMinutes (default 20 in 60). The finish alert always goes out unless alertLimitFinishCounts. */
+  alertLimitCount?: number;
+  alertLimitMinutes?: number;
+  alertLimitFinishCounts?: boolean;
   /** A short System Message at each stage (started, on hold, ready to deliver, delivering, finished). Default true. */
   stageMessages?: boolean;
   /** Cribl notification targets for the alert (ids from list_notification_targets); email targets need `to`. */
@@ -281,6 +285,9 @@ export function configFromSpec(spec: RunSpec, settings: Settings, opts: { runId:
     ? {
         events: alertEvs,
         ...(cadence ? { progressEveryJobs: cadence.jobs, progressEveryMinutes: cadence.minutes } : {}),
+        ...(spec.alertLimitCount !== undefined || spec.alertLimitMinutes !== undefined || spec.alertLimitFinishCounts
+          ? (() => { const l = alertLimit({ limit: { count: spec.alertLimitCount ?? ALERT_LIMIT_DEFAULT.count, minutes: spec.alertLimitMinutes ?? ALERT_LIMIT_DEFAULT.minutes } }); return { limit: { count: l.count, minutes: l.minutes, ...(spec.alertLimitFinishCounts ? { finishCounts: true } : {}) } }; })()
+          : {}),
         ...(spec.alertTargets?.length ? { notify: spec.alertTargets.filter((t) => t?.id).map((t) => ({ id: String(t.id), ...(t.type ? { type: String(t.type) } : {}), ...(t.to ? { to: String(t.to) } : {}) })) } : {}),
         ...(spec.alertUrl ? { send: { group: CUSTOM_URL_GROUP, url: spec.alertUrl.trim() } } : spec.alertGroup ? { send: { group: spec.alertGroup } } : {}),
       }

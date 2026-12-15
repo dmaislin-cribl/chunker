@@ -133,7 +133,7 @@ describe('preview mode: a made-up Cribl where everything is set up', () => {
     t.cribl.planner = () => ({ polls: 50, final: 'completed', count: 1 });
     const id = await t.api.createJob('dataset="firewall_logs"', 0, 100);
     expect((await post({ jobAction: 'cancel', jobIds: [id] })).results[0].done).toBe(true);
-    expect(t.cribl.jobs.get(id)?.status).toBe('canceled');
+    expect(t.cribl.jobs.get(id)).toMatchObject({ canceled: true, status: 'completed' }); // Cribl ends a canceled search as completed
     await post({ jobAction: 'delete', jobIds: [id] });
     expect(t.cribl.jobs.has(id)).toBe(false);
     // A job action doesn't kick the engine.

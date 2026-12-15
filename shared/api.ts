@@ -275,6 +275,11 @@ export class ProvisioningError extends Error {
   }
 }
 
+/** A finished job's completionInfo saying it was canceled (by a person, or by Cribl's full search queue). */
+export function isCanceledInfo(info: string): boolean {
+  return /\bcancel+(ed|ation)\b|queue limit reached/i.test(info);
+}
+
 export function jobError(item: Record<string, unknown> | undefined): string | undefined {
   const info = item?.completionInfo;
   if (info !== undefined && info !== null && info !== '') return typeof info === 'string' ? info : JSON.stringify(info);
@@ -391,6 +396,12 @@ export class CriblApi {
     if (!res.ok) return toError(res);
     const body = await res.json();
     const status = body?.status ?? body?.items?.[0]?.status ?? 'unknown';
+    if (status === 'completed') {
+      // Cribl reports a canceled search as completed: only the job's completionInfo says so ("User
+      // canceled execution", seen live 2026-12-15). One more read, once, when the job ends.
+      const info = await this.call(this.job(id)).then(async (r) => (r.ok ? jobError((await r.json())?.items?.[0]) : undefined)).catch(() => undefined);
+      if (info && isCanceledInfo(info)) return { status: 'canceled' };
+    }
     const provisioning = isTerminalJobStatus(status) ? undefined : provisioningOf(body);
     return provisioning ? { status, provisioning } : { status };
   }

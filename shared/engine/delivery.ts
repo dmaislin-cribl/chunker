@@ -5,7 +5,7 @@ import { lakeNameConflict } from '../datasets.js';
 import { deliveryProgress, deliveryQuery, deliveryTag, describeDestination, newEngineDestinations, planDeliveries } from '../deliver.js';
 import { finalSendQuery } from '../query.js';
 import type { CacheDestination, DeliveryBatch, Run } from '../types.js';
-import { type EngineDeps, LAUNCH_GRACE_MS, createLakeDatasetLogged, errMessage, isTransient, log, permissionHint } from './core.js';
+import { type EngineDeps, LAUNCH_GRACE_MS, createLakeDatasetLogged, errMessage, isTransient, log, noteCanceledOutside, permissionHint } from './core.js';
 import { ENGINE_DEAD, ENGINE_READY_TIMEOUT_MS } from './exports.js';
 import { cleanupAndFinish, setFinal } from './step.js';
 
@@ -51,6 +51,7 @@ export async function sendAndCleanup(run: Run, deps: EngineDeps): Promise<void> 
     if (!isTerminalJobStatus(status)) return;
     if (status !== 'completed') {
       const reason = (await deps.api.jobFailureReason(cache.sendJobId)) ?? `The send search ${status}.`;
+      if (status === 'canceled' && noteCanceledOutside(run, now, 'send search', cache.sendJobId, reason)) return;
       return sendFailed(run, now, permissionHint(reason) ?? reason);
     }
     const m = await deps.api.sendMetrics(cache.sendJobId);
@@ -208,6 +209,7 @@ export async function deliverAll(run: Run, deps: EngineDeps): Promise<void> {
     const d = byId.get(b.dest)!;
     if (status !== 'completed') {
       const reason = (await deps.api.jobFailureReason(b.jobId)) ?? `The delivery search ${status}.`;
+      if (status === 'canceled' && noteCanceledOutside(run, now, `delivery search (batch ${b.n})`, b.jobId, reason)) return;
       failBatch(b, now, permissionHint(reason) ?? reason);
       log(run, now, 'warn', `Batch ${b.n} to ${describeDestination(d)} failed: ${b.error}`);
       continue;

@@ -1,0 +1,72 @@
+// Stopping a run: the user's Stop command, and a run whose search was canceled outside the app.
+import type { Run } from '../types.js';
+import { rememberCancel } from './chunks.js';
+import { type EngineDeps, isChunkTerminal, log } from './core.js';
+import { failBatch } from './delivery.js';
+
+/**
+ * Cancels every search the run has in flight, marks what hasn't finished as canceled and ends the run
+ * canceled. Cancels that fail, or don't fit this step's call budget, are retried on later steps.
+ */
+export async function stopRun(run: Run, deps: EngineDeps, now: number, message: string): Promise<void> {
+  const cancel = async (id: string) => {
+    if (deps.canSpend && !deps.canSpend(1)) rememberCancel(run, id, now);
+    else if (!(await deps.api.cancelJob(id))) rememberCancel(run, id, now);
+  };
+  for (const c of run.chunks) {
+    if (c.jobId && (c.status === 'running' || c.status === 'launching')) await cancel(c.jobId);
+    if (!isChunkTerminal(c)) {
+      c.status = 'canceled';
+      c.completedAt = now;
+      delete c.notBefore;
+    }
+  }
+  if (run.cache) {
+    if (run.cache.verifyJobId) await cancel(run.cache.verifyJobId);
+    if (run.cache.send === 'running' && run.cache.sendJobId) await cancel(run.cache.sendJobId);
+    for (const b of run.cache.deliveries ?? []) {
+      if (b.status !== 'running') continue;
+      if (b.jobId) await cancel(b.jobId);
+      failBatch(b, now, 'Canceled while delivering. Some events may already have been delivered.');
+    }
+    if (run.cache.verify === 'running') run.cache.verify = 'pending';
+    if (run.cache.send === 'running') {
+      run.cache.send = 'failed';
+      run.cache.error = 'Canceled while sending. Some events may already have been delivered.';
+    }
+    delete run.cache.verifyJobId;
+    run.cache.sendRequested = false;
+  }
+  // Count checks in flight end with the run.
+  for (const c of run.chunks) if (c.check?.jobId) { await cancel(c.check.jobId); delete c.check.jobId; }
+  if (run.countCheck && (run.countCheck.state === 'pending' || run.countCheck.state === 'running')) { run.countCheck.state = 'skipped'; run.countCheck.finishedAt = now; }
+  run.status = 'canceled';
+  run.finishedAt = now;
+  const left = run.pendingCancels?.length ?? 0;
+  log(run, now, 'info', `${message}${left ? ` ${left} ${left === 1 ? 'search' : 'searches'} could not be canceled yet; the engine keeps trying.` : ''}`);
+}
+
+/** Where a job of this run lives, for the log line. */
+function placeOf(run: Run): string {
+  return run.config.delivery === 'collect' ? `Cribl Stream (Worker Group ${run.config.collect?.group ?? '?'})` : 'Cribl Search';
+}
+
+/**
+ * One of the run's jobs was canceled outside the app's Stop (noteCanceledOutside): stop the rest of the
+ * run the same way Stop does, so nothing else launches, fails or alerts as a failure. Retry runs what
+ * didn't finish.
+ */
+export async function stopCanceledOutside(run: Run, deps: EngineDeps, now: number, o: NonNullable<Run['stoppedOutside']>): Promise<void> {
+  const chunk = o.chunkId ? run.chunks.find((c) => c.id === o.chunkId) : undefined;
+  if (chunk) {
+    if (chunk.jobId) chunk.lastJobId = chunk.jobId;
+    delete chunk.jobId;
+    chunk.status = 'canceled';
+    chunk.completedAt = now;
+    chunk.error = `Canceled in ${placeOf(run)}${o.reason ? ` (${o.reason.replace(/\.$/, '')})` : ''}.`;
+  }
+  const partial = run.config.delivery === 'direct' || run.config.delivery === 'collect' || run.config.delivery === 'export'
+    ? ' What it sent before the cancel stays where it went.'
+    : '';
+  await stopRun(run, deps, now, `Stopped: ${o.what} ${o.jobId} was canceled in ${placeOf(run)}, so the run stopped too instead of failing.${partial} Use Retry to run what didn't finish.`);
+}

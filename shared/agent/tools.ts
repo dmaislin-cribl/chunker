@@ -19,7 +19,7 @@ import { arrivalApplies, arrivalDelayText, arrivalWaitSeconds, stagedLakeOutputs
 import { partitionAdvice } from '../partitions.js';
 import { checkCriblHttp, CRIBL_HTTP_ID, describeStreamChanges, pickableOutputs, plannedSetups, planStreamChanges, readPreflight, routedTargets, routingSummary } from '../streamRouting.js';
 import { describeDestination, runDestinations } from '../deliver.js';
-import { alertEvents, NOTIFY_TYPES, pickableTargets } from '../notify.js';
+import { alertEvents, alertLimit, alertLimitText, NOTIFY_TYPES, pickableTargets } from '../notify.js';
 import { describeTargetForm, TARGET_TYPE_INFO, targetBody, validateTargetForm, type TargetForm } from '../notifyTargets.js';
 import type { CriblApi } from '../api.js';
 import { countChunks, isUnstarted, leafChunks, chunkLabel } from '../chunking.js';
@@ -134,6 +134,7 @@ function configSummary(c: RunConfig) {
     alertEvents: alertEvents(c.alert),
     ...(alertEvents(c.alert).includes('progress') ? { progressEveryJobs: c.alert?.progressEveryJobs, progressEveryMinutes: c.alert?.progressEveryMinutes } : {}),
     alertTargets: c.alert?.notify?.map((t) => t.id),
+    ...(c.alert ? { alertLimit: alertLimitText(alertLimit(c.alert)) } : {}),
     verifyCounts: !!c.verifyCounts,
     lateRecountMinutes: c.lateRecountMinutes ?? 0,
     ...(stagedLakeOutputs(c).length ? { checkLakeArrival: arrivalApplies(c), lakeArrivalWaitSeconds: arrivalWaitSeconds(c), lakeArrivalNote: arrivalApplies(c) ? arrivalDelayText(c) : 'Lake arrival check off: nothing confirms the events reached Lake.' } : {}),
@@ -260,6 +261,9 @@ const SPEC_SCHEMA: Json = {
     alertEvents: { type: 'array', items: { type: 'string', enum: ['failure', 'success', 'cache_ready', 'progress'] }, description: 'What to alert on, any combination: failure (fails or finishes with errors), success (finishes with no errors; lake: delivered to the destinations; a run routed to a Lake Destination sends it after the Lake arrival check, saying whether the events landed), cache_ready (lake only: the cache is complete and checked, before delivery), progress (while it runs: a digest of the jobs finished since the last one, every progressEveryJobs jobs or progressEveryMinutes minutes, at least 5 minutes apart; each digest is one saved search). Empty = no alert.' },
     progressEveryJobs: { type: 'integer', minimum: 1, maximum: 10000, description: 'progress alerts: a digest once this many more jobs have finished. Default 25.' },
     progressEveryMinutes: { type: 'integer', minimum: 5, maximum: 1440, description: 'progress alerts: or once this many minutes have passed with at least one more job finished. Default 30.' },
+    alertLimitCount: { type: 'integer', minimum: 1, maximum: 500, description: 'Max alerts per alertLimitMinutes (default 20); extra ones are held back.' },
+    alertLimitMinutes: { type: 'integer', minimum: 5, maximum: 10080, description: 'Minutes (default 60).' },
+    alertLimitFinishCounts: { type: 'boolean', description: 'Finish alert counts too (default false).' },
     verifyCounts: { type: 'boolean', description: 'After the run, count what the query matches in each chunk and compare with what was delivered (exact per chunk for Lake and tagged exports). One extra count search per chunk. Lake runs check before Send.' },
     checkLakeArrival: { type: 'boolean', description: 'Only for runs routed to a Cribl Lake Destination through Stream. Default true: after the last send, wait for Stream to close its staged files (lakeArrivalWaitSeconds), then count the run\'s events in each Lake dataset and compare with what was sent. Adds at least 5 minutes before the run is fully verified; tell the user.' },
     lakeArrivalWaitSeconds: { type: 'integer', minimum: 300, maximum: 3600, description: 'Seconds to wait after the last send before counting in Lake. At least 300 (Stream\'s default Max file open time for a Lake Destination, the default); the app waits longer by itself if the Destination keeps files open longer.' },

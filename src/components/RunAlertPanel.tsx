@@ -1,6 +1,6 @@
-import { Checkbox, NumberField, Text } from '@capra/core';
+import { Checkbox, NumberField, SelectField, Text, type Key } from '@capra/core';
 import AlertTargetsPicker from './AlertTargetsPicker';
-import { PROGRESS_JOBS_RANGE, PROGRESS_MINUTES_RANGE, PROGRESS_MIN_GAP_MS, progressCadence, progressDigestEstimate, ALERT_DELAY_TEXT, ALERT_EVENT_ORDER, alertEventLabel, alertPreviews, alertFor, SYSTEM_EMAIL_TARGET, SYSTEM_MESSAGES_TARGET } from '../../shared/notify';
+import { ALERT_LIMIT_COUNT_RANGE, ALERT_LIMIT_WINDOWS, alertLimit, alertLimitText, anyWindow, windowText, PROGRESS_JOBS_RANGE, PROGRESS_MINUTES_RANGE, PROGRESS_MIN_GAP_MS, progressCadence, progressDigestEstimate, ALERT_DELAY_TEXT, ALERT_EVENT_ORDER, alertEventLabel, alertPreviews, alertFor, SYSTEM_EMAIL_TARGET, SYSTEM_MESSAGES_TARGET } from '../../shared/notify';
 import type { AlertEvent, NotifyTarget, RunAlert, RunConfig } from '../../shared/types';
 import { HelpHeading } from './HelpTip';
 
@@ -19,14 +19,17 @@ interface Props {
   /** The run this one was copied from sent its alert to Stream, which New run no longer offers. */
   legacySend?: boolean;
   /** Progress digests: every this many jobs, or this many minutes. */
-  cadence?: Pick<RunAlert, 'progressEveryJobs' | 'progressEveryMinutes'>;
-  setCadence?: (v: Pick<RunAlert, 'progressEveryJobs' | 'progressEveryMinutes'>) => void;
+  cadence?: AlertTuning;
+  setCadence?: (v: AlertTuning) => void;
   /** The run being set up, for the preview of what each alert says. */
   sample?: { runId: string; name: string; config: Partial<Pick<RunConfig, 'delivery' | 'export'>>; chunks: number };
 }
 
+/** The digest cadence and the alert limit, kept together in New run's state. */
+export type AlertTuning = Pick<RunAlert, 'progressEveryJobs' | 'progressEveryMinutes' | 'limit'>;
+
 /** Builds the run's alert config from the panel's state. */
-export function alertFrom(events: AlertEvent[], lakeCache: boolean, notify: NotifyTarget[], cadence?: Pick<RunAlert, 'progressEveryJobs' | 'progressEveryMinutes'>): RunAlert | undefined {
+export function alertFrom(events: AlertEvent[], lakeCache: boolean, notify: NotifyTarget[], cadence?: AlertTuning): RunAlert | undefined {
   return alertFor(events, lakeCache, notify, undefined, cadence);
 }
 
@@ -66,14 +69,14 @@ export default function RunAlertPanel({ events, setEvents, lakeCache, stageMessa
                 min={PROGRESS_JOBS_RANGE[0]}
                 max={PROGRESS_JOBS_RANGE[1]}
                 value={cad.jobs}
-                onChange={(v) => setCadence?.({ ...cad, progressEveryJobs: v, progressEveryMinutes: cad.minutes })}
+                onChange={(v) => setCadence?.({ ...cadence, progressEveryJobs: v, progressEveryMinutes: cad.minutes })}
               />
               <NumberField
                 label="Or every this many minutes"
                 min={PROGRESS_MINUTES_RANGE[0]}
                 max={PROGRESS_MINUTES_RANGE[1]}
                 value={cad.minutes}
-                onChange={(v) => setCadence?.({ progressEveryJobs: cad.jobs, progressEveryMinutes: v })}
+                onChange={(v) => setCadence?.({ ...cadence, progressEveryJobs: cad.jobs, progressEveryMinutes: v })}
               />
             </div>
             <Text variant="body-sm-normal" color="subtle">
@@ -91,7 +94,52 @@ export default function RunAlertPanel({ events, setEvents, lakeCache, stageMessa
         </Text>
       </div>
       {on && <AlertTargetsPicker notify={notify} setNotify={setNotify} legacySend={legacySend} />}
+      {on && notify.length > 0 && (
+        <AlertLimitFields
+          limit={cadence?.limit}
+          setLimit={(limit) => setCadence?.({ ...cadence, limit })}
+          digests={active.includes('progress')}
+        />
+      )}
       {sample && on && <AlertPreviewBox sample={sample} events={active} lakeCache={lakeCache} notify={notify} cadence={cadence} />}
+    </div>
+  );
+}
+
+/**
+ * The alert limit: at most this many alerts in any time frame. Used by New run's Alerts panel and the
+ * run page's Alert limit dialog. Missing = the default (shared/notify.ts ALERT_LIMIT_DEFAULT).
+ */
+export function AlertLimitFields({ limit, setLimit, digests }: { limit: RunAlert['limit']; setLimit: (v: RunAlert['limit']) => void; digests?: boolean }) {
+  const l = alertLimit({ limit });
+  const windows = [...new Set([...ALERT_LIMIT_WINDOWS, l.minutes])].sort((a, b) => a - b);
+  const set = (p: Partial<NonNullable<RunAlert['limit']>>) => setLimit({ count: l.count, minutes: l.minutes, ...(l.finishCounts ? { finishCounts: true } : {}), ...p });
+  // Digests are at least 5 minutes apart, so this many could come in one time frame.
+  const mostDigests = Math.floor(l.minutes / (PROGRESS_MIN_GAP_MS / 60_000));
+  return (
+    <div className="stack-xs" role="group" aria-label="Alert limit">
+      <HelpHeading as="h3" help="Keeps a run from flooding its targets. Every alert the run sends counts: progress digests, cache ready, Stream pauses, the restore alert and Send alert. Alerts over the limit are not sent; the run's log says so, and the next alert that goes out says how many were held back. The finish alert always goes out unless you tick the box. Change the limit on a running run from its … menu, Alert limit.">
+        Alert limit
+      </HelpHeading>
+      <div className="field-pair">
+        <NumberField
+          label="At most this many alerts"
+          min={ALERT_LIMIT_COUNT_RANGE[0]}
+          max={ALERT_LIMIT_COUNT_RANGE[1]}
+          value={l.count}
+          onChange={(v) => Number.isFinite(v) && set({ count: Math.round(v) })}
+        />
+        <SelectField
+          label="In any"
+          items={windows.map((m) => ({ id: String(m), label: windowText(m) }))}
+          value={String(l.minutes)}
+          onChange={(k: Key | null) => k && set({ minutes: Number(k) })}
+        />
+      </div>
+      <Checkbox checked={l.finishCounts} onChange={(e) => set({ finishCounts: e.target.checked || undefined })}>The finish alert counts too, so it can be held back</Checkbox>
+      <Text variant="body-sm-normal" color="subtle">
+        {`This run sends ${alertLimitText(l)}.${digests && mostDigests > l.count ? ` Progress digests alone could reach ${mostDigests} in ${anyWindow(l.minutes)}, so some may be held back; a longer digest interval avoids that.` : ''}${limit ? '' : ' (The default.)'}`}
+      </Text>
     </div>
   );
 }

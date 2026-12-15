@@ -165,4 +165,19 @@ describe('Stream Replay: the engine', () => {
     expect(r.status).toBe('canceled');
     expect([...t.g.collectRuns.values()].filter((x) => x.state === 'cancelled')).toHaveLength(2);
   });
+
+  it('a Collector job canceled in Stream stops the run instead of failing the chunk', async () => {
+    const t = setup({ group: 'default', source: { kind: 'saved', id: 'Windows' } });
+    t.cribl.collectPlanner = () => ({ polls: 50, final: 'finished', events: 1, bytes: 1 });
+    await t.store.saveRun(t.run);
+    await t.until((r) => r.chunks.filter((c) => c.status === 'running').length === 2);
+    const jobs = [...t.g.collectRuns.values()];
+    jobs[0].state = 'cancelled'; // someone pressed Cancel on the job in Stream's Job Inspector
+    const r = await t.until(finished);
+    expect(r.status).toBe('canceled');
+    expect(r.chunks.some((c) => c.status === 'failed')).toBe(false);
+    expect(r.stoppedOutside).toMatchObject({ what: 'Collector job', jobId: jobs[0].id });
+    expect(r.log.some((l) => /was canceled in Cribl Stream \(Worker Group default\)/.test(l.message))).toBe(true);
+    expect(jobs[1].state).toBe('cancelled');
+  });
 });
