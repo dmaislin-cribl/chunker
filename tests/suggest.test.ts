@@ -182,3 +182,21 @@ describe('retry cap and presets', () => {
     expect(new Set(chunkPresets(tiny).map((x) => x.suggestion.seconds)).size).toBe(ids.length);
   });
 });
+
+import { confirmEmpty } from '../shared/suggest.ts';
+
+describe('confirmEmpty (sparse data, 1.3.60)', () => {
+  const empty = estimateFromSamples([{ seconds: 600, events: 0 }, { seconds: 600, events: 0 }], 400 * 86_400)!;
+  it('drops the estimate when the whole-range check finds an event', () => {
+    expect(empty.events).toBe(0);
+    expect(empty.coverage).toBeLessThan(1);
+    expect(confirmEmpty(empty, true)).toBeUndefined();
+  });
+  it('marks the range fully checked when nothing is there', () => {
+    expect(confirmEmpty(empty, false)?.coverage).toBe(1);
+  });
+  it('leaves an estimate with events alone', () => {
+    const some = estimateFromSamples([{ seconds: 600, events: 5 }], 86_400 * 2)!;
+    expect(confirmEmpty(some, true)).toBe(some);
+  });
+});

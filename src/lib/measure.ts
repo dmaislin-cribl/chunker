@@ -38,3 +38,9 @@ export async function measureWindow(api: CriblApi, query: string, earliest: numb
     }
   }
 }
+
+/** True when the query returns at least one row over the range (one cheap search that stops at the first). */
+export async function hasAnyEvent(api: CriblApi, query: string, earliest: number, latest: number): Promise<boolean> {
+  const r = await api.runAndWait(`${query.trim()} | limit 1`, earliest, latest, 1, 90_000);
+  return r.rows.length > 0;
+}

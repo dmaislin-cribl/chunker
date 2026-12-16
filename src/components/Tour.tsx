@@ -38,7 +38,7 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Time range and chunks: Easy or Expert',
     to: '/runs/new',
     body: [
-      'Set the start and end (they start on the hour), or use a quick range. Recommended chunks is on by default: the app measures the data (sampling long ranges, so even a year costs a few small searches) and picks a chunk size where each search takes about 10 minutes and stays clear of the row limit and timeout.',
+      'Click the time range to pick it the way Cribl Search does (quick selections, relative times, a calendar, or around a time), use a quick range, or paste a range copied in Search. Recommended chunks is on by default: the app measures the data (sampling long ranges, so even a year costs a few small searches) and picks a chunk size where each search takes about 10 minutes and stays clear of the row limit and timeout.',
       'Easy mode, the default, stops there: it shows one line with what it chose and How the app chose this, each limit it checked (the results limit, an API\'s most events per request, the size of a retry, search time), with Set the size on the one that decided.',
       'Expert, at the top right of New run (or in Settings), shows every setting: Safer, Balanced or Faster, a table of smaller and larger sizes (the recommended one is purple), sizing by events per search, parallel searches, retries and limits. Use Smaller chunks, Larger chunks or Use to pick another; Use recommended chunks goes back.',
     ],

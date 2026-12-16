@@ -275,6 +275,20 @@ export function estimateFromSamples(samples: Sample[], rangeSeconds: number): Es
   };
 }
 
+/**
+ * Sampled estimates that found nothing are checked once over the whole range (1.3.60): sparse data
+ * (a few bursts in a long range) slips between the sample windows. `found` is whether that check
+ * returned an event. Found: there is no usable rate, so the estimate is dropped and chunks are sized
+ * by time. Not found: the range really is empty, so the estimate covers it all.
+ */
+export function confirmEmpty(est: Estimate, found: boolean): Estimate | undefined {
+  if (est.events !== 0) return est;
+  return found ? undefined : { ...est, coverage: 1 };
+}
+
+/** Said when the samples were empty but the range has events. */
+export const SPARSE_NOTE = 'The sampled windows found no events, but the range has some: the data is sparse, so chunks are sized by time.';
+
 /** 1536 -> "1.5 KB", using powers of 1024. */
 export function fmtBytes(n: number): string {
   const units = ['bytes', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB'];

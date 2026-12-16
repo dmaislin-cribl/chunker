@@ -373,6 +373,15 @@ button.flow-steps-btn:focus-visible { outline: 2px solid token('color.border.foc
 .wizard-intro.fs-notify { border-inline-start-color: token('color.border.warning.default'); }
 .flow-steps-n.wizard-n { inline-size: 36px; block-size: 36px; font-size: 16px; }
 .wizard-nav { display: flex; justify-content: space-between; align-items: center; gap: token('spacing.md'); flex-wrap: wrap; }
+/* New run, step by step (1.3.60): the page header and stepper stay at the top, the step's buttons at
+   the bottom of the window, whatever the step holds. Flat surfaces (Capra Shadows): a border, no shadow. */
+.newrun-pin { position: sticky; inset-block-start: 0; z-index: 5; background: token('color.background.application'); border-block-end: 1px solid token('color.border.neutral.subtle'); }
+body:not(.dark) .newrun-pin { background: token('color.background.neutral.default'); }
+.newrun-pin-steps { padding: 0 token('spacing.lg') token('spacing.sm'); }
+.wizard-bar { position: sticky; inset-block-end: 0; z-index: 5; padding: token('spacing.md') token('spacing.lg'); background: token('color.background.application'); border-block-start: 1px solid token('color.border.neutral.subtle'); }
+body:not(.dark) .wizard-bar { background: token('color.background.neutral.default'); }
+.sticky-scroll { overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 1100px) { .sticky-scroll { max-block-size: none !important; overflow-y: visible; } }
 .review-list { margin: 0; display: flex; flex-direction: column; }
 .review-row { display: grid; grid-template-columns: 200px minmax(0, 1fr) auto; gap: token('spacing.md'); align-items: center; padding-block: token('spacing.sm'); border-block-end: 1px solid token('color.border.neutral.subtle'); }
 .review-row dt { display: flex; gap: token('spacing.sm'); align-items: center; font-weight: 600; color: token('color.foreground.default'); }
@@ -655,3 +664,21 @@ body.dark .panel .panel, body.dark .panel .mono { background: token('color.backg
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* New run time range picker (1.3.60), Capra Date Time Selection pattern. */
+.trp-row { display: flex; flex-wrap: wrap; align-items: center; gap: token('spacing.sm'); }
+.trp-display { display: inline-flex; align-items: center; gap: token('spacing.xs'); flex: none; }
+.trp-button { flex: none; font-variant-numeric: tabular-nums; }
+.trp-button * { overflow: visible; text-overflow: clip; max-inline-size: none; }
+.trp-clip { display: inline-flex; gap: 4px; opacity: 0; transition: opacity 120ms; }
+.trp-display:hover .trp-clip, .trp-display:focus-within .trp-clip { opacity: 1; }
+@media (hover: none) { .trp-clip { opacity: 1; } }
+.trp-panel { display: flex; max-inline-size: min(760px, 92vw); max-block-size: min(560px, 80dvh); }
+.trp-quick { display: flex; flex-direction: column; gap: token('spacing.sm'); inline-size: 220px; flex: none; padding: token('spacing.md'); overflow-y: auto; border-inline-end: 1px solid token('color.border.neutral.subtle'); }
+.trp-quick-group { display: flex; flex-direction: column; gap: 2px; }
+.trp-quick-list { list-style: none; margin: 0; padding: 0; }
+.trp-quick-item { inline-size: 100%; border: 0; background: none; text-align: start; cursor: pointer; border-radius: token('radius.md'); font: inherit; color: inherit; }
+.trp-quick-item:hover, .trp-quick-item:focus-visible { background: token('color.background.neutral.subtle'); }
+.trp-main { display: flex; flex-direction: column; gap: token('spacing.md'); padding: token('spacing.md'); min-inline-size: 360px; flex: 1; overflow-y: auto; }
+.trp-footer { display: flex; align-items: center; justify-content: space-between; gap: token('spacing.md'); margin-block-start: auto; padding-block-start: token('spacing.sm'); border-block-start: 1px solid token('color.border.neutral.subtle'); }
+@media (max-width: 640px) { .trp-panel { flex-direction: column; } .trp-quick { inline-size: auto; border-inline-end: 0; border-block-end: 1px solid token('color.border.neutral.subtle'); } .trp-main { min-inline-size: 0; } }

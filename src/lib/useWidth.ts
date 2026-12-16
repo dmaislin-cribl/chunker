@@ -14,3 +14,16 @@ export function useWidth<T extends HTMLElement>(): [(el: T | null) => void, numb
   }, []);
   return [ref, width];
 }
+
+/** Returns [ref callback, height in px] (border box), kept up to date like useWidth. */
+export function useHeight<T extends HTMLElement>(): [(el: T | null) => void, number | undefined] {
+  const [height, setHeight] = useState<number>();
+  const ref = useCallback((el: T | null) => {
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    setHeight(Math.round(el.getBoundingClientRect().height));
+    const ro = new ResizeObserver(() => setHeight(Math.round(el.getBoundingClientRect().height)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, height];
+}

@@ -44,6 +44,9 @@ export function toInputValue(sec: number, tz: TimeZoneMode): string {
   return fmtTime(sec, tz).slice(0, 16).replace(' ', 'T');
 }
 
+/** Like toInputValue, keeping the seconds: "2026-12-04T10:30:15". */
+export const toInputSeconds = (sec: number, tz: TimeZoneMode) => fmtTime(sec, tz).replace(' ', 'T');
+
 /** The start of the hour `sec` falls in, in the chosen zone (so +05:30 zones also land on :00). */
 export function floorToHour(sec: number, tz: TimeZoneMode): number {
   return fromInputValue(`${toInputValue(sec, tz).slice(0, 13)}:00`, tz) ?? Math.floor(sec / 3600) * 3600;

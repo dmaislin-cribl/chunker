@@ -1,0 +1,248 @@
+// One time range picker for New run (1.3.60), behaving like Cribl Search's and laid out per Capra's
+// Date Time Selection pattern: a read-only range display (clock icon, time zone tag) that opens a
+// panel with Quick selections and Relative / Date range / Around tabs and one Apply button; quick
+// range buttons beside it; Copy and Paste date range in Search's own JSON format.
+import { useState } from 'react';
+import { parseDateTime, type CalendarDateTime } from '@internationalized/date';
+import { Button, DateRangePickerField, IconButton, ListItem, Popover, SelectField, Tag, Text, TextField, Toast, ToggleButtonGroup, Tooltip, type Key } from '@capra/core';
+import { ClockOutlined, CopyOutlined, Paste } from '@capra/icons';
+import type { TimeZoneMode } from '../../shared/types';
+import { fmtTime, fromInputValue } from '../lib/format';
+import { aroundRange, isRelative, parseTimeExpr, QUICK_BUTTONS, QUICK_SELECTIONS, rangeFromClipboard, rangeText, rangeToClipboard, zoneText, type PastedRange } from '../lib/timeRange';
+
+type Tab = 'relative' | 'absolute' | 'around';
+type DateRange = { start: CalendarDateTime; end: CalendarDateTime } | null;
+
+const AROUND_SPANS = [
+  { id: '60', label: '± 1 minute' },
+  { id: '300', label: '± 5 minutes' },
+  { id: '900', label: '± 15 minutes' },
+  { id: '3600', label: '± 1 hour' },
+  { id: '43200', label: '± 12 hours' },
+  { id: '86400', label: '± 1 day' },
+];
+
+export interface TimeRangePickerProps {
+  earliest?: number;
+  latest?: number;
+  /** The range ends when the run starts ("now"). */
+  endsNow: boolean;
+  tz: TimeZoneMode;
+  /** A fixed range, or one that ends now. `tz`: a pasted range's zone, which the picker switches to. */
+  onChange: (r: { earliest: number; latest: number; endsNow: boolean; tz?: TimeZoneMode }) => void;
+  /** A quick range of `sec` seconds ending now (the page decides how near now it ends). */
+  onQuick: (sec: number, key: string) => void;
+  /** The quick range last chosen, shown selected until the range changes. */
+  quickKey?: string;
+  /** Shown under the display, in red. */
+  error?: string;
+  nowSec: () => number;
+}
+
+const toCal = (sec: number, tz: TimeZoneMode) => parseDateTime(fmtTime(sec, tz).replace(' ', 'T'));
+const fromCal = (v: { toString(): string }, tz: TimeZoneMode) => {
+  const s = v.toString();
+  return fromInputValue(s.includes('T') ? s.slice(0, 19) : `${s}T00:00:00`, tz);
+};
+
+async function writeClipboard(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return;
+  } catch {
+    // The app runs in a sandboxed iframe where the Clipboard API can be blocked: copy through a textarea.
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  document.body.removeChild(ta);
+  if (!ok) throw new Error('The browser blocked the clipboard.');
+}
+
+export function TimeRangePicker(p: TimeRangePickerProps) {
+  const { earliest, latest, endsNow, tz } = p;
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>('relative');
+  const [relE, setRelE] = useState('');
+  const [relL, setRelL] = useState('');
+  const [abs, setAbs] = useState<DateRange>(null);
+  const [at, setAt] = useState('');
+  const [span, setSpan] = useState('300');
+
+  // Fill the tabs from the current range each time the panel opens.
+  const openPanel = (next: boolean) => {
+    if (next) {
+      setRelE(earliest !== undefined ? fmtTime(earliest, tz) : '-1h');
+      setRelL(endsNow ? 'now' : latest !== undefined ? fmtTime(latest, tz) : 'now');
+      setAbs(earliest !== undefined && latest !== undefined ? { start: toCal(earliest, tz), end: toCal(latest, tz) } : null);
+      setAt(earliest !== undefined && latest !== undefined ? fmtTime(Math.round((earliest + latest) / 2), tz) : '');
+    }
+    setOpen(next);
+  };
+
+  const now = p.nowSec();
+  // What each tab would apply, or why it can't yet.
+  const pending: { r?: { earliest: number; latest: number; endsNow: boolean }; why?: string } = (() => {
+    if (tab === 'relative') {
+      // A range pasted into Earliest applies as a whole.
+      if (relE.trim().startsWith('{')) {
+        try {
+          const r = rangeFromClipboard(relE, now, tz);
+          return { r };
+        } catch (e) {
+          return { why: (e as Error).message };
+        }
+      }
+      const e = parseTimeExpr(relE, now, tz);
+      const lNow = /^\s*now\s*$/i.test(relL);
+      const l = lNow ? Math.floor(now / 60) * 60 : parseTimeExpr(relL, now, tz);
+      if (e === undefined) return { why: 'Earliest: a relative time like -7d or -1h@h, or a date like 2026-12-01 00:00.' };
+      if (l === undefined) return { why: 'Latest: now, a relative time like -5m, or a date.' };
+      if (l <= e) return { why: 'Latest must be after Earliest.' };
+      return { r: { earliest: e, latest: l, endsNow: lNow } };
+    }
+    if (tab === 'absolute') {
+      if (!abs) return { why: 'Choose a start and an end.' };
+      const e = fromCal(abs.start, tz);
+      const l = fromCal(abs.end, tz);
+      if (e === undefined || l === undefined) return { why: 'Choose a start and an end.' };
+      if (l <= e) return { why: 'The end must be after the start.' };
+      return { r: { earliest: e, latest: l, endsNow: false } };
+    }
+    const t = parseTimeExpr(at, now, tz);
+    if (t === undefined) return { why: 'Type a time like 2026-12-01 10:30:00.' };
+    return { r: { ...aroundRange(t, Number(span)), endsNow: false } };
+  })();
+
+  const apply = (r: { earliest: number; latest: number; endsNow: boolean }) => {
+    p.onChange(r);
+    setOpen(false);
+  };
+
+  const paste = (r: PastedRange) => {
+    p.onChange({ earliest: r.earliest, latest: r.latest, endsNow: r.endsNow, ...(r.tz ? { tz: r.tz } : {}) });
+    Toast.success('Date range pasted.');
+  };
+  const pasteText = (text: string) => {
+    try {
+      paste(rangeFromClipboard(text, p.nowSec(), tz));
+    } catch (e) {
+      Toast.error((e as Error).message);
+    }
+  };
+  const onPasteClick = async () => {
+    let text: string;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      Toast.error('The browser blocked reading the clipboard. Click the time range and press ⌘V or Ctrl+V, or paste it into Earliest.');
+      return;
+    }
+    pasteText(text);
+  };
+  const onCopy = async () => {
+    if (earliest === undefined || latest === undefined) return Toast.error('Set a time range first.');
+    try {
+      await writeClipboard(rangeToClipboard(earliest, endsNow ? 'now' : latest, tz));
+      Toast.success('Date range copied. Paste it into Cribl Search’s time picker or another run.');
+    } catch (e) {
+      Toast.error(`Could not copy: ${(e as Error).message}`);
+    }
+  };
+
+  const panel = (
+    <div className="trp-panel">
+      <div className="trp-quick" aria-label="Quick selections">
+        <Text variant="body-sm-semibold">Quick selections</Text>
+        {QUICK_SELECTIONS.map((g) => (
+          <div key={g.group} className="trp-quick-group">
+            <Text variant="body-xs-semibold" color="subtle">{g.group}</Text>
+            <ul className="trp-quick-list">
+              {g.items.map((q) => (
+                <ListItem key={q.expr} as="button" type="button" FORCE__className="trp-quick-item"
+                  onClick={() => { p.onQuick(q.sec, q.expr); setOpen(false); }}>
+                  <ListItem.Content><ListItem.Label>{q.label}</ListItem.Label></ListItem.Content>
+                  <ListItem.Trailing><Text variant="code" color="subtle">{q.expr}</Text></ListItem.Trailing>
+                </ListItem>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <div className="trp-main">
+        <ToggleButtonGroup
+          aria-label="How to set the range"
+          size="sm"
+          disallowEmptySelection
+          selectedKeys={new Set([tab])}
+          onSelectionChange={(k) => setTab(([...k][0] as Tab) ?? tab)}
+          items={[{ key: 'relative', text: 'Relative' }, { key: 'absolute', text: 'Date range' }, { key: 'around', text: 'Around' }]}
+        />
+        {tab === 'relative' && (
+          <div className="stack-sm">
+            <TextField label="Earliest" value={relE} onChange={setRelE} placeholder="-7d"
+              helperText={isRelative(relE) ? `= ${pending.r ? fmtTime(pending.r.earliest, tz) : '…'}` : 'Relative (-1h, -7d@d, @w), a date and time, or a range pasted from Search.'} />
+            <TextField label="Latest" value={relL} onChange={setRelL} placeholder="now"
+              helperText={/^\s*now\s*$/i.test(relL) ? 'now: the run ends at the minute you press Start.' : isRelative(relL) && pending.r ? `= ${fmtTime(pending.r.latest, tz)}` : 'now, a relative time (-5m, @h) or a date and time.'} />
+            <Text variant="body-xs-normal" color="subtle">{'Units: s, m, h, d, w, mon, q, y. @ snaps to the start of a unit: -1d@d is the start of yesterday. Relative times are fixed when you press Apply, so the run covers the same range however long it takes.'}</Text>
+          </div>
+        )}
+        {tab === 'absolute' && (
+          <DateRangePickerField label={`From - To (${tz === 'utc' ? 'UTC' : 'local time'})`} granularity="second" shouldCloseOnSelect={false}
+            value={abs as never} onChange={(v: unknown) => setAbs((v as DateRange) ?? null)} />
+        )}
+        {tab === 'around' && (
+          <div className="field-pair">
+            <TextField label="Time" value={at} onChange={setAt} placeholder="2026-12-01 10:30:00" />
+            <SelectField label="Range" items={AROUND_SPANS} value={span} onChange={(k: Key | null) => k && setSpan(String(k))} />
+          </div>
+        )}
+        {pending.why ? <Text variant="body-xs-normal" color="subtle">{pending.why}</Text>
+          : pending.r ? <Text variant="body-xs-normal" color="subtle">{rangeText(pending.r.earliest, pending.r.latest, pending.r.endsNow, tz)}</Text> : null}
+        <div className="trp-footer">
+          <Text variant="body-xs-normal" color="subtle">{`Time zone: ${zoneText(tz)}`}</Text>
+          <div className="row-tight">
+            <Button size="sm" variant="tertiary" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button size="sm" variant="primary" disabled={!pending.r} onClick={() => pending.r && apply(pending.r)}>Apply</Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="stack-sm">
+      <div className="trp-row">
+        <div className="trp-display" onPaste={(e) => { const t = e.clipboardData.getData('text'); if (t) { e.preventDefault(); pasteText(t); } }}>
+          <Popover content={panel} isOpen={open} onOpenChange={openPanel} placement="bottomLeft" removeContentPadding>
+            <Button variant="secondary" leadingIcon={ClockOutlined} FORCE__className="trp-button" aria-label={`Time range ${rangeText(earliest, latest, endsNow, tz)}. Choose a range`}>
+              {rangeText(earliest, latest, endsNow, tz)}
+            </Button>
+          </Popover>
+          <Tag size="sm">{tz === 'utc' ? 'UTC' : 'Local'}</Tag>
+          <span className="trp-clip">
+            <Tooltip title="Copy date range"><IconButton icon={CopyOutlined} aria-label="Copy date range" size="sm" variant="tertiary" onClick={() => void onCopy()} /></Tooltip>
+            <Tooltip title="Paste date range"><IconButton icon={Paste} aria-label="Paste date range" size="sm" variant="tertiary" onClick={() => void onPasteClick()} /></Tooltip>
+          </span>
+        </div>
+        <ToggleButtonGroup
+          aria-label="Quick ranges"
+          size="sm"
+          selectedKeys={new Set(p.quickKey && QUICK_BUTTONS.some((q) => q.key === p.quickKey) ? [p.quickKey] : [])}
+          onSelectionChange={(k) => {
+            const key = String([...k][0] ?? p.quickKey ?? '');
+            const q = QUICK_BUTTONS.find((x) => x.key === key);
+            if (q) p.onQuick(q.sec, q.key);
+          }}
+          items={QUICK_BUTTONS.map((q) => ({ key: q.key, text: q.key }))}
+        />
+      </div>
+      {p.error ? <Text variant="body-sm-normal" color="attention">{p.error}</Text> : null}
+    </div>
+  );
+}

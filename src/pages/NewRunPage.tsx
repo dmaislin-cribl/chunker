@@ -33,8 +33,8 @@ import { HISTORY_LIMITS_TEXT, asHistoryRun, historyChunks, historySummary } from
 import { PROVISIONING_TEXT, ProvisioningError, type LakeDataset, type LakehouseEngine, type Provisioning, type SearchDataset, type WorkerGroup } from '../../shared/api';
 import { chunkLabel, countChunks, planChunks, toSeconds, type ChunkUnit } from '../../shared/chunking';
 import { CUSTOM_URL_GROUP, checkQuery, fillTimeTokens, hasTimeTokens, httpTimeAdvice, HTTP_DATASET_TYPE, previewQuery, trimTrailingPipe, validateExportTarget, validateSendTarget, withDatasets, datasetsInQuery } from '../../shared/query';
-import { DEFAULT_WRITE_FACTOR, FULL_COUNT_MAX_SECONDS, chunkOptions, chunkPresets, estimateFromSamples, fmtBytes, sizeForEvents, fmtEstimate, sampleWindows, sizeAdjective, stepChunkSize, suggestChunking, type Estimate, type PresetId, type Sample, type SuggestInput } from '../../shared/suggest';
-import { measureWindow } from '../lib/measure';
+import { DEFAULT_WRITE_FACTOR, FULL_COUNT_MAX_SECONDS, chunkOptions, chunkPresets, confirmEmpty, estimateFromSamples, fmtBytes, SPARSE_NOTE, sizeForEvents, fmtEstimate, sampleWindows, sizeAdjective, stepChunkSize, suggestChunking, type Estimate, type PresetId, type Sample, type SuggestInput } from '../../shared/suggest';
+import { hasAnyEvent, measureWindow } from '../lib/measure';
 import StreamChangesList from '../components/newrun/StreamChangesList';
 import StreamSteps from '../components/StreamSteps';
 import { LATE_RECOUNT_MAX_MINUTES } from '../../shared/countCheck';
@@ -93,7 +93,8 @@ import { currentUser } from '../lib/env';
 import { approachAdvice, type Advice } from '../../shared/advice';
 import ApproachAdvice from '../components/newrun/ApproachAdvice';
 import { DEFAULT_LAUNCH_GAP_SECONDS, DEFAULT_STALL_MINUTES, flowStartLimit } from '../../shared/flow';
-import { floorToHour, quickRange, fmtDuration, fmtNum, fmtTime, fromInputValue, isNowText, parseEnd, toInputValue, tzLabel } from '../lib/format';
+import { floorToHour, quickRange, fmtDuration, fmtNum, fmtTime, fromInputValue, isNowText, parseEnd, toInputSeconds, toInputValue, tzLabel } from '../lib/format';
+import { TimeRangePicker } from '../components/TimeRangePicker';
 import { useAppState } from '../lib/hooks';
 import { TEMPLATES, choiceFor, templateRunState, type NewRunState, type TemplateId } from '../lib/templates';
 import DeliveryExplainer from '../components/DeliveryExplainer';
@@ -113,6 +114,7 @@ import { flowSources, type FlowStepId } from '../../shared/flowModel';
 import StartOptions, { DEFAULT_START, REFRESH_SECONDS, runStartOf, startLine, type StartChoice } from '../components/newrun/StartOptions';
 import { usePageNote } from '../lib/pageNote';
 import { PlanRow, EstimateSummary, ChunkOptionsTable, destinationText, LakeVersionField, QueryTips, DELIVERY_LABEL, type DeliveryChoice } from '../components/newrun/parts';
+import { useHeight } from '../lib/useWidth';
 import { shownInPreview } from '../lib/preview';
 
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -130,16 +132,6 @@ const UNITS = [
   { id: 'minutes', label: 'Minutes' },
   { id: 'hours', label: 'Hours' },
   { id: 'days', label: 'Days' },
-];
-
-const QUICK = [
-  { label: 'Last 5 minutes', sec: 300 },
-  { label: 'Last 15 minutes', sec: 900 },
-  { label: 'Last hour', sec: 3600 },
-  { label: 'Last 4 hours', sec: 4 * 3600 },
-  { label: 'Last 24 hours', sec: 86_400 },
-  { label: 'Last 7 days', sec: 7 * 86_400 },
-  { label: 'Last 30 days', sec: 30 * 86_400 },
 ];
 
 export type { NewRunState } from '../lib/templates';
@@ -191,6 +183,7 @@ export default function NewRunPage() {
   const [endText, setEndText] = useState(() => toInputValue(from?.latest ?? floorToHour(nowSec(), initialTz) - 3_600, initialTz));
   /** The end was moved back SETTLE_SECONDS for the user (quick range or End 5 minutes ago): say so. */
   const [settledNote, setSettledNote] = useState(false);
+  const [quickKey, setQuickKey] = useState<string | undefined>();
   const [chunkAmount, setChunkAmount] = useState(fromChunk?.amount ?? 1);
   const [unit, setUnit] = useState<ChunkUnit>(fromChunk?.unit ?? 'hours');
   const [order, setOrder] = useState<ChunkOrder>(from?.order ?? 'oldest');
@@ -342,6 +335,23 @@ export default function NewRunPage() {
   const [reached, setReached] = useState(0);
   useEffect(() => setReached((r) => Math.max(r, wstep)), [wstep]);
   const wizardTop = useRef<HTMLDivElement>(null);
+  // The page header (and, step by step, the stepper) stay pinned at the top; its height places the
+  // pinned Summary column below it and gives each step at least the window's height, so the step's
+  // button bar (pinned at the bottom) sits in the same place on every step (1.3.60).
+  const [pinRef, pinH = 0] = useHeight<HTMLDivElement>();
+  // Preview mode's banner is pinned at the top too: the header pins just below it.
+  const [bannerH, setBannerH] = useState(0);
+  useEffect(() => {
+    const el = document.querySelector<HTMLElement>('.preview-banner-sticky');
+    if (!el || typeof ResizeObserver === 'undefined') { setBannerH(0); return; }
+    const ro = new ResizeObserver(() => setBannerH(Math.round(el.getBoundingClientRect().height)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const topH = pinH + bannerH;
+  // The step's button bar, pinned at the bottom: the pinned Summary column stops above it.
+  const [barRef, barH = 0] = useHeight<HTMLDivElement>();
+  const bottomH = view === 'wizard' ? barH : 0;
   const fresh = !from && !initial.template && !initial.exportTo && !initial.query;
   useEffect(() => {
     if (!fresh) return;
@@ -437,8 +447,8 @@ export default function NewRunPage() {
   const changeTz = (next: TimeZoneMode) => {
     const s = fromInputValue(startText, tz);
     const e = isNowText(endText) ? undefined : fromInputValue(endText, tz);
-    if (s !== undefined) setStartText(toInputValue(s, next));
-    if (e !== undefined) setEndText(toInputValue(e, next));
+    if (s !== undefined) setStartText(toInputSeconds(s, next));
+    if (e !== undefined) setEndText(toInputSeconds(e, next));
     setTz(next);
   };
 
@@ -834,12 +844,22 @@ export default function NewRunPage() {
       );
       if (my !== sizeGen.current) return;
       const enough = sampled ? samples.length >= 2 : samples.length === 1;
-      const est = enough ? estimateFromSamples(samples, range) : undefined;
+      let est = enough ? estimateFromSamples(samples, range) : undefined;
+      // Every sample empty: one check over the whole range tells sparse data from an empty range.
+      let sparse = false;
+      if (sampled && est?.events === 0 && !splunkCfg) {
+        const found = await hasAnyEvent(api, query, earliest, latest).catch(() => undefined);
+        if (my !== sizeGen.current) return;
+        if (found !== undefined) {
+          est = confirmEmpty(est, found);
+          sparse = found;
+        }
+      }
       setEstimate({
         est,
         sampled,
         key,
-        note: est
+        note: sparse ? SPARSE_NOTE : est
           ? errors.length ? `${errors.length} of ${windows.length} samples failed, so the estimate is less certain.` : undefined
           : `Couldn't count events (${errors[0] ?? 'no result'}), so this is based on the time range only.`,
       });
@@ -1171,7 +1191,7 @@ export default function NewRunPage() {
   const rangePicker = (
     <>
             <div className="row-between">
-              <HelpHeading help="The whole range the run covers, split into back-to-back chunks with no gaps or overlaps. Use Local or UTC, or a quick range.">Time range</HelpHeading>
+              <HelpHeading help="The whole range the run covers, split into back-to-back chunks with no gaps or overlaps. Click the range to pick it the way Cribl Search does (quick selections, relative times like -7d@d, a calendar, or around a time), or use a quick range. Copy and Paste date range use Search's own format, so a range copied in Search pastes here.">Time range</HelpHeading>
               <ToggleButtonGroup
                 aria-label="Time zone"
                 size="sm"
@@ -1181,32 +1201,34 @@ export default function NewRunPage() {
                 items={[{ key: 'local', text: 'Local' }, { key: 'utc', text: 'UTC' }]}
               />
             </div>
-            <div className="field-pair">
-              <TextField label={`Start (${tzLabel(tz)})`} type="datetime-local" value={startText} onChange={setStartText}
-                appearance={showErr(earliest === undefined) ? 'danger' : 'default'} />
-              <TextField label={`End (${tzLabel(tz)})`} value={endText.replace('T', ' ')} onChange={(v) => { setEndText(v); setSettledNote(false); }}
-                placeholder="2026-12-10 11:00 or now"
-                appearance={showErr(latest === undefined || (earliest !== undefined && latest <= earliest)) ? 'danger' : 'default'}
-                helperText={earliest !== undefined && latest !== undefined && latest <= earliest ? 'The end must be after the start.'
-                  : latest === undefined && endText.trim() ? 'Type a date and time (2026-12-10 11:00) or now.'
-                  : endsNow ? `now: the run ends at the minute you press Start (now ${toInputValue(latest!, tz).replace('T', ' ')}).` : 'A date and time, like 2026-12-10 11:00, or now.'} />
-            </div>
-            <div className="row">
-              {QUICK.map((q) => (
-                <Button key={q.label} size="sm" variant="secondary" onClick={() => {
-                  // Quick ranges end SETTLE_SECONDS ago (the newest minutes are still arriving); the note below says so.
-                  const now = nowSec();
-                  const r = quickRange(q.sec, now, tz);
-                  const settled = Math.floor((now - SETTLE_SECONDS) / 60) * 60;
-                  const shift = Math.max(0, r.latest - settled);
-                  setEndText(toInputValue(r.latest - shift, tz));
-                  setStartText(toInputValue(r.earliest - shift, tz));
-                  setSettledNote(shift > 0);
-                }}>
-                  {q.label}
-                </Button>
-              ))}
-            </div>
+            <TimeRangePicker
+              earliest={earliest}
+              latest={latest}
+              endsNow={endsNow}
+              tz={tz}
+              nowSec={nowSec}
+              quickKey={quickKey}
+              error={showErr(earliest === undefined || latest === undefined) ? 'Choose a time range.' : earliest !== undefined && latest !== undefined && latest <= earliest ? 'The end must be after the start.' : undefined}
+              onChange={(r) => {
+                const z = r.tz ?? tz;
+                if (z !== tz) setTz(z);
+                setStartText(toInputSeconds(r.earliest, z));
+                setEndText(r.endsNow ? 'now' : toInputSeconds(r.latest, z));
+                setSettledNote(false);
+                setQuickKey(undefined);
+              }}
+              onQuick={(sec, key) => {
+                // Quick ranges end SETTLE_SECONDS ago (the newest minutes are still arriving); the note below says so.
+                const now = nowSec();
+                const r = quickRange(sec, now, tz);
+                const settled = Math.floor((now - SETTLE_SECONDS) / 60) * 60;
+                const shift = Math.max(0, r.latest - settled);
+                setEndText(toInputValue(r.latest - shift, tz));
+                setStartText(toInputValue(r.earliest - shift, tz));
+                setSettledNote(shift > 0);
+                setQuickKey(key.replace(/^-/, ''));
+              }}
+            />
             {latest !== undefined && earliest !== undefined && latest > earliest && latest > nowSec() - SETTLE_SECONDS ? (
               <Alert appearance="warning" layout="inline" title="The range ends at or near now">
                 {`Events indexed after a chunk runs are missed, and the newest minutes are often still arriving. Ending the range ${SETTLE_SECONDS / 60} minutes ago avoids most of that; Recount late data (Processing) reports what was missed.`}
@@ -1220,7 +1242,7 @@ export default function NewRunPage() {
               </Alert>
             ) : settledNote && latest !== undefined ? (
               <Alert appearance="info" layout="inline" title={`Ends ${SETTLE_SECONDS / 60} minutes ago`}>
-                {`The range now ends at ${endText.replace('T', ' ')}, ${SETTLE_SECONDS / 60} minutes before you set it, because the newest events are often still arriving and a chunk that runs before they land misses them. To see anything that arrives later anyway, turn on Recount late data (Processing).`}
+                {`The range now ends at ${latest !== undefined ? fmtTime(latest, tz) : endText.replace('T', ' ')}, ${SETTLE_SECONDS / 60} minutes before you set it, because the newest events are often still arriving and a chunk that runs before they land misses them. To see anything that arrives later anyway, turn on Recount late data (Processing).`}
                 <div className="row-tight">
                   <Button size="sm" variant="tertiary" onClick={() => { setEndText(toInputValue(Math.floor(nowSec() / 60) * 60, tz)); setSettledNote(false); }}>End now instead</Button>
                 </div>
@@ -1949,7 +1971,14 @@ export default function NewRunPage() {
       }
     }
     setWstep(Math.max(0, Math.min(WIZARD.length - 1, i)));
-    requestAnimationFrame(() => wizardTop.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    // Open the new step at its top at once (no smooth scroll while it draws), and only when its top
+    // is above the pinned header; a step already in view doesn't move.
+    requestAnimationFrame(() => {
+      const el = wizardTop.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top;
+      if (top < topH) window.scrollTo({ top: Math.max(0, window.scrollY + top - topH - 8), behavior: 'auto' });
+    });
   };
   // Stable, so the memoized preview doesn't redraw on every page render.
   const onPreviewSelect = useCallback((f: FlowStepId) => {
@@ -2077,7 +2106,13 @@ export default function NewRunPage() {
           </div>
         </>
       )}
-      <div className="wizard-nav">
+    </div>
+  );
+
+  // The step's buttons: one bar pinned to the bottom of the window, below everything, so it stays in
+  // view however long the step is or wherever the page is scrolled (1.3.60).
+  const wizardNav = (
+      <div className="wizard-nav wizard-bar" ref={barRef}>
         <div>{wstep > 0 && <Button variant="secondary" onClick={() => goStep(wstep - 1)}>Previous</Button>}</div>
         <div className="row-end">
           <Button variant="secondary" onClick={() => navigate('/')}>Cancel</Button>
@@ -2092,11 +2127,11 @@ export default function NewRunPage() {
           )}
         </div>
       </div>
-    </div>
   );
 
   return (
     <PendingEntries.Provider value={reportPending}>
+      <div className="newrun-pin" ref={pinRef} style={{ top: bannerH }}>
       <PageHeader breadcrumbs={<Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb>New run</Breadcrumb></Breadcrumbs>} actions={
         <div className="row-tight">
           <ToggleButtonGroup aria-label="Mode" size="sm" disallowEmptySelection selectedKeys={new Set([mode])}
@@ -2109,17 +2144,19 @@ export default function NewRunPage() {
           <HelpTip placement="bottom" label="New run" text="Step by step walks through the data, the chunks, how it runs, delivery and notification, with a preview of the run that updates as you go; click any box in the preview to jump to that step. All on one page shows every setting at once. Both edit the same run. Ctrl+Enter (Cmd+Enter) starts the run." />
         </div>
       } />
+      {view === 'wizard' && <div className="newrun-pin-steps stepper-fit">{wizardStepper}</div>}
+      </div>
       <div className="content">
         <div className="span-12"><EngineBanner /></div>
         <div className="span-12 panel stack-md">
-          <div className="stepper-fit">{view === 'wizard' ? wizardStepper : (
+          {view === 'form' && <div className="stepper-fit">{(
           <Stepper aria-label="Run setup">
             <Step title={collecting ? 'Collector' : 'Query'} subtitle={collecting ? (queryOk ? collectorId(collect.source) : 'Choose the Collector') : queryOk ? (queryDatasets.length > 1 ? `${queryDatasets.length} datasets` : (queryDataset ?? 'Ready')) : 'Enter a KQL query'} variant={stepVariant(queryOk, !!query)} />
             <Step title="Time and chunks" subtitle={timeOk ? `${fmtNum(n)} chunks of ${config.chunkLabel}` : 'Set a range and size'} variant={stepVariant(timeOk, true)} />
             <Step title="Delivery" subtitle={DELIVERY_LABEL[choice]} variant={stepVariant(deliveryOk, delivery !== 'direct')} />
             <Step title="Start" subtitle={errors.length ? `${errors.length} to fix` : 'Ready'} variant={!errors.length ? 'current' : 'waiting'} />
           </Stepper>
-          )}</div>
+          )}</div>}
           {view === 'wizard' && <Text variant="body-sm-normal" color="subtle">{WIZARD[wstep].intro}</Text>}
           {fresh && onFirst && goalPicked && !goalOpen && (
             <div className="row-between">
@@ -2190,7 +2227,7 @@ export default function NewRunPage() {
           )}
         </div>
 
-        <div className="span-4 stack-lg sticky">
+        <div className="span-4 stack-lg sticky sticky-scroll" style={{ top: topH + 16, maxBlockSize: `calc(100dvh - ${topH}px - ${bottomH}px - 32px)` }}>
           {(view === 'form' || wstep === 1) && <Card>
             <Card.Header>
               <WithHelp label="Chunk plan" help="Every window the run will search, in the order chunks start."><Card.Title>Chunk plan</Card.Title></WithHelp>
@@ -2338,6 +2375,7 @@ export default function NewRunPage() {
           )}
         </div>
       </div>
+      {view === 'wizard' && wizardNav}
     </PendingEntries.Provider>
   );
 }

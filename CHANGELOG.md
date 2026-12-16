@@ -3,6 +3,33 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.60
+
+- **New run's buttons are always in view.** Step by step, **Previous**, **Cancel** and **Next** (and on the last step
+  **Save as template**, **Schedule…** and **Start run**) sit in a bar pinned to the bottom of the window, in the same
+  place on every step, however long the step is (Test query's sample events, the chunk options, the Fields list) and
+  wherever the page is scrolled, also at 1024 pixels wide, where the Summary sits under the step. Before, they came
+  after the step's content and a long step pushed them off the screen.
+- **No more jumping on Next.** The new step opens at its top at once, without a smooth scroll while it draws, and
+  only when its top was off screen. The page header and the steps stay pinned at the top, so you always see where you
+  are; the Summary column stays in view and scrolls on its own, above the button bar. In preview mode the header sits
+  under the preview banner.
+
+- **One time picker, like Cribl Search's.** New run's Start and End fields are now one time range: a single line,
+  `2025-11-01 00:00:00 - 2026-12-16 05:00:00`, with a clock icon and the time zone (Local or UTC). Click it for
+  **Quick selections** (Last 5 minutes to Last 90 days) and three tabs: **Relative** (Search's relative times:
+  `-7d`, `-1h@h`, `-1mon@mon`, `@w`, `now`), **Date range** (a calendar for both ends, to the second) and **Around**
+  (a time, plus or minus 1 minute to 1 day), then **Apply**. The quick range buttons beside it (1h, 4h, 24h, 7d, 30d)
+  show which one is in use. Hover the range for **Copy date range** and **Paste date range**, in Search's own format
+  (`{"value":{"earliest":…,"latest":…},"timezone":"UTC"}`), so a range copied in Search pastes into New run and back;
+  ⌘V or Ctrl+V on the range, or pasting into Earliest, works where the browser blocks reading the clipboard. Ending at
+  `now`, the 5-minute settle note and the Local/UTC switch work as before.
+- **No false "no matching events" on sparse data.** Ranges over a day are measured with six 10-minute samples; data
+  in a few bursts (CloudTrail over a year, say) can fall between them, and New run said the scan found no matching
+  events while Test query showed some. When every sample is empty, the app now runs one more search over the whole
+  range that stops at the first event. If it finds one, the warning is gone and the chunks are sized by time, with a
+  note that the data is sparse; if not, it says plainly that nothing in the range matches.
+
 ## 1.3.59
 
 - **A run starts its parallel searches in the first minute or two.** A run set to 30 at a time ran 7. Two things held it
