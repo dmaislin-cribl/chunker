@@ -3,6 +3,16 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.61
+
+- **Test query searches all time.** For Cribl datasets, Test query's default **Test over** is now **All time (first
+  1,000 events)**: it runs the query with `| limit 1000` and no sort, so Cribl stops at the first 1,000 events it
+  finds, wherever they are (CloudTrail over all time took about 1.5 seconds). The result says when those events start
+  and end, and **Use this time range** sets the run's range to them in whole hours, so you no longer guess a range
+  that holds data. 50 events show at first, with **Show all**. Splunk, other tools, Generic HTTP API datasets and
+  queries with `{{earliest}}`/`{{latest}}` keep testing over the run's time range, since all time would ask the remote
+  API for everything. The run's range, the first chunk and the recent spans are still in Test over.
+
 ## 1.3.60
 
 - **New run's buttons are always in view.** Step by step, **Previous**, **Cancel** and **Next** (and on the last step

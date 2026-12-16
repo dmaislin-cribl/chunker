@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.60/chunker-1.3.60.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.61/chunker-1.3.61.tgz
 ```
 
-That link installs version 1.3.60. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.61. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.60.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.61.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.60.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.61.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -130,7 +130,7 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
   * Continue from the last good chunk (schedule option). When a repeated run ends without completing every chunk, the next run starts where its completed chunks stop, so the period it missed is searched again (at most 7 periods back).
   * Scheduled runs. From New run, choose **Schedule…** to start the run once at a set time, or repeat it every N hours, days or weeks over the period that just ended (with an optional wait for late data), so repeated runs leave no gaps or overlaps. Keep as many schedules as you need on the **Schedules** page; missed starts catch up one a minute. **Edit** changes a schedule's name, timing and alert in place; **Edit run settings** opens it in New run, where **Update schedule…** saves into the same schedule.
   * Chunk plan preview before you start. Windows never overlap and never leave a gap.
-  * Test the query (Test query: `| limit 20` over the first window, nothing sent) before starting.
+  * Test the query before starting (Test query, nothing sent). For Cribl datasets it searches all time by default with `| limit 1000` and no sort, so Cribl stops at the first 1,000 events, then says when those events start and end and offers **Use this time range**: no guessing a range that holds data. Splunk, other tools and Generic HTTP API datasets test over the run's time range (`| limit 20`), because all time would ask the remote API for everything.
   * Migrate from Splunk. A **Migrate from another tool** tile that copies data out of Splunk, chunk by chunk, without Splunk Professional Services. **Connect to Splunk** takes your search head and a token and sets up the Cribl Search connection itself (you confirm first); then pick indexes from Splunk's own list. It reads from the search head (hot, warm and cold buckets, and DDAA data restored to it) through Splunk's REST search API, or from a DDSS or SmartStore archive on S3. Two ways to read the search head: **one search call per chunk** (oneshot, at most 50,000 events a call, so chunks are sized under it from Splunk's own count, and a chunk that hits it is flagged) and **job and pages** for large volumes (each chunk starts a Splunk search job, waits for it, and reads its results a page at a time; every chunk is checked against Splunk's own result count). The app builds the query, keeps each event's own time and drops Splunk's internal fields. On Splunk Cloud it can also restore data archived in DDAA first: it walks Splunk Web's restore steps (or you restore in Splunk Web), waits until the data is searchable, sends a restore-ready alert, then copies it with any delivery.
   * Migrate from another tool: **Exabeam**, **Grafana** (Loki logs, Prometheus or Mimir metrics, Tempo traces), **Elastic**, **Datadog** (logs, spans, metrics, events, audit), **Databricks** and **Cortex XSIAM** each have their own tile under **Migrate from another tool**, and **Any API** covers New Relic (NRQL), Microsoft Sentinel (Log Analytics), CrowdStrike Falcon LogScale, OpenSearch, Graylog, Jaeger and any other JSON API you describe. Same three steps as Splunk: **Connect** (the app sets up its own Generic HTTP API provider and datasets after you confirm), **What to copy** (the tool's own query language: Exabeam search filters, LogQL, PromQL, TraceQL, Lucene, Datadog search syntax, SQL, XQL, NRQL, KQL…), and where it lands (step 3). Each chunk asks the tool for its own window, keeps each event's own time and is sized under the API's limit per call.
   * Generic HTTP API datasets. The app reads the dataset's provider and adds the API's time arguments as `{{earliest}}` and `{{latest}}`, so each chunk asks the API for its own window. It warns when an endpoint takes no time range (every chunk would return the same events), and **API limit per request** keeps chunks under an API's cap per call (Exabeam: 3,000) and flags chunks it cut off.
@@ -327,7 +327,7 @@ Customers leaving Splunk can copy their data with Cribl instead of paying for a 
 2. **Connect to Splunk** (once). Enter your search head (`splunk.example.com`; port 8089 unless you give another) and a Splunk token (Splunk Web: Settings › Tokens) or a user and password, then **Connect**. The app shows exactly what it will create and waits for you to confirm: one Generic HTTP API provider, `chunker_splunk`, that calls Splunk's REST API, and five datasets on it (`chunker_splunk_oneshot`, `_job`, `_status`, `_results`, `_indexes`). On Splunk Cloud it also adds the four DDAA restore calls and their datasets (`_ddaa_size`, `_ddaa_restore`, `_ddaa_status`, `_ddaa_clear`). The token goes into the provider's Authorization header in Cribl, like any provider's key; the app keeps no copy. Next time the panel says **Connected to …**; **Change** points it at another search head or sign-in (the token is asked for again, because Cribl doesn't show it back). The app never changes or deletes a provider or dataset you made.
 3. **What to copy.** Type the Splunk search (SPL) in the **Search** box, on its **Simple (SPL)** tab, as you would in Splunk's search bar (`index=_internal sourcetype=splunkd`); **Advanced (KQL)** shows the full query the app builds around it. To fill it for you, pick one or more **Indexes** from Splunk's own list, with how many events each holds and their dates (internal indexes such as `_internal` and `_audit` are listed too; untick **Show internal indexes** to hide them). Optionally add a **Sourcetype** and more search terms (**Narrow it down**), or choose **Write the Splunk search myself** for any SPL without `earliest=` or `latest=`. **Use their full range** sets the run's time range to the picked indexes' first and last events.
 
-**Test over** (under Test query) picks the window Test query and Fields use: the run's time range (the default; its Start and End come first in step 1, above the query, and step 2 shows them as one line), the first chunk's window, or the last 15 minutes, hour, 24 hours or 7 days. A test that finds nothing says Splunk answered and held nothing for that window. A run's page shows its SPL under **Basic** and the full query under **Advanced**.
+**Test over** (under Test query) picks the window Test query and Fields use. Migrating, all time isn't offered (it would ask Splunk or the tool for everything): the run's time range (the default; its Start and End come first in step 1, above the query, and step 2 shows them as one line), the first chunk's window, or the last 15 minutes, hour, 24 hours or 7 days. A test that finds nothing says Splunk answered and held nothing for that window. A run's page shows its SPL under **Basic** and the full query under **Advanced**.
 
 Where the copy lands is the run's delivery in step 3: **Export to a Lake dataset** is selected, and Lakehouse, Direct to Stream (any Stream destination, such as another SIEM) and the Lake cache work too. Each chunk asks Splunk for its own window (start included, end excluded), keeps each event's own `_time`, drops Splunk's internal fields (`_bkt`, `_cd`, `_si`, `_serial`, `_indextime`, `splunk_server`, `punct`, `linecount`, `date_*` and so on), writes it, and is checked.
 
@@ -648,7 +648,7 @@ The job dataset's endpoint didn't answer with a job. Check it is `POST /services
 
 ### Migrate from Splunk: Test query finds no events
 
-Test query reads the run's time range by default. Widen it in step 1 (or choose **Test over** › Last 24 hours) and test again. "Splunk found no events in the test window" means the search ran and Splunk held nothing for that window: check with `| tstats count where index=<yours> by _time span=1h` in Splunk. `index=*` doesn't include internal indexes such as `_internal`.
+For Cribl datasets, Test query reads all time by default and says when the events it found start and end: **Use this time range** sets the run to them. Migrating, it reads the run's time range: widen it in step 1 (or choose **Test over** › Last 24 hours) and test again. "Splunk found no events in the test window" means the search ran and Splunk held nothing for that window: check with `| tstats count where index=<yours> by _time span=1h` in Splunk. `index=*` doesn't include internal indexes such as `_internal`.
 
 ### Migrate from another tool: Test query returns nothing or an error
 
@@ -868,7 +868,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.60 |
+| Version | 1.3.61 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

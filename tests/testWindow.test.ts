@@ -16,8 +16,8 @@ describe('testWindow', () => {
     expect(testWindow('range', first, 0, { earliest: 9, latest: 5 })).toHaveProperty('error');
     expect(testWindow('range', first, 0, {})).toHaveProperty('error');
   });
-  it('lists the run range first', () => {
-    expect(TEST_OVER_ITEMS[0].id).toBe('range');
+  it('lists all time first, then the run range (1.3.61)', () => {
+    expect(TEST_OVER_ITEMS.slice(0, 2).map((i) => i.id)).toEqual(['all', 'range']);
   });
 });
 
@@ -35,5 +35,33 @@ describe('End field', () => {
     expect(parseEnd('2026-12-10 11:00', 'utc', 0)).toBe(Date.UTC(2026, 11, 10, 11, 0) / 1000);
     expect(parseEnd('2026-12-10T11:00', 'utc', 0)).toBe(Date.UTC(2026, 11, 10, 11, 0) / 1000);
     expect(parseEnd('yesterday', 'utc', 0)).toBeUndefined();
+  });
+});
+
+import { allTimeAllowed, allTimeQuery, effectiveTestOver, eventSpan, rangeForSpan, testOverItems } from '../shared/testWindow.ts';
+
+describe('All time Test query (1.3.61)', () => {
+  it('is all time, 0 to now', () => {
+    expect(testWindow('all', undefined, 5000)).toEqual({ earliest: 0, latest: 5000 });
+  });
+  it('is only for Cribl datasets without time tokens', () => {
+    expect(allTimeAllowed({})).toBe(true);
+    expect(allTimeAllowed({ builtBy: 'Splunk' })).toBe(false);
+    expect(allTimeAllowed({ httpSource: true })).toBe(false);
+    expect(allTimeAllowed({ timeTokens: true })).toBe(false);
+    expect(effectiveTestOver('all', false)).toBe('range');
+    expect(effectiveTestOver('all', true)).toBe('all');
+    expect(effectiveTestOver('1h', false)).toBe('1h');
+    expect(testOverItems(false).some((i) => i.id === 'all')).toBe(false);
+    expect(testOverItems(true)[0].id).toBe('all');
+  });
+  it('limits to 1,000 without sorting', () => {
+    expect(allTimeQuery('dataset="x" | ', (q) => q.replace(/\s*\|\s*$/, ''))).toBe('dataset="x" | limit 1000');
+  });
+  it('finds the span of the events and a whole-hour range around it', () => {
+    const span = eventSpan([{ _time: 7300 }, { _time: '3700' }, { _time: 'x' }, {}]);
+    expect(span).toEqual({ earliest: 3700, latest: 7300 });
+    expect(eventSpan([{}])).toBeUndefined();
+    expect(rangeForSpan(span!, (s) => Math.floor(s / 3600) * 3600)).toEqual({ earliest: 3600, latest: 10_800 });
   });
 });

@@ -49,6 +49,8 @@ export function sampleRows(query: string, earliest: number, latest: number, n: n
   const desc = /sort by _time desc/.test(query);
   const splunk = /splunk/.test(query);
   const index = query.match(/\bindex\s*=\s*\\?["']?([\w*.-]+)/)?.[1] ?? 'main';
+  // All time (earliest 0): the made-up data only goes back 90 days, like a real retention window.
+  if (earliest <= 0) earliest = Math.max(0, latest - 90 * 86_400);
   const span = Math.max(1, latest - earliest);
   return Array.from({ length: n }, (_, i) => {
     const t = desc ? latest - 1 - Math.floor((i * span) / Math.max(n, 1)) : earliest + Math.floor((i * span) / Math.max(n, 1));

@@ -105,7 +105,7 @@ import { useMode } from '../lib/mode';
 import { defaultRunBase, defaultRunName } from '../../shared/runName';
 import SplunkPanel, { draftFromConfig, draftQuery, draftSpl, draftToConfig, type SplunkDraft } from '../components/SplunkPanel';
 import { SPLUNK_ONESHOT_LIMIT, jobTool, oneshotQuery, splunkSizeQuery, testPaged } from '../../shared/splunk';
-import { TEST_OVER_ITEMS, testWindow, type TestOver } from '../../shared/testWindow';
+import { ALL_TIME_LIMIT, TEST_OVER_ITEMS, TEST_SHOWN, allTimeAllowed, allTimeQuery, effectiveTestOver, eventSpan, rangeForSpan, testOverItems, testWindow, type TestOver } from '../../shared/testWindow';
 import GoalTiles from '../components/GoalTiles';
 import VendorPanel, { vendorDraftFrom, vendorDraftParts, type VendorDraft } from '../components/VendorPanel';
 import { CUSTOM_ID, resolve as resolveVendor, vendorById } from '../../shared/vendors';
@@ -140,6 +140,8 @@ export type { NewRunState } from '../lib/templates';
 
 interface TestResult {
   state: 'running' | 'done' | 'error';
+  /** An all-time test (1.3.61): up to ALL_TIME_LIMIT events, unsorted. */
+  all?: boolean;
   message?: string;
   rows?: Record<string, unknown>[];
   total?: number;
@@ -495,7 +497,8 @@ export default function NewRunPage() {
         : undefined;
   const simpleQuery = !!builtBy && !!sourceQuery && queryView === 'simple';
   // Test query's window (Step 1): the first chunk's by default, or a recent span, or one you type.
-  const [testOver, setTestOver] = useState<TestOver>('range');
+  const [testOver, setTestOver] = useState<TestOver>('all');
+  const [testShowAll, setTestShowAll] = useState(false);
   // Stream Replay names itself after what the Collector reads (its dataset, bucket or Collector id).
   const replayFrom = delivery === 'collect' ? (collect.source.kind === 'lake' ? collect.source.dataset : collect.source.kind === 's3' ? collect.source.bucket : collect.source.id) : undefined;
   const nameBase = defaultRunBase(TEMPLATES.find((t) => t.id === goalId)?.title, delivery === 'collect' ? (replayFrom ? [replayFrom] : []) : datasetsInQuery(query));
@@ -740,11 +743,15 @@ export default function NewRunPage() {
     { id: CUSTOM_URL_GROUP, label: 'Custom URL (IP or DNS name of an HTTP Source)…' },
   ];
 
+  // All time (the default since 1.3.61) only for Cribl datasets; elsewhere the run's range.
+  const testSpan = useMemo(() => (test?.state === 'done' && test.all && test.rows ? eventSpan(test.rows) : undefined), [test]);
+  const allTimeOk = allTimeAllowed({ builtBy, httpSource, timeTokens: hasTimeTokens(query) });
+  const testOn = effectiveTestOver(testOver, allTimeOk);
   function currentTestWindow() {
     const firstChunk = plan.length ? (order === 'newest' ? plan[plan.length - 1] : plan[0]) : undefined;
-    return testWindow(testOver, firstChunk, Math.floor(Date.now() / 1000), { earliest, latest });
+    return testWindow(testOn, firstChunk, Math.floor(Date.now() / 1000), { earliest, latest });
   }
-  const testLabel = testOver === 'first' ? "the first chunk's window" : testOver === 'range' ? "the run's time range" : (TEST_OVER_ITEMS.find((i) => i.id === testOver)?.label ?? '').toLowerCase();
+  const testLabel = testOn === 'all' ? 'all time' : testOn === 'first' ? "the first chunk's window" : testOn === 'range' ? "the run's time range" : (TEST_OVER_ITEMS.find((i) => i.id === testOn)?.label ?? '').toLowerCase();
   // The Fields panel: a dataset whose provider needs arguments is sampled through the built query.
   const fieldsSample = (() => {
     if (!builtBy || splunkPaged || !query.trim()) return undefined;
@@ -760,6 +767,7 @@ export default function NewRunPage() {
     if ('error' in w) return setTest({ state: 'error', message: w.error });
     const first = w;
     setTest({ state: 'running' });
+    setTestShowAll(false);
     const t0 = Date.now();
     try {
       if (splunkCfg?.mode === 'paged') {
@@ -769,9 +777,11 @@ export default function NewRunPage() {
         setTest({ state: 'done', rows: r.rows, total: r.expected ?? r.rows.length, ms: Date.now() - t0, window: `${window}; ${jobTool(splunkCfg)} ${splunkCfg.api === 'xsiam' ? 'query' : 'job'} ${r.sid}${r.expected !== undefined ? `, ${r.expected.toLocaleString()} events in this window` : ''}` });
         return;
       }
-      const q = previewQuery(query, 'first', 20);
+      // All time: the first 1,000 events Cribl finds, unsorted, so it stops early instead of sorting everything.
+      const all = testOn === 'all';
+      const q = all ? allTimeQuery(query, trimTrailingPipe) : previewQuery(query, 'first', 20);
       const filled = hasTimeTokens(q) ? fillTimeTokens(q, first.earliest, first.latest) : undefined;
-      const window = `${fmtTime(first.earliest, tz)} to ${fmtTime(first.latest, tz)} (${tzLabel(tz)})`;
+      const window = all ? `all time, the first ${ALL_TIME_LIMIT.toLocaleString()} events Cribl finds (in no particular order)` : `${fmtTime(first.earliest, tz)} to ${fmtTime(first.latest, tz)} (${tzLabel(tz)})`;
       let id = '';
       // A test that failed because Cribl couldn't provision compute never read anything: run it once more.
       for (let attempt = 1; ; attempt++) {
@@ -789,8 +799,8 @@ export default function NewRunPage() {
           throw e;
         }
       }
-      const res = await api.results(id, 20);
-      setTest({ state: 'done', rows: res.rows, total: res.total, ms: Date.now() - t0, window, ...(filled ? { filled } : {}), ...(httpSource && stampedWithWindowEnd(res.rows, first.latest) ? { stamped: true } : {}) });
+      const res = await api.results(id, all ? ALL_TIME_LIMIT : 20);
+      setTest({ state: 'done', all, rows: res.rows, total: res.total, ms: Date.now() - t0, window, ...(filled ? { filled } : {}), ...(httpSource && stampedWithWindowEnd(res.rows, first.latest) ? { stamped: true } : {}) });
     } catch (e) {
       setTest({ state: 'error', message: e instanceof Error ? e.message : String(e) });
     }
@@ -1340,7 +1350,7 @@ export default function NewRunPage() {
               <QueryTips tips={allTips ? tips : tips.slice(0, 3)} more={allTips ? 0 : Math.max(0, tips.length - 3)} onMore={() => setAllTips(true)} onFix={(q) => setQuery(q)} />
             )}
             <div className="row">
-              <Button leadingIcon={Search} onClick={runTest} disabled={!query.trim() || (testOver === 'first' && !plan.length) || (testOver === 'range' && (earliest === undefined || latest === undefined || latest <= earliest))} pending={test?.state === 'running'}>
+              <Button leadingIcon={Search} onClick={runTest} disabled={!query.trim() || (testOn === 'first' && !plan.length) || (testOn === 'range' && (earliest === undefined || latest === undefined || latest <= earliest))} pending={test?.state === 'running'}>
                 Test query
               </Button>
               <Button variant="secondary" leadingIcon={Copilot} onClick={() => setBillyOpen(true)}>Ask Billy</Button>
@@ -1349,9 +1359,10 @@ export default function NewRunPage() {
               </Button>
             </div>
             <div className="row">
-              <SelectField label="Test over" items={TEST_OVER_ITEMS} value={testOver} onChange={(k: Key | null) => setTestOver((k ?? 'range') as TestOver)} />
+              <SelectField label="Test over" items={testOverItems(allTimeOk)} value={testOn} onChange={(k: Key | null) => setTestOver((k ?? 'range') as TestOver)} />
             </div>
-            <Text variant="body-sm-normal" color="subtle">{`Test query runs it with | limit 20 over ${testLabel}${builtBy ? `, asking ${builtBy} for that window` : ", with {{earliest}} and {{latest}} filled from it"}. Nothing is sent or copied. ${testOver === 'range' ? (view === 'wizard' ? 'That is the Time range above, which the run covers too.' : 'The time range is set below.') : 'The run itself covers the Time range above.'}${builtBy && !splunkPaged ? ' Fields samples the same window.' : ''}`}</Text>
+            <Text variant="body-sm-normal" color="subtle">{testOn === 'all' ? `Test query runs it over all time with | limit ${ALL_TIME_LIMIT.toLocaleString()} and no sort, so Cribl stops at the first ${ALL_TIME_LIMIT.toLocaleString()} events it finds, and says when they start and end: use that to set the time range. Nothing is sent or copied.` : `Test query runs it with | limit 20 over ${testLabel}${builtBy ? `, asking ${builtBy} for that window` : ", with {{earliest}} and {{latest}} filled from it"}. Nothing is sent or copied. ${testOver === 'range' ? (view === 'wizard' ? 'That is the Time range above, which the run covers too.' : 'The time range is set below.') : 'The run itself covers the Time range above.'}${builtBy && !splunkPaged ? ' Fields samples the same window.' : ''}`}</Text>
+            {!allTimeOk && testOver === 'all' && <Text variant="body-sm-normal" color="subtle">{`All time isn't offered here: ${builtBy ? `${builtBy} would be asked for everything it holds` : httpSource ? 'a Generic HTTP API dataset would be asked for everything it holds' : '{{earliest}} and {{latest}} would be filled with 1970'}, so the test uses the run's time range.`}</Text>}
             <FieldsDrawer datasetIds={queryDatasets} v2Datasets={queryDatasets.filter((id) => searchDatasets?.find((d) => d.id === id)?.searchVersion === 'v2')} query={query} isOpen={fieldsOpen} onClose={() => setFieldsOpen(false)} onCountBy={countBy} {...(fieldsSample ? { sample: fieldsSample } : {})}
               onProject={(q) => setQuery(q)} />
             <BillyDrawer
@@ -1369,9 +1380,20 @@ export default function NewRunPage() {
             {test?.state === 'done' && (
               <div className="stack-sm">
                 <Text variant="body-sm-semibold">
-                  {test.rows?.length ? `${test.rows.length} sample events` : builtBy ? `${builtBy} found no events in the test window` : 'No events matched in the test window'} · {fmtDuration(test.ms)}
+                  {test.rows?.length ? (test.all ? `${test.rows.length.toLocaleString()} events${test.rows.length >= ALL_TIME_LIMIT ? ` (the first ${ALL_TIME_LIMIT.toLocaleString()} found; there may be more)` : ' (all there are)'}` : `${test.rows.length} sample events`) : test.all ? 'No events match, over all time' : builtBy ? `${builtBy} found no events in the test window` : 'No events matched in the test window'} · {fmtDuration(test.ms)}
                 </Text>
                 {test.window && <Text variant="body-sm-normal" color="subtle">Window: {test.window}</Text>}
+                {test.all && testSpan && (() => {
+                  const r = rangeForSpan(testSpan, (x) => floorToHour(x, tz));
+                  const same = earliest === r.earliest && latest === r.latest;
+                  return (
+                    <Alert layout="inline" appearance="info" title={`These events run from ${fmtTime(testSpan.earliest, tz)} to ${fmtTime(testSpan.latest, tz)} (${tzLabel(tz)})`}>
+                      {test.rows!.length >= ALL_TIME_LIMIT ? `That is where the first ${ALL_TIME_LIMIT.toLocaleString()} events Cribl found fall; the data can reach further either side. ` : 'That is all the data the query matches. '}
+                      {same ? 'The time range is set to it.' : `Set the time range to ${fmtTime(r.earliest, tz).slice(0, 16)} – ${fmtTime(r.latest, tz).slice(0, 16)} (whole hours) to cover them.`}
+                      {!same && <div className="row-tight"><Button size="sm" variant="secondary" onClick={() => { setStartText(toInputSeconds(r.earliest, tz)); setEndText(toInputSeconds(r.latest, tz)); setSettledNote(false); setQuickKey(undefined); }}>Use this time range</Button></div>}
+                    </Alert>
+                  );
+                })()}
                 {!test.rows?.length && builtBy && <Text variant="body-sm-normal" color="subtle">{`The search ran and ${builtBy} answered; it holds nothing for that window. Try a wider Test over (for example Last 24 hours) or check the query.`}</Text>}
                 {simpleQuery && sourceQuery && <div className="mono">{sourceQuery.value}</div>}
                 {test.filled && (simpleQuery ? <Collapse title="The full query Cribl ran" headingLevel={4}><div className="mono">{test.filled}</div></Collapse> : <div className="mono">{test.filled}</div>)}
@@ -1382,8 +1404,13 @@ export default function NewRunPage() {
                 )}
                 {!!test.rows?.length && (
                   <>
-                    <div className="mono sample-events" tabIndex={0} role="region" aria-label="Sample events">{test.rows.map((r) => JSON.stringify(r)).join('\n\n')}</div>
-                    {test.rows.length > 3 && <Text variant="body-sm-normal" color="subtle">{`All ${test.rows.length} events, one after another: scroll inside the box to see them.`}</Text>}
+                    <div className="mono sample-events" tabIndex={0} role="region" aria-label="Sample events">{(testShowAll ? test.rows : test.rows.slice(0, TEST_SHOWN)).map((r) => JSON.stringify(r)).join('\n\n')}</div>
+                    {test.rows.length > TEST_SHOWN && !testShowAll ? (
+                      <div className="row-tight">
+                        <Text variant="body-sm-normal" color="subtle">{`Showing ${TEST_SHOWN} of ${test.rows.length.toLocaleString()} events.`}</Text>
+                        <Button size="sm" variant="tertiary" onClick={() => setTestShowAll(true)}>{`Show all ${test.rows.length.toLocaleString()}`}</Button>
+                      </div>
+                    ) : test.rows.length > 3 && <Text variant="body-sm-normal" color="subtle">{`All ${test.rows.length.toLocaleString()} events, one after another: scroll inside the box to see them.`}</Text>}
                   </>
                 )}
               </div>
