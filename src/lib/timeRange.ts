@@ -184,3 +184,13 @@ export const QUICK_BUTTONS = [
 
 /** Around: `sec` ± `spanSec`. */
 export const aroundRange = (sec: number, spanSec: number) => ({ earliest: sec - spanSec, latest: sec + spanSec });
+
+/**
+ * A day picked on a field's calendar (1.3.62), as the field's new text: that day at the field's
+ * current time of day (`current`, epoch seconds, from whatever the field says now, relative or not),
+ * or at 00:00:00 when the field has no time yet.
+ */
+export function withDay(day: string, current: number | undefined, tz: TimeZoneMode): string {
+  const time = current !== undefined ? fmtTime(current, tz).slice(11) : '00:00:00';
+  return `${day} ${time}`;
+}

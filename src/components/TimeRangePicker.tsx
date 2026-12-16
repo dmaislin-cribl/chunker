@@ -3,12 +3,13 @@
 // panel with Quick selections and Relative / Date range / Around tabs and one Apply button; quick
 // range buttons beside it; Copy and Paste date range in Search's own JSON format.
 import { useState } from 'react';
-import { parseDateTime, type CalendarDateTime } from '@internationalized/date';
+import { parseDate, parseDateTime, type CalendarDate, type CalendarDateTime } from '@internationalized/date';
+import { Button as AriaButton, Calendar, CalendarCell, CalendarGrid, Heading } from 'react-aria-components';
 import { Button, DateRangePickerField, IconButton, ListItem, Popover, SelectField, Tag, Text, TextField, Toast, ToggleButtonGroup, Tooltip, type Key } from '@capra/core';
-import { ClockOutlined, CopyOutlined, Paste } from '@capra/icons';
+import { CalendarOutlined, ChevronLeft, ChevronRight, ClockOutlined, CopyOutlined, Paste } from '@capra/icons';
 import type { TimeZoneMode } from '../../shared/types';
 import { fmtTime, fromInputValue } from '../lib/format';
-import { aroundRange, isRelative, parseTimeExpr, QUICK_BUTTONS, QUICK_SELECTIONS, rangeFromClipboard, rangeText, rangeToClipboard, zoneText, type PastedRange } from '../lib/timeRange';
+import { aroundRange, isRelative, parseTimeExpr, QUICK_BUTTONS, QUICK_SELECTIONS, rangeFromClipboard, rangeText, rangeToClipboard, withDay, zoneText, type PastedRange } from '../lib/timeRange';
 
 type Tab = 'relative' | 'absolute' | 'around';
 type DateRange = { start: CalendarDateTime; end: CalendarDateTime } | null;
@@ -21,6 +22,35 @@ const AROUND_SPANS = [
   { id: '43200', label: '± 12 hours' },
   { id: '86400', label: '± 1 day' },
 ];
+
+/**
+ * The calendar button inside Earliest and Latest (1.3.62): a month calendar that sets the field's date
+ * and keeps its time. Capra has no standalone calendar, so this is react-aria's (Capra's base) with tokens.
+ */
+function DayButton({ label, current, tz, onPick }: { label: string; current: number | undefined; tz: TimeZoneMode; onPick: (text: string) => void }) {
+  const [open, setOpen] = useState(false);
+  let value: CalendarDate | null = null;
+  try {
+    value = current !== undefined ? parseDate(fmtTime(current, tz).slice(0, 10)) : null;
+  } catch {
+    value = null;
+  }
+  return (
+    <Popover isOpen={open} onOpenChange={setOpen} placement="bottomRight" content={
+      <Calendar aria-label={`${label}: choose a day`} className="trp-cal" {...(value ? { value } : {})}
+        onChange={(d) => { onPick(withDay(d.toString(), current, tz)); setOpen(false); }}>
+        <div className="trp-cal-head">
+          <AriaButton slot="previous" className="trp-cal-nav" aria-label="Previous month"><ChevronLeft /></AriaButton>
+          <Heading className="trp-cal-title" />
+          <AriaButton slot="next" className="trp-cal-nav" aria-label="Next month"><ChevronRight /></AriaButton>
+        </div>
+        <CalendarGrid className="trp-cal-grid">{(date) => <CalendarCell date={date} className="trp-cal-cell" />}</CalendarGrid>
+      </Calendar>
+    }>
+      <IconButton icon={CalendarOutlined} aria-label={`${label}: choose a day on a calendar`} size="sm" variant="tertiary" />
+    </Popover>
+  );
+}
 
 export interface TimeRangePickerProps {
   earliest?: number;
@@ -186,8 +216,10 @@ export function TimeRangePicker(p: TimeRangePickerProps) {
         {tab === 'relative' && (
           <div className="stack-sm">
             <TextField label="Earliest" value={relE} onChange={setRelE} placeholder="-7d"
-              helperText={isRelative(relE) ? `= ${pending.r ? fmtTime(pending.r.earliest, tz) : '…'}` : 'Relative (-1h, -7d@d, @w), a date and time, or a range pasted from Search.'} />
+              trailingSlot={<DayButton label="Earliest" current={relE.trim().startsWith('{') ? undefined : parseTimeExpr(relE, now, tz)} tz={tz} onPick={setRelE} />}
+              helperText={isRelative(relE) ? `= ${pending.r ? fmtTime(pending.r.earliest, tz) : '…'}` : 'Relative (-1h, -7d@d, @w), a date and time (or pick a day on the calendar), or a range pasted from Search.'} />
             <TextField label="Latest" value={relL} onChange={setRelL} placeholder="now"
+              trailingSlot={<DayButton label="Latest" current={parseTimeExpr(relL, now, tz)} tz={tz} onPick={setRelL} />}
               helperText={/^\s*now\s*$/i.test(relL) ? 'now: the run ends at the minute you press Start.' : isRelative(relL) && pending.r ? `= ${fmtTime(pending.r.latest, tz)}` : 'now, a relative time (-5m, @h) or a date and time.'} />
             <Text variant="body-xs-normal" color="subtle">{'Units: s, m, h, d, w, mon, q, y. @ snaps to the start of a unit: -1d@d is the start of yesterday. Relative times are fixed when you press Apply, so the run covers the same range however long it takes.'}</Text>
           </div>

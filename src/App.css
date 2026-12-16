@@ -682,3 +682,18 @@ body.dark .panel .panel, body.dark .panel .mono { background: token('color.backg
 .trp-main { display: flex; flex-direction: column; gap: token('spacing.md'); padding: token('spacing.md'); min-inline-size: 360px; flex: 1; overflow-y: auto; }
 .trp-footer { display: flex; align-items: center; justify-content: space-between; gap: token('spacing.md'); margin-block-start: auto; padding-block-start: token('spacing.sm'); border-block-start: 1px solid token('color.border.neutral.subtle'); }
 @media (max-width: 640px) { .trp-panel { flex-direction: column; } .trp-quick { inline-size: auto; border-inline-end: 0; border-block-end: 1px solid token('color.border.neutral.subtle'); } .trp-main { min-inline-size: 0; } }
+
+/* Earliest/Latest calendar (1.3.62): react-aria Calendar styled with Capra tokens. */
+.trp-cal { padding: token('spacing.sm'); }
+.trp-cal-head { display: flex; align-items: center; justify-content: space-between; gap: token('spacing.sm'); margin-block-end: token('spacing.sm'); }
+.trp-cal-title { margin: 0; font: inherit; font-weight: 600; }
+.trp-cal-nav { display: inline-flex; align-items: center; justify-content: center; inline-size: 28px; block-size: 28px; border: 0; border-radius: token('radius.md'); background: none; color: token('color.foreground.default'); cursor: pointer; }
+.trp-cal-nav:hover, .trp-cal-nav[data-focus-visible] { background: token('color.background.neutral.subtle'); }
+.trp-cal-grid { border-collapse: collapse; }
+.trp-cal-grid th { padding: 4px 0; font-weight: 400; color: token('color.foreground.subtle'); }
+.trp-cal-cell { display: flex; align-items: center; justify-content: center; inline-size: 32px; block-size: 32px; border-radius: token('radius.md'); cursor: pointer; color: token('color.foreground.default'); outline: none; }
+.trp-cal-cell:hover { background: token('color.background.neutral.subtle'); }
+.trp-cal-cell[data-outside-month] { color: token('color.foreground.subtle'); opacity: 0.5; }
+.trp-cal-cell[data-today] { box-shadow: inset 0 0 0 1px token('color.border.accent.default'); }
+.trp-cal-cell[data-selected] { background: token('color.background.accent.solid.default'); color: token('color.foreground.accent.contrast'); }
+.trp-cal-cell[data-focus-visible] { box-shadow: inset 0 0 0 2px token('color.border.accent.strong'); }

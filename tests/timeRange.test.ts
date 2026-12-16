@@ -56,3 +56,14 @@ describe('Copy and Paste date range (Search format)', () => {
     expect(rangeText(utc(2025, 11, 1), 0, true, 'utc')).toBe('2025-11-01 00:00:00 - now');
   });
 });
+
+import { withDay } from '../src/lib/timeRange.ts';
+
+describe('withDay (calendar on Earliest/Latest, 1.3.62)', () => {
+  it('keeps the field’s time of day', () => {
+    expect(withDay('2026-11-03', utc(2026, 12, 16, 8, 30, 15), 'utc')).toBe('2026-11-03 08:30:15');
+  });
+  it('starts the day when the field has no time', () => {
+    expect(withDay('2026-11-03', undefined, 'utc')).toBe('2026-11-03 00:00:00');
+  });
+});

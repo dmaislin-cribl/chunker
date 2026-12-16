@@ -276,17 +276,32 @@ export function estimateFromSamples(samples: Sample[], rangeSeconds: number): Es
 }
 
 /**
- * Sampled estimates that found nothing are checked once over the whole range (1.3.60): sparse data
- * (a few bursts in a long range) slips between the sample windows. `found` is whether that check
- * returned an event. Found: there is no usable rate, so the estimate is dropped and chunks are sized
- * by time. Not found: the range really is empty, so the estimate covers it all.
+ * Sampled estimates that found nothing are re-checked over the whole range (1.3.60, a full count since
+ * 1.3.62): data in bursts falls between the 10-minute samples. `full` is that count over the whole
+ * selected range, with the first and last event time when read. The estimate then covers the range
+ * (coverage 1), and its peak is the range over the span the events fill, so chunks are sized for
+ * the bursts, not the average.
  */
-export function confirmEmpty(est: Estimate, found: boolean): Estimate | undefined {
-  if (est.events !== 0) return est;
-  return found ? undefined : { ...est, coverage: 1 };
+export function fromFullCount(full: Sample & { first?: number; last?: number }, rangeSeconds: number): Estimate | undefined {
+  const est = estimateFromSamples([{ ...full, seconds: rangeSeconds }], rangeSeconds);
+  if (!est) return undefined;
+  const filled = full.first !== undefined && full.last !== undefined ? Math.max(3600, full.last - full.first) : undefined;
+  return { ...est, coverage: 1, peak: est.events > 0 && filled !== undefined ? Math.max(1, rangeSeconds / filled) : est.peak };
 }
 
-/** Said when the samples were empty but the range has events. */
+/** Samples look sparse (1.3.62): at least half came back empty, so scaling them up is a guess. */
+export const looksSparse = (samples: Sample[]) => samples.length > 0 && samples.filter((x) => !(x.events > 0)).length * 2 >= samples.length;
+
+/** Said when the samples were uneven and the whole-range count replaced their estimate. */
+export const unevenNote = (events: number, sampledEvents: number) => `Most sampled windows were empty, so the app counted the whole time range instead of scaling up the samples: ${events.toLocaleString('en-US')} events (the samples suggested ${sampledEvents.toLocaleString('en-US')}). Chunks are sized for the bursts.`;
+
+/** Said when the samples were empty and the whole-range count found events. */
+export const sparseNote = (events: number) => `The sampled windows found no events, so the app counted the whole time range: ${events.toLocaleString('en-US')} events. The data is sparse (in bursts the samples missed), so chunks are sized for the bursts.`;
+
+/** Said when the samples were empty and neither the count nor a one-event check finished. */
+export const UNCONFIRMED_NOTE = "The sampled windows found no events and the check over the whole range didn't finish, so the chunks are sized by time. Test query shows whether the range has events.";
+
+/** Said when the count failed but a one-event check found something. */
 export const SPARSE_NOTE = 'The sampled windows found no events, but the range has some: the data is sparse, so chunks are sized by time.';
 
 /** 1536 -> "1.5 KB", using powers of 1024. */

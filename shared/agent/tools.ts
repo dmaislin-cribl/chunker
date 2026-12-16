@@ -42,6 +42,10 @@ import {
   DEFAULT_WRITE_FACTOR,
   FULL_COUNT_MAX_SECONDS,
   estimateFromSamples,
+  fromFullCount,
+  looksSparse,
+  sparseNote,
+  unevenNote,
   observedRate,
   sampleWindows,
   sizeForEvents,
@@ -317,19 +321,29 @@ interface Plan {
   approach: Advice[];
 }
 
-async function measure(ctx: ToolContext, query: string, earliest: number, latest: number): Promise<Sample> {
+async function measure(ctx: ToolContext, query: string, earliest: number, latest: number, o: { timeoutMs?: number; span?: boolean } = {}): Promise<Sample & { first?: number; last?: number }> {
   const t0 = Date.now();
   const poll = ctx.where === 'backend' ? 3000 : 1000;
+  const timeout = o.timeoutMs ?? 90_000;
+  const withSpan = (q: string) => (o.span ? `${q}, first=min(_time), last=max(_time)` : q);
   let rows: Record<string, unknown>[];
   try {
-    rows = (await ctx.api.runAndWait(sizeQuery(query), earliest, latest, 1, 90_000, poll)).rows;
+    rows = (await ctx.api.runAndWait(withSpan(sizeQuery(query)), earliest, latest, 1, timeout, poll)).rows;
   } catch {
     // Queries without _raw can't sum its length; count only.
-    rows = (await ctx.api.runAndWait(countQuery(query), earliest, latest, 1, 90_000, poll)).rows;
+    rows = (await ctx.api.runAndWait(withSpan(countQuery(query)), earliest, latest, 1, timeout, poll)).rows;
   }
   const events = Number(rows[0]?.events ?? 0);
   const bytes = Number(rows[0]?.bytes);
-  return { seconds: latest - earliest, events: Number.isFinite(events) ? events : 0, bytes: Number.isFinite(bytes) && bytes > 0 ? bytes : undefined, searchSeconds: (Date.now() - t0) / 1000 };
+  const first = Number(rows[0]?.first);
+  const last = Number(rows[0]?.last);
+  return {
+    seconds: latest - earliest,
+    events: Number.isFinite(events) ? events : 0,
+    bytes: Number.isFinite(bytes) && bytes > 0 ? bytes : undefined,
+    searchSeconds: (Date.now() - t0) / 1000,
+    ...(o.span && Number.isFinite(first) && Number.isFinite(last) && first > 0 && last >= first ? { first, last } : {}),
+  };
 }
 
 async function estimateRange(ctx: ToolContext, query: string, earliest: number, latest: number): Promise<{ est?: Estimate; note?: string }> {
@@ -347,6 +361,16 @@ async function estimateRange(ctx: ToolContext, query: string, earliest: number, 
   }
   const est = samples.length ? estimateFromSamples(samples, range) : undefined;
   if (!est) return { note: `Could not count events (${errors[0] ?? 'no result'}); sized from the time range only.` };
+  // Sparse samples (all or most empty, 1.3.62): count the whole range instead of scaling them up.
+  if (sampled && looksSparse(samples)) {
+    try {
+      const full = fromFullCount(await measure(ctx, query, earliest, latest, { timeoutMs: ctx.where === 'backend' ? 120_000 : 300_000, span: true }), range);
+      if (full) return { est: full, note: full.events === 0 ? 'Counted over the whole range: no events match.' : est.events > 0 ? unevenNote(full.events, est.events) : sparseNote(full.events) };
+    } catch (e) {
+      if (est.events > 0) return { est, note: `Most sample windows were empty and the count over the whole range failed (${e instanceof Error ? e.message : String(e)}), so the estimate is a rough guess.` };
+      return { note: `The sampled windows found no events and the count over the whole range failed (${e instanceof Error ? e.message : String(e)}); sized from the time range only.` };
+    }
+  }
   return { est, note: sampled ? `Estimated from ${samples.length} sample windows${errors.length ? `; ${errors.length} failed` : ''}.` : 'Counted over the whole range.' };
 }
 

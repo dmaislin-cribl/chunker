@@ -33,8 +33,8 @@ import { HISTORY_LIMITS_TEXT, asHistoryRun, historyChunks, historySummary } from
 import { PROVISIONING_TEXT, ProvisioningError, type LakeDataset, type LakehouseEngine, type Provisioning, type SearchDataset, type WorkerGroup } from '../../shared/api';
 import { chunkLabel, countChunks, planChunks, toSeconds, type ChunkUnit } from '../../shared/chunking';
 import { CUSTOM_URL_GROUP, checkQuery, fillTimeTokens, hasTimeTokens, httpTimeAdvice, HTTP_DATASET_TYPE, previewQuery, trimTrailingPipe, validateExportTarget, validateSendTarget, withDatasets, datasetsInQuery } from '../../shared/query';
-import { DEFAULT_WRITE_FACTOR, FULL_COUNT_MAX_SECONDS, chunkOptions, chunkPresets, confirmEmpty, estimateFromSamples, fmtBytes, SPARSE_NOTE, sizeForEvents, fmtEstimate, sampleWindows, sizeAdjective, stepChunkSize, suggestChunking, type Estimate, type PresetId, type Sample, type SuggestInput } from '../../shared/suggest';
-import { hasAnyEvent, measureWindow } from '../lib/measure';
+import { DEFAULT_WRITE_FACTOR, FULL_COUNT_MAX_SECONDS, chunkOptions, chunkPresets, estimateFromSamples, fmtBytes, looksSparse, sizeForEvents, fmtEstimate, sampleWindows, sizeAdjective, stepChunkSize, suggestChunking, type Estimate, type PresetId, type Sample, type SuggestInput } from '../../shared/suggest';
+import { measureWindow, recheckSparse } from '../lib/measure';
 import StreamChangesList from '../components/newrun/StreamChangesList';
 import StreamSteps from '../components/StreamSteps';
 import { LATE_RECOUNT_MAX_MINUTES } from '../../shared/countCheck';
@@ -855,23 +855,24 @@ export default function NewRunPage() {
       if (my !== sizeGen.current) return;
       const enough = sampled ? samples.length >= 2 : samples.length === 1;
       let est = enough ? estimateFromSamples(samples, range) : undefined;
-      // Every sample empty: one check over the whole range tells sparse data from an empty range.
-      let sparse = false;
-      if (sampled && est?.events === 0 && !splunkCfg) {
-        const found = await hasAnyEvent(api, query, earliest, latest).catch(() => undefined);
+      // Every sample empty (1.3.62): count the whole selected range, so the estimate always reflects it,
+      // sparse or not. If the count can't finish, one search that stops at the first event says whether
+      // there is anything; if that fails too, the estimate is dropped (sized by time), never "no events".
+      let emptyNote: string | undefined;
+      // Sparse samples (all or most empty): count the whole selected range instead (1.3.62).
+      if (sampled && est && looksSparse(samples) && !splunkCfg) {
+        const r = await recheckSparse(api, query, earliest, latest, est, () => my === sizeGen.current);
         if (my !== sizeGen.current) return;
-        if (found !== undefined) {
-          est = confirmEmpty(est, found);
-          sparse = found;
-        }
+        est = r.est;
+        emptyNote = r.note;
       }
       setEstimate({
         est,
         sampled,
         key,
-        note: sparse ? SPARSE_NOTE : est
+        note: emptyNote ?? (est
           ? errors.length ? `${errors.length} of ${windows.length} samples failed, so the estimate is less certain.` : undefined
-          : `Couldn't count events (${errors[0] ?? 'no result'}), so this is based on the time range only.`,
+          : `Couldn't count events (${errors[0] ?? 'no result'}), so this is based on the time range only.`),
       });
     } finally {
       if (my === sizeGen.current) setSuggesting(false);

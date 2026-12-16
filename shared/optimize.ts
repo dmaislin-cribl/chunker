@@ -249,15 +249,11 @@ export function queryTips(input: TipInput): QueryTip[] {
   // From the scan.
   const est = input.estimate;
   if (est) {
+    // Only a check of the whole range can say nothing matches (1.3.62); empty samples alone are a hint.
     if (est.events === 0) {
-      tips.push({
-        id: 'no-events',
-        level: 'warning',
-        title: 'The scan found no matching events',
-        detail: est.coverage < 1
-          ? 'None of the sampled windows matched. Check the filters, the datasets and the time range, or use Test query. Sparse data can be missed by samples.'
-          : 'Nothing in the range matches. Check the filters, the datasets and the time range.',
-      });
+      tips.push(est.coverage >= 1
+        ? { id: 'no-events', level: 'warning', title: 'Nothing in the time range matches', detail: 'The whole time range was checked and no events match. Check the filters, the datasets and the time range.' }
+        : { id: 'no-events', level: 'info', title: 'The samples found no events', detail: 'The sampled windows were empty, which sparse data can cause; the whole range was not checked. Test query shows whether the range has events.' });
     }
     const avgBytes = est.bytes && est.events ? est.bytes / est.events : 0;
     if (writes && avgBytes > 1500 && !ops.includes('project') && !ops.includes('summarize')) {

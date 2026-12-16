@@ -3,6 +3,21 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.62
+
+- **The scan always reflects the time range you chose, sparse or not.** Ranges over a day are measured with six
+  10-minute samples. When at least half of them come back empty, the data is sparse (in bursts), and the samples can
+  say there is nothing (CloudTrail over 13 months: "no matching events" while Test query showed some) or wildly too
+  much (one lucky sample: 413,280 events for 58,165). Now New run, Billy and `plan_run` count the whole selected range
+  instead (`summarize count()`, about 30 seconds for that year of CloudTrail), with the first and last event time, so
+  the estimate is the real number and chunks are sized for the bursts. The 1.3.60 check gave up after 90 seconds and
+  then kept the warning; the count now has 5 minutes, and if it can't finish a quick check for one event decides. The
+  "no matching events" warning appears only when the whole range was checked and is empty; it now reads **Nothing in
+  the time range matches**. The "Reading is slow" tip is no longer inflated by empty samples.
+- **Calendar on Earliest and Latest.** In the time picker's **Relative** tab, Earliest and Latest each have a calendar
+  button again: pick a day and the field changes to that date, keeping its time of day (00:00:00 if it had none).
+  Relative times and typed dates work as before; press **Apply** to use the range.
+
 ## 1.3.61
 
 - **Test query searches all time.** For Cribl datasets, Test query's default **Test over** is now **All time (first

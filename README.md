@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.61/chunker-1.3.61.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.62/chunker-1.3.62.tgz
 ```
 
-That link installs version 1.3.61. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.62. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.61.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.62.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.61.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.62.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -66,7 +66,7 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
 
 1. Install the package (see [Install](#install)), approve its permissions, and share it with its users.
 2. Open the app. **Welcome** explains what the app does and why, with a diagram of the flow. Choose **Take the one-minute tour** there for a page-by-page walkthrough, and **Don't show again** to start on New run from then on.
-3. Choose **New run**, pick a dataset, write the query and set the time range (it starts as one whole hour that ended at least an hour ago, for example 12:00 to 13:00 at 14:20, so late events have arrived). The time range is one picker that works like Cribl Search's: click it for Quick selections (Last 5 minutes to Last 90 days) and the **Relative** (`-7d`, `-1h@h`, `@w`, `now`), **Date range** (a calendar) and **Around** tabs, then **Apply**, or use the 1h, 4h, 24h, 7d and 30d buttons. Hover it for **Copy date range** and **Paste date range**, in Search's own JSON, so a range copied in Search pastes here (⌘V or Ctrl+V on the range works where the browser blocks the clipboard). Quick ranges end 5 minutes ago, because the newest events may still be arriving: New run says so and offers **End now instead**. An end within 5 minutes of now gets a warning and **End 5 minutes ago**. Set Latest to `now` to end the run at the minute you press Start. The time range also comes first in step 1, above the query, so you can test over it; it carries over to step 2. **Recommended chunks** sizes the chunks for you.
+3. Choose **New run**, pick a dataset, write the query and set the time range (it starts as one whole hour that ended at least an hour ago, for example 12:00 to 13:00 at 14:20, so late events have arrived). The time range is one picker that works like Cribl Search's: click it for Quick selections (Last 5 minutes to Last 90 days) and the **Relative** (`-7d`, `-1h@h`, `@w`, `now`, or a date: Earliest and Latest each have a calendar button that changes the day and keeps the time), **Date range** (a calendar) and **Around** tabs, then **Apply**, or use the 1h, 4h, 24h, 7d and 30d buttons. Hover it for **Copy date range** and **Paste date range**, in Search's own JSON, so a range copied in Search pastes here (⌘V or Ctrl+V on the range works where the browser blocks the clipboard). Quick ranges end 5 minutes ago, because the newest events may still be arriving: New run says so and offers **End now instead**. An end within 5 minutes of now gets a warning and **End 5 minutes ago**. Set Latest to `now` to end the run at the minute you press Start. The time range also comes first in step 1, above the query, so you can test over it; it carries over to step 2. **Recommended chunks** sizes the chunks for you.
 4. Choose where the events go, then **Start run**. Follow the run on its page, or close the browser and come back later.
 
 ## Help Inside The App
@@ -220,7 +220,7 @@ New run starts in **Easy** mode. Easy hides the chunk settings: the app counts y
 
 **How the app chooses the chunks.** It measures the data first, then takes the tightest of these limits; the step that set the size is marked **Set the size** under **How the app chose this** (Expert mode has the same list under the estimate, in **How the app chose the recommended chunks**):
 
-1. **Measuring the data.** Up to 24 hours, one count over the whole range. Longer, six 10-minute windows spread across the range, scaled up; when all six are empty, one search over the whole range that stops at the first event tells sparse data (chunks sized by time) from an empty range. Splunk counts with `| stats count` through the same connection the chunks use. A Generic HTTP API (Exabeam, Datadog, Elastic, Any API and the other tools) is counted through its own connection, so the API answers the count the way it answers a chunk. Splunk job-and-pages and Cortex XSIAM can't be counted before the run, so the range is split into about 24 searches and each reads every page.
+1. **Measuring the data.** Up to 24 hours, one count over the whole range. Longer, six 10-minute windows spread across the range, scaled up. When at least half the samples are empty, the data is sparse and scaling them up is a guess (none, or far too many), so the app counts the whole selected range instead, with the first and last event time, and sizes the chunks for the bursts (1.3.62). If that count can't finish in 5 minutes, a search that stops at the first event decides; the app never says nothing matches unless the whole range was checked. Splunk counts with `| stats count` through the same connection the chunks use. A Generic HTTP API (Exabeam, Datadog, Elastic, Any API and the other tools) is counted through its own connection, so the API answers the count the way it answers a chunk. Splunk job-and-pages and Cortex XSIAM can't be counted before the run, so the range is split into about 24 searches and each reads every page.
 2. **Most events per request.** For an API that returns at most N events per call and can't page (Exabeam: 3,000; the table under [Migrating from other tools](#migrating-from-other-tools)), the busiest chunk is kept at half of N. A chunk that still returns N is marked cut off by the API and split in half where that can't copy anything twice.
 3. **Results limit per search.** Where Cribl can cut a search off (Search only, Direct to Stream, a tee'd Lakehouse export), the busiest chunk stays at half your Usage Group's results limit. Exports write every event, so it doesn't apply to them.
 4. **Size of a retry.** The busiest chunk stays under about 1,000,000 events, so a failed chunk never redoes a huge search.
@@ -607,7 +607,7 @@ None. The app makes no calls outside Cribl.
 * Dataset Intelligence needs Cribl AI enabled with its terms accepted, works on log datasets only, and requires permission to manage the dataset. With Strict mode off, it uses your own permissions.
 * A summary run summarizes each chunk separately. Counts, sums, minimums and maximums can be combined across chunks; averages and distinct counts can't.
 * A search job runs in Cribl Search until it finishes, however long, whether or not a browser is open. The app cancels a chunk only after **Cancel a chunk after** (60 minutes by default, up to 24 hours).
-* Recommended chunks is an estimate. Over a day it is based on six 10-minute samples, so a range whose volume changes sharply between samples can produce chunks that take longer than expected; the options table and **Test query** help check. The cost of writing is assumed to be about twice the cost of reading.
+* Recommended chunks is an estimate. Over a day it is based on six 10-minute samples (or a count of the whole range when most samples are empty), so a range whose volume changes sharply between samples can produce chunks that take longer than expected; the options table and **Test query** help check. The cost of writing is assumed to be about twice the cost of reading.
 * Whether `send` is capped by the row limit isn't documented, so Direct to Stream chunks are sized as if it is.
 * The Routing table is saved whole. The app reads it, adds or removes its Route and saves it, then reads it back. If a person saves Routes in Stream between the app's read and its save, their change can be overwritten; the read-back catches a save that lands after the app's, and the app re-applies its Route on top, but Cribl has no compare-and-set to rule out the first case.
 * Late recount reports windows that gained events; it doesn't send them. A new run for those windows delivers every event in them again, not only the late ones.
@@ -868,7 +868,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.61 |
+| Version | 1.3.62 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

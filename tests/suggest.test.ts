@@ -183,20 +183,40 @@ describe('retry cap and presets', () => {
   });
 });
 
-import { confirmEmpty } from '../shared/suggest.ts';
+import { fromFullCount, sparseNote } from '../shared/suggest.ts';
 
-describe('confirmEmpty (sparse data, 1.3.60)', () => {
-  const empty = estimateFromSamples([{ seconds: 600, events: 0 }, { seconds: 600, events: 0 }], 400 * 86_400)!;
-  it('drops the estimate when the whole-range check finds an event', () => {
-    expect(empty.events).toBe(0);
-    expect(empty.coverage).toBeLessThan(1);
-    expect(confirmEmpty(empty, true)).toBeUndefined();
+describe('fromFullCount (empty samples, whole-range count, 1.3.62)', () => {
+  const range = 400 * 86_400;
+  it('covers the whole range with the real count', () => {
+    const est = fromFullCount({ seconds: 1, events: 58_165, bytes: 5.7e9, searchSeconds: 31 }, range)!;
+    expect(est.events).toBe(58_165);
+    expect(est.coverage).toBe(1);
+    expect(est.cost).toBeCloseTo(31 / range);
   });
-  it('marks the range fully checked when nothing is there', () => {
-    expect(confirmEmpty(empty, false)?.coverage).toBe(1);
+  it('sizes for the bursts: peak is the range over the span the events fill', () => {
+    const est = fromFullCount({ seconds: range, events: 1000, first: 1000, last: 1000 + 20 * 86_400 }, range)!;
+    expect(est.peak).toBeCloseTo(20);
+    // A single burst within an hour counts as an hour, not an instant.
+    expect(fromFullCount({ seconds: range, events: 5, first: 50, last: 60 }, range)!.peak).toBeCloseTo(range / 3600);
   });
-  it('leaves an estimate with events alone', () => {
-    const some = estimateFromSamples([{ seconds: 600, events: 5 }], 86_400 * 2)!;
-    expect(confirmEmpty(some, true)).toBe(some);
+  it('a real zero is a checked zero', () => {
+    const est = fromFullCount({ seconds: range, events: 0 }, range)!;
+    expect(est.events).toBe(0);
+    expect(est.coverage).toBe(1);
+  });
+  it('says what it counted', () => {
+    expect(sparseNote(58_165)).toContain('58,165 events');
+  });
+});
+
+import { looksSparse } from '../shared/suggest.ts';
+
+describe('looksSparse (1.3.62)', () => {
+  const s = (events: number) => ({ seconds: 600, events });
+  it('is sparse when at least half the samples are empty', () => {
+    expect(looksSparse([s(42), s(0), s(0), s(0), s(0), s(0)])).toBe(true);
+    expect(looksSparse([s(0), s(0)])).toBe(true);
+    expect(looksSparse([s(5), s(9), s(0), s(0), s(3), s(4)])).toBe(false);
+    expect(looksSparse([])).toBe(false);
   });
 });
