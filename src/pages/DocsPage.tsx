@@ -1099,7 +1099,10 @@ export default function DocsPage() {
           and read a whole day of objects, even for one hour. Choose <em>Re-partition by hour</em> on the dataset. New run exports it to
           a new Lake dataset; Cribl Lake partitions every dataset by <code>_time</code> down to the hour. <em>Partition time</em> is <code>_time</code> by
           default; choose <em>A time field from the event</em> to set each event&apos;s <code>_time</code> from its own field first (for Security
-          Lake, <code>time</code> in milliseconds), so a day&apos;s events don&apos;t all land in one hour. <em>Load an example event</em> runs the query
+          Lake, <code>time</code> in milliseconds; for CloudTrail, <code>eventTime</code>), so a day&apos;s events don&apos;t all land in one hour. The field can be an epoch
+          number in any unit or a date and time as text (ISO 8601, RFC 2822, Apache, US or syslog); it is converted to epoch seconds. Times
+          without a zone are read as UTC unless you choose the zone they were written in; <em>Keep the source&apos;s _time in _time_source</em> keeps
+          the original. When <em>Test query</em> finds a field that is a better time than <code>_time</code>, it suggests it with a <em>Use</em> button. <em>Load an example event</em> runs the query
           with <code>| limit 1</code> and lists its fields; <em>How the folders change</em> shows its folder as <code>%Y/%m/%d</code> and as
           <code>%Y/%m/%d/%H</code>. <em>Check event time</em> shows how many hours a sample spans. The new dataset is Parquet. Chunks are whole days,
           because shorter ones each list the whole day again. If Cribl refuses the format, the dataset is created with

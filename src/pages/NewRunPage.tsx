@@ -27,6 +27,7 @@ import {
   type Key,
 } from '@capra/core';
 import { EventList } from '../components/EventList';
+import { suggestEventTime, suggestionText } from '../../shared/eventTime';
 import { Bookmark, ClockOutlined, Copilot, Database, Lakehouse, Lightbulb, Play, Plus, Search, Stream, Table as TableIcon, Trash, Upload } from '@capra/icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -265,6 +266,8 @@ export default function NewRunPage() {
   const [eventTimeOn, setEventTimeOn] = useState(!!from?.eventTime || repartition);
   const [eventField, setEventField] = useState(from?.eventTime?.field ?? '');
   const [eventUnit, setEventUnit] = useState<EventTimeUnit>(from?.eventTime?.unit ?? 'auto');
+  const [eventZone, setEventZone] = useState(from?.eventTime?.zoneMinutes ?? 0);
+  const [eventKeepSource, setEventKeepSource] = useState(!!from?.eventTime?.keepSource);
   const [lakeFormat, setLakeFormat] = useState<LakeFormat | undefined>(from?.export?.create?.format ?? 'parquet');
   const [tagField, setTagField] = useState(from?.tags?.field ?? DEFAULT_TAG_FIELD);
   const [tagTemplates, setTagTemplates] = useState<string[]>(from?.tags?.templates ?? ['ss_{YYmmddHH}']);
@@ -582,7 +585,7 @@ export default function NewRunPage() {
     timeZone: tz,
     extraFields: collecting ? [] : fields.filter((f) => f.name.trim()),
     tags: !collecting && tagsOn && tagTemplates.length ? { field: tagField.trim(), templates: tagTemplates, values: [] } : undefined,
-    eventTime: !collecting && eventTimeOn && eventField.trim() ? { field: eventField.trim(), unit: eventUnit } : undefined,
+    eventTime: !collecting && eventTimeOn && eventField.trim() ? { field: eventField.trim(), unit: eventUnit, ...(eventZone ? { zoneMinutes: eventZone } : {}), ...(eventKeepSource ? { keepSource: true } : {}) } : undefined,
     maxResults,
     targetEvents: sizeBy === 'events' ? targetEvents : undefined,
     adaptive: adaptive || undefined,
@@ -745,6 +748,8 @@ export default function NewRunPage() {
   ];
 
   // All time (the default since 1.3.61) only for Cribl datasets; elsewhere the run's range.
+  // The field that holds each event's own time, from Test query's events (1.3.65, shared/eventTime.ts).
+  const timeSuggestion = useMemo(() => (test?.state === 'done' && test.rows?.length && !splunkCfg ? suggestEventTime(test.rows) : undefined), [test, splunkCfg]);
   const testSpan = useMemo(() => (test?.state === 'done' && test.all && test.rows ? eventSpan(test.rows) : undefined), [test]);
   const allTimeOk = allTimeAllowed({ builtBy, httpSource, timeTokens: hasTimeTokens(query) });
   const testOn = effectiveTestOver(testOver, allTimeOk);
@@ -1407,6 +1412,14 @@ export default function NewRunPage() {
                 {!!test.rows?.length && (
                   <>
                     <EventList rows={testShowAll ? test.rows : test.rows.slice(0, TEST_SHOWN)} tz={tz} label="Sample events" />
+                    {timeSuggestion && !collecting && !(eventTimeOn && eventField.trim() === timeSuggestion.field) && (
+                      <Alert appearance="info" title={`A more accurate time: ${timeSuggestion.field}`}>
+                        <div className="stack-sm">
+                          <span>{`${suggestionText(timeSuggestion)} ${delivery === 'search' ? 'It matters once the run writes the events somewhere (Lake files each event under the hour of its _time).' : 'Use it and each event is written with that time (see Time for each event in Chunks and timing).'}`}</span>
+                          <div><Button size="sm" variant="secondary" onClick={() => { setEventTimeOn(true); setEventField(timeSuggestion.field); setEventUnit('auto'); Toast.success(`Each event's _time will be set from ${timeSuggestion.field} before it is written.`); }}>{`Use ${timeSuggestion.field}`}</Button></div>
+                        </div>
+                      </Alert>
+                    )}
                     {test.rows.length > TEST_SHOWN && !testShowAll ? (
                       <div className="row-tight">
                         <Text variant="body-sm-normal" color="subtle">{`Showing ${TEST_SHOWN} of ${test.rows.length.toLocaleString()} events.`}</Text>
@@ -1837,6 +1850,9 @@ export default function NewRunPage() {
             on={eventTimeOn} setOn={setEventTimeOn}
             field={eventField} setField={setEventField}
             unit={eventUnit} setUnit={setEventUnit}
+            zoneMinutes={eventZone} setZoneMinutes={setEventZone}
+            keepSource={eventKeepSource} setKeepSource={setEventKeepSource}
+            suggestion={delivery !== 'search' && !collecting ? timeSuggestion : undefined}
             advice={srcAdvice} writes={delivery !== 'search'}
             query={query} earliest={earliest} latest={latest}
           />
@@ -2084,7 +2100,7 @@ export default function NewRunPage() {
     </div>
   );
   // Partition time matters for day-partitioned sources and the re-partition goal; otherwise it waits under Advanced.
-  const showEventTime = view === 'form' || goalId === 'repartition' || eventTimeOn || !!srcAdvice?.coarse;
+  const showEventTime = view === 'form' || goalId === 'repartition' || eventTimeOn || !!srcAdvice?.coarse || (!!timeSuggestion && delivery !== 'search');
   const wizardBody = (
     <div className="stack-lg">
       {wstep === 0 && (hist ? historyPanel : collecting ? collectSourcePanel : searchPanel)}

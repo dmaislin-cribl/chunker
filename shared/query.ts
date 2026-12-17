@@ -331,34 +331,55 @@ export function sendClause(target: SendTarget): string {
 }
 
 // Cribl KQL rejects exponent literals (1e3 is a parse error), so these are written out.
-const EVENT_TIME_DIVISOR: Record<Exclude<EventTimeUnit, 'auto'>, string> = { s: '1', ms: '1000', us: '1000000', ns: '1000000000' };
+const EVENT_TIME_DIVISOR: Record<Exclude<EventTimeUnit, 'auto' | 'text'>, string> = { s: '1', ms: '1000', us: '1000000', ns: '1000000000' };
 
 /** A field reference that also works for names KQL treats as words (time, type, count): ['time']. */
 export function fieldRef(name: string): string {
   return `['${name}']`;
 }
 
+/** A top-level event field the run can read as ['name'] (letters, digits, _, @, . and -). */
+const EVENT_FIELD_NAME = /^[A-Za-z_@][\w@.-]*$/;
+
 export function validateEventTime(et: EventTime): string | undefined {
-  if (!IDENTIFIER.test(et.field)) return `"${et.field}" is not a valid field name. Use letters, digits and underscores.`;
+  if (!EVENT_FIELD_NAME.test(et.field)) return `"${et.field}" is not a valid field name. Use letters, digits, _, @, . and -.`;
   if (et.field === '_time') return 'Choose the field that holds the event\u2019s own time, not _time.';
-  if (!['auto', 's', 'ms', 'us', 'ns'].includes(et.unit)) return 'Choose the unit of the event time field.';
+  if (!['auto', 'text', 's', 'ms', 'us', 'ns'].includes(et.unit)) return 'Choose how the event time field is written.';
+  if (et.zoneMinutes !== undefined && (!Number.isInteger(et.zoneMinutes) || et.zoneMinutes < -720 || et.zoneMinutes > 840)) return 'The time zone offset must be between -12:00 and +14:00.';
   return undefined;
 }
 
+/** A time text that ends with a zone or offset (Z, +0000, -05:00, GMT, UTC). Checked live in Cribl's `matches regex`. */
+export const ZONE_SUFFIX_REGEX = '(z|Z|[+-][0-9][0-9]:?[0-9][0-9]|GMT|UTC)$';
+
 /**
- * `extend _time=...` from the event's own epoch field. auto reads each value's size: above 1e17 is
- * nanoseconds, 1e14 microseconds, 1e11 milliseconds, else seconds (1e11 s is the year 5138).
- * An event without the field keeps its _time.
+ * The event's own time in epoch seconds, or null when the field doesn't read as one (1.3.65). Numbers go
+ * through todouble (scaled by unit; auto reads each value's size: above 1e17 ns, 1e14 µs, 1e11 ms, else
+ * seconds); text goes through todatetime, which reads ISO 8601, RFC 2822, Apache, US and syslog times
+ * (live, 2026-12-17). Text without a zone is UTC to Cribl: with zoneMinutes it is shifted to that zone.
  */
-export function eventTimeStage(et: EventTime): string {
+export function eventTimeValue(et: EventTime): string {
   const err = validateEventTime(et);
   if (err) throw new Error(err);
-  const v = `todouble(${fieldRef(et.field)})`;
-  const div = et.unit === 'auto'
-    ? `iff(${v} > 100000000000000000, 1000000000, iff(${v} > 100000000000000, 1000000, iff(${v} > 100000000000, 1000, 1)))`
-    : EVENT_TIME_DIVISOR[et.unit];
-  const value = div === '1' ? v : `${v} / ${div}`;
-  return `extend _time=iff(isnotnull(${v}), ${value}, _time)`;
+  const f = fieldRef(et.field);
+  const n = `todouble(${f})`;
+  const num = et.unit === 'text' ? undefined : et.unit === 'auto'
+    ? `${n} / iff(${n} > 100000000000000000, 1000000000, iff(${n} > 100000000000000, 1000000, iff(${n} > 100000000000, 1000, 1)))`
+    : EVENT_TIME_DIVISOR[et.unit] === '1' ? n : `${n} / ${EVENT_TIME_DIVISOR[et.unit]}`;
+  const t = `todouble(todatetime(${f}))`;
+  const zone = et.zoneMinutes ? `iff(tostring(${f}) matches regex "${ZONE_SUFFIX_REGEX}", ${t}, ${t} - ${et.zoneMinutes * 60})` : t;
+  const text = et.unit === 'auto' || et.unit === 'text' ? zone : undefined;
+  const parts = [num, text].filter(Boolean) as string[];
+  return parts.length === 1 ? parts[0] : `coalesce(${parts.join(', ')})`;
+}
+
+/**
+ * `extend _time=...` from the event's own time field (eventTimeValue). An event whose field is missing
+ * or doesn't read as a time keeps its _time. keepSource first copies the source's _time to _time_source.
+ */
+export function eventTimeStage(et: EventTime): string {
+  const set = `extend _time=coalesce(${eventTimeValue(et)}, _time)`;
+  return et.keepSource ? `extend _time_source=_time | ${set}` : set;
 }
 
 function withExtraFields(query: string, fields: ExtraField[], tags?: EventTags, eventTime?: EventTime): string {

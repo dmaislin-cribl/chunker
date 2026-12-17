@@ -156,6 +156,10 @@ export interface RunSpec {
   /** Set each event's _time from this field before it is written (Re-partition by hour). */
   eventTimeField?: string;
   eventTimeUnit?: EventTimeUnit;
+  /** Offset in minutes for event times written without a zone (default UTC). */
+  eventTimeZoneMinutes?: number;
+  /** Keep the source's _time in _time_source. */
+  eventTimeKeepSource?: boolean;
   /** lake: delete the cache after a successful send (default on), send without asking (default off). */
   deleteCacheAfterSend?: boolean;
   autoSend?: boolean;
@@ -343,7 +347,7 @@ export function configFromSpec(spec: RunSpec, settings: Settings, opts: { runId:
     timeZone: spec.timeZone ?? settings.defaultTimeZone,
     extraFields: collecting ? [] : (spec.extraFields ?? []).filter((f) => f?.name?.trim()),
     tags: !collecting && spec.tags?.length ? { field: DEFAULT_TAG_FIELD, templates: spec.tags, values: [] } : undefined,
-    eventTime: !collecting && spec.eventTimeField?.trim() ? { field: spec.eventTimeField.trim(), unit: spec.eventTimeUnit ?? 'auto' } : undefined,
+    eventTime: !collecting && spec.eventTimeField?.trim() ? { field: spec.eventTimeField.trim(), unit: spec.eventTimeUnit ?? 'auto', ...(spec.eventTimeZoneMinutes ? { zoneMinutes: Math.round(spec.eventTimeZoneMinutes) } : {}), ...(spec.eventTimeKeepSource ? { keepSource: true } : {}) } : undefined,
     maxResults: spec.maxResults,
     ...(spec.sourceLimit && spec.sourceLimit > 0 && spec.splunk?.mode !== 'paged' ? { sourceLimit: Math.round(spec.sourceLimit) } : {}),
     targetEvents: spec.chunk ? undefined : spec.targetEvents,

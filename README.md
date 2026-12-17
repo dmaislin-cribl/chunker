@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.64/chunker-1.3.64.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.65/chunker-1.3.65.tgz
 ```
 
-That link installs version 1.3.64. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.65. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.64.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.65.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.64.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.65.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -401,8 +401,9 @@ Some sources are partitioned only by day. Amazon Security Lake stores objects as
 
 1. Choose **Re-partition by hour** on the dataset (Datasets list or the dataset page), or pick the goal of that name in New run.
 2. New run opens as **Export to a Lake dataset**, creating `<dataset>_hourly`. Cribl Lake partitions every dataset by `_time` down to the hour, so the work is making sure each event carries its own time:
-   * **Partition time** is `_time` by default. Choose **A time field from the event** to file each event by one of its own fields instead: **Load an example event** runs your query with `| limit 1` over the first day of the range and lists the event's fields with their values, epoch fields first, and **How the folders change** shows the example event's folder as the source has it (`%Y/%m/%d`) and as Lake will write it (`%Y/%m/%d/%H`). The chosen field sets each event's `_time` before it is written (`| extend _time=…`). For Security Lake (OCSF) it is filled in as `time`, in milliseconds. The unit can be seconds, milliseconds, microseconds, nanoseconds, or worked out from each value. Events without the field keep their time.
-   * **Check event time** reads up to 10,000 events from the first day of the range and says how many hours they span, before and after the rewrite. It warns when they all land in one hour or fall outside the run's range (a wrong unit).
+   * **Partition time** is `_time` by default. Choose **A time field from the event** to file each event by one of its own fields instead, written any way: an epoch number (seconds, milliseconds, microseconds, nanoseconds) or a date and time as text (ISO 8601 such as CloudTrail's `eventTime` `2026-12-17T13:37:26Z`, with or without milliseconds or an offset; RFC 2822; Apache access-log `17/Dec/2026:13:37:26 +0000`; US `12/17/2026 1:37:26 PM`; syslog `Dec 17 13:37:26`). Each value is converted to the epoch seconds Lake files by. **Load an example event** runs your query with `| limit 1` over the first day of the range and lists the event's fields with their values, epoch fields first, and **How the folders change** shows the example event's folder as the source has it (`%Y/%m/%d`) and as Lake will write it (`%Y/%m/%d/%H`). The chosen field sets each event's `_time` before it is written (`| extend _time=…`). For Security Lake (OCSF) it is filled in as `time`, in milliseconds. **Written as** can be worked out from each value (any epoch unit or text; the default), text, or one epoch unit. Times written without a zone are read as UTC; when the example has none, a **Time zone** list sets the offset they were written in (times that carry a zone keep it). Syslog times have no year and are read as this year, and a date without a time of day lands at midnight: both get a warning. **Keep the source's _time in _time_source** (off by default) keeps the original. Events without the field, or whose value isn't a time, keep their `_time`. Chunks still select events by the source's `_time`, so each event is read once.
+   * **Suggested time.** When **Test query** finds a field that is a better time than `_time` (CloudTrail expanded with `mv-expand Records` has one `_time` per file but each event's own `eventTime`), it says so under the events, with how many events differ and by how much, and **Use eventTime** turns it on. The same suggestion appears in the panel.
+   * **Check event time** reads up to 10,000 events from the first day of the range and says how many read as a time, how many hours they span before and after the rewrite, and how many move to another hour. It warns when they all land in one hour or fall outside the run's range (a wrong unit).
    * **Format**: Parquet (faster searches) is chosen for you; JSON is Cribl's default.
 3. Chunks are suggested as whole days, because a shorter chunk lists the whole day again: 24 one-hour chunks would read the same day's objects 24 times. The Recommended approach card says so if you pick shorter chunks, and offers **Use 1-day chunks**.
 
@@ -871,7 +872,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.64 |
+| Version | 1.3.65 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

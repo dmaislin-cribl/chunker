@@ -506,10 +506,16 @@ export interface ExtraField {
  * partition's time: written as they are, a day would land in one hour of the destination. */
 export interface EventTime {
   field: string;
-  /** Epoch unit of the field. auto picks s, ms, us or ns from each value's size. */
+  /** How the field is read. auto (1.3.65): an epoch number in any unit (s, ms, us or ns, from each
+   * value's size) or a date and time as text (ISO 8601, RFC 2822, Apache, US, syslog…), via todatetime.
+   * text: date and time text only. s, ms, us, ns: an epoch number in that unit. */
   unit: EventTimeUnit;
+  /** Offset in minutes for times written without a zone (Cribl reads those as UTC); 0 or unset = UTC. */
+  zoneMinutes?: number;
+  /** Keep the source's _time in _time_source. */
+  keepSource?: boolean;
 }
-export type EventTimeUnit = 'auto' | 's' | 'ms' | 'us' | 'ns';
+export type EventTimeUnit = 'auto' | 'text' | 's' | 'ms' | 'us' | 'ns';
 
 /** One search picked from Search history for a history run. */
 export interface HistoryJob {

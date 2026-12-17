@@ -52,13 +52,22 @@ describe('partition advice', () => {
 });
 
 describe('event time', () => {
-  it('builds the stage for a fixed unit and for auto', () => {
-    expect(eventTimeStage({ field: 'time', unit: 'ms' })).toBe("extend _time=iff(isnotnull(todouble(['time'])), todouble(['time']) / 1000, _time)");
-    expect(eventTimeStage({ field: 'ts', unit: 's' })).toBe("extend _time=iff(isnotnull(todouble(['ts'])), todouble(['ts']), _time)");
-    expect(eventTimeStage({ field: 'ts', unit: 'auto' })).toContain("iff(todouble(['ts']) > 100000000000000000, 1000000000, iff(todouble(['ts']) > 100000000000000, 1000000, iff(todouble(['ts']) > 100000000000, 1000, 1)))");
+  it('builds the stage for a fixed unit, for text and for auto', () => {
+    expect(eventTimeStage({ field: 'time', unit: 'ms' })).toBe("extend _time=coalesce(todouble(['time']) / 1000, _time)");
+    expect(eventTimeStage({ field: 'ts', unit: 's' })).toBe("extend _time=coalesce(todouble(['ts']), _time)");
+    expect(eventTimeStage({ field: 'eventTime', unit: 'text' })).toBe("extend _time=coalesce(todouble(todatetime(['eventTime'])), _time)");
+    const auto = eventTimeStage({ field: 'ts', unit: 'auto' });
+    expect(auto).toContain("iff(todouble(['ts']) > 100000000000000000, 1000000000, iff(todouble(['ts']) > 100000000000000, 1000000, iff(todouble(['ts']) > 100000000000, 1000, 1)))");
+    expect(auto).toMatch(/^extend _time=coalesce\(coalesce\(todouble\(\['ts'\]\) \/ iff\(.*\), todouble\(todatetime\(\['ts'\]\)\)\), _time\)$/);
+  });
+  it('shifts zoneless text to the chosen zone and can keep the source time', () => {
+    const s = eventTimeStage({ field: 'when', unit: 'text', zoneMinutes: -300, keepSource: true });
+    expect(s).toBe(`extend _time_source=_time | extend _time=coalesce(iff(tostring(['when']) matches regex "(z|Z|[+-][0-9][0-9]:?[0-9][0-9]|GMT|UTC)$", todouble(todatetime(['when'])), todouble(todatetime(['when'])) - -18000), _time)`);
+    expect(validateEventTime({ field: 'when', unit: 'text', zoneMinutes: 900 })).toMatch(/offset/);
+    expect(validateEventTime({ field: '@timestamp', unit: 'auto' })).toBeUndefined();
   });
   it('writes no exponent literals, which Cribl KQL refuses (1e3 is a parse error)', () => {
-    for (const unit of ['auto', 's', 'ms', 'us', 'ns'] as const) {
+    for (const unit of ['auto', 'text', 's', 'ms', 'us', 'ns'] as const) {
       expect(eventTimeStage({ field: 'time', unit })).not.toMatch(/\d[eE]\d/);
       expect(eventTimeCheckQuery('dataset="x"', { field: 'time', unit })).not.toMatch(/\d[eE]\d/);
     }
@@ -75,11 +84,11 @@ describe('event time', () => {
       tags: { field: 'ss_tags', templates: ['x'], values: ['x'] },
       export: { kind: 'lake', datasetId: 'sl_hourly', lakeId: 'default', tag: true },
     }), 'r1', 'r1-c1-1');
-    expect(q).toMatch(/^dataset="securitylake" \| extend _time=iff\(.*\) \| extend ss_tags=pack_array\("x"\) \| extend sc_run="r1", sc_try="r1-c1-1" \| export to lake sl_hourly$/);
+    expect(q).toMatch(/^dataset="securitylake" \| extend _time=coalesce\(.*\) \| extend ss_tags=pack_array\("x"\) \| extend sc_run="r1", sc_try="r1-c1-1" \| export to lake sl_hourly$/);
   });
   it('checks the hours the sampled events land in', () => {
     const et = { field: 'time', unit: 'ms' as const };
-    expect(eventTimeCheckQuery('dataset="sl"', et)).toMatch(/^dataset="sl" \| limit 10000 \| extend sc_orig=_time \| extend _time=.* \| summarize events=count\(\)/);
+    expect(eventTimeCheckQuery('dataset="sl"', et)).toMatch(/^dataset="sl" \| limit 10000 \| extend sc_orig=_time, sc_new=.* \| extend _time=coalesce\(sc_new, _time\) \| summarize events=count\(\), with_field=.*, parsed=countif\(isnotnull\(sc_new\)\).*moved=.*sample=take_any/);
     const day = 1_682_640_000; // 2023-04-28
     expect(explainEventTimeCheck({ events: 100, with_field: 100, hours: 24, orig_hours: 1, first: day, last: day + 86_000 }, et, day, day + 86_400)).toMatchObject({ level: 'success', text: expect.stringMatching(/span 24 hours.*source put them in 1/) });
     expect(explainEventTimeCheck({ events: 100, with_field: 0 }, et, day, day + 86_400).level).toBe('danger');
@@ -136,7 +145,7 @@ describe('Lake dataset layout', () => {
     expect(cribl.datasetBodies.get('sl_hourly')).toMatchObject({ format: 'parquet', acceleratedFields: ['source', 'region'] });
     expect(r!.log.some((l) => /Created Lake dataset sl_hourly.*Parquet, Lake Partitions source, region; hourly time partitions are automatic/.test(l.message))).toBe(true);
     const q = [...cribl.jobs.values()].find((j) => j.query.includes('export to'))!.query;
-    expect(q).toContain("| extend _time=iff(isnotnull(todouble(['time'])), todouble(['time']) / 1000, _time) | extend sc_run=");
+    expect(q).toContain("| extend _time=coalesce(todouble(['time']) / 1000, _time) | extend sc_run=");
   });
 });
 
@@ -169,9 +178,12 @@ describe('partition time from an example event', () => {
     expect(readEpoch('2023-04-28T14:00:00Z')).toBeUndefined();
   });
   it('lists the fields, time fields first, without Cribl\'s own', () => {
-    const f = exampleFields({ _time: 1, _raw: 'x', cribl_breaker: 'y', region: 'us-west-2', time: 1682690400123 });
-    expect(f.map((x) => x.name)).toEqual(['time', 'region']);
-    expect(f[0].epochSeconds).toBeCloseTo(1682690400.123);
+    const f = exampleFields({ _time: 1, _raw: 'x', cribl_breaker: 'y', region: 'us-west-2', time: 1682690400123, eventTime: '2023-04-28T14:00:00Z', local: '2023-04-28 14:00:00' });
+    expect(f.map((x) => x.name)).toEqual(['eventTime', 'local', 'time', 'region']);
+    expect(f.find((x) => x.name === 'time')?.epochSeconds).toBeCloseTo(1682690400.123);
+    expect(f[0]).toMatchObject({ text: true, epochSeconds: 1682690400 });
+    expect(f[1]).toMatchObject({ text: true, zoneless: true });
+    expect(exampleFields({ local: '2023-04-28 14:00:00' }, -300)[0].epochSeconds).toBe(1682690400 + 5 * 3600);
   });
   it('shows the day and hour folders', () => {
     expect(dayPath(1682690400)).toBe('2023/04/28');

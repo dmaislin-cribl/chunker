@@ -71,7 +71,8 @@ export function sampleRows(query: string, earliest: number, latest: number, n: n
     if (dataset && /cloudtrail/i.test(dataset)) {
       const name = CT_EVENTS[h % CT_EVENTS.length];
       return {
-        _time: t, dataset, source: `s3://acme-cloudtrail-archive/AWSLogs/111111111111/CloudTrail/us-east-1/${new Date(t * 1000).toISOString().slice(0, 10).replace(/-/g, '/')}/trail.json.gz`, datatype: 'aws_cloudtrail',
+        // _time is the file's (CloudTrail writes a file about every 5 minutes); eventTime is each record's own.
+        _time: Math.floor(t / 300) * 300 + 290, dataset, source: `s3://acme-cloudtrail-archive/AWSLogs/111111111111/CloudTrail/us-east-1/${new Date(t * 1000).toISOString().slice(0, 10).replace(/-/g, '/')}/trail.json.gz`, datatype: 'aws_cloudtrail',
         awsRegion: 'us-east-1', eventID: `${(h >>> 0).toString(16).padStart(8, '0')}-c14c-4008-b555-294f07eefd60`, eventName: name[1], eventSource: name[0],
         eventTime: new Date(t * 1000).toISOString().replace(/\.\d+Z$/, 'Z'), eventType: 'AwsApiCall', eventVersion: '1.11', managementEvent: true, readOnly: name[1].startsWith('List') || name[1].startsWith('Describe') || name[1].startsWith('Get'),
         recipientAccountId: '111111111111', sourceIPAddress: src,
@@ -145,6 +146,13 @@ export function previewPlan(job: Pick<FakeJob, 'query' | 'earliest' | 'latest'>,
 
   const writes = /\| (send|export to)\b/.test(q);
   const limit = q.match(/\| (?:limit|head|take) (\d+)\s*$/) ?? (!writes ? q.match(/\| (?:limit|head|take) (\d+)/) : null);
+  // Check event time (1.3.65): the sampled events, read as each event's own time, the way CloudTrail looks.
+  if (/\| extend sc_orig=_time, sc_new=/.test(q)) {
+    const n = Math.min(10_000, events);
+    const field = q.match(/sc_new=.*?\['([^']+)'\]/)?.[1] ?? 'eventTime';
+    const end = Math.min(l, e + 86_400);
+    return { polls: 1, final: 'completed', rows: [{ events: n, with_field: n, parsed: n, hours: Math.max(1, Math.round((end - e) / 3600)), orig_hours: Math.max(1, Math.round((end - e) / 3600)), moved: Math.round(n * 0.15), ahead: 0, behind: -319, first: e, last: end - 1, sample: field === 'eventTime' ? new Date(e * 1000).toISOString().replace('.000Z', 'Z') : String(e) }], count: 1 };
+  }
   if (limit && !/\| summarize/.test(q)) return { polls: 1, final: 'completed', rows: sampleRows(q, e, l, Math.min(Number(limit[1]), events)) };
   if (/\| summarize/.test(q) && !writes) return { polls: 1, final: 'completed', rows: [summaryRow(q, events)], count: events };
   // A chunk: runs a few polls, then reports what it moved.

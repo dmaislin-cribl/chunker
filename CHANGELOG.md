@@ -3,6 +3,26 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.65
+
+- **Each event's own time, in any format.** *Time for each event* (New run, Processing, for every delivery that
+  writes) now reads a time field however it is written: epoch seconds, milliseconds, microseconds or nanoseconds, or a
+  date and time as text: ISO 8601 (CloudTrail's `eventTime`, `2026-12-17T13:37:26Z`, with milliseconds or an offset),
+  RFC 2822, Apache access-log, US `12/17/2026 1:37:26 PM` and syslog `Dec 17 13:37:26`. Each is converted to the epoch
+  seconds Cribl Lake partitions by, so each event is filed under its own hour. **Written as** defaults to working it
+  out from each value.
+- **Time zone for times without one.** Times with no zone are read as UTC; when the example event's time has none, a
+  **Time zone** list sets the offset they were written in. Times that carry a zone keep it. Syslog times (no year) and
+  dates without a time of day get a warning.
+- **Keep the original.** *Keep the source's _time in _time_source* (off by default) keeps the source's `_time`.
+- **Suggested time.** When **Test query** finds a field that is a better time than `_time`, for example CloudTrail
+  expanded with `mv-expand Records`, where `_time` is one per file but `eventTime` is each event's own, it says so
+  under the events (how many differ, by how much, how many would change hour) and **Use eventTime** turns it on.
+- **Check event time** also says how many events read as a time, how many move to another hour and by how much. It no
+  longer warns that everything lands in one hour when the run is only an hour long.
+- Chunks still select events by the source's `_time`, so every event is read exactly once. Billy takes
+  `eventTimeUnit: "text"` and `eventTimeZoneMinutes`. No new permissions.
+
 ## 1.3.64
 
 - **Events look like Cribl Search's.** Test query, the Search job viewer and the Search panels (a dataset's Search
