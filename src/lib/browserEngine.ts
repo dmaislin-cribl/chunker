@@ -6,6 +6,7 @@
 // main-thread timers in hidden tabs to about once a minute.
 
 import { driveRun } from '../../shared/driver';
+import { appMemberIds } from './useSearchCapacity';
 import { api, store } from './clients';
 
 const TAB_ID = `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -72,7 +73,7 @@ class BrowserEngine {
         const ok = await store.acquireLease(`run-${id}`, TAB_ID, this.intervalMs * 3 + 10_000);
         if (!ok) continue;
         driving.add(id);
-        await driveRun(id, { api, store, engine: 'browser' });
+        await driveRun(id, { api, store, engine: 'browser', memberIds: appMemberIds() });
       }
       this.driving = driving;
       if (ids.length) this.listeners.forEach((l) => l());

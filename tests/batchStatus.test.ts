@@ -40,7 +40,8 @@ describe('batched job status', () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 11, 6, 12, 3));
     const store = new RunStore(new KvStore(cribl.fetch, '/api/v1'));
-    await store.saveRun(createRun(config({ earliest: 0, latest: 720 * 120, chunkSeconds: 120, concurrency: 24, delivery: 'search', tuneConcurrency: false } as never), 'backend', 'r1', Date.now()));
+    // Started from New run, which records Cribl's limit (1.3.74).
+    await store.saveRun({ ...createRun(config({ earliest: 0, latest: 720 * 120, chunkSeconds: 120, concurrency: 24, delivery: 'search', tuneConcurrency: false } as never), 'backend', 'r1', Date.now()), searchCap: { at: Date.now(), limit: 1000, setBy: 'test' } });
     for (let t = 0; t < 6; t++) {
       const r = await tick();
       expect(r.calls).toBeLessThanOrEqual(25);

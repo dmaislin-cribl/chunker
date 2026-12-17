@@ -256,6 +256,7 @@ describe('run commands', () => {
 
   it('resizes parallel searches at a time on a running run', async () => {
     const { ctx, store } = setup();
+    await store.saveSettings({ ...DEFAULT_SETTINGS, maxConcurrency: 10 }); // the 1.3.74 default maximum is 3
     await store.saveRun(createRun(config(), 'backend', 'r1', NOW));
     const ask: any = await callTool(ctx, 'resize_run', { runId: 'r1', concurrency: 4 });
     expect(ask.summary.join(' ')).toMatch(/4 parallel searches at a time/);
@@ -294,8 +295,9 @@ describe('schedules and settings', () => {
 
   it('changes only allowed settings, within range', async () => {
     const { ctx, store } = setup();
+    await store.saveSettings({ ...DEFAULT_SETTINGS, maxConcurrency: 10 });
     const ask: any = await callTool(ctx, 'update_settings', { changes: { defaultConcurrency: 4, exportClause: 'evil' } });
-    expect(ask.summary.join(' ')).toMatch(/defaultConcurrency: 2 → 4[\s\S]*Ignored.*exportClause/);
+    expect(ask.summary.join(' ')).toMatch(/defaultConcurrency: 1 → 4[\s\S]*Ignored.*exportClause/);
     await callTool(ctx, 'update_settings', { changes: { defaultConcurrency: 4, exportClause: 'evil' } }, true);
     const s = await store.settings();
     expect(s.defaultConcurrency).toBe(4);

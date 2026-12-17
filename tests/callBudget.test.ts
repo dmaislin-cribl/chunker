@@ -27,7 +27,8 @@ async function setup(limit: number | undefined, callbackLimit?: number) {
   vi.useFakeTimers();
   vi.setSystemTime(Date.UTC(2026, 11, 6, 12, 3));
   const store = new RunStore(new KvStore(cribl.fetch, '/api/v1'));
-  await store.saveRun(createRun(config({ earliest: 0, latest: 60 * 120, chunkSeconds: 60, concurrency: 30, delivery: 'search', tuneConcurrency: false } as never), 'backend', 'r1', Date.now()));
+  // Started from New run, which records Cribl's limit (1.3.74), so the first tick spends no calls reading it.
+  await store.saveRun({ ...createRun(config({ earliest: 0, latest: 60 * 120, chunkSeconds: 60, concurrency: 30, delivery: 'search', tuneConcurrency: false } as never), 'backend', 'r1', Date.now()), searchCap: { at: Date.now(), limit: 1000, setBy: 'test' } });
   return { cribl, store };
 }
 

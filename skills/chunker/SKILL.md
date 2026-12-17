@@ -183,6 +183,8 @@ Stream Replay reads the data in Cribl Stream, not in Search: each chunk is one r
 
 **Run order:** `order` defaults to `newest` (since 1.3.68): the most recent chunk runs first. Pass `order: "oldest"` when the user wants oldest first.
 
+**Parallel searches (1.3.74).** Settings defaults: 1 per run, at most 3, 3 retries (the user can raise the maximum in Settings, up to 1,000). Whatever a run asks for, the engine never starts more searches at once than Cribl Search allows the app now (Usage Groups, dynamic concurrency); the run log says when that limit holds a run below its own number. New run starts in the mode set in Settings (Easy by default); its switch changes one run only.
+
 **Too slow, results cut off, or exports dropped by Cribl**
 `resize_run` with a smaller `chunk` or `targetEvents`, `concurrency`, `waitForEach` or `pauseSeconds`, while running or paused (no need to pause first).
 

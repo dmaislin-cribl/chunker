@@ -11,6 +11,21 @@ Use these flags to choose a different version bump:
 - `npm run package -- --major` increments the major version and resets minor and patch to `0`.
 - `npm run package -- --version X.Y.Z` sets the exact version.
 
+## Author
+
+The `author` field in `package.json` is shown as the app's publisher in the Cribl Marketplace. An app created without an author starts with `"author": ""`. If `author` is empty or missing, fill it in before the app is deployed:
+
+- You can try running `git config user.name` and `git config user.email`, then set `author` to `Name <email>`, for example `"author": "Jane Doe <jane@example.com>"`.
+- If they return nothing, ask the developer for their name and email.
+
+## Logo
+
+Your app can ship a custom logo, which Cribl shows in place of the default App icon. The logo is optional: an app without one shows the default App icon.
+
+- Add the logo as `logo.png` at the project root, not in `public/` or `config/`. `npm run package` packs it where the platform reads it from.
+- It must be a PNG of at most 2 MiB (2,097,152 bytes) and at most 350 × 350 pixels.
+- `npm run package` checks the logo against these limits and fails with an error naming the problem. Live preview runs the same check.
+- To change or remove the logo, replace or delete `logo.png` and ship a new version. Upgrading to a version without `logo.png` restores the default App icon.
 
 ## Global Variables
 
@@ -306,6 +321,117 @@ Inside a handler, `fetch()` reaches the Cribl API with relative paths (e.g. `/ap
 - `config/schedules.yml` — schedules are only ever cron calls to a backend endpoint; with no backend the platform never reads this file
 
 Leave the `apps build` step in `package.json` — it's a no-op without a manifest, and removing it breaks a backend added later.
+
+### Lifecycle Hooks (hooks.upgrade / hooks.uninstall)
+
+Your app's backend can also declare handlers the platform calls automatically on two lifecycle
+events — never over HTTP, and never on a cron. Declare them in `config/backend.yml` alongside (or
+instead of) `endpoints`:
+
+```yaml
+# config/backend.yml
+runtime: js
+hooks:
+  upgrade:
+    script: backend/onUpgrade.ts
+    # timeout: 30   # optional execution timeout in seconds (1–300, default 30)
+    # memory: 256   # optional memory ceiling in MB (1–1024, default 256)
+  uninstall:
+    script: backend/onUninstall.ts
+    # timeout: 30   # optional execution timeout in seconds (1–60, default 30)
+    # memory: 256   # optional memory ceiling in MB (1–1024, default 256)
+```
+
+A hooks-only app — no `endpoints` at all — is valid: declare at least one of `hooks.upgrade` or
+`hooks.uninstall` and omit `endpoints` entirely. `hooks`, like `endpoints`, is optional, but the app
+must declare at least one of the two.
+
+Each hook `script` exports the same `onRequest(request, context)` shape an endpoint does, and builds
+through the identical `npm run build` → `apps build` pipeline: bundled into one self-contained
+CommonJS file under `backend-build/`, inlining npm dependencies and relative imports, staying under
+5 MB. The hook names (`upgrade`, `uninstall`) are reserved by the platform — you never choose or
+route to them yourself.
+
+**When each hook runs:**
+- **`upgrade`** — once per upgrade, as soon as the new backend version is live. While the platform
+  still owes your app this hook — from the start of the upgrade's deployment until the hook
+  finishes — the app's `endpoints` are refused with a retryable `503` and its scheduled runs are
+  refused too, so a migration does not run underneath live traffic. Both resume the moment the hook
+  finishes, whether it succeeded or failed. Use it for data migrations against the app's own KV
+  store or external state. The hold is not a lock you can rely on: it lives only in the Leader's
+  memory, so a Leader restart mid-upgrade drops both the pending hook and the hold. Write the
+  migration to tolerate the old and the new data shape anyway, or converge lazily on read.
+- **`uninstall`** — once, before the app's files, roles, secret mappings, and KV store are removed.
+  Use it to clean up anything outside the app's own KV store that uninstall would otherwise orphan
+  (external resources, third-party subscriptions, etc.) — the platform tears down KV state for you.
+
+**Request payload:** the platform `POST`s a JSON body to the hook's `onRequest`, the same way it
+does for an endpoint HTTP request or a scheduled call:
+
+```jsonc
+// hooks.upgrade
+{ "event": "upgrade", "appId": "my-app", "fromVersion": "1.2.0", "toVersion": "1.3.0", "triggeredAt": "2026-01-01T00:00:00.000Z" }
+// hooks.uninstall
+{ "event": "uninstall", "appId": "my-app", "version": "1.3.0", "triggeredAt": "2026-01-01T00:00:00.000Z" }
+```
+
+**Response contract:** a `2xx` response means the hook succeeded; anything else (non-2xx status, a
+thrown error, or exceeding the configured `timeout`) means it failed:
+- A failed `upgrade` hook is logged on the Leader and nothing more. The upgrade itself has already
+  completed, and a failed hook never holds your app's traffic: the `503` is lifted as soon as the
+  hook returns, so the app keeps serving the new version and its schedules fire again. The platform
+  never retries the hook — there is no state for it to roll back to. Detecting and recovering from a
+  half-applied migration is your app's own responsibility.
+- A failed `uninstall` hook does not stop the uninstall by default. The hook always runs before
+  teardown when the app's backend is deployed — `force` never skips it — and `force` is the default
+  for `DELETE /api/v1/apps/{id}`, so a failure is logged on the Leader and the teardown proceeds
+  anyway. A caller that passes `force=false` gets the uninstall refused with a `502` and the app left
+  wholly intact. Don't rely on either behaviour from your app's own code.
+
+**Hooks must be idempotent.** A hook can be invoked more than once over an app's life: every
+upgrade to a new version calls `upgrade` again, and an uninstall refused by a failed hook under
+`force=false` leaves the app installed, so the next uninstall attempt calls `uninstall` again. Write
+both so a repeat call converges to the same end state rather than double-applying a change.
+
+**Permissions are the same as your endpoints.** A hook's `fetch()` calls are authorized the same way
+an endpoint's are — through `config/policies.yml` for the Cribl API and `config/proxies.yml` for
+external egress, both app-wide. A hook never gets the invoking admin's own permissions, only what the
+app itself declares.
+
+**Callback rate limit.** Every `fetch()` a hook (or an endpoint) makes back into the Cribl API counts
+against the same per-installation callback limit — 50 requests/minute by default
+(`apps.appBackendMaxCallbacksPerInstallation`), operator-tunable. A hook that needs to touch many KV
+entries will blow through that limit with one request per key; use the bulk KV operations instead:
+
+| Operation | Method | URL | Body |
+|---|---|---|---|
+| Scan a page of entries | POST | `/api/v1/kvstore/scan` | `{ prefix: 'my/key/prefix', cursor, limit }` — one **page** of `{ key, value }` entries, not the whole prefix |
+| Bulk write | POST | `/api/v1/kvstore/bulk` | a JSON array of `{ key, value }` entries, written in one call |
+
+(Relative paths, as everywhere else in a backend handler — `CRIBL_API_URL` is a frontend-only
+global and the app context comes from the hook's own token.)
+
+`scan` is **cursor-paginated**; it does not return the whole prefix in one call. It answers
+`{ items, count, nextCursor }` — `items` is this page's `{ key, value }` entries in ascending key
+order, `count` is the total the whole prefix would return (not this page's size), and `nextCursor`
+is present **only while more entries remain**. To read a prefix in full, loop: pass the previous
+response's `nextCursor` back as `cursor`, and stop only when `nextCursor` is absent. `limit` caps a
+page at 1000 entries by default (a larger value is clamped to 10000), and a page also closes at
+4 MiB of accumulated value bytes — so a page shorter than `limit` does **not** mean you are done,
+only a missing `nextCursor` does. Treat `nextCursor` as opaque: pass it back verbatim, never
+construct or parse one. Encrypted values are omitted from both `items` and `count`.
+
+`bulk` takes a JSON array of `{ key, value }` objects — at most 10000 per request, duplicate keys
+rejected with a `400`, and no `?encrypted=true` support (an encrypted entry has to be written one
+at a time with `PUT /api/v1/kvstore/{key}`).
+
+Migrating many KV entries in an `upgrade` hook: `scan` the old-shape keys a page at a time,
+transform the page in memory, `bulk`-write the new shape, then follow `nextCursor` and repeat until
+it is absent — a couple of requests per page instead of one `GET`/`PUT` pair per key. Ignoring
+`nextCursor` silently leaves every entry past the first page unmigrated.
+
+**If your app declares neither hook,** omit `hooks` from `config/backend.yml` entirely — there is no
+empty-object placeholder to leave behind.
 
 ### Scheduled Functions (schedules.yml)
 
@@ -712,3 +838,4 @@ Commands: `npm test`, `npm run typecheck`, `npm run build`, `npm run package -- 
 - Search capacity (1.3.57, `shared/searchCapacity.ts` pure + `readCapacity`, tests/searchCapacity.test.ts): GET `/m/default_search/system/search-limits` (`items[0]`: `maxConcurrentSearches`, `dynamicMaxConcurrentSearches {enabled, min, max, initial, dynamicCap}`; `dynamicCap` only on this group-scoped path), GET `/system/info` (`items[0].cpus` array), the Usage Groups and Search history's running count. `resolveCapacity` → `{now, ceiling, dynamic, cpus, setBy, running, available}`: dynamic on → system cap = `dynamicCap` (else `initial`), ceiling = `max` × CPUs; group % = share of its Overall count, else of the system cap (dynamic) or CPUs (off), rounded up, min 1; tightest wins. `concurrencyMax(settings.maxConcurrency, cap)` = min(settings, ceiling ?? FALLBACK_MAX 20, CONCURRENCY_LIMIT 1000) bounds New run, ParallelModal, ResizeModal and Billy's resize; `validateSetup` and the resize command cap at 1000. `DEFAULT_SETTINGS.maxConcurrency` is 1000. UI: `src/lib/useSearchCapacity.ts` (30 s refresh; RunDetailPage reads only while a dialog is open). `stagger.capacityOf` now resolves through it; `searchCapacity(api, user)` returns the object (plan_run puts `capacityText` first in `startAdvice.why`). Batched status (1.3.58, tests/batchStatus.test.ts): `CriblApi.jobStates(ids)` = one full job list GET with `id` params (`limit`=ids, `offset` 0; not `output=short`, which lacks `completionInfo`) → `{status (completed + canceled info → canceled), provisioning, ranMs = timeCompleted − timeStarted}`; `batchStates` (engine/chunks.ts, `STATUS_BATCH` 50, one `canSpend(1)` per batch) feeds `pollChunks`, which falls back to `jobState` per chunk only for ids the list didn't return. `Chunk.criblMs` (cleared on launch) is Cribl's run time; Duration, `searchMs` and Validation's Search time prefer it. `releaseLease(name, holder, held)` skips the read when the tick knows it still holds the lease. Collect runs return an empty map. Before this, a 24-at-a-time run of 2–8 s searches launched 4 every 2 ticks (status + detail per running chunk + ~15 KV calls). The real limiter is `apps.appBackendMaxCallbacksPerInstallation` (admin: Leader requests limit); `CALL_BUDGET_PER_TICK` stays 25.
 - Runs page Run time (1.3.57): `RunStats.startedAt`/`elapsedMs`; `totals().wallMs` = `unionMs` of each run's [start, finishedAt or now if running]; `longest` replaces `slowest`. `.metric-hint` wraps a Metric hint (`overflow-wrap: anywhere`).
 - Export resume and pacing (1.3.73; `shared/resume.ts` pure, `shared/engine/resume.ts`, tests/resume.test.ts). `canResume(config)` = export + tag + valid `export.keyField`. `failMaybeWrote` (core.ts) replaces the plain `failAttempt` wherever an export attempt may have written (job failure, poll error/404, timeout, stall): the attempt's tag moves to `chunk.skipTags` and `keptTags`, `cacheTag` is cleared, the chunk goes pending with `resume={}`. `countResumes` (called by step.ts before `launchChunks`, which skips chunks with `resume`) runs `resumeCountQuery` (the dest dataset ±`RIGHT_SLACK_SECONDS`, `sc_run`/`sc_try in skipTags`, the chunk's partition) until two counts `RESUME_SETTLE_MS` apart agree (Lake data becomes searchable gradually), giving up after `RESUME_COUNT_TRIES`. Then: 0 drops `skipTags` (plain retry); ≤`RESUME_RIGHT_MAX` (40k) keeps one chunk; more calls `partitionChunk(c, partsFor(n))`: k pending chunks with `part {mod, rem}` and `partOf`, the first holding `keptTags`. `resumeStages` puts `| where hash(tostring(key), mod) == rem` and `| join kind=leftanti (<written scope> | project key) on key` before the tags in `chunkQuery`. Live facts (2026-12-17, CloudTrail): the join's right side is capped at 50,000 (`JOIN_RIGHT_LIMIT`) and the rest is silently ignored; `hash(x, n)` is even and `hash(x, 8) % 4 == hash(x, 4)`, so partitions split again (`splitChunk` carries `part`, `skipTags`, `partOf`); `hash_xxhash64 % n` is skewed. `verifyExport` and the final tag lists use `chunkTags(c)` (kept + own); `compareCounts` sums a `partOf` group. Pacing: `RunConfig.waitForEach`/`pauseSeconds` (defaults from Settings `exportWaitForEach` true, `exportPauseSeconds` 60; `exportMaxEvents` 500k feeds `suggestChunking`'s `maxEvents`, a hard cap reported as `limitedBy: 'retry'`); `launchChunks` returns while anything runs, a resume count is pending, or `run.lastFinishedAt + pause` hasn't passed (`lastFinishedAt` is set by `completeChunk` and `failAttempt`). `isDropped(reason)` ("Unable to connect to host", internal_service_error) calls `slowDown` (`run.throttle {limit: 1}`). The `resize` command (and Billy's `resize_run`, the run page's Pacing dialog, `src/components/ResizeModal.tsx`) applies while running too and takes `waitForEach`/`pauseSeconds`; `pacingSuggestion(run)` fills Adjust remaining chunks (half the chunk, pause max(60, 2×)).
+- Search limit and defaults (1.3.74; `shared/engine/searchCap.ts`, tests/searchCap.test.ts). `checkSearchCap` reads `readCapacity(api, deps.memberIds ?? ['chunker'], {running:false})` (3 calls) into `run.searchCap {at, limit, setBy}`; `launchChunks` caps its limit at `searchCapLimit(run)` (not for Stream Replay). `stepRun` reads it before the launch when the run has none (schedules, Billy) and after the launch otherwise, every `SEARCH_CAP_IDLE_MS` (30 min) or `SEARCH_CAP_CHECK_MS` (5 min) while `queuedCount > 0`; skipped at concurrency 1; unreadable keeps the last limit. New run passes its own reading as `StartExtras.searchCap`; `DriveOptions.memberIds` is `[context.appId]` on the backend, `appMemberIds()` in the browser. DEFAULT_SETTINGS: defaultConcurrency 1, maxConcurrency 3, retries 3. New run's Easy/Expert switch is page-local (`modePick`); only Settings saves `UserPrefs.mode`. App logo: `logo.png` at the project root (Chunk's Done pose, 350×350 PNG, transparent, dark outline), packed by `@cribl/apps` ≥1.4.0 as `default/logo.png`.

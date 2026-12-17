@@ -348,7 +348,11 @@ export default function NewRunPage() {
   // Step by step (the default) or every setting on one page.
   const [view, setView] = useState<'wizard' | 'form'>('wizard');
   // Easy (the default) chooses the chunks and shows why; Expert shows every chunk setting. Saved per user.
-  const [mode, setMode] = useMode();
+  // 1.3.74: Settings holds the default mode (Easy unless changed there); the switch here applies to
+  // this New run only and is not saved, so one Expert visit doesn't make Expert the default.
+  const [savedMode] = useMode();
+  const [modePick, setMode] = useState<'easy' | 'expert' | undefined>(undefined);
+  const mode = modePick ?? savedMode;
   const [wstep, setWstep] = useState(0);
   // The furthest wizard step reached: the preview draws later steps as not chosen yet.
   const [reached, setReached] = useState(0);
@@ -1206,6 +1210,8 @@ export default function NewRunPage() {
       const extras = {
         estimate: { totalSeconds: cost.totalSeconds, events: cost.events, bytes: cost.bytes, searchSeconds: cost.searchSeconds, searches: cost.chunks, streamBytes: cost.streamBytes },
         approval: approval.length ? { by: approvedBy, at: Date.now(), reasons: approval } : undefined,
+        // 1.3.74: the limit New run read, so the engine holds even the first launches to it.
+        searchCap: capacity ? { at: Date.now(), limit: capacity.now, setBy: capacity.setBy } : undefined,
         start: parts ? undefined : runStartOf(startChoice),
         partsMode: startChoice.partsMode,
         staggerMinutes: startChoice.staggerMinutes,
@@ -2332,7 +2338,7 @@ export default function NewRunPage() {
           <ToggleButtonGroup aria-label="Mode" size="sm" disallowEmptySelection selectedKeys={new Set([mode])}
             onSelectionChange={(k) => setMode(([...k][0] as 'easy' | 'expert') ?? mode)}
             items={[{ key: 'easy', text: 'Easy' }, { key: 'expert', text: 'Expert' }]} />
-          <HelpTip placement="bottom" label="Easy and Expert" text="Easy (the default) picks the chunks for you from your data, shows why, and hides the chunk, retry and limit settings. Expert shows every setting: Safer, Balanced or Faster, sizing by time or by events per search, parallel searches, when to start, retries, timeouts and limits. Your choice is saved for you, and Settings has it too." />
+          <HelpTip placement="bottom" label="Easy and Expert" text="Easy (the default) picks the chunks for you from your data, shows why, and hides the chunk, retry and limit settings. Expert shows every setting: Safer, Balanced or Faster, sizing by time or by events per search, parallel searches, when to start, retries, timeouts and limits. This switch applies to this New run only; the default for every New run is set in Settings (Easy unless you change it there)." />
           <ToggleButtonGroup aria-label="Layout" size="sm" disallowEmptySelection selectedKeys={new Set([view])}
             onSelectionChange={(k) => setView(([...k][0] as 'wizard' | 'form') ?? view)}
             items={[{ key: 'wizard', text: 'Step by step' }, { key: 'form', text: 'All on one page' }]} />

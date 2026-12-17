@@ -19,7 +19,7 @@ export interface CommandDeps {
 }
 
 /** What New run (or an agent's plan) knew when the run started, and when it should start. */
-export type StartExtras = Pick<Run, 'estimate' | 'approval'> & {
+export type StartExtras = Pick<Run, 'estimate' | 'approval' | 'searchCap'> & {
   /** One run: delay, a start time, or after another run. */
   start?: RunStart;
   /** Split parts: back to back (default), staggered, or all at once. */
@@ -40,7 +40,7 @@ export async function saveNewRun(d: CommandDeps, config: RunConfig, engine: Engi
 /** Several runs (back to back by default); later parts are saved first so the first never finishes before the next exists. */
 export async function saveNewPartRuns(d: CommandDeps, configs: RunConfig[], engine: EngineKind, extras: StartExtras = {}): Promise<Run[]> {
   const runs = createPartRuns(configs, engine, d.now?.() ?? Date.now(), d.user, extras.partsMode, extras.staggerMinutes);
-  for (const r of [...runs].reverse()) await d.store.saveRun({ ...r, estimate: undefined, approval: extras.approval });
+  for (const r of [...runs].reverse()) await d.store.saveRun({ ...r, estimate: undefined, approval: extras.approval, ...(extras.searchCap ? { searchCap: extras.searchCap } : {}) });
   d.wake?.(engine);
   return runs;
 }

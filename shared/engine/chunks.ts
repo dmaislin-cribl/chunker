@@ -7,6 +7,7 @@ import { chunkQuery, newCacheTag, writesAsItRuns } from '../query.js';
 import { canResume } from '../resume.js';
 import { jobTool, readSid, readStatus, runPageSize } from '../splunk.js';
 import type { Chunk, Run, RunStatus } from '../types.js';
+import { searchCapLimit } from './searchCap.js';
 import { type EngineDeps, LAUNCH_GRACE_MS, MAX_POLL_ERRORS, type PollErrors, backoffMs, errMessage, failAttempt, failMaybeWrote, isDatasetDenied, datasetDeniedText, isQueryError, log, noteCanceledOutside, permissionFailure, permissionHint, queryErrorText } from './core.js';
 
 /** Job ids per batched status read (one call each); keeps the URL short. */
@@ -511,7 +512,8 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
   const pending = run.chunks.some((c) => c.status === 'pending');
   const flow = tuneFlow(run, now0, pending);
   if (flow.message) log(run, now0, 'info', flow.message);
-  let limit = Math.min(run.config.concurrency, run.throttle?.limit ?? Infinity, flow.limit, run.stream?.limit ?? Infinity);
+  // Never more than Cribl Search allows the app now (Usage Groups, dynamic concurrency): 1.3.74.
+  let limit = Math.min(run.config.concurrency, run.throttle?.limit ?? Infinity, flow.limit, run.stream?.limit ?? Infinity, run.config.delivery === 'collect' ? Infinity : searchCapLimit(run));
   // Wait for each chunk (1.3.73): one at a time, and only once the last one finished (and its
   // resume count, if any) plus the pause.
   if (run.config.waitForEach) {

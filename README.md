@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.73/chunker-1.3.73.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.74/chunker-1.3.74.tgz
 ```
 
-That link installs version 1.3.73. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.74. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.73.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.74.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.73.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.74.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -190,8 +190,8 @@ Open **Settings** in the app. Every setting is optional and has a safe default.
 |---|---|---|---|---|
 | Server status check interval | No | Seconds between status checks within each one-minute server tick | 10 | per-app |
 | Browser status check interval | No | Seconds between status checks for older runs still on the browser engine | 3 | per-app |
-| Parallel searches at a time | No | Default and maximum number of chunks that run together | 2 / 8 | per-app |
-| Automatic retries per chunk | No | Retries after a failed chunk | 2 | per-app |
+| Parallel searches at a time | No | Default and maximum number of chunks that run together. A run never starts more than Cribl Search allows the app (Usage Groups, dynamic concurrency), whatever these say | 1 / 3 | per-app |
+| Automatic retries per chunk | No | Retries after a failed chunk | 3 | per-app |
 | Cancel a chunk after | No | Minutes before a stuck search is canceled | 60 | per-app |
 | Row limit to watch for | No | Flag (or split) chunks that return this many events or more. New runs use the Usage Group's results limit when Cribl reports one | 50,000 | per-app |
 | Maximum chunks per run | No | The most chunks a run may have. By default a margin (10%) under Cribl Search's **Search history job limit** (Cribl Search › Settings › Search › Limits, 1,000 by default), which the app reads each time it opens: every chunk is a Search job, and Cribl keeps only that many, so a longer run would push its own first jobs and everyone else's out of Search history, with their results. Change the margin, or choose **A fixed number** (up to 5,000; a warning shows above Cribl's limit). To allow longer runs, raise Cribl's limit | 90% of Cribl's limit (900); 1,000 when it can't be read | per-app |
@@ -219,7 +219,7 @@ Open **Settings** in the app. Every setting is optional and has a safe default.
 
 ### Easy and Expert mode
 
-New run starts in **Easy** mode. Easy hides the chunk settings: the app counts your data (or samples it over a long range), picks the recommended Balanced chunks, the searches at a time and the usual retries, timeout and stall restart, and says what it chose and why. Choose **Expert** at the top right of New run, **Change the chunks (Expert mode)** in step 2, or **Easy or Expert mode** in Settings to see every setting: Safer, Balanced or Faster, sizing by time or by events per search, the options table, parallel searches, when the run starts, retries, timeouts, limits and extra fields. The choice is saved for you only, and you can switch back at any time; both modes build the same run. A run copied with **Run again**, a template or a schedule keeps its own chunks in Easy mode too, and says so.
+New run starts in **Easy** mode. Easy hides the chunk settings: the app counts your data (or samples it over a long range), picks the recommended Balanced chunks, the searches at a time and the usual retries, timeout and stall restart, and says what it chose and why. Choose **Expert** at the top right of New run, **Change the chunks (Expert mode)** in step 2, or **Easy or Expert mode** in Settings to see every setting: Safer, Balanced or Faster, sizing by time or by events per search, the options table, parallel searches, when the run starts, retries, timeouts, limits and extra fields. Settings holds the mode every New run starts in (Easy unless you change it there), saved for you only; the switch at the top of New run changes that run only (since 1.3.74). Both modes build the same run. A run copied with **Run again**, a template or a schedule keeps its own chunks in Easy mode too, and says so.
 
 **How the app chooses the chunks.** It measures the data first, then takes the tightest of these limits; the step that set the size is marked **Set the size** under **How the app chose this** (Expert mode has the same list under the estimate, in **How the app chose the recommended chunks**):
 
@@ -328,7 +328,9 @@ How many searches a run may run at once is what Cribl Search allows, read when N
 * **The tightest limit wins:** the system's cap, the app's group's Overall limit, and the per-user ad hoc limit (the app's searches run as one user, `chunker`).
 * **Free now** is that limit minus the searches running in Cribl Search (everyone's, from Search history).
 
-Settings' **Parallel searches at a time (maximum)** is an app-wide limit on top (1,000 by default, so it doesn't get in the way). When the app can't read Cribl's limits it allows up to 20, as before.
+Settings' **Parallel searches at a time (maximum)** is an app-wide limit on top (3 by default since 1.3.74, up to 1,000; the default for new runs is 1). When the app can't read Cribl's limits it allows up to 20, as before.
+
+**Always within Cribl's limit (1.3.74).** Whatever a run is set to, the engine never starts more searches at once than Cribl Search allows the app *now* (the tightest of the limits above). New run records the limit it read, so even the first searches keep to it; a run started by a schedule or Billy reads it before its first search. The engine reads it again every 30 minutes, or every 5 while Cribl queues the run's searches, and the run log says when the limit holds the run below its own number (*Cribl Search allows 2 searches at a time now … so the run starts at most 2 at once instead of 5*). Settings shows the limit under the maximum.
 
 The server-side engine reads the workspace's limit on app backend calls (**Settings > Global > App Platform > Leader requests limit**, `apps.appBackendMaxCallbacksPerInstallation`: 100 a minute on the Cribl.Cloud workspace we checked) and uses 45% of it per minute, so a UI kick and the minute's tick together stay under it; it uses 25 when the limit can't be read, and for 10 minutes after a 429 (1.3.59; before, always 25, so a run set to 30 started 7 in its first minute, now about 25 and the rest a minute later). Since 1.3.58 one Search history call checks up to 50 running searches; before, each running search took two or three calls, so a run set to 24 started only about 4 searches every 2 minutes. Starting a search and reading a finished one's results are still a call each, so very short chunks (seconds each) finish at about five a minute whatever the setting; longer chunks fill every slot. Above what dynamic concurrency allows *now* (4 on a 4-CPU Leader until load leaves room to grow), the extra searches wait in Cribl's queue. A chunk's **Duration** is Cribl's own search time.
 
@@ -899,7 +901,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.73 |
+| Version | 1.3.74 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

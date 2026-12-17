@@ -355,7 +355,7 @@ export default function DocsPage() {
           usual safeguards, and shows one line with what it chose (searches, chunk size, events each, at a time, about how long) and
           <em>How the app chose this</em>: each limit it checked, with <em>Set the size</em> on the one that decided. Nothing to set. Choose
           <strong>Expert</strong> at the top right of New run, <em>Change the chunks (Expert mode)</em>, or Settings → <em>Easy or Expert mode</em> to
-          see every setting described below. The choice is saved for you only. A run copied with Run again, a template or a schedule keeps
+          see every setting described below. Settings holds the mode every New run starts in (Easy unless you change it there), saved for you only; the switch at the top of New run changes that run only. A run copied with Run again, a template or a schedule keeps
           its own chunks in Easy mode too. Expert mode shows the same reasons under the estimate, in <em>How the app chose the recommended chunks</em>.
         </p>
         <h3>Recommended chunks</h3>
@@ -506,8 +506,12 @@ export default function DocsPage() {
             the system&apos;s current cap; with dynamic concurrency off, of the Leader&apos;s CPUs. Fractions round up, at least 1.</li>
           <li><strong>The tightest limit wins</strong>, and <strong>free now</strong> is that limit minus everyone&apos;s running searches. While the app&apos;s own sizing searches run, <em>How it runs</em> says
             <em>Evaluating the source</em> and holds the warning (they take slots too), then reads what is free again when they finish.</li>
-          <li>Settings&apos; <em>Parallel searches at a time (maximum)</em> is an app-wide limit on top (1,000 by default). When the app
-            can&apos;t read Cribl&apos;s limits, it allows up to 20, as before.</li>
+          <li>Settings&apos; <em>Parallel searches at a time (maximum)</em> is an app-wide limit on top (3 by default, up to 1,000; new
+            runs start at 1). When the app can&apos;t read Cribl&apos;s limits, it allows up to 20, as before.</li>
+          <li><strong>Always within Cribl&apos;s limit.</strong> Whatever a run is set to, the engine never starts more searches at once
+            than Cribl Search allows the app now. New run records the limit it read, so the first searches keep to it too; a run from a
+            schedule or Billy reads it before its first search. It is read again every 30 minutes (every 5 while Cribl queues the
+            run&apos;s searches), and the run log says when the limit holds the run below its own number.</li>
           <li>The server-side engine reads the workspace&apos;s limit on app backend calls (Settings &gt; Global &gt; App Platform &gt;
             Leader requests limit; 100 a minute on Cribl.Cloud, 50 by default elsewhere) and uses 45% of it each minute, so a UI kick and the
             minute&apos;s tick together stay under it (1.3.59; 25 when it can&apos;t be read, and for 10 minutes after Cribl answers 429).

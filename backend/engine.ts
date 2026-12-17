@@ -124,7 +124,7 @@ export async function onRequest(request: Request, context: Context): Promise<Res
         // Keep room for the Health write at the end of the tick (it counts toward the budget too).
         if (budget.remaining < 6 + HEALTH_WRITE_CALLS) break;
         try {
-          const run = await driveRun(id, { api, store, engine: 'backend', canSpend: (n) => budget.remaining - n >= 4 + HEALTH_WRITE_CALLS });
+          const run = await driveRun(id, { api, store, engine: 'backend', memberIds: [context.appId], canSpend: (n) => budget.remaining - n >= 4 + HEALTH_WRITE_CALLS });
           driven++;
           const why = run && waitingReason(run, Date.now());
           if (why) waiting.set(run.id, { id: run.id, name: run.config.name, why });

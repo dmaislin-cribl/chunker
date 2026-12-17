@@ -1,4 +1,4 @@
-import { CONCURRENCY_LIMIT } from '../../shared/searchCapacity';
+import { CONCURRENCY_LIMIT, capacityText } from '../../shared/searchCapacity';
 import { Alert, Breadcrumb, Breadcrumbs, Button, Checkbox, NumberField, PageHeader, Radio, RadioGroup, RadioTile, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
 import { useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS, type Settings } from '../../shared/types';
@@ -7,10 +7,12 @@ import { useAppState } from '../lib/hooks';
 import HelpTip, { HelpHeading } from '../components/HelpTip';
 import ChangeLog from '../components/ChangeLog';
 import { useMode, type Mode } from '../lib/mode';
+import { useSearchCapacity } from '../lib/useSearchCapacity';
 
 export default function SettingsPage() {
   const { settings, saveSettings, settingsError, backend, recheckBackend } = useAppState();
   const [mode, setMode] = useMode();
+  const capacity = useSearchCapacity();
   const [s, setS] = useState<Settings>(settings);
   const [saving, setSaving] = useState(false);
   useEffect(() => setS(settings), [settings]);
@@ -41,7 +43,7 @@ export default function SettingsPage() {
         {settingsError && <div className="span-12"><Alert appearance="warning" title="Using default settings">{`Saved settings could not be read: ${settingsError}`}</Alert></div>}
 
         <div className="span-12 panel stack-md">
-          <HelpHeading help="Your own choice, saved for you only (not for everyone using the app). New run has the same switch at the top.">Easy or Expert mode</HelpHeading>
+          <HelpHeading help="The mode every New run starts in: Easy unless you change it here. Your own choice, saved for you only (not for everyone using the app). The switch at the top of New run changes one run only.">Easy or Expert mode</HelpHeading>
           <RadioGroup name="mode" aria-label="Mode" layout="horizontal" FORCE__className="tile-grid" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
             <RadioTile value="easy" description="New run measures your data and picks the chunk size, parallel searches and safeguards, then shows what it chose and why. Chunk, retry and limit settings stay hidden." FORCE__className="tile-even">Easy (recommended)</RadioTile>
             <RadioTile value="expert" description="New run shows every chunk setting: Safer, Balanced or Faster, sizing by time or by events per search, parallel searches, when to start, retries, timeouts and limits." FORCE__className="tile-even">Expert</RadioTile>
@@ -71,7 +73,7 @@ export default function SettingsPage() {
           <div className="field-pair">
             <NumberField label="Parallel searches at a time (default)" min={1} max={s.maxConcurrency} value={s.defaultConcurrency} onChange={num('defaultConcurrency', 1, s.maxConcurrency)} />
             <NumberField label="Parallel searches at a time (maximum)" min={1} max={CONCURRENCY_LIMIT} value={s.maxConcurrency} onChange={num('maxConcurrency', 1, CONCURRENCY_LIMIT)}
-              helperText="An app-wide limit for any run. Runs are also held to what Cribl Search allows (Usage Groups and dynamic concurrency), which New run reads and shows; leave this at 1,000 to use all of that." />
+              helperText={`An app-wide limit for any run (3 by default, up to 1,000). Whatever this says, a run never starts more searches at once than Cribl Search allows the app (Usage Groups and dynamic concurrency): New run holds it to that, and the engine reads it again while the run goes.${capacity ? ` ${capacityText(capacity)}` : ''}`} />
             <NumberField label="Automatic retries per chunk" min={0} max={10} value={s.retries} onChange={num('retries', 0, 10)} />
             <NumberField label="Cancel a chunk after (minutes)" min={1} max={1440} value={s.jobTimeoutMinutes} onChange={num('jobTimeoutMinutes', 1, 1440)} />
             <NumberField label="Row limit to watch for" min={0} value={s.defaultRowLimit} onChange={num('defaultRowLimit', 0, 10_000_000)}

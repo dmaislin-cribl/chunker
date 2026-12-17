@@ -13,6 +13,8 @@ export interface EngineDeps {
   checkpoint?: (run: Run) => Promise<void>;
   /** Stop launching new work when the caller's API budget is nearly spent. */
   canSpend?: (calls: number) => boolean;
+  /** The ids the app's searches run as, for the Usage Group limit (default the app's id). */
+  memberIds?: string[];
   /**
    * Takes a named lease (best effort: the KV store has no compare-and-set). Resolves to a release
    * function, or undefined when someone else holds it. Without it (tests, one-off callers) the engine

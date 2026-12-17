@@ -36,7 +36,8 @@ describe('resolveCapacity', () => {
   it('a 32-CPU Leader with dynamic concurrency at 800% can grow to 256', () => {
     const cap = resolveCapacity({ groups: [{ id: 'system', rules: {} }], memberIds: ['chunker'], cpus: 32, limits: { dynamicMaxConcurrentSearches: { enabled: true, max: '800%', dynamicCap: 200 } } })!;
     expect(cap).toMatchObject({ now: 200, ceiling: 256, dynamic: true, cpus: 32 });
-    expect(concurrencyMax(DEFAULT_SETTINGS.maxConcurrency, cap)).toBe(256);
+    expect(concurrencyMax(1000, cap)).toBe(256);
+    expect(concurrencyMax(DEFAULT_SETTINGS.maxConcurrency, cap)).toBe(3); // 1.3.74 default maximum
   });
 
   it('the live org: dynamic cap 4 now, up to 800% of 4 CPUs = 32', () => {
@@ -80,7 +81,7 @@ describe('resolveCapacity', () => {
   });
 
   it('without anything read, the old maximum of 20 applies; Settings can lower it', () => {
-    expect(concurrencyMax(DEFAULT_SETTINGS.maxConcurrency)).toBe(FALLBACK_MAX);
+    expect(concurrencyMax(1000)).toBe(FALLBACK_MAX);
     expect(concurrencyMax(8, { ceiling: 256 })).toBe(8);
   });
 });
@@ -103,8 +104,10 @@ describe('readCapacity against the fake Leader', () => {
 });
 
 describe('the limit of 20 is gone', () => {
-  it('lets a run use up to Settings maximum (1,000 by default)', () => {
-    expect(validateConfig(config({ concurrency: 256 }), DEFAULT_SETTINGS).join(' ')).not.toMatch(/parallel searches/);
-    expect(validateConfig(config({ concurrency: 1001 }), DEFAULT_SETTINGS).join(' ')).toMatch(/between 1 and 1,000/);
+  it('lets a run use up to Settings maximum (3 by default since 1.3.74, up to 1,000)', () => {
+    const wide = { ...DEFAULT_SETTINGS, maxConcurrency: 1000 };
+    expect(validateConfig(config({ concurrency: 256 }), wide).join(' ')).not.toMatch(/parallel searches/);
+    expect(validateConfig(config({ concurrency: 1001 }), wide).join(' ')).toMatch(/between 1 and 1,000/);
+    expect(validateConfig(config({ concurrency: 4 }), DEFAULT_SETTINGS).join(' ')).toMatch(/between 1 and 3/);
   });
 });

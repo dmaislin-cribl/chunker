@@ -34,6 +34,8 @@ export interface DriveOptions {
   engine: EngineKind;
   now?: () => number;
   canSpend?: (calls: number) => boolean;
+  /** The ids the app's searches run as (its app id), for the Usage Group limit. */
+  memberIds?: string[];
 }
 
 export async function driveRun(runId: string, opts: DriveOptions): Promise<Run | undefined> {
@@ -54,6 +56,7 @@ export async function driveRun(runId: string, opts: DriveOptions): Promise<Run |
     now,
     engine: opts.engine,
     canSpend: opts.canSpend,
+    memberIds: opts.memberIds,
     checkpoint: (r) => opts.store.kv.put(`runs/doc/${r.id}`, r),
     markAlertSearches: (ids, at) => markAlertSearches(opts.store.kv, ids, at),
     claimAlert: (rid, key, at, limit) => opts.store.claimAlert(rid, key, at, limit.max, limit.windowMs),

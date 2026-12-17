@@ -29,3 +29,15 @@ describe('table action cells always render', () => {
     expect(checked).toBeGreaterThan(3);
   });
 });
+
+// 1.3.74: Settings holds the default Easy/Expert mode (Easy unless changed there). New run's switch
+// changes that page only, so one Expert visit never makes Expert the default.
+describe('Easy is the default mode', () => {
+  it('starts in Easy and New run never saves the mode', async () => {
+    const mode = (await import('../src/lib/mode.ts?raw')).default as string;
+    const newRun = (await import('../src/pages/NewRunPage.tsx?raw')).default as string;
+    expect(mode).toMatch(/let mode: Mode = 'easy';/);
+    expect(newRun).toMatch(/const \[savedMode\] = useMode\(\);/);
+    expect(newRun).not.toMatch(/const \[mode, setMode\] = useMode\(\)/);
+  });
+});

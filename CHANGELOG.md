@@ -3,6 +3,27 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.74
+
+- **Chunk is the app icon.** The app ships Chunk's Done pose as its logo (`logo.png`), so Cribl's top bar and Apps menu
+  show it instead of the generated tile. This needs `@cribl/apps` 1.4.0, which the app now builds with.
+- **Never more searches than Cribl Search allows.** Whatever a run is set to, the engine now starts at most as many
+  searches at once as Cribl Search allows the app (Usage Groups and dynamic concurrency, read the way New run reads
+  them).
+  - New run records the limit it read, so even a run's first searches keep to it.
+  - A run started by a schedule or Billy reads the limit before its first search.
+  - The engine reads it again every 30 minutes, or every 5 while Cribl queues the run's searches.
+  - The run log says when the limit holds a run below its own number.
+  - Settings shows the current limit under **Parallel searches at a time (maximum)**.
+
+  Before, only New run and the Parallel searches dialog checked it, and only against the most Cribl can grow to.
+- **Gentler defaults.** New runs start with 1 parallel search, at most 3 (Settings can raise it to 1,000), and 3
+  automatic retries per chunk. The cancel time (60 minutes), row limit (50,000), time zone (Local) and Worker Group
+  (`default`) are unchanged.
+- **Easy stays the default.** Settings holds the mode every New run starts in: Easy unless you change it there. The
+  Easy/Expert switch at the top of New run now changes that run only. Before, choosing Expert there once made every
+  later New run open in Expert.
+
 ## 1.3.73
 
 - **A failed export chunk writes only what's missing.** New run has a new field, **Event ID field (to resume a failed

@@ -799,6 +799,8 @@ export interface Run {
   estimate?: { totalSeconds?: number; events?: number; bytes?: number; searchSeconds?: number; searches?: number; streamBytes?: number };
   /** Launch limit lowered after Cribl throttled new searches; raised again as launches succeed. */
   throttle?: { limit: number; at: number };
+  /** 1.3.74: Cribl Search's current limit on the app's searches at once (shared/engine/searchCap.ts), read every few minutes. */
+  searchCap?: { at: number; limit?: number; setBy?: string };
   /** Stream pressure check for runs that send to Stream (shared/streamLoad.ts). */
   stream?: StreamWatch;
   /** Set while some of the run's searches wait in the Cribl Search queue (shared/searchLoad.ts). */
@@ -964,10 +966,11 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   engine: 'auto',
-  defaultConcurrency: 2,
-  // 1.3.57: no app limit by default; New run holds runs to what Cribl Search allows (shared/searchCapacity.ts).
-  maxConcurrency: 1000,
-  retries: 2,
+  // 1.3.74: gentle defaults (1 at a time, at most 3, 3 retries). Runs are also always held to what
+  // Cribl Search allows (shared/searchCapacity.ts, shared/engine/searchCap.ts).
+  defaultConcurrency: 1,
+  maxConcurrency: 3,
+  retries: 3,
   pollIntervalSeconds: 3,
   backendPollSeconds: 10,
   jobTimeoutMinutes: 60,
