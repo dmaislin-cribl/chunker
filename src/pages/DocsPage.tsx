@@ -347,7 +347,9 @@ export default function DocsPage() {
           sampled), the total (rate × range), how much busier the busiest sample was than the average, and how long Cribl took to
           search each second of data. When at least half the samples are empty, the data is sparse (a few bursts), and scaling the
           samples up would say nothing or far too much: the app counts the whole selected range instead, with the first and last
-          event time, and sizes the chunks for the bursts. A note says what it counted. <em>Nothing in the time range matches</em>
+          event time, and sizes the chunks for the bursts. A note says what it counted. On an S3, Azure Blob, Google Cloud Storage or Amazon Security Lake dataset (or a Dataset view over one)
+          the whole range is never counted, since that can take thousands of CPU seconds: the object listing decides. No objects in the range
+          means no events; otherwise six new samples are taken only where the objects are. <em>Nothing in the time range matches</em>
           shows only when the whole range was checked.</li>
         </ul>
         <p>The chunk size is the largest common size (1 minute up to 7 days) that keeps every one of these true:</p>
@@ -479,7 +481,8 @@ export default function DocsPage() {
             above what Cribl allows now, the extra searches wait in Cribl&apos;s queue until the cap grows or others finish.</li>
           <li><strong>A percentage on a Usage Group limit</strong> is a share of that group&apos;s Overall limit when it has a number, else of
             the system&apos;s current cap; with dynamic concurrency off, of the Leader&apos;s CPUs. Fractions round up, at least 1.</li>
-          <li><strong>The tightest limit wins</strong>, and <strong>free now</strong> is that limit minus everyone&apos;s running searches.</li>
+          <li><strong>The tightest limit wins</strong>, and <strong>free now</strong> is that limit minus everyone&apos;s running searches. While the app&apos;s own sizing searches run, <em>How it runs</em> says
+            <em>Evaluating the source</em> and holds the warning (they take slots too), then reads what is free again when they finish.</li>
           <li>Settings&apos; <em>Parallel searches at a time (maximum)</em> is an app-wide limit on top (1,000 by default). When the app
             can&apos;t read Cribl&apos;s limits, it allows up to 20, as before.</li>
           <li>The server-side engine reads the workspace&apos;s limit on app backend calls (Settings &gt; Global &gt; App Platform &gt;

@@ -96,6 +96,14 @@ export function rangeAdvice(inRange: ObjectsExtent, allTime: ObjectsExtent | und
   return { kind: 'narrower', earliest: e, latest: l, first: inRange.first, last: inRange.last, objects: inRange.objects };
 }
 
+/** The part of [earliest, latest) where the objects are: a day before the oldest to an hour after the newest. */
+export function objectsWindow(x: ObjectsExtent, earliest: number, latest: number): { earliest: number; latest: number } | undefined {
+  if (x.first === undefined || x.last === undefined) return undefined;
+  const e = Math.max(earliest, Math.floor(x.first) - DAY);
+  const l = Math.min(latest, Math.ceil(x.last) + HOUR);
+  return l > e ? { earliest: e, latest: l } : undefined;
+}
+
 /** Plain words for the advice; `fmt` writes a time in the run's zone. */
 export function rangeAdviceText(a: RangeAdvice, fmt: (sec: number) => string): { title: string; text: string } {
   const n = a.objects.toLocaleString('en-US');

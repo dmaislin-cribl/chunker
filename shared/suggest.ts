@@ -291,6 +291,24 @@ export function fromFullCount(full: Sample & { first?: number; last?: number }, 
   return { ...est, coverage: 1, peak: est.events > 0 && filled !== undefined ? Math.max(1, rangeSeconds / filled) : est.peak };
 }
 
+/**
+ * Samples taken only where a bucket's objects are (1.3.70), scaled to the whole range: the events are
+ * the window's, the average rate is over the range, and the peak says the data fills only the window.
+ */
+export function fromWindowSamples(samples: Sample[], windowSeconds: number, rangeSeconds: number): Estimate | undefined {
+  const w = estimateFromSamples(samples, windowSeconds);
+  if (!w || !(rangeSeconds > 0)) return undefined;
+  const rate = w.events / rangeSeconds;
+  const sampled = samples.reduce((a, x) => a + (x.seconds > 0 ? x.seconds : 0), 0);
+  return { ...w, rate, peak: w.events > 0 ? Math.max(1, w.peak * (rangeSeconds / Math.max(1, windowSeconds))) : 1, coverage: Math.min(1, sampled / rangeSeconds) };
+}
+
+/** Said when the bucket has no objects in the range, so nothing was counted. */
+export const NO_OBJECTS_NOTE = 'The bucket has no stored objects in this time range, so the run would find no events. Nothing was counted.';
+
+/** Said when the samples were re-taken where the bucket's objects are. */
+export const objectsWindowNote = (events: number, from: string, to: string) => `Most sampled windows were empty, so the app sampled again only where the bucket has objects (${from} to ${to}) instead of counting the whole range: about ${events.toLocaleString('en-US')} events. Chunks are sized for that.`;
+
 /** Samples look sparse (1.3.62): at least half came back empty, so scaling them up is a guess. */
 export const looksSparse = (samples: Sample[]) => samples.length > 0 && samples.filter((x) => !(x.events > 0)).length * 2 >= samples.length;
 

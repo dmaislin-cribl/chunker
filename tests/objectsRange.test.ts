@@ -41,3 +41,25 @@ describe('objects range', () => {
     expect(rangeAdvice({ objects: 9, first: apr13, last: dec17 }, undefined, apr13 - 2 * 3600, dec17 + 3600, dec17 + 3600)).toBeUndefined();
   });
 });
+
+import { objectsWindow } from '../shared/objectsRange';
+import { fromWindowSamples, NO_OBJECTS_NOTE } from '../shared/suggest';
+
+describe('sizing a sparse range from where the bucket objects are (1.3.70)', () => {
+  const D = 86_400;
+  it('objectsWindow pads a day before and an hour after, inside the range', () => {
+    expect(objectsWindow({ objects: 5, first: 100 * D, last: 200 * D }, 0, 400 * D)).toEqual({ earliest: 99 * D, latest: 200 * D + 3600 });
+    expect(objectsWindow({ objects: 5, first: 100 * D, last: 200 * D }, 150 * D, 160 * D)).toEqual({ earliest: 150 * D, latest: 160 * D });
+    expect(objectsWindow({ objects: 0 }, 0, D)).toBeUndefined();
+  });
+  it('fromWindowSamples keeps the window total and spreads the rate over the range', () => {
+    const e = fromWindowSamples([{ seconds: 600, events: 600 }, { seconds: 600, events: 600 }], 100 * D, 730 * D)!;
+    expect(e.events).toBe(100 * D);
+    expect(e.rate).toBeCloseTo((100 * D) / (730 * D));
+    expect(e.peak).toBeCloseTo(7.3);
+    expect(e.coverage).toBeCloseTo(1200 / (730 * D));
+  });
+  it('says nothing was counted when the bucket is empty', () => {
+    expect(NO_OBJECTS_NOTE).toMatch(/no stored objects.*Nothing was counted/);
+  });
+});

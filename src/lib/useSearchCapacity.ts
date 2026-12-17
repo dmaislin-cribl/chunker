@@ -8,7 +8,8 @@ const REFRESH_MS = 30_000;
 /** The ids the app's searches run as. */
 export const appMemberIds = (): string[] => [window.CRIBL_APP_ID ?? 'chunker'];
 
-export function useSearchCapacity(enabled = true): SearchCapacity | null | undefined {
+/** `nonce`: read again whenever it changes (New run bumps it when its own sizing searches finish). */
+export function useSearchCapacity(enabled = true, nonce = 0): SearchCapacity | null | undefined {
   const [cap, setCap] = useState<SearchCapacity | null>();
   useEffect(() => {
     if (!enabled) return;
@@ -17,6 +18,6 @@ export function useSearchCapacity(enabled = true): SearchCapacity | null | undef
     void read();
     const t = setInterval(read, REFRESH_MS);
     return () => { live = false; clearInterval(t); };
-  }, [enabled]);
+  }, [enabled, nonce]);
   return cap;
 }

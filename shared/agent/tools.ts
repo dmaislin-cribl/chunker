@@ -44,7 +44,10 @@ import {
   FULL_COUNT_MAX_SECONDS,
   estimateFromSamples,
   fromFullCount,
+  fromWindowSamples,
   looksSparse,
+  NO_OBJECTS_NOTE,
+  objectsWindowNote,
   sparseNote,
   unevenNote,
   observedRate,
@@ -55,6 +58,9 @@ import {
   type Sample,
 } from '../suggest.js';
 import { retrySafe, rowLimitApplies } from '../limits.js';
+import { objectsQuery, parseObjects } from '../objects.js';
+import { bucketCheckable, extentOf, objectsWindow } from '../objectsRange.js';
+import { datasetsInQuery as bucketDatasets } from '../query.js';
 import { datasetKind } from '../datasetKinds.js';
 import { httpDatasetCheck, httpDatasets } from './httpCheck.js';
 import { engineSizingGuide, recommendEngineSize } from '../engineSizing.js';
@@ -348,6 +354,26 @@ async function measure(ctx: ToolContext, query: string, earliest: number, latest
   };
 }
 
+/** Sparse samples on S3, Azure Blob, GCS or Security Lake (1.3.70): size from the object listing. */
+async function bucketEstimate(ctx: ToolContext, query: string, earliest: number, latest: number, count: number): Promise<{ est?: Estimate; note?: string } | undefined> {
+  const ids = bucketDatasets(query).filter((d) => !d.includes('*'));
+  if (!ids.length) return undefined;
+  const ds = await ctx.api.searchDatasets();
+  if (!bucketCheckable(ids.map((id) => ds.find((d) => d.id === id)?.type))) return undefined;
+  const listed = parseObjects((await ctx.api.runAndWait(objectsQuery(ids), earliest, latest, 100, ctx.where === 'backend' ? 120_000 : 300_000)).rows, ids);
+  const x = extentOf(listed);
+  if (!x.objects) return { est: { rate: 0, events: 0, bytes: 0, peak: 1, coverage: 1 }, note: `${NO_OBJECTS_NOTE} Ask whether to move the range to where the bucket's objects are (New run offers it with Use this time range).` };
+  const w = objectsWindow(x, earliest, latest);
+  if (!w) return undefined;
+  const again: Sample[] = [];
+  for (const s of sampleWindows(w.earliest, w.latest, count)) {
+    try { again.push(await measure(ctx, query, s.earliest, s.latest)); } catch { /* left out */ }
+  }
+  const e = again.length ? fromWindowSamples(again, w.latest - w.earliest, latest - earliest) : undefined;
+  const iso = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ');
+  return e ? { est: e, note: `${objectsWindowNote(e.events, iso(w.earliest), iso(w.latest))} Times UTC.` } : undefined;
+}
+
 async function estimateRange(ctx: ToolContext, query: string, earliest: number, latest: number): Promise<{ est?: Estimate; note?: string }> {
   const range = latest - earliest;
   const sampled = range > FULL_COUNT_MAX_SECONDS;
@@ -363,8 +389,12 @@ async function estimateRange(ctx: ToolContext, query: string, earliest: number, 
   }
   const est = samples.length ? estimateFromSamples(samples, range) : undefined;
   if (!est) return { note: `Could not count events (${errors[0] ?? 'no result'}); sized from the time range only.` };
-  // Sparse samples (all or most empty, 1.3.62): count the whole range instead of scaling them up.
+  // Sparse samples (all or most empty, 1.3.62): count the whole range instead of scaling them up. On a
+  // bucket the object listing decides instead (1.3.70): a whole-range count there can take thousands of
+  // CPU seconds.
   if (sampled && looksSparse(samples)) {
+    const b = await bucketEstimate(ctx, query, earliest, latest, windows.length).catch(() => undefined);
+    if (b) return b;
     try {
       const full = fromFullCount(await measure(ctx, query, earliest, latest, { timeoutMs: ctx.where === 'backend' ? 120_000 : 300_000, span: true }), range);
       if (full) return { est: full, note: full.events === 0 ? 'Counted over the whole range: no events match.' : est.events > 0 ? unevenNote(full.events, est.events) : sparseNote(full.events) };

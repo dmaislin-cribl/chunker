@@ -3,6 +3,18 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.70
+
+- **No whole-range count on buckets.** When the six sampled windows of a long range come back mostly empty, the app
+  used to count the whole range. On a Dataset view with `mv-expand` over S3, two years took 8,000 CPU seconds and still
+  failed. On S3, Azure Blob, Google Cloud Storage and Amazon Security Lake datasets (and views over them) it now uses
+  the object listing it already runs: no objects in the range means no events, with nothing counted; otherwise six new
+  samples are taken only where the objects are. Live on CloudTrail_Expanded over 2024-12-17 to 2026-12-17: six samples
+  in 46 seconds, all with events. Billy's plan_run sizes the same way. Cribl Lake and other sources still get the whole-range count.
+- **Evaluating the source.** While the app's own sizing searches run (the event count, the object listing),
+  **How it runs** (and Easy's chunk summary) says so. The *more than are free* warning waits, because those searches
+  take slots themselves. When they finish, the searches free are read again and everything updates by itself.
+
 ## 1.3.69
 
 - **New Lake datasets are JSON by default.** Wherever the app creates a Lake dataset (Export to a Lake dataset, a Lake

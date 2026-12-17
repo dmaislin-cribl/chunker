@@ -38,7 +38,7 @@ import { chunkLabel, countChunks, planChunks, toSeconds, type ChunkUnit } from '
 import { chunkLimit, TOO_MANY_CHUNKS } from '../../shared/chunkLimit';
 import { writeClipboard } from '../lib/clipboard';
 import { CUSTOM_URL_GROUP, checkQuery, fillTimeTokens, hasTimeTokens, httpTimeAdvice, HTTP_DATASET_TYPE, previewQuery, trimTrailingPipe, validateExportTarget, validateSendTarget, withDatasets, datasetsInQuery } from '../../shared/query';
-import { DEFAULT_WRITE_FACTOR, FULL_COUNT_MAX_SECONDS, chunkOptions, chunkPresets, estimateFromSamples, fmtBytes, looksSparse, sizeForEvents, fmtEstimate, sampleWindows, sizeAdjective, stepChunkSize, suggestChunking, type Estimate, type PresetId, type Sample, type SuggestInput } from '../../shared/suggest';
+import { DEFAULT_WRITE_FACTOR, FULL_COUNT_MAX_SECONDS, chunkOptions, chunkPresets, estimateFromSamples, fmtBytes, fromWindowSamples, looksSparse, NO_OBJECTS_NOTE, objectsWindowNote, sizeForEvents, fmtEstimate, sampleWindows, sizeAdjective, stepChunkSize, suggestChunking, type Estimate, type PresetId, type Sample, type SuggestInput } from '../../shared/suggest';
 import { measureWindow, recheckSparse } from '../lib/measure';
 import StreamChangesList from '../components/newrun/StreamChangesList';
 import StreamSteps from '../components/StreamSteps';
@@ -74,7 +74,7 @@ import { approvalReasons, costPreview, fmtHours, fmtTB, streamCopies } from '../
 import { findOverlaps, splitIntoParts } from '../../shared/runs';
 import { deliveryTarget } from '../../shared/store';
 import { describeObjects, objectsQuery, parseObjects, type ObjectsSummary } from '../../shared/objects';
-import { bucketCheckable, extentOf, objectsExtentQuery, parseExtent, rangeAdvice, rangeAdviceText, type ObjectsExtent } from '../../shared/objectsRange';
+import { bucketCheckable, extentOf, objectsExtentQuery, objectsWindow, parseExtent, rangeAdvice, rangeAdviceText, type ObjectsExtent } from '../../shared/objectsRange';
 import type { RunSummary } from '../../shared/types';
 import type { Schedule } from '../../shared/schedules';
 import { DEFAULT_TAG_FIELD, suggestTags } from '../../shared/tags';
@@ -443,7 +443,9 @@ export default function NewRunPage() {
   // The row limit follows the results limit chunks really run under, until you set it yourself.
   // Concurrent-search limit from the Usage Group, when it is a plain count (shared/stagger.ts).
   // What Cribl Search allows (Usage Groups, dynamic concurrency, CPUs) and what is free now.
-  const capacity = useSearchCapacity();
+  // Read again when the app's own sizing searches finish (1.3.70): while they run they take slots.
+  const [capNonce, setCapNonce] = useState(0);
+  const capacity = useSearchCapacity(true, capNonce);
   const searchCap = useMemo(() => capacity?.now ?? (usageGroups ? capacityOf(usageGroups, appMemberIds()) : undefined), [capacity, usageGroups]);
   const concurrencyCeiling = concurrencyMax(settings.maxConcurrency, capacity ?? undefined);
   const usageLimit = usageGroups ? effectiveResultsLimit(usageGroups, groupFor(usageGroups, appMemberIds())).effective : undefined;
@@ -860,6 +862,15 @@ export default function NewRunPage() {
       (x) => fromInputValue(`${toInputValue(x, tz).slice(0, 10)}T00:00`, tz) ?? Math.floor(x / 86_400) * 86_400, SETTLE_SECONDS)
     : undefined;
   const bucketChecking = !!bucketKey && bucketAll?.key === bucketKey && bucketAll.running;
+  // The app's own searches that size the run: the estimate (samples or a count), the object listing and
+  // the all-time listing. How it runs says so while they run, and reads the free searches again after.
+  const listingRunning = !!storage && !storage.s && !storage.error && storage.key === `${query}|${earliest}|${latest}`;
+  const evaluating = !!(suggesting || listingRunning || bucketChecking);
+  const wasEvaluating = useRef(false);
+  useEffect(() => {
+    if (wasEvaluating.current && !evaluating) setCapNonce((x) => x + 1);
+    wasEvaluating.current = evaluating;
+  }, [evaluating]);
 
   async function recommend() {
     if (earliest === undefined || latest === undefined || latest <= earliest) return;
@@ -875,12 +886,14 @@ export default function NewRunPage() {
     const sampled = range > FULL_COUNT_MAX_SECONDS;
     // Storage objects (Lake, S3 and other object stores): a listing, no data read, so run it alongside.
     const dsIds = splunkCfg || vendorOn ? [] : datasetsInQuery(query).filter((d) => !d.includes('*'));
+    // The listing is kept as a promise: sparse samples on a bucket use it instead of counting the whole range.
+    let listing: Promise<ObjectsSummary | undefined> = Promise.resolve(undefined);
     if (dsIds.length) {
       setStorage({ key });
-      api
+      listing = api
         .runAndWait(objectsQuery(dsIds), earliest, latest, 100, 300_000) // a bucket of a million objects takes about two minutes to list
-        .then((r) => my === sizeGen.current && setStorage({ key, s: parseObjects(r.rows, dsIds) }))
-        .catch((e: unknown) => my === sizeGen.current && setStorage({ key, error: e instanceof Error ? e.message : String(e) }));
+        .then((r) => { const s = parseObjects(r.rows, dsIds); if (my === sizeGen.current) setStorage({ key, s }); return s; })
+        .catch((e: unknown) => { if (my === sizeGen.current) setStorage({ key, error: e instanceof Error ? e.message : String(e) }); return undefined; });
     } else setStorage(undefined);
     try {
       const windows = sampled ? sampleWindows(earliest, latest) : [{ earliest, latest }];
@@ -906,7 +919,38 @@ export default function NewRunPage() {
       // there is anything; if that fails too, the estimate is dropped (sized by time), never "no events".
       let emptyNote: string | undefined;
       // Sparse samples (all or most empty): count the whole selected range instead (1.3.62).
-      if (sampled && est && looksSparse(samples) && !splunkCfg) {
+      // On a bucket (S3, Azure Blob, GCS, Security Lake; 1.3.70) the object listing says where the data
+      // can be, so the whole range is never counted: a count over months of a Dataset view with mv-expand
+      // can take thousands of CPU seconds and still fail. No objects: nothing to count. Objects in part
+      // of the range: six samples again, only there.
+      let bucketDone = false;
+      if (sampled && est && looksSparse(samples) && !splunkCfg && bucketOk) {
+        const listed = await listing;
+        if (my !== sizeGen.current) return;
+        const x = listed ? extentOf(listed) : undefined;
+        const w = x ? objectsWindow(x, earliest, latest) : undefined;
+        if (x && !x.objects) {
+          est = { ...est, events: 0, rate: 0, bytes: 0, peak: 1, coverage: 1 };
+          emptyNote = NO_OBJECTS_NOTE;
+          bucketDone = true;
+        } else if (w) {
+          const again: Sample[] = [];
+          const q2 = sampleWindows(w.earliest, w.latest);
+          await Promise.all(Array.from({ length: 3 }, async () => {
+            for (let s2 = q2.shift(); s2; s2 = q2.shift()) {
+              try { again.push(await measure(s2.earliest, s2.latest, my)); } catch { /* a failed sample is left out */ }
+            }
+          }));
+          if (my !== sizeGen.current) return;
+          const e2 = again.length >= 2 ? fromWindowSamples(again, w.latest - w.earliest, range) : undefined;
+          if (e2) {
+            est = e2;
+            emptyNote = objectsWindowNote(e2.events, fmtTime(w.earliest, tz).slice(0, 16), fmtTime(w.latest, tz).slice(0, 16));
+            bucketDone = true;
+          }
+        }
+      }
+      if (sampled && est && looksSparse(samples) && !splunkCfg && !bucketDone) {
         const r = await recheckSparse(api, query, earliest, latest, est, () => my === sizeGen.current);
         if (my !== sizeGen.current) return;
         est = r.est;
@@ -1640,8 +1684,10 @@ export default function NewRunPage() {
               max={concurrencyCeiling}
               value={concurrency}
               onChange={(v) => { const n = Number.isFinite(v) ? Math.min(concurrencyCeiling, v) : 1; if (n !== concurrency) manualSize(); setConcurrency(n); }}
-              appearance={capacity && overCapacityText(concurrency, capacity) ? 'warning' : 'default'}
-              helperText={capacity
+              appearance={capacity && !evaluating && overCapacityText(concurrency, capacity) ? 'warning' : 'default'}
+              helperText={capacity && evaluating
+                ? `Up to ${fmtNum(concurrencyCeiling)}. Cribl Search allows ${fmtNum(capacity.now)} at a time now. The app's own sizing searches are running, so the searches free for the run are counted again when they finish.`
+                : capacity
                 ? `Up to ${fmtNum(concurrencyCeiling)}. ${capacityText(capacity)}${overCapacityText(concurrency, capacity) ? ` ${overCapacityText(concurrency, capacity)}` : ''}`
                 : searchCap !== undefined && concurrency > searchCap
                   ? `Your Usage Group allows ${searchCap} searches at a time, so Cribl queues or refuses the rest and the run slows down to match. ${searchCap} or fewer is better.`
@@ -2106,10 +2152,13 @@ export default function NewRunPage() {
   const howItRuns = collecting
     ? `${fmtNum(n)} Collector ${n === 1 ? 'run' : 'runs'} in Worker Group ${collect.group}, ${concurrency} at a time. A Collector run that fails having sent nothing runs again (up to ${retries} ${retries === 1 ? 'time' : 'times'}); one that sent part of its window is left for you to check and Retry, so nothing is sent twice.`
     : `${fmtNum(n)} ${n === 1 ? 'search' : 'searches'} run on Cribl, ${concurrency} at a time${tune ? ' (tuned to throughput, starting at ' + flowStartLimit(concurrency) + ')' : ''}. Failed chunks retry ${retries} ${retries === 1 ? 'time' : 'times'}${stallMin > 0 ? `, a chunk with no progress for ${stallMin} minutes restarts` : ''}, and you can pause, resume or resize the run while it goes.`;
+  const evalParts = [suggesting ? 'the event count' : '', listingRunning ? 'the object listing' : '', bucketChecking ? 'the search for where the bucket\'s objects are' : ''].filter(Boolean);
+  const evaluatingText = `Evaluating the source: ${evalParts.length > 1 ? `${evalParts.slice(0, -1).join(', ')} and ${evalParts[evalParts.length - 1]}` : evalParts[0] ?? 'its searches'} ${evalParts.length === 1 ? 'is' : 'are'} still running as Cribl searches. The number of searches, the chunks and the searches free update here by themselves when they finish.`;
   const runIntro = (
     <div className="stack-sm">
       <HelpHeading help="Parallel searches at a time, when the run starts, and the safeguards that keep it moving.">How it runs</HelpHeading>
       <Text variant="body-sm-normal" color="subtle">{howItRuns}</Text>
+      {evaluating && <Text variant="body-sm-normal">{evaluatingText}</Text>}
     </div>
   );
   // Easy mode's whole Chunks step: what was chosen and why, and a way into Expert mode.
@@ -2117,7 +2166,7 @@ export default function NewRunPage() {
     <EasyChunks
       explanation={query.trim() || splunkPaged ? explanation : { ...explanation, headline: 'Enter a query in step 1, and the app sizes the chunks from your data.' }}
       measuring={suggesting}
-      howItRuns={howItRuns}
+      howItRuns={evaluating ? `${howItRuns} ${evaluatingText}` : howItRuns}
       kept={!autoSize ? `Keeps the chunks you copied: ${fmtNum(n)} ${n === 1 ? 'chunk' : 'chunks'} of ${config.chunkLabel}, ${concurrency} at a time. Expert mode can change them or turn Recommended chunks back on.` : undefined}
       onExpert={() => setMode('expert')}
     />
