@@ -214,7 +214,7 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
     { id: 'ops_slack', type: 'slack' },
   ];
   // Search capacity: a 32-CPU Leader with dynamic concurrency at 800% (up to 256), now at 48.
-  cribl.searchLimits = { maxConcurrentSearches: '50%', dynamicMaxConcurrentSearches: { enabled: true, min: '2', max: '800%', initial: '100%', dynamicCap: 48 } };
+  cribl.searchLimits = { maxConcurrentSearches: '50%', searchHistoryMaxJobs: 1000, searchHistoryTTL: '7d', dynamicMaxConcurrentSearches: { enabled: true, min: '2', max: '800%', initial: '100%', dynamicCap: 48 } };
   cribl.leaderCpus = 32;
   cribl.usageGroups = [{ id: 'system', rules: {} }, { id: 'default', rules: {} }];
   cribl.otherJobs = [

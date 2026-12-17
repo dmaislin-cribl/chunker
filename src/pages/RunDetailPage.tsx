@@ -1,4 +1,5 @@
 import { confirmText } from '../../shared/alertConfirm';
+import { maxChunksOf } from '../../shared/chunkLimit';
 import { waitProgress } from '../../shared/progress';
 import { waitingToStart } from '../../shared/stagger';
 import {
@@ -497,7 +498,7 @@ export default function RunDetailPage() {
         run={run}
         isOpen={resizeOpen}
         onClose={() => setResizeOpen(false)}
-        maxChunks={settings.maxChunks}
+        maxChunks={maxChunksOf(settings)}
         maxConcurrency={concurrencyMax(settings.maxConcurrency, capacity ?? undefined)}
         onApply={(c) => act('Change chunk size', () => sendCommand(run, 'resize', c), c.chunkSeconds ? 'Chunk size changed for the chunks that had not started.' : 'Changed.')}
       />

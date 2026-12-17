@@ -13,6 +13,7 @@
 // The catalog is published in MCP tool shape (name, description, inputSchema, annotations).
 
 import { collectText } from '../collect.js';
+import { chunkLimit, maxChunksOf, TOO_MANY_CHUNKS } from '../chunkLimit.js';
 import { fitText, fmtRate, ingestOf, sizeText, streamFit } from '../streamLoad.js';
 import { loadText } from '../searchLoad.js';
 import { arrivalApplies, arrivalDelayText, arrivalWaitSeconds, stagedLakeOutputs } from '../arrival.js';
@@ -468,7 +469,8 @@ async function planRun(ctx: ToolContext, args: Json): Promise<Plan | ToolOutcome
         earliest,
         latest,
         rowLimit: spec.rowLimit ?? settings.defaultRowLimit,
-        maxChunks: settings.maxChunks,
+        maxChunks: maxChunksOf(settings),
+        maxChunksWhy: chunkLimit(settings).why,
         maxConcurrency: settings.maxConcurrency,
         estimatedEvents: est?.events,
         rowBound: rowLimitApplies({ delivery: exportKind ? 'export' : delivery === 'direct' || delivery === 'lake' ? delivery : 'search', export: exportKind ? { kind: exportKind, datasetId: '', tag: false, tee: spec.tee ?? true } : undefined }),
@@ -547,7 +549,7 @@ async function assessPlan(
     errors.push(...validateConfig(config, settings));
     if (config.delivery !== 'collect') for (const i of checkQuery(config.query, config.delivery)) if (i.level !== 'error') warnings.push(i.message);
     chunks = countChunks(config.earliest, config.latest, config.chunkSeconds);
-    if (chunks > settings.maxChunks) parts = splitIntoParts(config, settings.maxChunks);
+    if (chunks > maxChunksOf(settings)) parts = splitIntoParts(config, maxChunksOf(settings));
     secrets = scanConfig(config).map((f) => ({ where: f.where, kind: f.kind, sample: f.sample }));
     const summaries = await ctx.store.summaries();
     overlaps = findOverlaps(config, summaries, deliveryTarget(config));
@@ -621,7 +623,7 @@ const floorHour = (sec: number) => sec - (sec % 3600);
 
 /** Starts a planned run (start_run, start_from_template) after the same checks and confirmation. */
 async function startPlanned(ctx: ToolContext, args: Json, confirm: boolean | undefined, p: Plan, again: Json): Promise<ToolOutcome> {
-  const blocking = args.splitParts ? p.errors.filter((e) => !/chunks\. The limit is/.test(e)) : p.errors;
+  const blocking = args.splitParts ? p.errors.filter((e) => !TOO_MANY_CHUNKS.test(e)) : p.errors;
   if (blocking.length || !p.config) return fail('The run cannot start yet.', { errors: blocking.length ? blocking : ['Could not build the run.'] });
   if (p.parts && !args.splitParts) return fail(`This needs ${p.chunks.toLocaleString()} chunks, more than one run allows. Use a larger chunk, a shorter range, or splitParts: true to start ${p.parts.length} runs back to back.`);
   if (p.overlaps.length && !args.acknowledgeOverlap)
@@ -817,6 +819,7 @@ const SETTINGS_RANGES: Partial<Record<keyof Settings, [number, number]>> = {
   jobTimeoutMinutes: [1, 1440],
   defaultRowLimit: [0, 10_000_000],
   maxChunks: [1, 5000],
+  historyMarginPct: [0, 90],
   keepRuns: [1, 10_000],
   cacheRetentionDays: [1, 365],
   backendPollSeconds: [5, 50],
@@ -934,7 +937,7 @@ export const AGENT_TOOLS: AgentTool[] = [
           ctx.where === 'browser'
             ? 'plan_run first (errors, estimate, recommended chunk size, approval needs, overlaps), show the plan, then start_run with plan_run\'s startRunArgs (its planId). Every change is shown to the user as an approval card and runs only if they approve; the tool result says what happened.'
             : 'plan_run first (errors, estimate, recommended chunk size, approval needs, overlaps), show the plan, then start_run with plan_run\'s startRunArgs. Every change returns needs_confirmation first; repeat the call with confirm: true only after the user agrees.',
-        limits: { maxChunksPerRun: s.maxChunks, maxConcurrency: s.maxConcurrency, approvalAboveTB: s.approvalBytes / 1e12 || 'off', approvalAboveSearchHours: s.approvalSearchHours || 'off' },
+        limits: { maxChunksPerRun: maxChunksOf(s), maxChunksWhy: chunkLimit(s).why, maxConcurrency: s.maxConcurrency, approvalAboveTB: s.approvalBytes / 1e12 || 'off', approvalAboveSearchHours: s.approvalSearchHours || 'off' },
         startingManyRuns: 'Several runs at once (split parts, or a batch the user asks for) can overload Cribl Search. plan_run\'s startAdvice compares the searches they would run at once with the Usage Group\'s concurrent-search limit and recommends a startMode: sequential (back to back, cascade), staggered (starts staggerMinutes apart) or parallel (all at once, when it fits). For a batch of separate runs use startAfterRunId to cascade or startDelayMinutes to stagger. For schedules due at the same time, set jitterMinutes. The engine also slows down on its own when Cribl throttles, tunes parallel searches at a time to throughput (tuneConcurrency, default on), starts chunks launchGapSeconds apart, and restarts chunks whose search makes no progress for stallMinutes. Exports always go through the Search coordinator; for the fastest bulk move suggest Direct to Stream (send runs on the executors) unless the query sorts, summarizes, joins or limits first.',
         notAvailableToAI: 'Deleting runs, datasets, caches or schedules, changing Usage Group results limits, and moving runs between engines. Point the user to Runs, Datasets, Schedules or New run → Results limit in the app.',
         tools: AGENT_TOOLS.map((t) => `${t.name}${t.readOnly ? '' : ' (asks to confirm)'}: ${t.title}`),
@@ -1402,7 +1405,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'update_settings',
     title: 'Change app settings',
-    description: `Change defaults and limits. Allowed: ${[...Object.keys(SETTINGS_RANGES), ...SETTINGS_TEXT].join(', ')}. approvalBytes is in bytes (1e12 = 1 TB). Asks to confirm first.`,
+    description: `Change defaults, limits. Allowed: ${[...Object.keys(SETTINGS_RANGES), ...SETTINGS_TEXT].join(', ')}. approvalBytes in bytes (1e12 = 1 TB). Confirms first.`,
     readOnly: false,
     inputSchema: { type: 'object', required: ['changes'], properties: { changes: { type: 'object', description: 'Only the settings that change, e.g. {"defaultConcurrency": 4}.' } } },
     async run(ctx, args, { confirm }) {

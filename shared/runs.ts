@@ -1,4 +1,5 @@
 import { CONCURRENCY_LIMIT } from './searchCapacity.js';
+import { chunkLimitText, maxChunksOf } from './chunkLimit.js';
 import { validateCollect, validateCollectTarget } from './collect.js';
 import { linkRuns, type StartMode } from './stagger.js';
 import { asHistoryRun, historyChunks, validateHistory } from './historySource.js';
@@ -64,8 +65,8 @@ export function validateSetup(config: RunConfig, settings: Settings): SetupIssue
   if (!(config.latest > config.earliest)) errors.push('The end time must be after the start time.');
   if (!(config.chunkSeconds > 0)) errors.push('The chunk size must be greater than zero.');
   const n = countChunks(config.earliest, config.latest, config.chunkSeconds);
-  if (n > settings.maxChunks) {
-    errors.push(`This would create ${n.toLocaleString()} chunks. The limit is ${settings.maxChunks.toLocaleString()}. Use a larger chunk size or a shorter time range.`);
+  if (n > maxChunksOf(settings)) {
+    errors.push(`This would create ${n.toLocaleString()} chunks, more than the ${chunkLimitText(settings)}. Use a larger chunk size or a shorter time range, or split it into several runs.`);
   }
   step = 1;
   if (!(config.concurrency >= 1 && config.concurrency <= Math.min(settings.maxConcurrency, CONCURRENCY_LIMIT))) {

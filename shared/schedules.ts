@@ -14,6 +14,7 @@
 //                               the tick lists these keys (one call) to find what's due.
 
 import { countChunks } from './chunking.js';
+import { chunkLimitText, maxChunksOf } from './chunkLimit.js';
 import { createRun, validateConfig } from './runs.js';
 import { jitterOffsetMs, MAX_STAGGER_MINUTES } from './stagger.js';
 import type { Run, RunConfig, Settings } from './types.js';
@@ -131,7 +132,7 @@ export function validateSchedule(s: Schedule, settings: Settings, now = Date.now
   }
   if (s.mode === 'repeat' && s.every) {
     const n = countChunks(0, periodSeconds(s), s.config.chunkSeconds);
-    if (n > settings.maxChunks) errors.push(`Each run would have ${n.toLocaleString()} chunks; the limit is ${settings.maxChunks.toLocaleString()}. Use a larger chunk size or repeat more often.`);
+    if (n > maxChunksOf(settings)) errors.push(`Each run would have ${n.toLocaleString()} chunks, more than the ${chunkLimitText(settings)}. Use a larger chunk size or repeat more often.`);
   }
   return errors;
 }

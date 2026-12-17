@@ -46,7 +46,7 @@ describe('schedule windows', () => {
 
   it('blocks schedules whose runs would be too big or that start in the past', () => {
     expect(validateSchedule(schedule(), DEFAULT_SETTINGS, T0)).toEqual([]);
-    expect(validateSchedule(schedule({ config: config({ chunkSeconds: 1 }) }), DEFAULT_SETTINGS, T0).join(' ')).toMatch(/chunks; the limit/);
+    expect(validateSchedule(schedule({ config: config({ chunkSeconds: 1 }) }), DEFAULT_SETTINGS, T0).join(' ')).toMatch(/allowed per run/);
     expect(validateSchedule(schedule({ mode: 'once', startAt: T0 - 3600 }), DEFAULT_SETTINGS, T0).join(' ')).toMatch(/in the past/);
   });
 });

@@ -34,6 +34,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { HISTORY_LIMITS_TEXT, asHistoryRun, historyChunks, historySummary } from '../../shared/historySource';
 import { PROVISIONING_TEXT, ProvisioningError, type LakeDataset, type LakehouseEngine, type Provisioning, type SearchDataset, type WorkerGroup } from '../../shared/api';
 import { chunkLabel, countChunks, planChunks, toSeconds, type ChunkUnit } from '../../shared/chunking';
+import { chunkLimit, TOO_MANY_CHUNKS } from '../../shared/chunkLimit';
 import { CUSTOM_URL_GROUP, checkQuery, fillTimeTokens, hasTimeTokens, httpTimeAdvice, HTTP_DATASET_TYPE, previewQuery, trimTrailingPipe, validateExportTarget, validateSendTarget, withDatasets, datasetsInQuery } from '../../shared/query';
 import { DEFAULT_WRITE_FACTOR, FULL_COUNT_MAX_SECONDS, chunkOptions, chunkPresets, estimateFromSamples, fmtBytes, looksSparse, sizeForEvents, fmtEstimate, sampleWindows, sizeAdjective, stepChunkSize, suggestChunking, type Estimate, type PresetId, type Sample, type SuggestInput } from '../../shared/suggest';
 import { measureWindow, recheckSparse } from '../lib/measure';
@@ -678,15 +679,18 @@ export default function NewRunPage() {
   if (overlaps.length && !ackOverlap) setupIssues.push({ step: 2, message: 'Earlier runs delivered this time range to the same destination. To deliver it again, tick "Deliver them anyway" in that warning.' });
   const errors = setupIssues.map((i) => i.message);
   const n = hist ? historyChunks(hist).length : earliest !== undefined && latest !== undefined ? countChunks(earliest, latest, chunkSeconds) : 0;
-  const parts = n > settings.maxChunks ? splitIntoParts(config, settings.maxChunks) : undefined;
+  // The most chunks a run may have: 10% under Cribl Search's Search history job limit by default (1.3.67).
+  const limit = chunkLimit(settings);
+  const maxChunks = limit.max;
+  const parts = n > maxChunks ? splitIntoParts(config, maxChunks) : undefined;
   const plan = useMemo(
-    () => (hist ? historyChunks(hist).slice(0, settings.maxChunks) : n > 0 && n <= settings.maxChunks ? planChunks(earliest!, latest!, chunkSeconds) : []),
-    [earliest, latest, chunkSeconds, n, settings.maxChunks, hist],
+    () => (hist ? historyChunks(hist).slice(0, maxChunks) : n > 0 && n <= maxChunks ? planChunks(earliest!, latest!, chunkSeconds) : []),
+    [earliest, latest, chunkSeconds, n, maxChunks, hist],
   );
 
   // Section status for the progress stepper and the summary.
   const queryOk = hist ? hist.jobs.length > 0 : collecting ? !validateCollect(collect).length : !!query.trim() && !issues.some((i) => i.level === 'error');
-  const timeOk = hist ? n > 0 : earliest !== undefined && latest !== undefined && latest > earliest && n > 0 && n <= settings.maxChunks;
+  const timeOk = hist ? n > 0 : earliest !== undefined && latest !== undefined && latest > earliest && n > 0 && n <= maxChunks;
   const deliveryOk =
     collecting
       ? !validateCollectTarget(collect).length
@@ -903,7 +907,8 @@ export default function NewRunPage() {
       earliest,
       latest,
       rowLimit,
-      maxChunks: settings.maxChunks,
+      maxChunks,
+      maxChunksWhy: limit.why,
       // Suggest no more than Cribl Search allows now.
       maxConcurrency: Math.min(concurrencyCeiling, searchCap ?? FALLBACK_MAX),
       estimatedEvents: est?.events,
@@ -917,7 +922,7 @@ export default function NewRunPage() {
       ...(httpSource && sourceLimit > 0 ? { sourceLimit } : {}),
       partitionSeconds: srcAdvice?.coarse ? (srcAdvice.layout ? partitionSeconds(srcAdvice.layout.timeUnit) : 86_400) : undefined,
     };
-  }, [earliest, latest, rowLimit, settings.maxChunks, concurrencyCeiling, searchCap, estimate, delivery, exportKind, exportTee, writes, timeoutMin, srcAdvice, httpSource, sourceLimit]);
+  }, [earliest, latest, rowLimit, maxChunks, limit.why, concurrencyCeiling, searchCap, estimate, delivery, exportKind, exportTee, writes, timeoutMin, srcAdvice, httpSource, sourceLimit]);
   const presets = useMemo(() => (sizingInput ? chunkPresets(sizingInput) : []), [sizingInput]);
   const suggestion = useMemo(
     () => presets.find((p) => p.id === preset)?.suggestion ?? presets.find((p) => p.id === 'balanced')?.suggestion ?? (sizingInput ? suggestChunking(sizingInput) : undefined),
@@ -1126,11 +1131,11 @@ export default function NewRunPage() {
 
   function onStart(splitParts = false) {
     setSubmitted(true);
-    const blocking = splitParts ? errors.filter((e) => !/chunks\. The limit is/.test(e)) : errors;
+    const blocking = splitParts ? errors.filter((e) => !TOO_MANY_CHUNKS.test(e)) : errors;
     if (blocking.length) return;
     if (!splitParts && parts) return;
     const lines = [
-      ...(splitParts && parts ? [`${parts.length} runs of up to ${fmtNum(settings.maxChunks)} chunks each, covering the whole range with no gaps or overlaps.`] : []),
+      ...(splitParts && parts ? [`${parts.length} runs of up to ${fmtNum(maxChunks)} chunks each, covering the whole range with no gaps or overlaps.`] : []),
       ...[startLine(startChoice, splitParts ? parts?.length : undefined, (id) => summaries?.find((x) => x.id === id)?.name)].filter((l): l is string => !!l),
       ...(costLine ? [`Expected: ${costLine}.`] : []),
       hist ? `${fmtNum(n)} saved ${n === 1 ? 'search' : 'searches'} from Search history, each read with $vt_results (not searched again) and delivered as one chunk, ${concurrency} at a time, run by Cribl (you can close the browser).` : `${fmtNum(n)} ${n === 1 ? 'search' : 'searches'} of ${config.chunkLabel}, ${concurrency} at a time, run by Cribl (you can close the browser).`,
@@ -1194,7 +1199,7 @@ export default function NewRunPage() {
       {parts && (
         <Alert appearance="info" layout="inline" title={`Too many chunks for one run: split it into ${parts.length} runs`}
           action={{ label: `Start ${parts.length} runs`, onClick: () => onStart(true) }}>
-          {`${fmtNum(n)} chunks is over the ${fmtNum(settings.maxChunks)} allowed per run. The app can create ${parts.length} runs of about ${fmtNum(Math.ceil(n / parts.length))} chunks each, with no gaps or overlaps, started as chosen in "How the runs start". Or use a larger chunk size.`}
+          {`${fmtNum(n)} chunks is over the ${fmtNum(maxChunks)} allowed per run (${limit.why}). The app can create ${parts.length} runs of about ${fmtNum(Math.ceil(n / parts.length))} chunks each, with no gaps or overlaps, started as chosen in "How the runs start". Or use a larger chunk size.${delivery === 'search' ? ' Each part\'s searches push the previous part\'s out of Search history, so read or export each part\'s results before the next part runs.' : ''}`}
         </Alert>
       )}
     </>
@@ -1521,7 +1526,7 @@ export default function NewRunPage() {
                     helperText="The app picks the chunk length that holds about this many events, from the estimated event rate, so a larger number means fewer, bigger searches. Nothing is dropped." />
                   <Text variant="body-sm-normal">
                     {bySize
-                      ? `${sizeAdjective(bySize)} chunks hold about ${fmtNum(bySize.perChunk)} events on average${bySize.busiestPerChunk > bySize.perChunk * 1.2 ? ` (up to about ${fmtNum(bySize.busiestPerChunk)} in the busiest period)` : ''}: ${fmtNum(bySize.chunks)} ${bySize.chunks === 1 ? 'search' : 'searches'}.${bySize.chunks > settings.maxChunks ? ` That is over the ${fmtNum(settings.maxChunks)} allowed per run; use more events per search, or split the run.` : ''}${rowLimit > 0 && sizingInput?.rowBound && bySize.busiestPerChunk > rowLimit ? ` The busiest chunks would pass the ${fmtNum(rowLimit)} results limit and be cut off.` : ''}${httpSource && sourceLimit > 0 && bySize.busiestPerChunk >= sourceLimit ? ` The busiest chunks would reach the API's ${fmtNum(sourceLimit)} per request and be cut off: use about ${fmtNum(Math.floor(sourceLimit / 2 / Math.max(1, estimate?.est?.peak ?? 1)))} events per search or fewer.` : ''}${adaptive ? ' Adaptive sizing halves chunks that turn out to hold well over this.' : ''}`
+                      ? `${sizeAdjective(bySize)} chunks hold about ${fmtNum(bySize.perChunk)} events on average${bySize.busiestPerChunk > bySize.perChunk * 1.2 ? ` (up to about ${fmtNum(bySize.busiestPerChunk)} in the busiest period)` : ''}: ${fmtNum(bySize.chunks)} ${bySize.chunks === 1 ? 'search' : 'searches'}.${bySize.chunks > maxChunks ? ` That is over the ${fmtNum(maxChunks)} allowed per run; use more events per search, or split the run.` : ''}${rowLimit > 0 && sizingInput?.rowBound && bySize.busiestPerChunk > rowLimit ? ` The busiest chunks would pass the ${fmtNum(rowLimit)} results limit and be cut off.` : ''}${httpSource && sourceLimit > 0 && bySize.busiestPerChunk >= sourceLimit ? ` The busiest chunks would reach the API's ${fmtNum(sourceLimit)} per request and be cut off: use about ${fmtNum(Math.floor(sourceLimit / 2 / Math.max(1, estimate?.est?.peak ?? 1)))} events per search or fewer.` : ''}${adaptive ? ' Adaptive sizing halves chunks that turn out to hold well over this.' : ''}`
                       : suggesting
                         ? 'Waiting for the estimate…'
                         : query.trim()
@@ -2282,7 +2287,7 @@ export default function NewRunPage() {
               <Card.Description>{tzLabel(tz)}</Card.Description>
             </Card.Header>
             <Card.Content>
-              {n > 0 && n <= settings.maxChunks ? (
+              {n > 0 && n <= maxChunks ? (
                 <div className="stack-md">
                   <Text variant="metric-md">{fmtNum(n)} {n === 1 ? 'chunk' : 'chunks'}</Text>
                   <div className="plan-list">
@@ -2295,7 +2300,7 @@ export default function NewRunPage() {
                   </Text>
                 </div>
               ) : (
-                <Text color="subtle">{n > settings.maxChunks ? `${fmtNum(n)} chunks is over the limit of ${fmtNum(settings.maxChunks)}.` : 'Set a time range and chunk size.'}</Text>
+                <Text color="subtle">{n > maxChunks ? `${fmtNum(n)} chunks is over the limit of ${fmtNum(maxChunks)}.` : 'Set a time range and chunk size.'}</Text>
               )}
             </Card.Content>
           </Card>}

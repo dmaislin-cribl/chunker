@@ -904,7 +904,15 @@ export interface Settings {
   cacheRetentionDays: number;
   exportClause: string;
   sendGroup: string;
+  /** Fixed maximum chunks per run, used when `maxChunksMode` is 'fixed' or Cribl's limit can't be read. */
   maxChunks: number;
+  /** 1.3.67 (shared/chunkLimit.ts): 'history' (default) keeps runs `historyMarginPct` under Cribl Search's Search history job limit. */
+  maxChunksMode?: 'history' | 'fixed';
+  /** Margin under Cribl's Search history job limit, in percent (default 10). */
+  historyMarginPct?: number;
+  /** Cribl Search's Search history job limit and TTL, as last read from search-limits (the app keeps them current). */
+  criblHistoryMaxJobs?: number;
+  criblHistoryTtl?: string;
   keepRuns: number;
   /** Ask for approval before starting a run estimated to read more than this many bytes. 0 = never. */
   approvalBytes: number;
@@ -928,6 +936,8 @@ export const DEFAULT_SETTINGS: Settings = {
   exportClause: 'export to lake {dataset}',
   sendGroup: 'default',
   maxChunks: 1000,
+  maxChunksMode: 'history',
+  historyMarginPct: 10,
   keepRuns: 100,
   approvalBytes: 1e12,
   approvalSearchHours: 24,

@@ -81,7 +81,7 @@ describe('query builders', () => {
 describe('config validation', () => {
   it('rejects too many chunks and a missing send target', () => {
     const errs = validateConfig(config({ chunkSeconds: 1, delivery: 'direct' }), DEFAULT_SETTINGS);
-    expect(errs.some((e) => e.includes('chunks. The limit is'))).toBe(true);
+    expect(errs.some((e) => e.includes('allowed per run'))).toBe(true);
     expect(errs.some((e) => e.includes('where to send'))).toBe(true);
   });
 

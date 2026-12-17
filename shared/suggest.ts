@@ -9,6 +9,8 @@ export interface SuggestInput {
   /** Rows a single search may return. 0 means no limit is known. */
   rowLimit: number;
   maxChunks: number;
+  /** Why that is the limit (shared/chunkLimit.ts), for the messages. */
+  maxChunksWhy?: string;
   maxConcurrency: number;
   /** Events the query matches over the whole range, if a count search ran (or was estimated from samples). */
   estimatedEvents?: number;
@@ -201,7 +203,7 @@ export function suggestChunking(input: SuggestInput): Suggestion | undefined {
   if (partitionNote) parts.push(partitionNote);
   if (limitedBy === 'maxChunks') parts.push(`Larger than ideal to stay within ${input.maxChunks.toLocaleString()} chunks${chunkSearchSeconds ? `; each should take about ${fmtDur(chunkSearchSeconds)}` : ''}.${rowBound ? ' Auto-split can break up chunks that still hit the limit.' : ''}`);
   if (totalSeconds !== undefined) parts.push(`With ${concurrency} at a time the run should take about ${fmtDur(totalSeconds)}.`);
-  if (neededChunks) parts.push(`It needs about ${neededChunks.toLocaleString()} chunks, more than the ${input.maxChunks.toLocaleString()} allowed per run. Split it into several runs (for example ${Math.ceil(neededChunks / input.maxChunks)} runs over consecutive parts of the range), raise "Maximum chunks per run" in Settings, or narrow the query.`);
+  if (neededChunks) parts.push(`It needs about ${neededChunks.toLocaleString()} chunks, more than the ${input.maxChunks.toLocaleString()} allowed per run${input.maxChunksWhy ? ` (${input.maxChunksWhy})` : ''}. Split it into several runs (for example ${Math.ceil(neededChunks / input.maxChunks)} runs over consecutive parts of the range), raise the limit in Settings (Maximum chunks per run), or narrow the query.`);
 
   return { amount: pick.amount, unit: pick.unit, seconds: pick.seconds, chunks, concurrency, perChunk, chunkSearchSeconds, totalSeconds, replaySpeed, limitedBy, neededChunks, problem, partitionNote, reason: parts.join(' ') };
 }
@@ -442,7 +444,7 @@ export function describeChunkSize(input: SuggestInput, option: ChunkOption, conc
     lines.push(`Each search should take about ${fmtDur(option.chunkSearchSeconds)}${timeout ? ` (chunks are canceled after ${fmtDur(timeout)})` : ''}. With ${concurrency} at a time the run should take about ${fmtDur(option.totalSeconds!)}.`);
   }
   if (option.chunks > input.maxChunks) {
-    lines.push(`That is ${option.chunks.toLocaleString()} chunks, more than the ${input.maxChunks.toLocaleString()} allowed per run, so the run can't start. Choose a larger size, or split the range into several runs.`);
+    lines.push(`That is ${option.chunks.toLocaleString()} chunks, more than the ${input.maxChunks.toLocaleString()} allowed per run${input.maxChunksWhy ? ` (${input.maxChunksWhy})` : ''}, so the run can't start. Choose a larger size, or split the range into several runs.`);
   }
   if (option.verdict !== 'recommended') {
     const recAdj = sizeAdjective(rec);

@@ -19,6 +19,9 @@ import { groupFor, SYSTEM_GROUP, type UsageGroup } from './usageGroups.js';
 /** Cribl's search limits, as GET /m/default_search/system/search-limits returns them. */
 export interface SearchLimits {
   maxConcurrentSearches?: number | string;
+  /** Jobs Search history keeps (Search history job limit, 1,000 by default) and for how long ("7d"). */
+  searchHistoryMaxJobs?: number;
+  searchHistoryTTL?: string;
   dynamicMaxConcurrentSearches?: { enabled?: boolean; min?: number | string; max?: number | string; initial?: number | string; dynamicCap?: number };
 }
 

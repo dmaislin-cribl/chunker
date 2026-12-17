@@ -2,6 +2,7 @@
 // runs, so a run a schedule starts is driven in the same tick.
 
 import { lastGoodEnd, nextAfter, runFor, validateSchedule, type Schedule } from './schedules.js';
+import { maxChunksOf } from './chunkLimit.js';
 import { LATE_WAKE_PREFIX, needsEngine, type RunStore } from './store.js';
 
 export interface FireResult {
@@ -59,7 +60,7 @@ export async function fireDueSchedules(store: RunStore, opts: { now: number; hol
         if (prevRun && until !== undefined) {
           next.lastGood = { runId: prevRun.id, until };
           // Never so far back that the run would pass Settings' chunk limit.
-          if (until < prevRun.config.latest) from = Math.max(until, d.at - (s.lagSeconds ?? 0) - (await store.settings()).maxChunks * s.config.chunkSeconds);
+          if (until < prevRun.config.latest) from = Math.max(until, d.at - (s.lagSeconds ?? 0) - maxChunksOf(await store.settings()) * s.config.chunkSeconds);
         }
       }
       const run = runFor(s, d.at, from);

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { DEFAULT_SETTINGS, type EngineKind, type Run, type RunSummary, type Settings } from '../../shared/types';
 import { probeBackend, type BackendState } from './backend';
 import { browserEngine } from './browserEngine';
-import { store } from './clients';
+import { api, store } from './clients';
 
 // ---- Settings + engine context -------------------------------------------------------------------
 
@@ -28,7 +28,20 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     store
       .settings()
-      .then((s) => setSettings(s))
+      .then((s) => {
+        setSettings(s);
+        // Cribl Search's Search history job limit sets the most chunks a run may have (shared/chunkLimit.ts).
+        // Keep the saved copy current so the server-side engine, schedules and Billy use the same number.
+        void api.searchLimits().then((l) => {
+          const jobs = typeof l?.searchHistoryMaxJobs === 'number' && l.searchHistoryMaxJobs > 0 ? l.searchHistoryMaxJobs : undefined;
+          const ttl = typeof l?.searchHistoryTTL === 'string' ? l.searchHistoryTTL : undefined;
+          if (!jobs || (jobs === s.criblHistoryMaxJobs && ttl === s.criblHistoryTtl)) return;
+          const seen = { criblHistoryMaxJobs: jobs, ...(ttl ? { criblHistoryTtl: ttl } : {}) };
+          setSettings((cur) => ({ ...cur, ...seen }));
+          // Read again just before writing, so a save made meanwhile (Settings) isn't overwritten.
+          return store.settings().then((cur) => store.saveSettings({ ...cur, ...seen }));
+        }).catch(() => undefined);
+      })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoaded(true));
     void probeBackend().then(setBackend);

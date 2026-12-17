@@ -3,6 +3,19 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.67
+
+- **Runs stay under Cribl Search's job history.** Every chunk is one Cribl Search job, and Cribl Search keeps only its
+  newest jobs: the **Search history job limit** (Cribl Search › Settings › Search › Limits, 1,000 by default). A run
+  with more chunks than that pushed its own first jobs, and everyone else's, out of Search history, with their
+  results. The app now reads that limit each time it opens and, by default, keeps a run 10% under it: 900 chunks when
+  Cribl keeps 1,000 (it was a fixed 1,000). Messages about too many chunks say where the number comes from.
+- **Settings › Maximum chunks per run** explains this and offers **Stay under Cribl Search's Search history job limit**
+  (with the margin, 10% by default) or **A fixed number** (up to 5,000; a warning shows when it is above Cribl's limit).
+  To allow longer runs, raise Cribl's limit. Billy's plan says the limit and why.
+- Splitting a long range into several runs still works, and for Search only runs New run notes that each part's
+  searches push the previous part's out of Search history, so read each part's results first.
+
 ## 1.3.66
 
 - **Runs on Dataset views work server-side.** Cribl Search runs a search on a Dataset view only when whoever runs it
