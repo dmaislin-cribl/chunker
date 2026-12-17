@@ -45,6 +45,8 @@ const ACTIONS = ['allowed', 'blocked', 'allowed', 'allowed', 'reset'];
 const USERS = ['alice', 'bob', 'svc_backup', 'carol', 'dave'];
 
 /** Believable events in a window, oldest first (newest first for `sort by _time desc`). */
+const CT_EVENTS: Array<[string, string]> = [['ssm.amazonaws.com', 'ListInstanceAssociations'], ['ec2.amazonaws.com', 'DescribeInstances'], ['s3.amazonaws.com', 'GetObject'], ['sts.amazonaws.com', 'AssumeRole'], ['iam.amazonaws.com', 'CreateAccessKey'], ['kms.amazonaws.com', 'Decrypt']];
+
 export function sampleRows(query: string, earliest: number, latest: number, n: number): Record<string, unknown>[] {
   const desc = /sort by _time desc/.test(query);
   const splunk = /splunk/.test(query);
@@ -64,7 +66,24 @@ export function sampleRows(query: string, earliest: number, latest: number, n: n
       const time = new Date(t * 1000).toISOString();
       return { _time: t, index, host, source: index === 'wineventlog' ? 'WinEventLog:Security' : `/var/log/${index}.log`, sourcetype: index === 'pan_traffic' ? 'pan:traffic' : index, _raw: `${time} ${host} action=${action} src=${src} dst=${dst} user=${user}` };
     }
-    return { _time: t, host, action, src_ip: src, dest_ip: dst, user, bytes: 200 + (h % 9000), dataset: query.match(/dataset="([^"]+)"/)?.[1] };
+    const dataset = query.match(/dataset="([^"]+)"/)?.[1];
+    // CloudTrail datasets (1.3.64): CloudTrail-shaped events, with nested objects and arrays as real ones have.
+    if (dataset && /cloudtrail/i.test(dataset)) {
+      const name = CT_EVENTS[h % CT_EVENTS.length];
+      return {
+        _time: t, dataset, source: `s3://acme-cloudtrail-archive/AWSLogs/111111111111/CloudTrail/us-east-1/${new Date(t * 1000).toISOString().slice(0, 10).replace(/-/g, '/')}/trail.json.gz`, datatype: 'aws_cloudtrail',
+        awsRegion: 'us-east-1', eventID: `${(h >>> 0).toString(16).padStart(8, '0')}-c14c-4008-b555-294f07eefd60`, eventName: name[1], eventSource: name[0],
+        eventTime: new Date(t * 1000).toISOString().replace(/\.\d+Z$/, 'Z'), eventType: 'AwsApiCall', eventVersion: '1.11', managementEvent: true, readOnly: name[1].startsWith('List') || name[1].startsWith('Describe') || name[1].startsWith('Get'),
+        recipientAccountId: '111111111111', sourceIPAddress: src,
+        userAgent: 'aws-sdk-go/1.55.5 (go1.25.11; linux; amd64)',
+        userIdentity: { type: 'AssumedRole', principalId: `AROAEXAMPLE:${user}`, arn: `arn:aws:sts::111111111111:assumed-role/ops/${user}`, accountId: '111111111111', sessionContext: { sessionIssuer: { type: 'Role', userName: 'ops' }, attributes: { mfaAuthenticated: false, creationDate: new Date((t - 600) * 1000).toISOString() } } },
+        requestParameters: { maxResults: 50, filters: [{ key: 'InstanceIds', values: [`i-0${(h % 100000).toString(16)}`] }] },
+        resources: [{ accountId: '111111111111', type: 'AWS::EC2::Instance', ARN: `arn:aws:ec2:us-east-1:111111111111:instance/i-0${(h % 100000).toString(16)}` }],
+        tlsDetails: { tlsVersion: 'TLSv1.3', cipherSuite: 'TLS_AES_128_GCM_SHA256', clientProvidedHostHeader: `${name[0]}` },
+        errorCode: action === 'blocked' ? 'AccessDenied' : null,
+      };
+    }
+    return { _time: t, host, action, src_ip: src, dest_ip: dst, user, bytes: 200 + (h % 9000), dataset };
   });
 }
 

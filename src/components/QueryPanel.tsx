@@ -1,4 +1,6 @@
-import { Alert, BooleanPillter, Button, SelectField, Table, Text, TextArea, Toast, defineColumns, type Key } from '@capra/core';
+import { Alert, BooleanPillter, Button, SelectField, Table, Text, TextArea, Toast, ToggleButtonGroup, defineColumns, type Key } from '@capra/core';
+import { EventList } from './EventList';
+import { aggregated } from '../lib/events';
 import { Copy, Play } from '@capra/icons';
 import { useBackgroundSearch } from '../lib/backgroundSearch';
 import { JobLink } from './JobViewer';
@@ -40,6 +42,9 @@ export default function QueryPanel({
   const [rangeId, setRangeId] = useState(defaultRange ?? ranges[0]?.id);
   const [localError, setLocalError] = useState<string>();
   const [picked, setPicked] = useState<string>();
+  // Events, as in Cribl Search, unless the query summarizes; the choice sticks once made (1.3.64).
+  const [ran, setRan] = useState('');
+  const [shownAs, setShownAs] = useState<'events' | 'table'>();
   const { state, start, background, cancel } = useBackgroundSearch(source, MAX_ROWS);
   const running = state.running;
   const error = localError ?? state.error;
@@ -54,6 +59,7 @@ export default function QueryPanel({
       return;
     }
     setLocalError(undefined);
+    setRan(q);
     void start(q, range.earliest, range.latest);
   }
 
@@ -119,7 +125,27 @@ export default function QueryPanel({
         </Text>
       )}
       {error && <Alert appearance={state.status === 'canceled' ? 'info' : 'danger'} title={state.status === 'canceled' ? 'Canceled' : 'The query failed'}>{error}</Alert>}
-      {state.rows && !running && <ResultsTable rows={state.rows} total={state.total} ms={state.ms} />}
+      {state.rows && !running && (() => {
+        const as = shownAs ?? (aggregated(ran) ? 'table' : 'events');
+        const rows = state.rows;
+        return (
+          <div className="stack-sm">
+            <div className="row-between">
+              <Text variant="body-sm-normal" color="subtle">
+                {`${fmtNum(rows.length)} ${rows.length === 1 ? 'result' : 'results'}${state.total !== undefined && state.total > rows.length ? ` of ${fmtNum(state.total)}` : ''}${state.ms !== undefined ? ` · ${fmtDuration(state.ms)}` : ''}`}
+              </Text>
+              {rows.length > 0 && (
+                <ToggleButtonGroup aria-label="Show results as" size="sm" disallowEmptySelection selectedKeys={new Set([as])}
+                  onSelectionChange={(k) => setShownAs(([...k][0] as 'events' | 'table') ?? as)}
+                  items={[{ key: 'events', text: 'Events' }, { key: 'table', text: 'Table' }]} />
+              )}
+            </div>
+            {rows.length === 0 ? <Text color="subtle">No rows. Try a wider time range.</Text>
+              : as === 'events' ? <EventList rows={rows} label="Query results" />
+              : <ResultsTable rows={rows} hideSummary />}
+          </div>
+        );
+      })()}
     </div>
   );
 }

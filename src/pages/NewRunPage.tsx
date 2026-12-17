@@ -26,6 +26,7 @@ import {
   ToggleButtonGroup,
   type Key,
 } from '@capra/core';
+import { EventList } from '../components/EventList';
 import { Bookmark, ClockOutlined, Copilot, Database, Lakehouse, Lightbulb, Play, Plus, Search, Stream, Table as TableIcon, Trash, Upload } from '@capra/icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -1405,13 +1406,13 @@ export default function NewRunPage() {
                 )}
                 {!!test.rows?.length && (
                   <>
-                    <div className="mono sample-events" tabIndex={0} role="region" aria-label="Sample events">{(testShowAll ? test.rows : test.rows.slice(0, TEST_SHOWN)).map((r) => JSON.stringify(r)).join('\n\n')}</div>
+                    <EventList rows={testShowAll ? test.rows : test.rows.slice(0, TEST_SHOWN)} tz={tz} label="Sample events" />
                     {test.rows.length > TEST_SHOWN && !testShowAll ? (
                       <div className="row-tight">
                         <Text variant="body-sm-normal" color="subtle">{`Showing ${TEST_SHOWN} of ${test.rows.length.toLocaleString()} events.`}</Text>
                         <Button size="sm" variant="tertiary" onClick={() => setTestShowAll(true)}>{`Show all ${test.rows.length.toLocaleString()}`}</Button>
                       </div>
-                    ) : test.rows.length > 3 && <Text variant="body-sm-normal" color="subtle">{`All ${test.rows.length.toLocaleString()} events, one after another: scroll inside the box to see them.`}</Text>}
+                    ) : test.rows.length > 3 && <Text variant="body-sm-normal" color="subtle">{`All ${test.rows.length.toLocaleString()} events. Click one to see its fields.`}</Text>}
                   </>
                 )}
               </div>

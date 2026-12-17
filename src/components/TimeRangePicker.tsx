@@ -10,6 +10,7 @@ import { Button as AriaButton, Calendar, CalendarCell, CalendarGrid, Heading } f
 import { Button, IconButton, ListItem, Popover, SelectField, Tag, Text, TextField, Toast, ToggleButtonGroup, Tooltip, type Key } from '@capra/core';
 import { CalendarOutlined, ChevronLeft, ChevronRight, ClockOutlined, CopyOutlined, Paste } from '@capra/icons';
 import type { TimeZoneMode } from '../../shared/types';
+import { writeClipboard } from '../lib/clipboard';
 import { fmtTime, fromInputValue } from '../lib/format';
 import { aroundRange, isRelative, parseTimeExpr, QUICK_BUTTONS, QUICK_SELECTIONS, rangeFromClipboard, rangeText, rangeToClipboard, withDay, zoneText, type PastedRange } from '../lib/timeRange';
 
@@ -86,25 +87,6 @@ export interface TimeRangePickerProps {
   /** Shown under the display, in red. */
   error?: string;
   nowSec: () => number;
-}
-
-async function writeClipboard(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return;
-  } catch {
-    // The app runs in a sandboxed iframe where the Clipboard API can be blocked: copy through a textarea.
-  }
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.setAttribute('readonly', '');
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
-  const ok = document.execCommand('copy');
-  document.body.removeChild(ta);
-  if (!ok) throw new Error('The browser blocked the clipboard.');
 }
 
 export function TimeRangePicker(p: TimeRangePickerProps) {

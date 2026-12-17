@@ -15,6 +15,8 @@ import {
   ToggleButtonGroup,
   type Key,
 } from '@capra/core';
+import { EventList } from './EventList';
+import { aggregated } from '../lib/events';
 import { ArrowLeft, Copy, Download, Play, Reload, Search, Trash } from '@capra/icons';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isTerminalJobStatus, type SearchJobInfo } from '../../shared/api';
@@ -106,7 +108,9 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
   const [exporting, setExporting] = useState<ExportCandidate[]>();
   const [rowsError, setRowsError] = useState<string>();
   const [loadingRows, setLoadingRows] = useState(false);
-  const [view, setView] = useState<View>('table');
+  // Events first, as in Cribl Search; a summarize-like query opens on Table (1.3.64).
+  const [view, setView] = useState<View>('events');
+  const viewChosen = useRef(false);
   const [columns, setColumns] = useState<string[]>();
   const [filter, setFilter] = useState('');
   const [editor, setEditor] = useState<string>();
@@ -164,6 +168,12 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
     }, 2000);
     return () => clearInterval(t);
   }, [running, loadInfo, loadRows, page]);
+
+  useEffect(() => {
+    if (!info || viewChosen.current) return;
+    viewChosen.current = true;
+    if (aggregated(info.query) || writesData(info.query)) setView('table');
+  }, [info]);
 
   const keys = useMemo(() => resultKeys(rows ?? []), [rows]);
   const shownCols = useMemo(() => (columns ?? keys.slice(0, DEFAULT_COLUMNS)).filter((c) => keys.includes(c)), [columns, keys]);
@@ -371,8 +381,8 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
                 size="sm"
                 disallowEmptySelection
                 selectedKeys={new Set([view])}
-                onSelectionChange={(k) => setView(([...k][0] as View) ?? view)}
-                items={[{ key: 'table', text: 'Table' }, { key: 'events', text: 'Events' }, { key: 'fields', text: `Fields (${keys.length})` }]}
+                onSelectionChange={(k) => { viewChosen.current = true; setView(([...k][0] as View) ?? view); }}
+                items={[{ key: 'events', text: 'Events' }, { key: 'table', text: 'Table' }, { key: 'fields', text: `Fields (${keys.length})` }]}
               />
               {view !== 'fields' && (
                 <div className="row-tight">
@@ -401,11 +411,7 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
               <ResultsTable rows={filtered} columns={shownCols} hideSummary />
             )}
             {rows && rows.length > 0 && view === 'events' && (
-              <div className="stack-sm">
-                {filtered.map((r, i) => (
-                  <div key={i} className="mono">{JSON.stringify(r, null, 2)}</div>
-                ))}
-              </div>
+              <EventList rows={filtered} label="Job results" />
             )}
             {rows && rows.length > 0 && view === 'fields' && (
               <div className="field-list">

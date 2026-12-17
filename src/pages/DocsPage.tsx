@@ -1130,8 +1130,9 @@ export default function DocsPage() {
           each job. Runs keep their chunk jobs going too, with the app closed.
         </p>
         <p>
-          Select a chunk's search job to open it in the app. You can see its query, status and results as a table, as events or as a
-          field summary. Rerun read-only runs the query again without <code>export</code> or <code>send</code>, so nothing is
+          Select a chunk's search job to open it in the app. You can see its query, status and results as events (as Cribl Search shows them: one line each,
+          click one for its fields with their types, + opens objects and arrays), as a table (summarize-like queries open on it) or as a
+          field summary. Test query and the Search panels show events the same way; the Search panels switch between Events and Table. Rerun read-only runs the query again without <code>export</code> or <code>send</code>, so nothing is
           written twice. Search these results reads the job's stored results with <code>$vt_results</code> without rerunning it.
           This only works on completed jobs. An export job run with tee off holds only its write statistics.
         </p>

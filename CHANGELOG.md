@@ -3,6 +3,18 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.64
+
+- **Events look like Cribl Search's.** Test query, the Search job viewer and the Search panels (a dataset's Search
+  tab, a run's Results tab) now show events the way Cribl Search does: one line per event with its number, its time
+  to the millisecond and the event as JSON. Click an event to see its fields one per line, each with its type
+  (# number, α text, b true/false, {} object, [] array), `_time`, `dataset`, `source` and `datatype` first. Objects
+  and arrays stay folded ("7 items…") until you open them with +, or open them all at once; **Copy** copies the event
+  as JSON. The job viewer opens on **Events** (summarize-like queries and export jobs still open on **Table**), and
+  the Search panels have **Events** and **Table**. This replaces the block of raw JSON.
+- **Preview:** the made-up CloudTrail datasets return CloudTrail-shaped events (userIdentity, requestParameters,
+  resources, tlsDetails), so nested fields can be tried there.
+
 ## 1.3.63
 
 - **Dataset views in Datasets.** Cribl Search's new Dataset views (a dataset defined by a query over other datasets,

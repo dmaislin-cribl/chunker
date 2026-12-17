@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.63/chunker-1.3.63.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.64/chunker-1.3.64.tgz
 ```
 
-That link installs version 1.3.63. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.64. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.63.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.64.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.63.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.64.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -130,6 +130,7 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
   * Continue from the last good chunk (schedule option). When a repeated run ends without completing every chunk, the next run starts where its completed chunks stop, so the period it missed is searched again (at most 7 periods back).
   * Scheduled runs. From New run, choose **Schedule…** to start the run once at a set time, or repeat it every N hours, days or weeks over the period that just ended (with an optional wait for late data), so repeated runs leave no gaps or overlaps. Keep as many schedules as you need on the **Schedules** page; missed starts catch up one a minute. **Edit** changes a schedule's name, timing and alert in place; **Edit run settings** opens it in New run, where **Update schedule…** saves into the same schedule.
   * Chunk plan preview before you start. Windows never overlap and never leave a gap.
+  * Events like Cribl Search's. Test query, the job viewer and the Search panels (a dataset's Search tab, a run's Results tab) show events as Cribl Search does: one line per event (#, the event's time with milliseconds, and the event as JSON); click an event to see its fields one per line, each with its type (# number, α text, b true/false, {} object, [] array), and open objects and arrays with + (or all at once), or copy the event as JSON. The Search panels have **Events** and **Table**, and open on Table for summarize-like queries.
   * Test the query before starting (Test query, nothing sent). For Cribl datasets it searches all time by default with `| limit 1000` and no sort, so Cribl stops at the first 1,000 events, then says when those events start and end and offers **Use this time range**: no guessing a range that holds data. Splunk, other tools and Generic HTTP API datasets test over the run's time range (`| limit 20`), because all time would ask the remote API for everything.
   * Migrate from Splunk. A **Migrate from another tool** tile that copies data out of Splunk, chunk by chunk, without Splunk Professional Services. **Connect to Splunk** takes your search head and a token and sets up the Cribl Search connection itself (you confirm first); then pick indexes from Splunk's own list. It reads from the search head (hot, warm and cold buckets, and DDAA data restored to it) through Splunk's REST search API, or from a DDSS or SmartStore archive on S3. Two ways to read the search head: **one search call per chunk** (oneshot, at most 50,000 events a call, so chunks are sized under it from Splunk's own count, and a chunk that hits it is flagged) and **job and pages** for large volumes (each chunk starts a Splunk search job, waits for it, and reads its results a page at a time; every chunk is checked against Splunk's own result count). The app builds the query, keeps each event's own time and drops Splunk's internal fields. On Splunk Cloud it can also restore data archived in DDAA first: it walks Splunk Web's restore steps (or you restore in Splunk Web), waits until the data is searchable, sends a restore-ready alert, then copies it with any delivery.
   * Migrate from another tool: **Exabeam**, **Grafana** (Loki logs, Prometheus or Mimir metrics, Tempo traces), **Elastic**, **Datadog** (logs, spans, metrics, events, audit), **Databricks** and **Cortex XSIAM** each have their own tile under **Migrate from another tool**, and **Any API** covers New Relic (NRQL), Microsoft Sentinel (Log Analytics), CrowdStrike Falcon LogScale, OpenSearch, Graylog, Jaeger and any other JSON API you describe. Same three steps as Splunk: **Connect** (the app sets up its own Generic HTTP API provider and datasets after you confirm), **What to copy** (the tool's own query language: Exabeam search filters, LogQL, PromQL, TraceQL, Lucene, Datadog search syntax, SQL, XQL, NRQL, KQL…), and where it lands (step 3). Each chunk asks the tool for its own window, keeps each event's own time and is sized under the API's limit per call.
@@ -148,7 +149,7 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
   * Filters everywhere. Filter runs by name and status (Running, Needs attention, Ready to send), and chunks by status, retries or row limit. Datasets, Search jobs and the Cleanup tabs have a filter box, kind or status pills, and sortable column headers.
   * Fields panel. Open **Fields** to choose exactly what the destination receives. Each row is one field: type the name to send it as and pick which field of each dataset fills it, so `src_ip` from one dataset and `source_ip` from another can both arrive as `source_ip` (the panel suggests such pairs). The first field you add brings `_time` with it, listed first, so events keep their original time; remove it if you really don't want it. The footer shows how the query will end (`| extend … case(dataset==…) | project _time, …`) before you apply it. You can also add a `summarize count() by` a field in one click.
   * Background searches and a Search jobs page. Every search you start in the app (a run's Results tab, a dataset's Search tab, the job viewer, the first-chunk test) runs as a Cribl Search background job: leaving the page or closing the app never cancels it. Choose **Run in background** to stop waiting; a search still running after 2 minutes moves to the background on its own. **Search jobs** lists every search the app started (**Started in this app**: run chunks, New run estimates and the searches above, found by the app id Cribl tags them with among the newest 600 jobs in history, plus the ones the app recorded), or your whole Cribl Search history, with **Open**, **Cancel**, **Delete** and a download icon for each job, an **Event count** column, and check boxes to export several jobs' results at once (see Exporting results from Search history).
-  * Search job viewer. Select a chunk's search job to open it inside the app (Cribl Search can't be shown in the app's frame). See the job's query, time range, status and results as a table (choose the columns), as events, or as a field summary, page through them, and filter a page. **Rerun read-only** runs the query again without its `export` or `send` stage, so nothing is written twice. **Search these results** queries the job's stored results with `dataset="$vt_results" jobId="…"` without rerunning it.
+  * Search job viewer. Select a chunk's search job to open it inside the app (Cribl Search can't be shown in the app's frame). See the job's query, time range, status and results as events (the default, laid out like Cribl Search's Events view: one line per event (#, the event's time with milliseconds, and the event as JSON); click an event to see its fields one per line, each with its type (# number, α text, b true/false, {} object, [] array), and open objects and arrays with + (or all at once), or copy the event as JSON), as a table (choose the columns; summarize-like queries open on it), or as a field summary, page through them, and filter a page. **Rerun read-only** runs the query again without its `export` or `send` stage, so nothing is written twice. **Search these results** queries the job's stored results with `dataset="$vt_results" jobId="…"` without rerunning it.
   * Results tab. Every run that wrote to a dataset has a **Results** tab with a search box and example searches made for that run: its dataset, its `sc_run` tag, the fields it kept with `| project`, and its chunk size. Examples cover the latest events, events over time, a check that every kept field arrived, top values and measures over time, events per chunk attempt, and excluding retried attempts.
   * Dataset views. Cribl Search's Dataset views are listed in **Datasets**, in New run's Datasets picker and to Billy, with the kind **Dataset view**, and can be searched, summarized and run on like any dataset.
   * Delete datasets. Lakehouse datasets and Cribl Lake datasets you created can be deleted from **Datasets**, after you type the dataset name. `main`, the engine metrics datasets, built-in Lake datasets, federated datasets and datasets a run is writing to can't be deleted.
@@ -870,7 +871,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.63 |
+| Version | 1.3.64 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |
