@@ -3,6 +3,22 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.72
+
+- **Running chunks at the top.** The run page's chunk table lists the chunks that are running (or starting) first,
+  then the rest in the run's order, newest to oldest or oldest to newest. Before, a newest-first run that was working
+  through its oldest windows showed them at the bottom.
+- **Chunk around the app.** Chunk, the mascot, now also:
+  - stands beside each chunk's status in the chunk table, in that chunk's pose;
+  - replaces the status dot on each row of the diagram's *Run the searches* box, when the diagram is at least 800 px
+    wide (narrower diagrams keep the dot);
+  - shows in a card when you point at (or tab to) a segment of the run's timeline, with its state and window;
+  - waves on the empty Runs list (*No runs yet — start one*, with **New run**), Schedules and Search jobs;
+  - cheers in Run status when every chunk is done and the totals match, and looks sheepish when chunks failed, beside
+    **Retry unfinished** (and in the failures alert, beside **Retry failed now**);
+  - greets you on Welcome, at the top of Help and on the Tour's first step;
+  - is Billy's avatar in the *Ask Billy* drawer, munching while Billy works.
+
 ## 1.3.71
 
 - **Chunk, the mascot, in the diagrams.** The **Plan the chunks** box of every flow diagram (the run page's

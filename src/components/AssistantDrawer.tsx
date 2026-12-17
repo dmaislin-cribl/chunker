@@ -1,5 +1,6 @@
 import { AgentPrompt, Alert, Bubble, Button, Conversation, Drawer, GeneratedObject, RecommendedAction, Text } from '@capra/core';
 import { Lightbulb, Plus } from '@capra/icons';
+import { BillyTitle } from './ChunkMascot';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { newUuid } from '../../shared/api';
@@ -202,7 +203,7 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
     );
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} width={600} mode="overlay" title="Ask Billy">
+    <Drawer isOpen={isOpen} onClose={onClose} width={600} mode="overlay" title={<BillyTitle busy={!!busy} />}>
       <div className="billy-pane">
         <Conversation
           aria-label="Conversation with Billy"

@@ -1,5 +1,6 @@
 import { AgentPrompt, Alert, Bubble, Button, Conversation, Drawer, GeneratedObject, RecommendedAction, Text } from '@capra/core';
 import { Lightbulb, Search } from '@capra/icons';
+import { BillyTitle } from './ChunkMascot';
 import { useEffect, useRef, useState } from 'react';
 import { blocks, type Inline } from '../lib/miniMarkdown';
 import { ApiError, newUuid } from '../../shared/api';
@@ -235,7 +236,7 @@ export default function BillyDrawer({ isOpen, onClose, context, delivery, onAppl
   }
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} width={560} mode="overlay" title="Ask Billy">
+    <Drawer isOpen={isOpen} onClose={onClose} width={560} mode="overlay" title={<BillyTitle busy={!!busy} />}>
       <div className="billy-pane">
         <Conversation
           aria-label="Conversation with Billy"

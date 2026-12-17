@@ -4,7 +4,10 @@ import { ArrowUpRightFromSquare, ChevronDown, ChevronUp } from '@capra/icons';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { METHOD_LABEL, notifyLines, stepTitle, type FlowModel, type FlowStepId, type FlowStepState } from '../../../shared/flowModel';
 import { fmtNum } from '../../lib/format';
-import ChunkMascot, { type ChunkPose } from '../ChunkMascot';
+import ChunkMascot, { poseOf, type ChunkPose } from '../ChunkMascot';
+
+/** Narrowest diagram (px) that draws Chunk on the Run the searches rows instead of a dot. */
+export const ROW_MASCOT_MIN_WIDTH = 800;
 
 /**
  * The flow diagram: data → plan → run → check → deliver, with the notification underneath, drawn
@@ -180,6 +183,8 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
           </g>
         );
       });
+  // A tiny Chunk per Run the searches row (1.3.72); below about 800 px wide he'd be a smudge, so the dot.
+  const rowMascots = sizeToWidth(size) >= ROW_MASCOT_MIN_WIDTH;
   // ---- 4. check bars
   const ck = m.check;
   const barW = BOX.check.w - 28;
@@ -257,7 +262,9 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
                     {(r.status === 'running' || r.status === 'retry') && (
                       <rect className="flow-row-scan" x={BOX.run.x + 12} y={y + 26} width={BOX.run.w - 24} height={4} rx={2} />
                     )}
-                    <circle className={`flow-dot cell-${r.status === 'failed' ? 'failed' : r.status}`} cx={BOX.run.x + 28} cy={y + 16} r={5} />
+                    {rowMascots
+                      ? <ChunkMascot pose={poseOf(r.status)} size={24} still={r.status !== 'running' && r.status !== 'retry'} delay={i * 0.2} asGroup={{ x: BOX.run.x + 16, y: y + 5 }} />
+                      : <circle className={`flow-dot cell-${r.status === 'failed' ? 'failed' : r.status}`} cx={BOX.run.x + 28} cy={y + 16} r={5} />}
                     <text className="flow-small" x={BOX.run.x + 40} y={y + 20}>{r.label}</text>
                     <text className="flow-small flow-subtle" x={BOX.run.x + BOX.run.w - 22} y={y + 20} textAnchor="end">
                       {r.status === 'retry' ? 'retry 2' : r.status === 'pending' ? 'waiting' : r.status}

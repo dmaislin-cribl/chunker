@@ -1,6 +1,7 @@
 import { Button, Modal, Progress, Text } from '@capra/core';
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import ChunkMascot from './ChunkMascot';
 
 interface TourStep {
   title: string;
@@ -162,7 +163,12 @@ export function TourProvider({ children }: { children: ReactNode }) {
         <div className="stack-md">
           <Progress aria-label="Tour progress" value={((step + 1) / TOUR_STEPS.length) * 100} />
           <Text variant="body-sm-normal" color="subtle">{`Step ${step + 1} of ${TOUR_STEPS.length}`}</Text>
-          {s.body.map((p) => <Text key={p}>{p}</Text>)}
+          {step === 0 ? (
+            <div className="chunk-alert-row">
+              <ChunkMascot pose="hello" size={80} label="Chunk, your guide, waves hello" />
+              <div className="stack-sm">{s.body.map((p) => <Text key={p}>{p}</Text>)}</div>
+            </div>
+          ) : s.body.map((p) => <Text key={p}>{p}</Text>)}
         </div>
       </Modal>
     </TourCtx.Provider>

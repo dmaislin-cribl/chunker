@@ -1,4 +1,5 @@
 import { useWidth } from '../lib/useWidth';
+import { ChunkEmpty } from '../components/ChunkMascot';
 import {
   Alert,
   BooleanPillter,
@@ -9,7 +10,6 @@ import {
   Card,
   Checkbox,
   EMPTY_CELL_PLACEHOLDER,
-  EmptyState,
   FilterToolbar,
   Link,
   Modal,
@@ -273,8 +273,10 @@ export default function RunsPage() {
 
         {all.length === 0 && !loading ? (
           <div className="span-12 stack-lg">
-            <EmptyState size="lg" illustration="EmptySuitcase" title="Move more data than one search allows"
-              description="Pick what you want to do. The app splits the time range into chunks, runs them in parallel, retries failures, and keeps going after you close the browser." />
+            <ChunkEmpty title="No runs yet — start one"
+              description="Move more data than one search allows. Pick what you want to do below: the app splits the time range into chunks, runs them in parallel, retries failures, and keeps going after you close the browser.">
+              <ButtonLink href="/runs/new" variant="primary" leadingIcon={Plus}>New run</ButtonLink>
+            </ChunkEmpty>
             <div className="goal-grid">
               {TEMPLATES.filter((t) => !t.migrate).map((t) => (
                 <Card key={t.id}>

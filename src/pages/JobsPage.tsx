@@ -16,6 +16,7 @@ import {
   ToggleButtonGroup,
   defineColumns,
 } from '@capra/core';
+import { ChunkEmpty } from '../components/ChunkMascot';
 import JobsLogsTabs from '../components/JobsLogsTabs';
 import { Download, Reload, Trash } from '@capra/icons';
 import type { Key } from '@capra/core';
@@ -309,7 +310,7 @@ export default function JobsPage() {
           {!rows && loading ? (
             <Spinner title="Loading search jobs" />
           ) : rows && rows.length === 0 ? (
-            <EmptyState illustration="EmptyFolder" title="No search jobs"
+            <ChunkEmpty title="No search jobs"
               description={scope === 'app' ? `No search this app started is among the newest ${APP_JOBS_SCAN} jobs in Cribl Search history: run chunks, estimates and searches from a run's Results tab, a dataset's Search tab or the job viewer appear here.` : 'Cribl Search has no jobs you can see.'} />
           ) : rows ? (
             <>

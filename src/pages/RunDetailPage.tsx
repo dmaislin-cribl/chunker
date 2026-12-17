@@ -25,7 +25,8 @@ import {
 import { Copy, Download, Ellipsis, Pause, Play, Reload, Stream } from '@capra/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { leafChunks } from '../../shared/chunking';
+import { inTableOrder, leafChunks } from '../../shared/chunking';
+import ChunkMascot, { poseOf } from '../components/ChunkMascot';
 import { deliveryProgress, describeDestination, destinationCleanQuery, runDestinations } from '../../shared/deliver';
 import { needsEngine } from '../../shared/store';
 import type { Chunk, ChunkStatus, CommandType, Run } from '../../shared/types';
@@ -137,7 +138,7 @@ function destRows(run: Run): DestRow[] {
 const chunkColumns = defineColumns<ChunkRow>([
   { id: 'id', label: 'Chunk', allowsHiding: false },
   { id: 'window', label: 'Window' },
-  { id: 'status', label: 'Status', render: (v, r) => <ChunkStatusPill status={v as ChunkStatus} throttled={r.throttled} provisioning={r.provisioning} /> },
+  { id: 'status', label: 'Status', render: (v, r) => <span className="chunk-inline"><ChunkMascot pose={poseOf(String(v))} size={22} still={v !== 'running' && v !== 'launching'} /><ChunkStatusPill status={v as ChunkStatus} throttled={r.throttled} provisioning={r.provisioning} /></span> },
   { id: 'attempts', label: 'Attempts' },
   { id: 'events', label: 'Events', render: (v, r) => (r.truncated ? <span className="warning-text">{String(v)} (limit)</span> : r.minimum ? `≥ ${String(v)}` : String(v)) },
   { id: 'sent', label: 'Sent / dropped' },
@@ -655,12 +656,15 @@ export default function RunDetailPage() {
               title={`${fmtNum(failed)} ${failed === 1 ? 'chunk' : 'chunks'} failed`}
               action={canRetry ? { label: 'Retry unfinished', onClick: confirmRetry } : active ? { label: 'Retry failed now', onClick: confirmRetryFailed } : undefined}
             >
+              <div className="chunk-alert-row">
+              <ChunkMascot pose="failed" size={56} label="Chunk looks sheepish: some chunks failed" />
               <ul className="tight-list">
                 {failures.slice(0, 4).map((g) => (
                   <li key={g.reason}>{`${g.reason} (${g.chunks.length === 1 ? g.chunks[0] : `${fmtNum(g.chunks.length)} chunks`})`}</li>
                 ))}
                 {failures.length > 4 && <li>{`And ${failures.length - 4} other causes. See the Chunks table.`}</li>}
               </ul>
+              </div>
             </Alert>
           </div>
         )}
@@ -715,8 +719,7 @@ export default function RunDetailPage() {
 
 function rowsFor(run: Run): ChunkRow[] {
   const tz = run.config.timeZone;
-  return [...leafChunks(run.chunks)]
-    .sort((a, b) => a.earliest - b.earliest)
+  return inTableOrder(leafChunks(run.chunks), run.config.order)
     .map((c: Chunk) => ({
       id: c.id,
       window: `${fmtTime(c.earliest, tz)} → ${fmtTime(c.latest, tz)}`,

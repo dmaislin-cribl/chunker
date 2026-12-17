@@ -6,6 +6,7 @@ import { useTour } from '../components/Tour';
 import { CACHE_DATASET_PREFIX, ENGINE_SIZES } from '../../shared/types';
 import SKILL from '../../skills/chunker/SKILL.md?raw';
 import FlowDemo from '../components/flow/FlowDemo';
+import ChunkMascot from '../components/ChunkMascot';
 import DeliveryExplainer from '../components/DeliveryExplainer';
 import { CoordinatorDiagram, RecoveryDiagram, StreamReplayDiagram, TuningDiagram } from '../components/flow/ConceptDiagrams';
 
@@ -46,7 +47,10 @@ export default function DocsPage() {
       <div className="content">
       <div className="span-9 doc">
       <Prose as="article" ref={article}>
-        <h1>Chunker help</h1>
+        <div className="chunk-heading">
+          <ChunkMascot pose="hello" size={64} />
+          <h1>Chunker help</h1>
+        </div>
         <p>
           Chunker runs one KQL query over a long time range as many smaller searches, called chunks, so each search stays
           under a data source&apos;s row limit. Chunks are back-to-back windows with no gaps or overlaps. Runs execute on Cribl, keep
@@ -216,13 +220,18 @@ export default function DocsPage() {
         <h3>A run</h3>
         <p>
           <strong>How the data is moving</strong> shows the run&apos;s diagram live: in <em>Plan the chunks</em>, Chunk, the app&apos;s mascot, stands for each state with its count
-          (waving while chunks wait, munching a data chunk while they run, arms up when done, sheepish when they fail), running chunks pulse, data moves along the arrows
+          (waving while chunks wait, munching a data chunk while they run, arms up when done, sheepish when they fail; at 800 px wide or more he also stands in for the status dot on each row of Run the searches), running chunks pulse, data moves along the arrows
           into the step that is working, the count check and each destination fill as they progress, and a bar under every step shows
           how far it has got, with events, events a minute, parallel searches at a time and time left beside the title. Click a step to open its
           detail (the Chunks, Validation, Activity or Results tab). Under the boxes, the <em>stage track</em> lists every stage this run really
           goes through, in order, with only the ones it uses: Restore from DDAA, Approval, Stream Route, Search the chunks, Validate (or Fill and
           check the cache; for Stream Replay, Collector and Run the Collectors instead of the search), Wait for Deliver, Deliver, Lake arrival check, Late recount, Notify and Clean up. Each says its state, and the ones that
           need a person say so. New run&apos;s preview and Welcome&apos;s example show the same track for the settings you chose.
+         The chunk table lists the chunks that are running first, then the rest in the run&apos;s order
+          (newest or oldest first), with Chunk in each chunk&apos;s pose beside its status. Point at a segment of the timeline for a card
+          with Chunk, its state and window. Run status shows Chunk cheering when every chunk is done and the totals match, and sheepish
+          beside <em>Retry unfinished</em> when chunks failed. Chunk also waves on empty lists, Welcome and the Tour, and is Billy&apos;s
+          avatar, munching while Billy works.
         </p>
         <p>
           <strong>Run status</strong>, at the top, shows the whole run on one screen. Its first line says what is happening and what, if

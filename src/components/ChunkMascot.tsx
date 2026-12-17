@@ -3,7 +3,8 @@
 // Transparent background. The outline and the shadow follow the theme (App.css .chunk-*: a dark outline
 // on light pages, a light one on dark pages) and each pose has a small loop animation that stops with
 // prefers-reduced-motion or `still`. Usable inside another SVG (`asGroup`) or on its own.
-import { useId, type CSSProperties } from 'react';
+import { Text } from '@capra/core';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 
 export type ChunkPose = 'hello' | 'done' | 'running' | 'failed';
 
@@ -172,5 +173,39 @@ export default function ChunkMascot({ pose, size = 64, still, label, asGroup, cl
       {defs}
       <Pose pose={pose} grad={grad} />
     </svg>
+  );
+}
+
+/** The pose for a chunk or run state: done, running (or retrying), failed (or stopped, cut off), else waving. */
+export function poseOf(status: string | undefined): ChunkPose {
+  switch (status) {
+    case 'completed': case 'done': return 'done';
+    case 'running': case 'retry': case 'retrying': return 'running';
+    case 'failed': case 'canceled': case 'truncated': case 'error': return 'failed';
+    default: return 'hello';
+  }
+}
+
+/** An empty list with Chunk waving (1.3.72): a title, a line and, optionally, the action that fills it. */
+export function ChunkEmpty({ title, description, children, pose = 'hello' }: { title: string; description?: string; children?: ReactNode; pose?: ChunkPose }) {
+  return (
+    <div className="chunk-empty" role="status">
+      <ChunkMascot pose={pose} size={120} />
+      <div className="stack-sm chunk-empty-text">
+        <Text as="h2" variant="heading-sm">{title}</Text>
+        {description && <Text as="p" color="subtle" FORCE__className="chunk-empty-desc">{description}</Text>}
+        {children && <div className="row-tight chunk-empty-actions">{children}</div>}
+      </div>
+    </div>
+  );
+}
+
+/** Billy's drawer title (1.3.72): Chunk as his avatar, munching while he works. */
+export function BillyTitle({ busy }: { busy: boolean }) {
+  return (
+    <span className="chunk-inline">
+      <ChunkMascot pose={busy ? 'running' : 'hello'} size={28} still={!busy} label={busy ? 'Billy is working' : undefined} />
+      <span>Ask Billy</span>
+    </span>
   );
 }

@@ -3,6 +3,7 @@ import { Copilot, EyeOutlined, Lightbulb, Plus } from '@capra/icons';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import FlowDemo from '../components/flow/FlowDemo';
+import ChunkMascot from '../components/ChunkMascot';
 import { useTour } from '../components/Tour';
 import { askStartPreview } from '../components/PreviewMode';
 import { previewOn } from '../lib/preview';
@@ -115,6 +116,7 @@ export default function WelcomePage({ onAsk }: { onAsk: () => void }) {
               {!previewOn() && <Button variant="tertiary" leadingIcon={EyeOutlined} onClick={askStartPreview}>Try it in preview mode</Button>}
             </div>
           </div>
+          <ChunkMascot pose="hello" size={150} className="welcome-chunk" label="Chunk waves hello" />
         </section>
 
         <div className="span-12"><Card>

@@ -1,4 +1,5 @@
 import { latestActivity } from '../lib/activity';
+import ChunkMascot from './ChunkMascot';
 import { Alert, Button, Card, Pill, Progress, Text } from '@capra/core';
 import { useMemo, type ReactNode } from 'react';
 import { flowLabels, methodOf, modelFromRun, stepTitle, type FlowStepId, type FlowStepState } from '../../shared/flowModel';
@@ -150,6 +151,8 @@ export default function RunOverview({ run, next, onOpen }: { run: Run; next: Nex
         <div className="status-board-wrap">
           <div className={`status-band tone-${band}`}>
             <div className={`status-next is-${next.appearance}`} role="status" aria-live="polite">
+              {run.status === 'completed' && next.appearance === 'success' && <ChunkMascot pose="done" size={44} label="Chunk cheers: every chunk is done" />}
+              {(run.status === 'failed' || next.appearance === 'danger') && <ChunkMascot pose="failed" size={44} label="Chunk looks sheepish: the run needs a retry" />}
               <Pill variant="muted" appearance={next.appearance} inline>{run.status === 'running' ? 'Live' : run.status.replaceAll('_', ' ')}</Pill>
               <Text variant="body-md-semibold">{next.text}</Text>
               {next.action && <Button size="sm" variant="primary" pending={next.action.pending} onClick={next.action.onClick}>{next.action.label}</Button>}

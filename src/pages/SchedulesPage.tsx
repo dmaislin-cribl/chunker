@@ -3,7 +3,7 @@ import {
   Breadcrumb,
   Breadcrumbs,
   Button,
-  EmptyState,
+  ButtonLink,
   IconButton,
   Link,
   Modal,
@@ -16,6 +16,7 @@ import {
   Toast,
   defineColumns,
 } from '@capra/core';
+import { ChunkEmpty } from '../components/ChunkMascot';
 import { Plus, Reload, Trash } from '@capra/icons';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -186,11 +187,10 @@ export default function SchedulesPage() {
           {!rows && loading ? (
             <Spinner title="Loading schedules" />
           ) : rows && rows.length === 0 ? (
-            <EmptyState
-              illustration="EmptyFolder"
-              title="No schedules yet"
-              description="Set up a run in New run, then choose Schedule… to start it later or repeat it every few hours, days or weeks."
-            />
+            <ChunkEmpty title="No schedules yet"
+              description="Set up a run in New run, then choose Schedule… to start it later or repeat it every few hours, days or weeks.">
+              <ButtonLink href="/runs/new" variant="secondary">New run</ButtonLink>
+            </ChunkEmpty>
           ) : rows ? (
             <div className="table-scroll">
               <Table
