@@ -22,19 +22,21 @@ import {
   TextArea,
   TextField,
   Toast,
+  Tooltip,
   defineColumns,
   ToggleButtonGroup,
   type Key,
 } from '@capra/core';
 import { EventList } from '../components/EventList';
 import { suggestEventTime } from '../../shared/eventTime';
-import { Bookmark, ClockOutlined, Copilot, Database, Lakehouse, Lightbulb, Play, Plus, Search, Stream, Table as TableIcon, Trash, Upload } from '@capra/icons';
+import { Bookmark, ClockOutlined, Copilot, CopyOutlined, Database, Lakehouse, Lightbulb, Play, Plus, Search, Stream, Table as TableIcon, Trash, Upload } from '@capra/icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { HISTORY_LIMITS_TEXT, asHistoryRun, historyChunks, historySummary } from '../../shared/historySource';
 import { PROVISIONING_TEXT, ProvisioningError, type LakeDataset, type LakehouseEngine, type Provisioning, type SearchDataset, type WorkerGroup } from '../../shared/api';
 import { chunkLabel, countChunks, planChunks, toSeconds, type ChunkUnit } from '../../shared/chunking';
 import { chunkLimit, TOO_MANY_CHUNKS } from '../../shared/chunkLimit';
+import { writeClipboard } from '../lib/clipboard';
 import { CUSTOM_URL_GROUP, checkQuery, fillTimeTokens, hasTimeTokens, httpTimeAdvice, HTTP_DATASET_TYPE, previewQuery, trimTrailingPipe, validateExportTarget, validateSendTarget, withDatasets, datasetsInQuery } from '../../shared/query';
 import { DEFAULT_WRITE_FACTOR, FULL_COUNT_MAX_SECONDS, chunkOptions, chunkPresets, estimateFromSamples, fmtBytes, looksSparse, sizeForEvents, fmtEstimate, sampleWindows, sizeAdjective, stepChunkSize, suggestChunking, type Estimate, type PresetId, type Sample, type SuggestInput } from '../../shared/suggest';
 import { measureWindow, recheckSparse } from '../lib/measure';
@@ -191,7 +193,7 @@ export default function NewRunPage() {
   const [quickKey, setQuickKey] = useState<string | undefined>();
   const [chunkAmount, setChunkAmount] = useState(fromChunk?.amount ?? 1);
   const [unit, setUnit] = useState<ChunkUnit>(fromChunk?.unit ?? 'hours');
-  const [order, setOrder] = useState<ChunkOrder>(from?.order ?? 'oldest');
+  const [order, setOrder] = useState<ChunkOrder>(from?.order ?? 'newest');
   const [concurrency, setConcurrency] = useState(from?.concurrency ?? settings.defaultConcurrency);
   const [startChoice, setStartChoice] = useState<StartChoice>(DEFAULT_START);
   // The goal picked under "Start from a goal" (two goals can share a delivery, so track the goal itself).
@@ -1541,7 +1543,7 @@ export default function NewRunPage() {
               <SelectField label="Unit" items={UNITS} value={unit} onChange={(k: Key | null) => { if (k && k !== unit) { manualSize(); setUnit(k as ChunkUnit); } }} />
               <SelectField
                 label="Run order"
-                items={[{ id: 'oldest', label: 'Oldest first' }, { id: 'newest', label: 'Newest first' }]}
+                items={[{ id: 'newest', label: 'Newest first (default)' }, { id: 'oldest', label: 'Oldest first' }]}
                 value={order}
                 onChange={(k: Key | null) => k && setOrder(k as ChunkOrder)}
               />
@@ -2395,7 +2397,14 @@ export default function NewRunPage() {
                     )}
                     {approval.length > 0 && (
                       <>
-                        <TextField label={`Type the run name to approve: ${config.name}`} value={approve?.typed ?? ''} onChange={(v) => setApprove((a) => (a ? { ...a, typed: v } : a))} />
+                        <div className="row-tight">
+                          <Text variant="body-md-semibold">{`Type the run name to approve: ${config.name}`}</Text>
+                          <Tooltip title="Copy the run name">
+                            <IconButton icon={CopyOutlined} aria-label="Copy the run name" size="sm" variant="tertiary"
+                              onClick={() => void writeClipboard(config.name).then(() => Toast.success('Run name copied. Paste it below to approve.'), (e) => Toast.error(`Could not copy: ${e instanceof Error ? e.message : String(e)}`))} />
+                          </Tooltip>
+                        </div>
+                        <TextField label="Run name" value={approve?.typed ?? ''} onChange={(v) => setApprove((a) => (a ? { ...a, typed: v } : a))} />
                         <Text variant="body-sm-normal" color="subtle">Your name, the time and these reasons are saved with the run and shown in its report.</Text>
                       </>
                     )}

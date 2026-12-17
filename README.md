@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.67/chunker-1.3.67.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.68/chunker-1.3.68.tgz
 ```
 
-That link installs version 1.3.67. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.68. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.67.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.68.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.67.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.68.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -228,6 +228,7 @@ New run starts in **Easy** mode. Easy hides the chunk settings: the app counts y
 4. **Size of a retry.** The busiest chunk stays under about 1,000,000 events, so a failed chunk never redoes a huge search.
 5. **Search time.** From how long the counts took, each chunk is sized to search in about 10 minutes (writing takes about twice as long as counting), and never more than half the chunk timeout. Not used for HTTP APIs, where a call's time follows what it returns.
 6. **How the source is stored.** A day-partitioned source (such as Amazon Security Lake) reads the whole day anyway, so chunks grow to a day when nothing else stops them.
+   Chunks run **newest first** by default (since 1.3.68), so the most recent data arrives first; **Run order** (Expert) switches to oldest first.
 7. **No other limit.** The range is split into about 24 searches, never more than **Maximum chunks per run** (Settings: 10% under Cribl Search's Search history job limit, so 900 when Cribl keeps 1,000 jobs). Over it, New run offers to split the range into several runs.
 
 If a chunk still turns out bigger than expected, it is flagged on the run page; Search only runs, and API sources where it can't copy anything twice, split it and run the halves.
@@ -873,7 +874,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.67 |
+| Version | 1.3.68 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

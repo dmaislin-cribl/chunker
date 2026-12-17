@@ -181,6 +181,8 @@ Stream Replay reads the data in Cribl Stream, not in Search: each chunk is one r
 
 **"More than the N allowed per run"**: the most chunks per run is 10% under Cribl Search's Search history job limit (1,000 by default, so 900), because every chunk is a Search job and Cribl keeps only that many; a longer run pushes its own and others' jobs out of Search history. `plan_run`'s `limits` give `maxChunksPerRun` and `maxChunksWhy`. Suggest a larger chunk, a narrower range, or `splitParts: true`; for Search only runs, read each part's results before the next part. The user can change the margin or set a fixed number in Settings, or raise Cribl's limit (Cribl Search › Settings › Search › Limits).
 
+**Run order:** `order` defaults to `newest` (since 1.3.68): the most recent chunk runs first. Pass `order: "oldest"` when the user wants oldest first.
+
 **Too slow, or results cut off**
 1. `pause_run`.
 2. `resize_run` with a smaller `chunk`, or with `targetEvents`.

@@ -3,6 +3,14 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.68
+
+- **Copy the run name to approve.** The *Approve this run* dialog has a copy button beside "Type the run name to
+  approve", so a long generated name can be pasted into the Run name field instead of typed.
+- **Newest first by default.** New runs now search the most recent chunk first and work back to the oldest, so the
+  newest data arrives first. **Run order** (Expert) still offers Oldest first, Billy takes `order: "oldest"`, and Run
+  again keeps the order of the run it copies.
+
 ## 1.3.67
 
 - **Runs stay under Cribl Search's job history.** Every chunk is one Cribl Search job, and Cribl Search keeps only its

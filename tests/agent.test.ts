@@ -47,7 +47,7 @@ describe('run spec', () => {
       concurrency: DEFAULT_SETTINGS.defaultConcurrency,
       rowLimit: DEFAULT_SETTINGS.defaultRowLimit,
       retries: DEFAULT_SETTINGS.retries,
-      order: 'oldest',
+      order: 'newest',
       adaptive: true,
       autoSplit: false,
       chunkSeconds: 3600,

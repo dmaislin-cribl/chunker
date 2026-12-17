@@ -307,7 +307,7 @@ export function configFromSpec(spec: RunSpec, settings: Settings, opts: { runId:
     latest: latest!,
     chunkSeconds: size!.seconds,
     chunkLabel: chunkLabel(size!.amount, size!.unit),
-    order: spec.order ?? 'oldest',
+    order: spec.order ?? 'newest',
     concurrency: spec.concurrency ?? settings.defaultConcurrency,
     delivery: collecting ? 'collect' : sends ? delivery : exportKind ? 'export' : 'search',
     send: sends && !(delivery === 'lake' && spec.destinations?.length) ? { group, url: group === CUSTOM_URL_GROUP ? spec.sendUrl?.trim() : undefined, tee, routing: delivery === 'direct' ? routingFromSpec(spec) : undefined } : undefined,
