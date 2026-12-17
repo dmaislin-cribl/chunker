@@ -74,6 +74,7 @@ import { approvalReasons, costPreview, fmtHours, fmtTB, streamCopies } from '../
 import { findOverlaps, splitIntoParts } from '../../shared/runs';
 import { deliveryTarget } from '../../shared/store';
 import { describeObjects, objectsQuery, parseObjects, type ObjectsSummary } from '../../shared/objects';
+import { bucketCheckable, extentOf, objectsExtentQuery, parseExtent, rangeAdvice, rangeAdviceText, type ObjectsExtent } from '../../shared/objectsRange';
 import type { RunSummary } from '../../shared/types';
 import type { Schedule } from '../../shared/schedules';
 import { DEFAULT_TAG_FIELD, suggestTags } from '../../shared/tags';
@@ -271,7 +272,7 @@ export default function NewRunPage() {
   const [eventUnit, setEventUnit] = useState<EventTimeUnit>(from?.eventTime?.unit ?? 'auto');
   const [eventZone, setEventZone] = useState(from?.eventTime?.zoneMinutes ?? 0);
   const [eventKeepSource, setEventKeepSource] = useState(!!from?.eventTime?.keepSource);
-  const [lakeFormat, setLakeFormat] = useState<LakeFormat | undefined>(from?.export?.create?.format ?? 'parquet');
+  const [lakeFormat, setLakeFormat] = useState<LakeFormat | undefined>(from?.export?.create?.format ?? 'json');
   const [tagField, setTagField] = useState(from?.tags?.field ?? DEFAULT_TAG_FIELD);
   const [tagTemplates, setTagTemplates] = useState<string[]>(from?.tags?.templates ?? ['ss_{YYmmddHH}']);
   const [maxResults, setMaxResults] = useState<number | undefined>(from?.maxResults);
@@ -615,7 +616,7 @@ export default function NewRunPage() {
   const queryDatasets = useMemo(() => datasetsInQuery(query), [query]);
   const queryDataset = queryDatasets[0];
   // How the source is partitioned (shared/partitions.ts): a day-partitioned source is offered Event
-  // time once, and chunks are aligned to whole days. New Lake datasets are Parquet by default.
+  // time once, and chunks are aligned to whole days. New Lake datasets are JSON by default; this goal picks Parquet.
   const srcDataset = searchDatasets?.find((d) => d.id === queryDataset);
   // Generic HTTP API datasets don't get the time range (SEARCH-15283); others need no advice.
   const queryHttp = useMemo(() => (hist ? [] : (searchDatasets ?? []).filter((d) => d.type === HTTP_DATASET_TYPE && queryDatasets.includes(d.id))), [hist, searchDatasets, queryDatasets]);
@@ -827,6 +828,39 @@ export default function NewRunPage() {
    * range. The samples also time the searches, which says how hard the data is to search.
    * A newer estimate supersedes an older one; its searches are canceled and its answer ignored.
    */
+  // Fit the range to a bucket's objects (1.3.69, shared/objectsRange.ts). The estimate's listing says what
+  // the range holds; when it holds nothing, one listing over all time (canceled if the query or range
+  // changes) finds where the bucket's objects are. Only S3, Azure Blob, GCS and Security Lake datasets.
+  const bucketOk = !splunkCfg && !vendorOn && !collecting && !hist && bucketCheckable(queryDatasets.map((id) => searchDatasets?.find((d) => d.id === id)?.type));
+  const storageNow = storage?.s && earliest !== undefined && latest !== undefined && storage.key === `${query}|${earliest}|${latest}` ? storage.s : undefined;
+  const inRange = bucketOk && storageNow ? extentOf(storageNow) : undefined;
+  const [bucketAll, setBucketAll] = useState<{ key: string; x?: ObjectsExtent; running?: boolean }>();
+  const bucketKey = inRange && !inRange.objects ? `${query}|${earliest}|${latest}` : undefined;
+  useEffect(() => {
+    if (!bucketKey) return;
+    let current = true;
+    setBucketAll({ key: bucketKey, running: true });
+    void (async () => {
+      let id = '';
+      try {
+        id = await api.createJob(objectsExtentQuery(queryDatasets), 0, Math.floor(Date.now() / 1000));
+        const done = await api.waitForJob(id, { timeoutMs: 300_000, isCurrent: () => current });
+        if (!done) return void api.cancelJob(id).catch(() => undefined);
+        const res = await api.results(id, 1);
+        if (current) setBucketAll({ key: bucketKey, x: parseExtent(res.rows[0]) });
+      } catch {
+        if (id) void api.cancelJob(id).catch(() => undefined);
+        if (current) setBucketAll({ key: bucketKey });
+      }
+    })();
+    return () => { current = false; };
+  }, [bucketKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bucketAdvice = inRange && earliest !== undefined && latest !== undefined
+    ? rangeAdvice(inRange, bucketAll?.key === bucketKey ? bucketAll?.x : undefined, earliest, latest, Math.floor(Date.now() / 1000),
+      (x) => fromInputValue(`${toInputValue(x, tz).slice(0, 10)}T00:00`, tz) ?? Math.floor(x / 86_400) * 86_400, SETTLE_SECONDS)
+    : undefined;
+  const bucketChecking = !!bucketKey && bucketAll?.key === bucketKey && bucketAll.running;
+
   async function recommend() {
     if (earliest === undefined || latest === undefined || latest <= earliest) return;
     const my = ++sizeGen.current;
@@ -844,7 +878,7 @@ export default function NewRunPage() {
     if (dsIds.length) {
       setStorage({ key });
       api
-        .runAndWait(objectsQuery(dsIds), earliest, latest, 100, 60_000)
+        .runAndWait(objectsQuery(dsIds), earliest, latest, 100, 300_000) // a bucket of a million objects takes about two minutes to list
         .then((r) => my === sizeGen.current && setStorage({ key, s: parseObjects(r.rows, dsIds) }))
         .catch((e: unknown) => my === sizeGen.current && setStorage({ key, error: e instanceof Error ? e.message : String(e) }));
     } else setStorage(undefined);
@@ -1253,6 +1287,20 @@ export default function NewRunPage() {
                 setQuickKey(key.replace(/^-/, ''));
               }}
             />
+            {bucketChecking && <Text variant="body-sm-normal" color="subtle">No objects in the bucket for this range. Looking for where the bucket&apos;s objects are (a listing; nothing is read)…</Text>}
+            {bucketAdvice && (() => {
+              const words = rangeAdviceText(bucketAdvice, (x) => `${fmtTime(x, tz).slice(0, 16)}`);
+              const a = bucketAdvice;
+              return (
+                <Alert appearance={a.kind === 'narrower' ? 'info' : 'warning'} layout="inline" title={words.title}
+                  {...(a.earliest !== undefined && a.latest !== undefined ? { action: { label: 'Use this time range', onClick: () => {
+                    setStartText(toInputSeconds(a.earliest!, tz)); setEndText(toInputSeconds(a.latest!, tz)); setSettledNote(false); setQuickKey(undefined);
+                    Toast.success(`Time range set to ${fmtTime(a.earliest!, tz).slice(0, 16)} – ${fmtTime(a.latest!, tz).slice(0, 16)}, where the bucket has objects.`);
+                  } } } : {})}>
+                  {`${words.text} Times are ${tzLabel(tz)}; from when each object was written (lastModified).`}
+                </Alert>
+              );
+            })()}
             {latest !== undefined && earliest !== undefined && latest > earliest && latest > nowSec() - SETTLE_SECONDS ? (
               <Alert appearance="warning" layout="inline" title="The range ends at or near now">
                 {`Events indexed after a chunk runs are missed, and the newest minutes are often still arriving. Ending the range ${SETTLE_SECONDS / 60} minutes ago avoids most of that; Recount late data (Processing) reports what was missed.`}
@@ -2233,7 +2281,7 @@ export default function NewRunPage() {
                 setGoalOpen(false);
                 setDeliveryOpen(false);
                 setChoice(t.delivery);
-                if (t.id === 'repartition') { setExportCreate(true); setEventTimeOn(true); if (!lakeFormat) setLakeFormat('parquet'); }
+                if (t.id === 'repartition') { setExportCreate(true); setEventTimeOn(true); setLakeFormat('parquet'); }
                 if (t.query && !query.trim()) setQuery(t.query);
               }} />
               {goal && !goal.migrate && <DeliveryExplainer method={goal.delivery} goal={goal} />}

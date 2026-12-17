@@ -32,7 +32,7 @@ export default function LakeRouteTargets({ group, routing, onChange, inStream }:
   const [isNew, setIsNew] = useState(false);
   const [name, setName] = useState('');
   const [days, setDays] = useState(30);
-  const [format, setFormat] = useState<LakeFormat>('parquet');
+  const [format, setFormat] = useState<LakeFormat>('json');
   const [adding, setAdding] = useState(false);
 
   useEffect(() => {

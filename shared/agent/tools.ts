@@ -220,7 +220,7 @@ const SPEC_SCHEMA: Json = {
     newEngineSize: { type: 'string', description: 'Create that engine at this size (3xsmall … 2xlarge).' },
     lakeVersion: { type: 'string', enum: ['v1', 'v2'] },
     datasetSuffix: { type: 'boolean', description: 'Add _YYYYmmddHH to a new dataset name. Default true.' },
-    lakeFormat: { type: 'string', enum: ['parquet', 'json'], description: 'export-lake + createDataset: storage format of the new Lake dataset. Parquet searches faster and is the default, as in New run.' },
+    lakeFormat: { type: 'string', enum: ['parquet', 'json'], description: 'export-lake + createDataset: storage format of the new Lake dataset. JSON by default, as in New run.' },
     eventTimeField: { type: 'string', description: 'Set _time from this field before writing when _time is per file/day (repartition; CloudTrail: eventTime). Epoch or date text. Security Lake: time.' },
     eventTimeUnit: { type: 'string', enum: ['auto', 'text', 's', 'ms', 'us', 'ns'], description: 'Security Lake: ms.' },
     eventTimeZoneMinutes: { type: 'number', description: 'Offset, zoneless times.' },

@@ -151,7 +151,7 @@ export interface RunSpec {
   lakeVersion?: LakeSearchVersion;
   /** Add _YYYYmmddHH to a new dataset's name (default on). */
   datasetSuffix?: boolean;
-  /** export-lake with createDataset: Parquet (default, as in New run) or JSON. */
+  /** export-lake with createDataset: JSON (default, as in New run) or Parquet. */
   lakeFormat?: LakeFormat;
   /** Set each event's _time from this field before it is written (Re-partition by hour). */
   eventTimeField?: string;
@@ -318,7 +318,7 @@ export function configFromSpec(spec: RunSpec, settings: Settings, opts: { runId:
           lakeId: exportKind === 'lake' ? settings.lakeId : undefined,
           create: spec.createDataset
             ? exportKind === 'lake'
-              ? { retentionDays: retention, searchVersion: lakeVersion, suffix: suffix || undefined, format: spec.lakeFormat ?? 'parquet' }
+              ? { retentionDays: retention, searchVersion: lakeVersion, suffix: suffix || undefined, format: spec.lakeFormat ?? 'json' }
               : { retentionDays: retention, engineId: (spec.engine ?? '').trim(), newEngine: spec.newEngineSize ? { tierSize: spec.newEngineSize } : undefined, suffix: suffix || undefined }
             : undefined,
           tag: true,

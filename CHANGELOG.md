@@ -3,6 +3,20 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.69
+
+- **New Lake datasets are JSON by default.** Wherever the app creates a Lake dataset (Export to a Lake dataset, a Lake
+  destination of a Lake cache run, a Lake dataset written through Stream), **Format** now starts on **JSON**; choose
+  **Parquet** for columnar files. The option reads just "Parquet". The Re-partition by hour goal still picks Parquet,
+  and Billy creates JSON unless asked for Parquet.
+- **Fit the time range to the bucket's objects.** For S3, Azure Blob, Google Cloud Storage and Amazon Security Lake
+  datasets (and Dataset views over them), the estimate's `.show objects` listing now also gives when the oldest and
+  newest objects were written. If the range has no objects, the app lists the bucket over all time (a listing, nothing
+  is read; about 2 minutes per million objects) and offers the range that has them, from a day before the oldest
+  object to the hour after the newest. If the objects cover only part of a long range, it offers the narrower range.
+  **Use this time range** applies it. Needs Recommended chunks on (the default). Cribl Lake datasets are left out,
+  because their objects are written when the data is exported, not when the events happened.
+
 ## 1.3.68
 
 - **Copy the run name to approve.** The *Approve this run* dialog has a copy button beside "Type the run name to

@@ -398,6 +398,14 @@ export default function DocsPage() {
           When objects cover much more time than a chunk, it suggests slightly larger chunks, because neighbouring chunks would read
           the same objects. Lakehouse datasets don&apos;t list objects and are left out.
         </p>
+        <p>
+          For S3, Azure Blob, Google Cloud Storage and Amazon Security Lake datasets (and Dataset views over them), the listing also gives
+          when the oldest and newest objects were written (<code>lastModified</code>). If the time range has no objects, the app lists the
+          bucket over all time (about 2 minutes per million objects; nothing is read) and offers the range that has them, from a day
+          before the oldest object to the hour after the newest; if the objects cover only part of a long range, it offers the narrower
+          range. <em>Use this time range</em> sets it, and nothing changes until you choose it. This needs <em>Recommended chunks</em> on (the
+          default). Cribl Lake is left out, because its objects are written when the data is exported to Lake, not when the events happened.
+        </p>
 
         <h3 id="cost-approval">Cost preview and approval</h3>
         <p>
@@ -750,7 +758,7 @@ export default function DocsPage() {
           can show as a minimum (≥). New Lake
           datasets are created as dataset type v2 unless you choose v1; v2 needs an Enterprise license with Search v2 turned on.
           Wherever the app creates a Lake dataset (Export to Lake, a Lake destination of a Lake cache run, a Lake dataset written
-          through Stream), its format is Parquet (faster searches on structured events) unless you choose JSON. Lake Partitions aren&apos;t
+          through Stream), its format is JSON unless you choose Parquet (the Re-partition by hour goal picks Parquet). Lake Partitions aren&apos;t
           offered: they are cardinality settings that belong with the Stream Workers that write the data. An existing dataset keeps its own format. For S3, Azure Blob or Google Cloud Storage reached through a
           Stream Destination (federated), the format (JSON, Raw or Parquet) belongs to that Destination and the app never changes it:
           Route to Destinations shows what each picked one writes, and <em>Format that lands in object storage</em> says which to change
@@ -1104,7 +1112,7 @@ export default function DocsPage() {
           without a zone are read as UTC unless you choose the zone they were written in; <em>Keep the source&apos;s _time in _time_source</em> keeps
           the original. When <em>Test query</em> finds a field that is a better time than <code>_time</code>, it suggests it with a <em>Use</em> button. The panel is in step 1, under <em>Test query</em>: its example
           event is one of Test query&apos;s events, and it lists its fields; <em>How the folders change</em> shows its folder as <code>%Y/%m/%d</code> and as
-          <code>%Y/%m/%d/%H</code>. <em>Check event time</em> reads Test query&apos;s window (all time by default) and shows how many hours a sample spans. The new dataset is Parquet. Chunks are whole days,
+          <code>%Y/%m/%d/%H</code>. <em>Check event time</em> reads Test query&apos;s window (all time by default) and shows how many hours a sample spans. The new dataset is Parquet (you can switch it to JSON). Chunks are whole days,
           because shorter ones each list the whole day again. If Cribl refuses the format, the dataset is created with
           Cribl&apos;s defaults and the run log says so.
         </p>

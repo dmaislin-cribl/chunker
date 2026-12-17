@@ -138,7 +138,18 @@ export function previewPlan(job: Pick<FakeJob, 'query' | 'earliest' | 'latest'>,
   }
   if (/^\s*print\b/.test(q) || /\| export to lake chunker_alerts/.test(q)) return { polls: 0, final: 'completed', count: 1 };
   if (/^\s*\.show objects/.test(q)) {
-    return quick([...q.matchAll(/'([^']+)'|"([^"]+)"/g)].slice(0, 5).map((m) => ({ dataset: m[1] ?? m[2], datasetType: 'cribl_lake', objects: Math.max(1, Math.round(events / 20_000)), bytes: events * 380, largest: 48_000_000, failed: 0 })));
+    // The made-up S3 buckets (1.3.69) hold objects written from 120 days ago to now, so a range before that lists none.
+    const now = Math.floor(Date.now() / 1000);
+    const from = Math.floor((now - 120 * 86_400) / 3600) * 3600;
+    const ids = [...q.slice(0, q.indexOf(')')).matchAll(/'([^']+)'|"([^"]+)"/g)].slice(0, 5).map((m) => m[1] ?? m[2]);
+    const bucket = (id: string) => /cloudtrail|vpc_flows|legacy_archive|security_lake/i.test(id);
+    const lo = Math.max(e, from), hi = Math.min(l, now);
+    const inBucket = hi > lo ? Math.max(1, Math.round((hi - lo) / 300)) : 0;
+    if (/summarize objects=count\(\), first=/.test(q)) return quick([ids.some(bucket) && inBucket ? { objects: inBucket, first: lo + 290, last: hi - 10 } : { objects: 0 }]);
+    return quick(ids.flatMap((id) => {
+      if (!bucket(id)) return [{ dataset: id, datasetType: 'cribl_lake', objects: Math.max(1, Math.round(events / 20_000)), bytes: events * 380, largest: 48_000_000, failed: 0 }];
+      return inBucket ? [{ dataset: id, datasetType: 's3', objects: inBucket, bytes: inBucket * 18_000, largest: 60_000, failed: 0, first: lo + 290, last: hi - 10 }] : [];
+    }));
   }
   // An export into a dataset the preview doesn't hold yet: hold it now, so the written events count.
   const exp = q.match(/\| export to (?:lake|search) (\S+)/);

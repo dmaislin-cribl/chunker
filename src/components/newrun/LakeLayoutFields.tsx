@@ -8,7 +8,7 @@ interface Props {
 }
 
 /**
- * Format of a new Lake dataset; Parquet unless the user picks JSON. Time partitions (to the hour) are
+ * Format of a new Lake dataset; JSON unless the user picks Parquet (1.3.69; Parquet before). Time partitions (to the hour) are
  * automatic. Lake Partitions on other fields are left out on purpose: many distinct values make
  * Stream Workers keep many files open, which slows writing.
  */
@@ -16,9 +16,9 @@ export default function LakeLayoutFields({ format, setFormat, name = 'lake-forma
   return (
     <div className="stack-sm">
       <Text variant="body-sm-semibold">Format</Text>
-      <RadioGroup name={name} aria-label="Format" layout="horizontal" value={format ?? 'parquet'} onChange={(e) => setFormat(e.target.value as LakeFormat)}>
-        <Radio value="parquet">Parquet (faster searches)</Radio>
+      <RadioGroup name={name} aria-label="Format" layout="horizontal" value={format ?? 'json'} onChange={(e) => setFormat(e.target.value as LakeFormat)}>
         <Radio value="json">JSON</Radio>
+        <Radio value="parquet">Parquet</Radio>
       </RadioGroup>
       <Text variant="body-xs-normal" color="subtle">Cribl Lake files events by _time down to the hour (%Y/%m/%d/%H) automatically.</Text>
     </div>

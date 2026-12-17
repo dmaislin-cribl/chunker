@@ -283,7 +283,7 @@ import { describeObjects, objectsQuery, parseObjects } from '../shared/objects.t
 import { fmtBytes } from '../shared/suggest.ts';
 describe('.show objects sizing', () => {
   it('builds the query and reads the summary, leaving out Lakehouse datasets', () => {
-    expect(objectsQuery(['fw', 'dns'])).toBe('.show objects("fw", "dns") | summarize objects=countif(success != false), bytes=sum(size), largest=max(size), failed=countif(success == false) by dataset, datasetType');
+    expect(objectsQuery(['fw', 'dns'])).toBe('.show objects("fw", "dns") | summarize objects=countif(success != false), bytes=sum(size), largest=max(size), failed=countif(success == false), first=min(lastModified), last=max(lastModified) by dataset, datasetType');
     const s = parseObjects([
       { dataset: 'fw', datasetType: 'cribl_lake', objects: 100, bytes: 5e9, largest: 2e8, failed: 0 },
       { dataset: 'dns', datasetType: 'cribl_search', objects: 0, bytes: 0, largest: 0, failed: 1 },

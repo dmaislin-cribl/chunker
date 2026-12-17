@@ -12,6 +12,9 @@ export interface DatasetObjects {
   /** Bytes as stored (usually compressed). */
   bytes: number;
   largest: number;
+  /** Oldest and newest object written (lastModified, epoch seconds), when listed (1.3.69). */
+  first?: number;
+  last?: number;
 }
 
 export interface ObjectsSummary {
@@ -24,7 +27,7 @@ export interface ObjectsSummary {
 }
 
 export function objectsQuery(datasetIds: string[]): string {
-  return `.show objects(${datasetIds.map(kqlString).join(', ')}) | summarize objects=countif(success != false), bytes=sum(size), largest=max(size), failed=countif(success == false) by dataset, datasetType`;
+  return `.show objects(${datasetIds.map(kqlString).join(', ')}) | summarize objects=countif(success != false), bytes=sum(size), largest=max(size), failed=countif(success == false), first=min(lastModified), last=max(lastModified) by dataset, datasetType`;
 }
 
 const num = (v: unknown) => {
@@ -42,7 +45,9 @@ export function parseObjects(rows: Record<string, unknown>[], asked: string[]): 
       unsupported.add(id);
       continue;
     }
-    datasets.push({ id, type: r.datasetType ? String(r.datasetType) : undefined, objects: num(r.objects), bytes: num(r.bytes), largest: num(r.largest) });
+    const sec = (v: unknown) => { const t = num(v); return t > 1e11 ? t / 1000 : t; };
+    datasets.push({ id, type: r.datasetType ? String(r.datasetType) : undefined, objects: num(r.objects), bytes: num(r.bytes), largest: num(r.largest),
+      ...(num(r.objects) && num(r.first) ? { first: sec(r.first), last: sec(r.last) } : {}) });
   }
   // Datasets with no row at all either had no objects in range or don't list them.
   for (const id of asked) if (!datasets.some((d) => d.id === id) && !unsupported.has(id)) datasets.push({ id, objects: 0, bytes: 0, largest: 0 });

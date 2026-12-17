@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.68/chunker-1.3.68.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.69/chunker-1.3.69.tgz
 ```
 
-That link installs version 1.3.68. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.69. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.68.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.69.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.68.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.69.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -103,6 +103,7 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
   * Pause and resume. **Pause** lets running chunks finish and starts no new ones; **Resume** carries on from where it stopped. While paused, **Change chunk size** re-plans only the chunks that have not started (same time covered, nothing redone), and can change how many run at a time.
   * Time estimates. New run's Summary shows the expected events, data read, the number of searches, total search time, an estimate of the bytes sent to Stream (for Direct to Stream and Stream destinations), and time from start to finish. The run page shows the time left (also while paused) and the estimated total.
   * Stored objects. For Lake and S3 datasets the estimate also runs `.show objects(...)`, a listing that reads no data, to report the stored objects and bytes in the range and about how much each chunk reads.
+  * Bucket time range. For S3, Azure Blob, Google Cloud Storage and Amazon Security Lake datasets (and Dataset views over them), the same listing gives the oldest and newest object written (`lastModified`). When the range has **no objects**, the app lists the bucket over all time (about 2 minutes per million objects; nothing is read) and offers the range that has them: from a day before the oldest object to the hour after the newest. When the objects cover only part of a long range, it offers the narrower range. **Use this time range** sets it; nothing changes until you choose it. It needs **Recommended chunks** on (the default). Cribl Lake is left out: its objects are written when the data is exported to Lake, not when the events happened.
   * Size chunks by events per search. Enter about how many events each search should handle; the app sets the chunk length from the event rate, which sets how many searches the run makes. Also available in **Change chunk size** on a paused run, using the rate the finished chunks saw.
   * Adaptive chunk sizing (on by default). Halves chunks that have not started when finished chunks show they would come close to the row limit or the timeout, and splits a timed-out Search only chunk instead of retrying it whole.
   * Throttle awareness. When Cribl Search refuses new searches, the run lowers how many chunks run at a time and raises it again as searches are accepted.
@@ -252,7 +253,7 @@ With **Tag events** on (the default), every event gets `sc_run` and `sc_try`. Af
 
 **Keep the results in Cribl Search history (tee=true)** is on by default for exports, the Lake cache and Direct to Stream. Each chunk's search job then holds the events it wrote, instead of the two-per-worker statistics events you get with tee off, so you can open them in the job viewer or in Cribl Search. Turn it off for very large chunks. With tee on, a Lakehouse export can be capped at the "max results per search" limit; keep tagging on so the app counts what each chunk really wrote.
 
-**Format of new Lake datasets.** Wherever the app creates a Lake dataset (Export to Lake, a Lake destination of a Lake cache run, or a Lake dataset written through Stream), the format is **Parquet** (faster searches on structured events) unless you choose **JSON**. Lake Partitions aren't offered: they are cardinality settings that belong with the Stream Workers that write the data, so set them in Cribl Lake or Stream if you need them. Cribl Lake already files every event by the hour of its `_time`. An existing dataset keeps its own format: Cribl sets it on the dataset, not per search.
+**Format of new Lake datasets.** Wherever the app creates a Lake dataset (Export to Lake, a Lake destination of a Lake cache run, or a Lake dataset written through Stream), the format is **JSON** unless you choose **Parquet** (since 1.3.69; Parquet was the default before). The Re-partition by hour goal picks Parquet. Lake Partitions aren't offered: they are cardinality settings that belong with the Stream Workers that write the data, so set them in Cribl Lake or Stream if you need them. Cribl Lake already files every event by the hour of its `_time`. An existing dataset keeps its own format: Cribl sets it on the dataset, not per search.
 
 **Format in federated object storage.** For S3, Azure Blob or Google Cloud Storage reached through a Stream Destination (what a federated Search dataset reads), the format (JSON, Raw or Parquet) is a setting on that Destination, and the app never changes your Destinations. When you pick one under Route to Destinations, the list shows what each writes, and **Format that lands in object storage** lets you choose Parquet, JSON or Raw: if a picked Destination writes something else, the app says so and where to change it in Stream (Data > Destinations > the Destination > General Settings > Data format, then commit and deploy). That change applies to everything that sends to the Destination, so a separate Destination for the run may suit better. Parquet gives the fastest federated searches; Raw keeps only `_raw`.
 
@@ -405,7 +406,7 @@ Some sources are partitioned only by day. Amazon Security Lake stores objects as
    * **Partition time** (in step 1, Sources, under Test query) is `_time` by default. Choose **A time field from the event** to file each event by one of its own fields instead, written any way: an epoch number (seconds, milliseconds, microseconds, nanoseconds) or a date and time as text (ISO 8601 such as CloudTrail's `eventTime` `2026-12-17T13:37:26Z`, with or without milliseconds or an offset; RFC 2822; Apache access-log `17/Dec/2026:13:37:26 +0000`; US `12/17/2026 1:37:26 PM`; syslog `Dec 17 13:37:26`). Each value is converted to the epoch seconds Lake files by. the example event is one of Test query's events (or, before a test, **Load an example event** runs your query with `| limit 1` over Test query's window), its fields listed with their values, time fields first, and **How the folders change** shows the example event's folder as the source has it (`%Y/%m/%d`) and as Lake will write it (`%Y/%m/%d/%H`). The chosen field sets each event's `_time` before it is written (`| extend _time=…`). For Security Lake (OCSF) it is filled in as `time`, in milliseconds. **Written as** can be worked out from each value (any epoch unit or text; the default), text, or one epoch unit. Times written without a zone are read as UTC; when the example has none, a **Time zone** list sets the offset they were written in (times that carry a zone keep it). Syslog times have no year and are read as this year, and a date without a time of day lands at midnight: both get a warning. **Keep the source's _time in _time_source** (off by default) keeps the original. Events without the field, or whose value isn't a time, keep their `_time`. Chunks still select events by the source's `_time`, so each event is read once.
    * **Suggested time.** When **Test query** finds a field that is a better time than `_time` (CloudTrail expanded with `mv-expand Records` has one `_time` per file but each event's own `eventTime`), it says so under the events, with how many events differ and by how much, and **Use eventTime** turns it on. The same suggestion appears in the panel.
    * **Check event time** reads up to 10,000 events over Test query's window (all time by default, so a range that starts before the data still finds events) and says how many read as a time, how many hours they span before and after the rewrite, and how many move to another hour. It warns when they all land in one hour or fall outside the run's range (a wrong unit).
-   * **Format**: Parquet (faster searches) is chosen for you; JSON is Cribl's default.
+   * **Format**: this goal picks Parquet; you can switch to JSON, the default elsewhere.
 3. Chunks are suggested as whole days, because a shorter chunk lists the whole day again: 24 one-hour chunks would read the same day's objects 24 times. The Recommended approach card says so if you pick shorter chunks, and offers **Use 1-day chunks**.
 
 Event time works with every delivery that writes (Export, Lake cache, Direct to Stream), so a Stream Lake Destination also files events by their own hour. If Cribl refuses the format when the dataset is created, the run creates it with Cribl's defaults (still partitioned by hour) and says so in its log. No new permissions are needed.
@@ -553,7 +554,7 @@ If an admin turns Strict mode on, the browser engine is limited to `policies.yml
 | GET | `/m/:group/version/diff` | Show each file's uncommitted diff in **Review, commit and deploy** |
 | POST | `/version/commit`, `/m/:group/version/commit` | Commit only the app's files, after you review them and press **Commit and deploy** |
 | POST, PATCH | `/products/stream/groups/:group/deploy`, `/master/groups/:group/deploy` | Deploy that commit to the group, on the same press |
-| GET, POST | `/products/lake/lakes/:lakeId/datasets` | List Lake datasets; create one per Lake cache run, export and destination datasets you ask for (Parquet unless you choose JSON), and the `chunker_alerts` dataset on the first alert to a target |
+| GET, POST | `/products/lake/lakes/:lakeId/datasets` | List Lake datasets; create one per Lake cache run, export and destination datasets you ask for (JSON unless you choose Parquet), and the `chunker_alerts` dataset on the first alert to a target |
 | GET, PATCH, DELETE | `/products/lake/lakes/:lakeId/datasets/:id` | Write to and delete a run's cache dataset |
 | GET | `/m/default_search/search/dataset/views` | List Dataset views, so they show in Datasets, New run's Datasets picker and Billy's dataset list |
 | GET | `/m/default_search/search/dataset/views/:id` (and `/*`) | Read one Dataset view. Cribl Search runs a search on a view only when whoever runs it can read the view itself; the server-side engine has only these grants, so without it every chunk on a view fails with "All the datasets addressed in this query are disallowed by permissions" |
@@ -609,7 +610,7 @@ None. The app makes no calls outside Cribl.
 * Exported events are not removed when you stop or delete a run. The `sc_run` and `sc_try` tag fields stay in the target dataset.
 * Auto-split is off for exports, as for Direct to Stream, because a truncated chunk has already written its events.
 * The field schema comes from a sample, so fields that appear rarely may be missing.
-* Re-partition by hour reads a dataset's partitions from the `path` and `bucket` fields of Cribl's dataset list, and creates Lake datasets with `format` (Parquet by default). These field names come from Cribl's source code and docs and haven't been checked on a live workspace yet; the Partition time KQL (`todouble`, `iff`, `isnotnull`, plain numbers, `['field']` quoting) has been run on a live workspace. **Review, commit and deploy** uses Cribl's `version/diff`, `version/commit` and deploy endpoints as read from Cribl's source; their answers haven't been checked on a live workspace yet.
+* Re-partition by hour reads a dataset's partitions from the `path` and `bucket` fields of Cribl's dataset list, and creates Lake datasets with `format` (JSON by default, Parquet for this goal). These field names come from Cribl's source code and docs and haven't been checked on a live workspace yet; the Partition time KQL (`todouble`, `iff`, `isnotnull`, plain numbers, `['field']` quoting) has been run on a live workspace. **Review, commit and deploy** uses Cribl's `version/diff`, `version/commit` and deploy endpoints as read from Cribl's source; their answers haven't been checked on a live workspace yet.
 * Dataset Intelligence needs Cribl AI enabled with its terms accepted, works on log datasets only, and requires permission to manage the dataset. With Strict mode off, it uses your own permissions.
 * A summary run summarizes each chunk separately. Counts, sums, minimums and maximums can be combined across chunks; averages and distinct counts can't.
 * A search job runs in Cribl Search until it finishes, however long, whether or not a browser is open. The app cancels a chunk only after **Cancel a chunk after** (60 minutes by default, up to 24 hours).
@@ -874,7 +875,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.68 |
+| Version | 1.3.69 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |
