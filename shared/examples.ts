@@ -3,6 +3,7 @@
 
 import { fieldRef, projectedFields, type FieldProfile } from './schema.js';
 import { exportCleanQuery, kqlString } from './query.js';
+import { chunkTags } from './resume.js';
 import type { Run } from './types.js';
 
 export interface ExampleSearch {
@@ -124,6 +125,6 @@ export function runExamples(run: Run, profile?: FieldProfile[]): ExampleSearch[]
     profile,
     chunkSeconds: run.config.chunkSeconds,
     supersededTags: run.cache?.supersededTags,
-    finalTags: run.chunks.filter((c) => c.status === 'completed' && c.cacheTag).map((c) => c.cacheTag!),
+    finalTags: run.chunks.filter((c) => c.status === 'completed').flatMap(chunkTags),
   });
 }

@@ -3,6 +3,38 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.73
+
+- **A failed export chunk writes only what's missing.** New run has a new field, **Event ID field (to resume a failed
+  chunk)**: a field unique per event. Test query suggests one, such as CloudTrail's `eventID`. When a tagged export
+  fails part-way, Chunker:
+  - counts what the failed attempt wrote, waiting until two counts 30 seconds apart agree;
+  - then has the next attempt skip those events with `join kind=leftanti` on that field.
+
+  Nothing is written twice, and nothing is searched again without need. Related behaviour:
+  - Cribl's join reads at most 50,000 events from its right side, so a chunk whose failed attempt wrote more than
+    40,000 is split into parts by `hash(<field>, n)` (*part 2 of 4*), each skipping its own share.
+  - A failed attempt that wrote nothing is retried plainly.
+  - Validation counts the parts of a chunk together.
+  - Without the field, the old rules apply: with tags, Validation reports the duplicates and gives a query that
+    excludes them; without tags, the chunk waits for you.
+- **Export pacing.** By default, exports run one chunk at a time, and each starts only after the last search has
+  finished plus a 60-second pause. Recommended chunks for exports also hold at most 500,000 events.
+  - **Where to set it:** Settings has a new **Export pacing** panel for the defaults. New run (Expert, How it runs)
+    sets it per run.
+  - **Why:** Cribl Search dropped heavy exports that ran side by side, with *Error running search: Unable to connect
+    to host*. A live 10-hour export of a CloudTrail view failed; 1-hour chunks ran in 9 seconds.
+  - **When Cribl drops a search:** the run now drops to one search at a time on its own.
+- **Pacing on the run page, while it runs.** **Change chunk size** is now **Pacing**, and it works while the run is
+  running as well as when it's paused. It changes:
+  - the size of the chunks that haven't started;
+  - parallel searches;
+  - waiting for each chunk;
+  - the pause.
+
+  When chunks fail or retry, the run page offers **Adjust remaining chunks**, which opens Pacing with smaller chunks
+  and a longer pause filled in. Billy's `resize_run` does the same.
+
 ## 1.3.72
 
 - **Running chunks at the top.** The run page's chunk table lists the chunks that are running (or starting) first,

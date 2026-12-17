@@ -78,9 +78,10 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       if (cmd.chunkSeconds && cmd.chunkSeconds > 0 && cmd.chunkSeconds !== run.config.chunkSeconds) {
         if (run.config.source) {
           log(run, now, 'warn', 'Chunk size not changed: each chunk of a history run is one whole search from Search history.');
-        } else if (run.status !== 'paused') {
-          log(run, now, 'warn', 'Chunk size not changed: pause the run first.');
+        } else if (run.status !== 'paused' && run.status !== 'running') {
+          log(run, now, 'warn', 'Chunk size not changed: the run has finished.');
         } else {
+          // 1.3.73: also while running; only chunks that have never started are re-planned.
           const r = replanUnstarted(run.chunks, cmd.chunkSeconds, `r${now.toString(36)}_`);
           run.chunks = r.chunks;
           run.config.chunkSeconds = cmd.chunkSeconds;
@@ -89,6 +90,15 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
           if (cmd.chunkLabel) run.config.chunkLabel = cmd.chunkLabel;
           parts.push(`${r.removed} unstarted ${r.removed === 1 ? 'chunk' : 'chunks'} re-planned as ${r.added} of ${run.config.chunkLabel}`);
         }
+      }
+      // Pacing (1.3.73): one chunk at a time with a pause after each.
+      if (cmd.waitForEach !== undefined && cmd.waitForEach !== !!run.config.waitForEach) {
+        run.config.waitForEach = cmd.waitForEach;
+        parts.push(cmd.waitForEach ? 'one chunk at a time, each after the last finishes' : 'chunks no longer wait for each other');
+      }
+      if (cmd.pauseSeconds !== undefined && cmd.pauseSeconds >= 0 && cmd.pauseSeconds !== (run.config.pauseSeconds ?? 0)) {
+        run.config.pauseSeconds = Math.min(3600, Math.floor(cmd.pauseSeconds));
+        parts.push(`a pause of ${run.config.pauseSeconds} s after each chunk`);
       }
       if (parts.length) log(run, now, 'info', `Changed by ${cmd.by ?? 'user'}: ${parts.join('; ')}. Finished and running chunks are unchanged.`);
       break;

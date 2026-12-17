@@ -2,6 +2,7 @@
 import { ApiError, type CriblApi } from '../api.js';
 import type { Chunk, EngineKind, LakeLayout, LakeSearchVersion, LogEntry, Run } from '../types.js';
 import { retrySafe } from '../limits.js';
+import { canResume } from '../resume.js';
 
 export interface EngineDeps {
   api: CriblApi;
@@ -77,11 +78,34 @@ export function resetChunk(c: Chunk): void {
   ] as const) {
     delete (c as PollErrors)[k];
   }
+  // A chunk whose earlier attempts wrote part of it (1.3.73 resume) counts them again before its next attempt.
+  if (c.skipTags?.length) c.resume = {};
+}
+
+/**
+ * An export (or direct send) attempt failed or was cut off after it may have written events. A tagged
+ * export with an event ID field resumes (shared/resume.ts): its tag joins the ones to skip and to
+ * keep, Chunker counts what they wrote, and the next attempt writes only the rest. Otherwise it is
+ * retried in full only when that can't duplicate data (retrySafe), else it fails and waits for you.
+ */
+export function failMaybeWrote(run: Run, c: Chunk, now: number, reason: string): void {
+  if (canResume(run.config) && c.cacheTag) {
+    const tag = c.cacheTag;
+    c.skipTags = [...new Set([...(c.skipTags ?? []), tag])];
+    c.keptTags = [...new Set([...(c.keptTags ?? []), tag])];
+    delete c.cacheTag;
+    failAttempt(run, c, now, `${reason} It may have written part of its events, so Chunker counts them first and the next attempt writes only the rest.`, true);
+    if (c.status === 'pending') c.resume = {};
+    return;
+  }
+  const safe = retrySafe(run);
+  failAttempt(run, c, now, safe ? reason : `${reason} It may already have ${run.config.delivery === 'export' ? 'written some events to the dataset' : 'sent some events'}, so it was not run again automatically. Check the destination, then use Retry if needed.`, safe);
 }
 
 /** Records a failed attempt and schedules a retry if any are left. */
 export function failAttempt(run: Run, c: Chunk, now: number, reason: string, retryable = true): void {
   const maxAttempts = run.config.retries + 1;
+  run.lastFinishedAt = now; // waitForEach: the pause after a chunk counts from here
   if (c.jobId) c.lastJobId = c.jobId; // keep the failed attempt's job so it can still be opened
   delete c.jobId;
   delete (c as PollErrors).pollErrors;

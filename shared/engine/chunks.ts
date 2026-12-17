@@ -4,9 +4,10 @@ import { isUnstarted, launchOrder, leafChunks, splitChunk } from '../chunking.js
 import { isStalled, launchAllowance, progressDue, recordProgress, tuneFlow } from '../flow.js';
 import { keptResultsCapCount, retrySafe, rowLimitApplies, sourceCapped } from '../limits.js';
 import { chunkQuery, newCacheTag, writesAsItRuns } from '../query.js';
+import { canResume } from '../resume.js';
 import { jobTool, readSid, readStatus, runPageSize } from '../splunk.js';
 import type { Chunk, Run, RunStatus } from '../types.js';
-import { type EngineDeps, LAUNCH_GRACE_MS, MAX_POLL_ERRORS, type PollErrors, backoffMs, errMessage, failAttempt, isDatasetDenied, datasetDeniedText, isQueryError, log, noteCanceledOutside, permissionFailure, permissionHint, queryErrorText } from './core.js';
+import { type EngineDeps, LAUNCH_GRACE_MS, MAX_POLL_ERRORS, type PollErrors, backoffMs, errMessage, failAttempt, failMaybeWrote, isDatasetDenied, datasetDeniedText, isQueryError, log, noteCanceledOutside, permissionFailure, permissionHint, queryErrorText } from './core.js';
 
 /** Job ids per batched status read (one call each); keeps the URL short. */
 export const STATUS_BATCH = 50;
@@ -77,15 +78,14 @@ export async function pollChunks(run: Run, deps: EngineDeps): Promise<void> {
     } catch (e) {
       // The job's outcome is unknown. Search-only and Lake attempts can safely run again (Lake reads
       // only the tag of the attempt that completes); direct and export ones may already have written.
-      const safe = retrySafe(run);
-      const unsure = safe ? '' : ` It may have ${run.config.delivery === 'export' ? 'written events to the dataset' : 'sent events'}, so it was not run again automatically. Check the destination, then use Retry if needed.`;
+      const fail = (why: string) => (writesAsItRuns(run.config.delivery) ? failMaybeWrote(run, c, now, why) : failAttempt(run, c, now, why, true));
       if (e instanceof ApiError && e.status === 404) {
-        failAttempt(run, c, now, `The search job no longer exists in Cribl Search.${unsure}`, safe);
+        fail('The search job no longer exists in Cribl Search.');
       } else if ((c.pollErrors = (c.pollErrors ?? 0) + 1) >= MAX_POLL_ERRORS) {
         const jobId = c.jobId;
         const canceled = await deps.api.cancelJob(jobId);
         if (!canceled) rememberCancel(run, jobId, now);
-        failAttempt(run, c, now, `Could not check the job status: ${errMessage(e)}${unsure}`, safe);
+        fail(`Could not check the job status: ${errMessage(e)}`);
       }
       continue;
     }
@@ -115,7 +115,8 @@ export async function pollChunks(run: Run, deps: EngineDeps): Promise<void> {
             continue;
           }
         }
-        failAttempt(run, c, now, `Timed out after ${run.config.jobTimeoutMinutes} minutes.`, !writesAsItRuns(run.config.delivery));
+        if (run.config.delivery === 'export') failMaybeWrote(run, c, now, `Timed out after ${run.config.jobTimeoutMinutes} minutes.`);
+        else failAttempt(run, c, now, `Timed out after ${run.config.jobTimeoutMinutes} minutes.`, !writesAsItRuns(run.config.delivery));
       }
       continue;
     }
@@ -137,15 +138,19 @@ export async function pollChunks(run: Run, deps: EngineDeps): Promise<void> {
         return;
       } else if (status === 'canceled') {
         failAttempt(run, c, now, reason, false);
+      } else if (run.config.delivery === 'export') {
+        // Cribl dropped the search (an overloaded executor, live 2026-12-17): slow the run down too.
+        if (isDropped(reason)) slowDown(run, c, now);
+        failMaybeWrote(run, c, now, reason);
       } else if (retrySafe(run)) {
         failAttempt(run, c, now, reason, true);
       } else {
-        // A direct or export job failed part-way: retry on its own only if it delivered nothing.
+        // A direct job failed part-way: retry on its own only if it delivered nothing.
         const m = run.config.delivery === 'direct' || run.config.delivery === 'collect' ? await deps.api.sendMetrics(c.jobId).catch(() => undefined) : undefined;
         const nothingSent = !!m && (m.sent ?? 0) === 0 && (m.dropped ?? 0) === 0;
         failAttempt(
           run, c, now,
-          nothingSent ? reason : `${reason} It may already have ${run.config.delivery === 'export' ? 'written some events to the dataset' : 'sent some events'}, so it was not run again automatically. Check the destination, then use Retry if needed.`,
+          nothingSent ? reason : `${reason} It may already have sent some events, so it was not run again automatically. Check the destination, then use Retry if needed.`,
           nothingSent,
         );
       }
@@ -166,6 +171,12 @@ async function handleStall(run: Run, c: PollErrors, now: number, deps: EngineDep
   c.stalls = (c.stalls ?? 0) + 1;
   const mins = run.config.stallMinutes!;
   const why = `Made no progress for ${mins} minutes, so its search was canceled${c.stalls > 1 ? ` (stall ${c.stalls})` : ''}.`;
+  if (canResume(run.config) && c.cacheTag) {
+    // A resumable export keeps what it wrote instead of splitting in half and writing it again.
+    c.lastJobId = jobId;
+    failMaybeWrote(run, c, now, why);
+    return;
+  }
   const safe = retrySafe(run) || (run.config.delivery === 'direct' && (c.progress?.out ?? 0) === 0);
   if (safe && c.stalls >= 2) {
     const halves = splitChunk(c, run.config.minChunkSeconds);
@@ -255,6 +266,7 @@ async function completeChunk(run: Run, c: Chunk, deps: EngineDeps): Promise<void
   c.completedAt = now;
   c.jobStatus = 'completed';
   delete c.error;
+  run.lastFinishedAt = now; // waitForEach: the pause after a chunk counts from here
 
   // Auto-split (Search only), or the API cut it off and a re-run can't duplicate events: run the halves.
   if (c.maybeTruncated && ((run.config.autoSplit && delivery === 'search') || (bySource && retrySafe(run))) && trySplit(run, c, now, bySource ? 'source' : 'rows')) return;
@@ -407,6 +419,19 @@ export function trySplit(run: Run, c: Chunk, now: number, why: 'rows' | 'source'
 
 export { retrySafe };
 
+/** Cribl dropped the search part-way: "Unable to connect to host" (internal_service_error), seen live
+ * when several heavy chunks ran on one Search executor at once. */
+export function isDropped(reason: string): boolean {
+  return /unable to connect to host|internal_service_error/i.test(reason);
+}
+
+/** After a dropped search, run one chunk at a time for a while (the throttle steps back up). */
+function slowDown(run: Run, c: Chunk, now: number): void {
+  if (run.config.waitForEach || (run.throttle?.limit ?? run.config.concurrency) <= 1) return;
+  run.throttle = { limit: 1, at: now };
+  log(run, now, 'warn', 'Cribl Search dropped the search (Unable to connect to host), which usually means its executor is overloaded. Running 1 chunk at a time for now; smaller chunks or a pause after each (Pacing) help too.', c.id);
+}
+
 /** Cribl canceled the job because its search queue was full ("Search queue limit reached"). */
 export function isQueueFull(reason: string): boolean {
   return /queue limit reached|search queue (is )?full|too many (concurrent|queued) searches/i.test(reason);
@@ -486,7 +511,14 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
   const pending = run.chunks.some((c) => c.status === 'pending');
   const flow = tuneFlow(run, now0, pending);
   if (flow.message) log(run, now0, 'info', flow.message);
-  const limit = Math.min(run.config.concurrency, run.throttle?.limit ?? Infinity, flow.limit, run.stream?.limit ?? Infinity);
+  let limit = Math.min(run.config.concurrency, run.throttle?.limit ?? Infinity, flow.limit, run.stream?.limit ?? Infinity);
+  // Wait for each chunk (1.3.73): one at a time, and only once the last one finished (and its
+  // resume count, if any) plus the pause.
+  if (run.config.waitForEach) {
+    if (inFlight || run.chunks.some((c) => c.resume?.jobId)) return;
+    if ((run.lastFinishedAt ?? 0) + (run.config.pauseSeconds ?? 0) * 1000 > now0) return;
+    limit = 1;
+  }
   let slots = Math.max(0, limit - inFlight);
   if (!slots) return;
   const gapMs = (run.config.launchGapSeconds ?? 0) * 1000;
@@ -500,7 +532,7 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
   let calls = 0;
   for (const c of launchOrder(run.chunks, run.config.order) as PollErrors[]) {
     if (batch.length >= slots) break;
-    if (c.status !== 'pending' || (c.notBefore ?? 0) > now0) continue;
+    if (c.status !== 'pending' || (c.notBefore ?? 0) > now0 || c.resume) continue;
     // One save for the batch, then a create (and the run's save after) per chunk.
     if (deps.canSpend && !deps.canSpend(calls + (batch.length ? 1 : 4))) break;
     calls += batch.length ? 1 : 4;

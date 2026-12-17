@@ -1,6 +1,7 @@
 // Run reconciliation: does the set of completed chunks cover exactly the requested range, and did
 // anything get truncated or dropped on the way out?
 
+import { chunkTags } from './resume.js';
 import { ARRIVAL_SETTLE_MS, LAKE_ARRIVAL_MIN_SECONDS, arrivalApplies, arrivalState, arrivalWaitSeconds, describeArrival, stagedLakeOutputs, waitText } from './arrival.js';
 import { describeCheck, describeLate } from './countCheck.js';
 import { retrySafe, rowLimitApplies } from './limits.js';
@@ -132,7 +133,7 @@ export function validateRun(run: Run): Check[] {
     }
     const c = run.cache;
     if (t.tag && c) {
-      const tags = leaves.map((x) => x.cacheTag).filter((x): x is string => !!x);
+      const tags = leaves.flatMap(chunkTags);
       checks.push({
         id: 'duplicates',
         label: 'No duplicate events from retried attempts',
@@ -142,7 +143,7 @@ export function validateRun(run: Run): Check[] {
             ? 'Counted after every chunk finishes.'
             : c.superseded
               ? `${n(c.superseded)} events in ${t.datasetId} come from attempts that were retried. To read only the final attempts, use: ${exportCleanQuery(t.datasetId, run.id, c.supersededTags ?? [], tags)}`
-              : `${n(c.verifyCount ?? 0)} events in ${t.datasetId}, all from the final attempt of each chunk.`,
+              : `${n(c.verifyCount ?? 0)} events in ${t.datasetId}, all from the final attempt of each chunk${leaves.some((x) => x.keptTags?.length) ? ' (resumed chunks add only the events their failed attempts missed)' : ''}.`,
       });
     } else {
       checks.push({

@@ -29,6 +29,8 @@ export interface SuggestInput {
   /** Most events the busiest chunk should hold, so a failed chunk never redoes a huge search, however
    * high the results limit is. Defaults to RETRY_EVENTS. */
   retryEvents?: number;
+  /** 1.3.73: a hard cap on events per chunk (Settings, exports), which the presets don't scale. */
+  maxEvents?: number;
   /** The source is partitioned by this many seconds of time (a day = 86400, shared/partitions.ts).
    * A shorter chunk still lists and reads the whole partition, so chunks grow to it when no row or
    * timeout limit stops them. */
@@ -118,7 +120,8 @@ export function suggestChunking(input: SuggestInput): Suggestion | undefined {
   // The largest chunk (in seconds of data) each limit allows; the smallest wins.
   const limits: { by: LimitedBy; seconds: number }[] = [];
   const rowShare = input.rowShare ?? ROW_LIMIT_HEADROOM;
-  const retryEvents = input.retryEvents ?? RETRY_EVENTS;
+  const capped = !!input.maxEvents && input.maxEvents > 0 && input.maxEvents < (input.retryEvents ?? RETRY_EVENTS);
+  const retryEvents = capped ? input.maxEvents! : input.retryEvents ?? RETRY_EVENTS;
   if (counted && rowBound && input.rowLimit > 0) limits.push({ by: 'rows', seconds: (input.rowLimit * rowShare) / (rate * peak) });
   const srcLimit = input.sourceLimit && input.sourceLimit > 0 ? input.sourceLimit : 0;
   if (counted && srcLimit) limits.push({ by: 'source', seconds: (srcLimit * rowShare) / (rate * peak) });
@@ -195,7 +198,7 @@ export function suggestChunking(input: SuggestInput): Suggestion | undefined {
   else if (input.estimatedEvents === 0) parts.push(`No events matched, so ${label} chunks keep the run short.`);
   if (limitedBy === 'rows') parts.push(`That keeps each chunk at ${rowShare === 0.5 ? 'half' : `${Math.round(rowShare * 100)}% of`} the ${input.rowLimit.toLocaleString()}-row limit${peak > 1.2 ? `, allowing for busy periods ${peak.toFixed(1)}× the average` : ''}.`);
   if (limitedBy === 'source') parts.push(`That keeps each chunk at ${rowShare === 0.5 ? 'half' : `${Math.round(rowShare * 100)}% of`} the data source's ${srcLimit.toLocaleString()} events per request${peak > 1.2 ? `, allowing for busy periods ${peak.toFixed(1)}× the average` : ''}, so the API doesn't cut chunks off.`);
-  if (limitedBy === 'retry') parts.push(`That keeps the busiest chunk under about ${retryEvents.toLocaleString()} events, so a failed chunk redoes at most that much${rowBound && input.rowLimit > retryEvents ? `, even though the ${input.rowLimit.toLocaleString()} results limit would allow bigger chunks` : ''}.`);
+  if (limitedBy === 'retry') parts.push(`That keeps the busiest chunk under about ${retryEvents.toLocaleString()} events${capped ? ', the most per export chunk in Settings' : ''}, so a failed chunk redoes at most that much${rowBound && input.rowLimit > retryEvents ? `, even though the ${input.rowLimit.toLocaleString()} results limit would allow bigger chunks` : ''}.`);
   if (limitedBy === 'time') parts.push(`Each chunk should take about ${fmtDur(chunkSearchSeconds!)} to search.`);
   if (limitedBy === 'timeout') parts.push(`Each chunk should take about ${fmtDur(chunkSearchSeconds!)}, half the chunk timeout.`);
   if (limitedBy === 'range') parts.push(`${label} chunks split the range into about ${TARGET_CHUNKS} searches.`);

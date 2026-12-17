@@ -3,6 +3,7 @@ import { leafChunks } from '../chunking.js';
 import { lakeNameConflict } from '../datasets.js';
 import { rowLimitApplies, sourceCapped } from '../limits.js';
 import { exportCountQuery } from '../query.js';
+import { chunkTags } from '../resume.js';
 import type { Run } from '../types.js';
 import { finalize } from './cache.js';
 import { type EngineDeps, VERIFY_DEADLINE_MS, VERIFY_INTERVAL_MS, clip, createDone, createLakeDatasetLogged, layoutText, createDue, errMessage, log, permissionHint, waitOnTransient } from './core.js';
@@ -90,8 +91,10 @@ export async function verifyExport(run: Run, deps: EngineDeps): Promise<void> {
   const limit = run.config.rowLimit;
   let kept = 0;
   for (const c of leaves) {
-    if (!c.cacheTag) continue;
-    c.eventCount = counts.byTag.get(c.cacheTag) ?? 0;
+    const tags = chunkTags(c);
+    if (!tags.length) continue;
+    // A resumed chunk (1.3.73) holds its own attempt's events and those of the attempts it resumed.
+    c.eventCount = tags.reduce((n, t) => n + (counts.byTag.get(t) ?? 0), 0);
     c.sentCount = c.eventCount; // the exact count replaces what the job reported (capped with tee=true)
     // Exact count from the dataset. Only a Lakehouse export with tee=true can have been capped.
     c.sourceCapped = sourceCapped(run.config, c.eventCount) || undefined;
@@ -104,7 +107,7 @@ export async function verifyExport(run: Run, deps: EngineDeps): Promise<void> {
   delete cache.verifyNextAt;
   cache.verifyCount = kept;
   cache.superseded = counts.total - kept;
-  const finalTags = new Set(leaves.map((c) => c.cacheTag));
+  const finalTags = new Set(leaves.flatMap(chunkTags));
   cache.supersededTags = [...counts.byTag.keys()].filter((tag) => !finalTags.has(tag)).slice(0, 200);
   cache.note = cache.superseded
     ? `${kept.toLocaleString()} events written to ${t.datasetId}. Another ${cache.superseded.toLocaleString()} come from attempts that were retried; the Validation tab has a query that excludes them.`

@@ -26,6 +26,7 @@ import { Copy, Download, Ellipsis, Pause, Play, Reload, Stream } from '@capra/ic
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { inTableOrder, leafChunks } from '../../shared/chunking';
+import { partLabel } from '../../shared/resume';
 import ChunkMascot, { poseOf } from '../components/ChunkMascot';
 import { deliveryProgress, describeDestination, destinationCleanQuery, runDestinations } from '../../shared/deliver';
 import { needsEngine } from '../../shared/store';
@@ -162,6 +163,7 @@ export default function RunDetailPage() {
   const [stopAskedAt, setStopAskedAt] = useState<number>();
   const [segment, setSegment] = useState<Segment>();
   const [resizeOpen, setResizeOpen] = useState(false);
+  const [suggestPacing, setSuggestPacing] = useState(false);
   /** The engine couldn't save this run (shared/driver.ts saveOrHalt). */
   const [saveErr, setSaveErr] = useState<SaveError>();
   useEffect(() => {
@@ -302,6 +304,13 @@ export default function RunDetailPage() {
   const brokenRoute = run.streamSetup?.find((x) => x.broken)?.broken;
   const inFlight = run.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length;
   const canRetry = !active && !paused && (unfinished > 0 || run.cache?.verify === 'failed');
+  // 1.3.73: chunks whose last attempt failed and that are waiting to retry (or resuming an export).
+  const retrying = leafChunks(run.chunks).filter((c) => c.status === 'pending' && (c.resume || /^Attempt \d+ failed/.test(c.error ?? ''))).length;
+  const canPace = run.status === 'running' || paused;
+  const adjustRemaining = () => {
+    setSuggestPacing(true);
+    setResizeOpen(true);
+  };
   const waitingFor = run.after && run.status === 'running' && !run.chunks.some((c) => c.attempts > 0) ? run.after : undefined;
   const cacheLeft = !!run.cache && run.cache.create === 'completed' && run.cache.cleanup !== 'completed';
 
@@ -463,7 +472,7 @@ export default function RunDetailPage() {
             {canSend && <Button variant="primary" leadingIcon={Stream} onClick={confirmSend} pending={busy === 'Send'}>{sendLabel}</Button>}
             {run.status === 'running' && <Button variant="secondary" leadingIcon={Pause} onClick={confirmPause} pending={busy === 'Pause'}>Pause</Button>}
             {(run.status === 'running' || paused) && <Button variant="secondary" onClick={() => setParallelOpen(true)}>{`Parallel searches: ${run.config.concurrency}`}</Button>}
-            {paused && <Button variant="secondary" onClick={() => setResizeOpen(true)}>Change chunk size</Button>}
+            {canPace && <Button variant="secondary" onClick={() => { setSuggestPacing(false); setResizeOpen(true); }}>Pacing</Button>}
             {paused && <Button variant="primary" leadingIcon={Play} onClick={() => command('resume', 'Resume', 'Resuming. The next chunks start within a minute.')} pending={busy === 'Resume'}>Resume</Button>}
             {(run.status === 'running' || paused) && <Button appearance="danger" onClick={confirmStop} pending={busy === 'Stop'}>Stop run</Button>}
             {canRetry && <Button leadingIcon={Reload} onClick={confirmRetry} pending={busy === 'Retry'}>Retry unfinished</Button>}
@@ -499,9 +508,10 @@ export default function RunDetailPage() {
         run={run}
         isOpen={resizeOpen}
         onClose={() => setResizeOpen(false)}
+        suggest={suggestPacing}
         maxChunks={maxChunksOf(settings)}
         maxConcurrency={concurrencyMax(settings.maxConcurrency, capacity ?? undefined)}
-        onApply={(c) => act('Change chunk size', () => sendCommand(run, 'resize', c), c.chunkSeconds ? 'Chunk size changed for the chunks that had not started.' : 'Changed.')}
+        onApply={(c) => act('Pacing', () => sendCommand(run, 'resize', c), c.chunkSeconds ? 'Chunk size changed for the chunks that had not started; the next ones to start use it.' : 'Changed. The next chunks to start use it.')}
       />
       <ParallelModal
         run={run}
@@ -665,6 +675,20 @@ export default function RunDetailPage() {
                 {failures.length > 4 && <li>{`And ${failures.length - 4} other causes. See the Chunks table.`}</li>}
               </ul>
               </div>
+              {canPace && <div className="row-tight"><Button size="sm" variant="secondary" onClick={adjustRemaining}>Adjust remaining chunks</Button></div>}
+            </Alert>
+          </div>
+        )}
+        {!failures.length && canPace && retrying > 0 && (
+          <div className="span-12">
+            <Alert
+              appearance="warning"
+              title={`${fmtNum(retrying)} ${retrying === 1 ? 'chunk is' : 'chunks are'} retrying after a failed attempt`}
+              action={{ label: 'Adjust remaining chunks', onClick: adjustRemaining }}
+            >
+              {run.config.export?.keyField && run.config.export.tag
+                ? `Each resumes: Chunker counts what the failed attempt wrote, and the next attempt writes only the missing events (matched by ${run.config.export.keyField}). If searches keep failing, make the chunks that haven't started smaller, or wait for each chunk with a pause after it.`
+                : 'If searches keep failing, make the chunks that haven\'t started smaller, or wait for each chunk with a pause after it.'}
             </Alert>
           </div>
         )}
@@ -722,7 +746,7 @@ function rowsFor(run: Run): ChunkRow[] {
   return inTableOrder(leafChunks(run.chunks), run.config.order)
     .map((c: Chunk) => ({
       id: c.id,
-      window: `${fmtTime(c.earliest, tz)} → ${fmtTime(c.latest, tz)}`,
+      window: `${fmtTime(c.earliest, tz)} → ${fmtTime(c.latest, tz)}${partLabel(c) ? ` · ${partLabel(c)}` : ''}`,
       status: c.status,
       throttled: c.jobStatus === 'throttled',
       provisioning: !!c.provisioning,
@@ -730,7 +754,9 @@ function rowsFor(run: Run): ChunkRow[] {
       events: fmtNum(c.eventCount),
       sent: c.sentCount === undefined && c.droppedCount === undefined ? EMPTY_CELL_PLACEHOLDER : `${fmtNum(c.sentCount)} / ${fmtNum(c.droppedCount ?? 0)}`,
       duration: c.criblMs !== undefined && c.completedAt ? fmtDuration(c.criblMs) : c.startedAt ? fmtDuration((c.completedAt ?? Date.now()) - c.startedAt) : EMPTY_CELL_PLACEHOLDER,
-      detail: c.error ?? (c.splitFrom ? `Split from ${c.splitFrom}` : ''),
+      detail: c.resume
+        ? `Counting what the failed attempt wrote${c.resume.count !== undefined ? ` (${fmtNum(c.resume.count)} so far, checking it has settled)` : ''}; the next attempt writes only the rest.`
+        : c.error ?? (c.part ? `Resumed from ${c.partOf ?? c.splitFrom}: writes only the events of ${partLabel(c)} that are missing` : c.splitFrom ? `Split from ${c.splitFrom}` : ''),
       jobId: c.jobId ?? c.lastJobId ?? '',
       truncated: !!c.maybeTruncated,
       minimum: !!c.countIsMinimum,

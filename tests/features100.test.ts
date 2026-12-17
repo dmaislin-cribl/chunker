@@ -55,16 +55,17 @@ describe('pause and change the chunk size', () => {
     expect(new Set(r.chunks.map((c) => c.id)).size).toBe(r.chunks.length);
   });
 
-  it('applies a resize command only while paused, then resumes where it left off', async () => {
+  it('applies a resize command while running or paused (1.3.73), then resumes where it left off', async () => {
     const t = setup({ earliest: 0, latest: 6 * 3600, chunkSeconds: 3600, chunkLabel: '1 hour', concurrency: 1 });
     t.cribl.planner = () => ({ polls: 0, final: 'completed', count: 5 });
     await t.store.saveRun(t.run);
     await t.drive(); // launches c1
     const deps = { api: t.api, now: t.now, engine: 'backend' as const };
     let r = (await t.store.getRun('r1'))!;
-    const running = await applyCommand(r, { id: 'x0', runId: 'r1', type: 'resize', at: t.now(), chunkSeconds: 1800 }, deps);
-    expect(running.config.chunkSeconds).toBe(3600);
-    expect(running.log.at(-1)!.message).toMatch(/pause the run first/);
+    // Running: the chunks that never started are re-planned; c1, already running, keeps its hour.
+    const running = await applyCommand(r, { id: 'x0', runId: 'r1', type: 'resize', at: t.now(), chunkSeconds: 1800, chunkLabel: '30 minutes' }, deps);
+    expect(running.config.chunkSeconds).toBe(1800);
+    expect(leafChunks(running.chunks).length).toBe(1 + 10);
     r = await applyCommand(r, { id: 'x1', runId: 'r1', type: 'pause', at: t.now() }, deps);
     r = await applyCommand(r, { id: 'x2', runId: 'r1', type: 'resize', at: t.now(), chunkSeconds: 1800, chunkLabel: '30 minutes', concurrency: 2 }, deps);
     expect(r.config).toMatchObject({ chunkSeconds: 1800, chunkLabel: '30 minutes', concurrency: 2 });

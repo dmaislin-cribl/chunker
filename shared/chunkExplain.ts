@@ -103,7 +103,9 @@ export function explainChunking(x: ExplainInput): ChunkExplanation {
     steps.push({
       title: 'Size of a retry',
       decided: by === 'retry',
-      text: `The busiest chunk stays under about ${n(input.retryEvents ?? RETRY_EVENTS)} events, so a chunk that fails redoes at most that much.`,
+      text: input.maxEvents && input.maxEvents < (input.retryEvents ?? RETRY_EVENTS)
+        ? `The busiest chunk stays under about ${n(input.maxEvents)} events, the most per export chunk in Settings, so Cribl Search isn't asked to read and write too much in one search and a chunk that fails redoes at most that much.`
+        : `The busiest chunk stays under about ${n(input.retryEvents ?? RETRY_EVENTS)} events, so a chunk that fails redoes at most that much.`,
     });
   }
   if (input.searchCost && input.searchCost > 0) {

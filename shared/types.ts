@@ -83,6 +83,17 @@ export type RunStatus =
 
 export type StepStatus = 'pending' | 'running' | 'completed' | 'failed' | 'skipped';
 
+/** Resume (1.3.73): what the chunk's earlier attempts wrote, counted until two counts agree. */
+export interface ResumeState {
+  jobId?: string;
+  /** The last count and when it was read (epoch ms). */
+  count?: number;
+  countedAt?: number;
+  /** Count searches run, to give up after a few failures. */
+  tries?: number;
+  error?: string;
+}
+
 export interface Chunk {
   id: string;
   /** Epoch seconds, inclusive. */
@@ -128,6 +139,19 @@ export interface Chunk {
   late?: ChunkCheck;
   /** Chunk id this one was split from, when auto-split created it. */
   splitFrom?: string;
+  /** Resume of a tagged export (1.3.73, shared/resume.ts): attempts whose events count toward this
+   * chunk besides its own cacheTag. They wrote part of the window before failing. */
+  keptTags?: string[];
+  /** Resume: earlier attempts' tags whose events this chunk's export skips (anti-join on the run's
+   * event ID field), so only the events they didn't write are written. */
+  skipTags?: string[];
+  /** Resume: this chunk covers only the events with hash(eventId, mod) == rem, so the anti-join's
+   * right side stays under Cribl's 50,000-event join limit. */
+  part?: { mod: number; rem: number };
+  /** Resume: chunk ids that share this chunk's window as partitions of one failed chunk. */
+  partOf?: string;
+  /** Resume: counting what the earlier attempts wrote before the next attempt starts. */
+  resume?: ResumeState;
   /** History runs (RunConfig.source): the Search history job whose stored results this chunk delivers. */
   sourceJobId?: string;
   error?: string;
@@ -465,6 +489,9 @@ export interface ExportTarget {
   /** Keep each chunk's events in its search job (`tee=true`) instead of export statistics.
    * Missing on older runs = off. */
   tee?: boolean;
+  /** 1.3.73, tagged exports: a field that is unique per event (CloudTrail's eventID). A chunk that
+   * fails part-way is then resumed: it writes only the events its earlier attempts didn't. */
+  keyField?: string;
 }
 
 /** Lakehouse engine sizes customers can pick in the UI (larger ones go through Cribl Sales). */
@@ -600,6 +627,11 @@ export interface RunConfig {
   /** Start chunks at least this many seconds apart, so their searches (and their delivery through
    * the coordinator) don't all begin together. 0 or missing = no gap. */
   launchGapSeconds?: number;
+  /** 1.3.73: one chunk at a time; the next starts only after the previous search has finished, plus
+   * pauseSeconds. Missing = off. */
+  waitForEach?: boolean;
+  /** With waitForEach: seconds to wait after each chunk finishes before the next starts. */
+  pauseSeconds?: number;
   /** Alert when the run finishes. */
   alert?: RunAlert;
   /** After the run's own counts settle, count what the query matches in each chunk's window and
@@ -775,6 +807,8 @@ export interface Run {
   flow?: FlowState;
   /** Epoch ms of the last chunk launch (RunConfig.launchGapSeconds). */
   lastLaunchAt?: number;
+  /** Epoch ms the last chunk attempt finished, done or failed (RunConfig.waitForEach). */
+  lastFinishedAt?: number;
   /** Epoch ms. A staggered or delayed start: no chunk launches before this. */
   startAt?: number;
   /** Verify counts against the source (RunConfig.verifyCounts). */
@@ -878,6 +912,9 @@ export interface Command {
   concurrency?: number;
   /** resize: the size was chosen as about this many events per chunk. */
   targetEvents?: number;
+  /** resize (1.3.73): one chunk at a time, and the pause after each (RunConfig.waitForEach). */
+  waitForEach?: boolean;
+  pauseSeconds?: number;
   /** cleanupStream: remove or disable the run's Routes now, overriding the run's choice (Keep). */
   cleanupMode?: 'remove' | 'disable';
   /** rerunChunks: the chunks to run again (finished or failed leaf chunks). */
@@ -918,6 +955,11 @@ export interface Settings {
   approvalBytes: number;
   /** ... or to search for longer than this many hours in total. 0 = never. */
   approvalSearchHours: number;
+  /** 1.3.73, exports to Lake and Lakehouse: one chunk at a time, this many seconds after each finishes
+   * (exportWaitForEach), and chunks sized for at most exportMaxEvents events. */
+  exportWaitForEach?: boolean;
+  exportPauseSeconds?: number;
+  exportMaxEvents?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -941,6 +983,9 @@ export const DEFAULT_SETTINGS: Settings = {
   keepRuns: 100,
   approvalBytes: 1e12,
   approvalSearchHours: 24,
+  exportWaitForEach: true,
+  exportPauseSeconds: 60,
+  exportMaxEvents: 500_000,
 };
 
 export { CACHE_DATASET_PREFIX } from './ids.js';

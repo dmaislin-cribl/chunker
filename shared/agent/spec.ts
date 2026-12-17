@@ -12,7 +12,7 @@ import { cacheDatasetId } from '../runs.js';
 import { DEFAULT_TAG_FIELD } from '../tags.js';
 import { splunkRunQuery, type SplunkConfig } from '../splunk.js';
 import type { VendorConfig } from '../vendors.js';
-import { ENGINE_SIZES, type CacheDestination, type CollectConfig, type EngineSize, type EventTimeUnit, type ExtraField, type LakeFormat, type LakeSearchVersion, type RunConfig, type Settings, type StreamRouting, type TimeZoneMode } from '../types.js';
+import { DEFAULT_SETTINGS, ENGINE_SIZES, type CacheDestination, type CollectConfig, type EngineSize, type EventTimeUnit, type ExtraField, type LakeFormat, type LakeSearchVersion, type RunConfig, type Settings, type StreamRouting, type TimeZoneMode } from '../types.js';
 
 export type SpecDelivery = 'search' | 'direct' | 'lake' | 'export-lake' | 'export-search' | 'collect';
 export const SPEC_DELIVERIES: SpecDelivery[] = ['search', 'direct', 'lake', 'export-lake', 'export-search', 'collect'];
@@ -184,6 +184,12 @@ export interface RunSpec {
   streamPressure?: boolean;
   /** Seconds between chunk starts. Default 10. */
   launchGapSeconds?: number;
+  /** 1.3.73: one chunk at a time, each after the last finishes (default on for exports, Settings). */
+  waitForEach?: boolean;
+  /** With waitForEach: seconds to wait after each chunk (default Settings, 60). */
+  pauseSeconds?: number;
+  /** Exports: a field unique per event, so a chunk that fails part-way writes only what is missing. */
+  keyField?: string;
   extraFields?: ExtraField[];
   tags?: string[];
   /** Older form: 'failure' = alertEvents ['failure'], 'always' = ['failure', 'success']. */
@@ -323,6 +329,7 @@ export function configFromSpec(spec: RunSpec, settings: Settings, opts: { runId:
             : undefined,
           tag: true,
           tee,
+          ...(spec.keyField?.trim() ? { keyField: spec.keyField.trim() } : {}),
         }
       : undefined,
     lake:
@@ -356,6 +363,9 @@ export function configFromSpec(spec: RunSpec, settings: Settings, opts: { runId:
     tuneConcurrency: (spec.tuneConcurrency ?? true) || undefined,
     streamPressure: spec.streamPressure === false ? false : undefined,
     launchGapSeconds: (spec.launchGapSeconds ?? DEFAULT_LAUNCH_GAP_SECONDS) || undefined,
+    ...((spec.waitForEach ?? (!!exportKind && settings.exportWaitForEach !== false))
+      ? { waitForEach: true, pauseSeconds: Math.max(0, Math.min(3600, Math.round(spec.pauseSeconds ?? settings.exportPauseSeconds ?? DEFAULT_SETTINGS.exportPauseSeconds!))) }
+      : {}),
     alert,
     stageMessages: spec.stageMessages ?? true,
     verifyCounts: (!collecting && spec.verifyCounts) || undefined,

@@ -45,9 +45,10 @@ import StreamSteps from '../components/StreamSteps';
 import { LATE_RECOUNT_MAX_MINUTES } from '../../shared/countCheck';
 import { LAKE_ARRIVAL_MAX_SECONDS, LAKE_ARRIVAL_MIN_SECONDS, arrivalDelayText, arrivalWaitSeconds, stagedLakeOutputs, waitText } from '../../shared/arrival';
 import { rowLimitApplies } from '../../shared/limits';
+import { suggestKeyField, validateKeyField } from '../../shared/resume';
 import { lakeNameConflict } from '../../shared/datasets';
 import { cacheDatasetId, newRunId, validateSetup, withDatasetSuffix, type SetupIssue } from '../../shared/runs';
-import { CACHE_DATASET_PREFIX, ENGINE_SIZE_INFO, type AlertEvent, type CacheDestination, type CollectConfig, type ChunkOrder, type EngineSize, type DeliveryMode, type EngineKind, type ExportKind, type EventTimeUnit, type ExtraField, type LakeFormat, type LakeSearchVersion, type HistorySource, type NotifyTarget, type RunAlert, type RunConfig, type StreamRouting, type TimeZoneMode } from '../../shared/types';
+import { CACHE_DATASET_PREFIX, DEFAULT_SETTINGS, ENGINE_SIZE_INFO, type AlertEvent, type CacheDestination, type CollectConfig, type ChunkOrder, type EngineSize, type DeliveryMode, type EngineKind, type ExportKind, type EventTimeUnit, type ExtraField, type LakeFormat, type LakeSearchVersion, type HistorySource, type NotifyTarget, type RunAlert, type RunConfig, type StreamRouting, type TimeZoneMode } from '../../shared/types';
 import EngineBanner from '../components/EngineBanner';
 import LakehouseTarget, { NEW_ENGINE } from '../components/LakehouseTarget';
 import FieldsDrawer from '../components/FieldsDrawer';
@@ -286,6 +287,14 @@ export default function NewRunPage() {
   /** Stream Replay: the Collector and where Stream sends what it reads. */
   const [collect, setCollect] = useState<CollectConfig>(from?.collect ?? DEFAULT_COLLECT);
   const [launchGap, setLaunchGap] = useState(from ? from.launchGapSeconds ?? 0 : DEFAULT_LAUNCH_GAP_SECONDS);
+  // 1.3.73 Pacing: exports wait for each chunk, with a pause after it, unless you change it (Settings has the defaults).
+  const [waitPick, setWaitPick] = useState<boolean | undefined>(from ? !!from.waitForEach : undefined);
+  const [pausePick, setPausePick] = useState<number | undefined>(from?.pauseSeconds);
+  /** Resume a failed export: the field unique per event (undefined = the one Test query suggests). */
+  const [keyPick, setKeyPick] = useState<string | undefined>(from?.export ? from.export.keyField ?? '' : undefined);
+  const waitForEach = waitPick ?? (delivery === 'export' && settings.exportWaitForEach !== false);
+  const pauseSeconds = pausePick ?? settings.exportPauseSeconds ?? DEFAULT_SETTINGS.exportPauseSeconds!;
+  const exportMaxEvents = settings.exportMaxEvents ?? DEFAULT_SETTINGS.exportMaxEvents!;
   const [alertEvs, setAlertEvs] = useState<AlertEvent[]>(alertEvents(from?.alert));
   const [alertCadence, setAlertCadence] = useState<Pick<RunAlert, 'progressEveryJobs' | 'progressEveryMinutes' | 'limit'>>({ progressEveryJobs: from?.alert?.progressEveryJobs, progressEveryMinutes: from?.alert?.progressEveryMinutes, limit: from?.alert?.limit });
   const [stageMsgs, setStageMsgs] = useState(from?.stageMessages ?? true);
@@ -529,6 +538,10 @@ export default function NewRunPage() {
 
   // A Generic HTTP API dataset in the query: its time arguments and limit per call need care (SEARCH-15283).
   const httpSource = !hist && datasetsInQuery(query).some((id) => searchDatasets?.find((d) => d.id === id)?.type === HTTP_DATASET_TYPE);
+  // Resume (1.3.73): a field unique per event, from the test events (CloudTrail's eventID).
+  const keySuggestion = useMemo(() => (test?.state === 'done' && test.rows?.length ? suggestKeyField([...new Set(test.rows.slice(0, 50).flatMap((r) => Object.keys(r)))]) : undefined), [test]);
+  const keyField = (keyPick ?? keySuggestion ?? '').trim();
+  const keyProblem = keyField ? validateKeyField(keyField) : undefined;
   const collecting = delivery === 'collect';
   const baseConfig: RunConfig = {
     name: name.trim() || `Run ${new Date().toLocaleString()}`,
@@ -564,6 +577,7 @@ export default function NewRunPage() {
                   : undefined,
             tag: exportTag,
             tee: exportTee,
+            keyField: exportTag && keyField ? keyField : undefined,
           }
         : undefined,
     lake:
@@ -600,6 +614,8 @@ export default function NewRunPage() {
     tuneConcurrency: tune || undefined,
     streamPressure: streamPressure ? undefined : false,
     launchGapSeconds: launchGap > 0 ? launchGap : undefined,
+    waitForEach: waitForEach || undefined,
+    pauseSeconds: waitForEach ? pauseSeconds : undefined,
     alert: alertFrom(alertEvs, delivery === 'lake', alertNotify, alertCadence),
     stageMessages: stageMsgs,
     verifyCounts: (!collecting && verifyCounts) || undefined,
@@ -998,11 +1014,12 @@ export default function NewRunPage() {
       // data doesn't scale for Generic HTTP sources: no time estimate for them.
       searchCost: httpSource ? undefined : est?.cost,
       writeFactor: writes ? DEFAULT_WRITE_FACTOR : 1,
+      ...(delivery === 'export' && exportMaxEvents > 0 ? { maxEvents: exportMaxEvents } : {}),
       timeoutSeconds: timeoutMin * 60,
       ...(httpSource && sourceLimit > 0 ? { sourceLimit } : {}),
       partitionSeconds: srcAdvice?.coarse ? (srcAdvice.layout ? partitionSeconds(srcAdvice.layout.timeUnit) : 86_400) : undefined,
     };
-  }, [earliest, latest, rowLimit, maxChunks, limit.why, concurrencyCeiling, searchCap, estimate, delivery, exportKind, exportTee, writes, timeoutMin, srcAdvice, httpSource, sourceLimit]);
+  }, [earliest, latest, rowLimit, maxChunks, limit.why, concurrencyCeiling, searchCap, estimate, delivery, exportKind, exportTee, writes, timeoutMin, srcAdvice, httpSource, sourceLimit, exportMaxEvents]);
   const presets = useMemo(() => (sizingInput ? chunkPresets(sizingInput) : []), [sizingInput]);
   const suggestion = useMemo(
     () => presets.find((p) => p.id === preset)?.suggestion ?? presets.find((p) => p.id === 'balanced')?.suggestion ?? (sizingInput ? suggestChunking(sizingInput) : undefined),
@@ -1617,7 +1634,10 @@ export default function NewRunPage() {
                 <div className="field-pair">
                   <NumberField label="Events per search, about" min={1} value={targetEvents}
                     onChange={(v) => setTargetEvents(Number.isFinite(v) ? Math.max(1, Math.round(v)) : 100_000)}
-                    helperText="The app picks the chunk length that holds about this many events, from the estimated event rate, so a larger number means fewer, bigger searches. Nothing is dropped." />
+                    appearance={delivery === 'export' && exportMaxEvents > 0 && targetEvents > exportMaxEvents ? 'warning' : 'default'}
+                    helperText={delivery === 'export' && exportMaxEvents > 0 && targetEvents > exportMaxEvents
+                      ? `More than the ${fmtNum(exportMaxEvents)} events per export chunk set in Settings. Big export chunks are the ones Cribl Search drops (Unable to connect to host).`
+                      : 'The app picks the chunk length that holds about this many events, from the estimated event rate, so a larger number means fewer, bigger searches. Nothing is dropped.'} />
                   <Text variant="body-sm-normal">
                     {bySize
                       ? `${sizeAdjective(bySize)} chunks hold about ${fmtNum(bySize.perChunk)} events on average${bySize.busiestPerChunk > bySize.perChunk * 1.2 ? ` (up to about ${fmtNum(bySize.busiestPerChunk)} in the busiest period)` : ''}: ${fmtNum(bySize.chunks)} ${bySize.chunks === 1 ? 'search' : 'searches'}.${bySize.chunks > maxChunks ? ` That is over the ${fmtNum(maxChunks)} allowed per run; use more events per search, or split the run.` : ''}${rowLimit > 0 && sizingInput?.rowBound && bySize.busiestPerChunk > rowLimit ? ` The busiest chunks would pass the ${fmtNum(rowLimit)} results limit and be cut off.` : ''}${httpSource && sourceLimit > 0 && bySize.busiestPerChunk >= sourceLimit ? ` The busiest chunks would reach the API's ${fmtNum(sourceLimit)} per request and be cut off: use about ${fmtNum(Math.floor(sourceLimit / 2 / Math.max(1, estimate?.est?.peak ?? 1)))} events per search or fewer.` : ''}${adaptive ? ' Adaptive sizing halves chunks that turn out to hold well over this.' : ''}`
@@ -1693,6 +1713,17 @@ export default function NewRunPage() {
                   ? `Your Usage Group allows ${searchCap} searches at a time, so Cribl queues or refuses the rest and the run slows down to match. ${searchCap} or fewer is better.`
                   : `Up to ${fmtNum(concurrencyCeiling)}${capacity === null ? " (the app could not read Cribl Search's limits)" : ''}. Lower this if Cribl Search throttles new searches.`}
             />
+            <div className="stack-sm">
+              <Checkbox checked={waitForEach} onChange={(e) => setWaitPick(e.target.checked)}>Wait for each chunk to finish before starting the next</Checkbox>
+              {waitForEach && (
+                <NumberField label="Pause after each chunk (seconds)" min={0} max={3600} value={pauseSeconds}
+                  onChange={(v) => setPausePick(Number.isFinite(v) ? Math.max(0, Math.min(3600, Math.round(v))) : 0)}
+                  helperText="One chunk at a time: the next starts only after the last search has finished, plus this pause. Parallel searches are ignored while this is on. You can change both on the run page (Pacing)." />
+              )}
+              {!waitForEach && delivery === 'export' && (
+                <Text variant="body-sm-normal" color="subtle">Exports put a heavy load on Cribl Search; several at once can make it drop searches (Unable to connect to host). Settings has the default for new exports.</Text>
+              )}
+            </div>
             <StartOptions
               value={startChoice}
               onChange={setStartChoice}
@@ -1830,8 +1861,20 @@ export default function NewRunPage() {
                 <Text variant="body-sm-normal" color="subtle">
                   {exportTag
                     ? 'After the run, the app counts each chunk exactly in the dataset and reports events left behind by retried attempts, with a query that excludes them. The two fields stay in the dataset.'
-                    : 'Without tags, counts come from export statistics and duplicates from retried chunks cannot be found later.'}
+                    : 'Without tags, counts come from export statistics and duplicates from retried chunks cannot be found later. A chunk that fails part-way is not retried on its own.'}
                 </Text>
+                {exportTag && (
+                  <TextField
+                    label="Event ID field (to resume a failed chunk)"
+                    value={keyPick ?? keySuggestion ?? ''}
+                    onChange={(v) => setKeyPick(v)}
+                    placeholder="eventID"
+                    appearance={keyProblem ? 'warning' : 'default'}
+                    helperText={keyProblem ?? (keyField
+                      ? `A chunk that fails part-way is resumed: Chunker counts what it wrote and the next attempt writes only the events whose ${keyField} isn't in the dataset yet, so nothing is written twice.${keyPick === undefined && keySuggestion ? ' Found in the test events.' : ''} Use a field that is unique per event.`
+                      : 'A field unique per event, such as eventID. Without one, a chunk that fails part-way is written again in full and the failed attempt\'s events stay in the dataset (Validation shows a query that leaves them out). Test query suggests one when it can.')}
+                  />
+                )}
                 <Checkbox checked={exportTee} onChange={(e) => { setTeeTouched(true); setTeeNote(undefined); setExportTee(e.target.checked); }}>
                   Keep the results in Cribl Search history (tee=true)
                 </Checkbox>
@@ -2151,7 +2194,7 @@ export default function NewRunPage() {
   );
   const howItRuns = collecting
     ? `${fmtNum(n)} Collector ${n === 1 ? 'run' : 'runs'} in Worker Group ${collect.group}, ${concurrency} at a time. A Collector run that fails having sent nothing runs again (up to ${retries} ${retries === 1 ? 'time' : 'times'}); one that sent part of its window is left for you to check and Retry, so nothing is sent twice.`
-    : `${fmtNum(n)} ${n === 1 ? 'search' : 'searches'} run on Cribl, ${concurrency} at a time${tune ? ' (tuned to throughput, starting at ' + flowStartLimit(concurrency) + ')' : ''}. Failed chunks retry ${retries} ${retries === 1 ? 'time' : 'times'}${stallMin > 0 ? `, a chunk with no progress for ${stallMin} minutes restarts` : ''}, and you can pause, resume or resize the run while it goes.`;
+    : `${fmtNum(n)} ${n === 1 ? 'search' : 'searches'} run on Cribl, ${waitForEach ? `one at a time, each after the last has finished plus a ${pauseSeconds}-second pause (Settings, Export pacing)` : `${concurrency} at a time${tune ? ' (tuned to throughput, starting at ' + flowStartLimit(concurrency) + ')' : ''}`}. Failed chunks retry ${retries} ${retries === 1 ? 'time' : 'times'}${stallMin > 0 ? `, a chunk with no progress for ${stallMin} minutes restarts` : ''}, and you can pause, resume or change the pacing while it goes.`;
   const evalParts = [suggesting ? 'the event count' : '', listingRunning ? 'the object listing' : '', bucketChecking ? 'the search for where the bucket\'s objects are' : ''].filter(Boolean);
   const evaluatingText = `Evaluating the source: ${evalParts.length > 1 ? `${evalParts.slice(0, -1).join(', ')} and ${evalParts[evalParts.length - 1]}` : evalParts[0] ?? 'its searches'} ${evalParts.length === 1 ? 'is' : 'are'} still running as Cribl searches. The number of searches, the chunks and the searches free update here by themselves when they finish.`;
   const runIntro = (
@@ -2185,7 +2228,7 @@ export default function NewRunPage() {
   const reviewRows: Array<{ step: number; label: string; value: string }> = [
     { step: 0, label: 'Sources', value: collecting ? `${flowSources(config).detail ?? 'No Collector chosen yet'}` : `${queryDatasets.length ? queryDatasets.join(', ') : 'Your query'}: ${query.trim().slice(0, 140)}${query.trim().length > 140 ? '…' : ''}` },
     { step: 1, label: 'Chunks', value: timeOk ? `${fmtNum(n)} ${n === 1 ? 'chunk' : 'chunks'} of ${config.chunkLabel}, ${tzLabel(tz)}${costLine ? `; ${costLine}` : ''}` : 'Not set yet' },
-    { step: 1, label: 'How it runs', value: `${concurrency} at a time${tune ? ', throughput tuning on' : ''}, ${retries} ${retries === 1 ? 'retry' : 'retries'} per chunk, timeout ${timeoutMin} minutes${!collecting && stallMin > 0 ? `, restart after ${stallMin} minutes without progress` : ''}` },
+    { step: 1, label: 'How it runs', value: `${waitForEach ? `One at a time, ${pauseSeconds} s pause after each` : `${concurrency} at a time${tune ? ', throughput tuning on' : ''}`}, ${retries} ${retries === 1 ? 'retry' : 'retries'} per chunk, timeout ${timeoutMin} minutes${!collecting && stallMin > 0 ? `, restart after ${stallMin} minutes without progress` : ''}` },
     { step: 2, label: 'Destinations', value: `${destinationText(config)}${verifyCounts ? '; counts verified against the source' : ''}${lateRecount > 0 ? `; late data recounted after ${lateRecount} minutes` : ''}${stagedLake.length ? (lakeArrival ? `; Lake arrival checked ${waitText(lakeWait)}+ after the last send` : '; Lake arrival not checked') : ''}${tagsOn ? `; tags in ${tagField}` : ''}` },
     { step: 1, label: 'Estimate', value: collecting ? 'Each Collector run reports what it read and sent; Stream Replay has no estimate before it runs.' : costLine ? `${costLine.charAt(0).toUpperCase()}${costLine.slice(1)}` : estimateMs !== undefined ? `At least ${fmtDuration(estimateMs)}, from the test search` : 'Run Test query for an estimate' },
     { step: 2, label: 'Notify', value: config.alert ? `${alertWhenText(config.alert, !!config.lake)}, ${config.alert.notify?.length ? `in the app and to ${config.alert.notify.map(describeTarget).join(', ')}` : 'in the app'}` : 'In the app only' },

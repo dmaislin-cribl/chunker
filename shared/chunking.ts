@@ -56,9 +56,16 @@ export function splitChunk(chunk: Chunk, minSeconds: number): [Chunk, Chunk] | u
   const width = chunk.latest - chunk.earliest;
   const mid = chunk.earliest + Math.floor(width / 2);
   if (mid - chunk.earliest < minSeconds || chunk.latest - mid < minSeconds) return undefined;
-  const base = { status: 'pending' as const, attempts: 0, splitFrom: chunk.id };
+  // A resumed export's chunk (1.3.73): both halves keep its partition and what to skip; the first
+  // keeps the earlier attempts' events for the count.
+  const resume = {
+    ...(chunk.part ? { part: { ...chunk.part } } : {}),
+    ...(chunk.skipTags?.length ? { skipTags: [...chunk.skipTags] } : {}),
+    ...(chunk.partOf || chunk.keptTags?.length ? { partOf: chunk.partOf ?? chunk.id } : {}),
+  };
+  const base = { status: 'pending' as const, attempts: 0, splitFrom: chunk.id, ...resume };
   return [
-    { ...base, id: `${chunk.id}a`, earliest: chunk.earliest, latest: mid },
+    { ...base, id: `${chunk.id}a`, earliest: chunk.earliest, latest: mid, ...(chunk.keptTags?.length ? { keptTags: [...chunk.keptTags] } : {}) },
     { ...base, id: `${chunk.id}b`, earliest: mid, latest: chunk.latest },
   ];
 }
@@ -70,7 +77,8 @@ export function leafChunks(chunks: Chunk[]): Chunk[] {
 
 /** A chunk that has never been launched, so it can be re-planned without redoing or losing work. */
 export function isUnstarted(c: Chunk): boolean {
-  return c.status === 'pending' && c.attempts === 0 && !c.jobId && !c.lastJobId;
+  // A resumed export's chunk (1.3.73) carries what to skip and its partition: never re-planned.
+  return c.status === 'pending' && c.attempts === 0 && !c.jobId && !c.lastJobId && !c.part && !c.skipTags?.length && !c.keptTags?.length;
 }
 
 /**

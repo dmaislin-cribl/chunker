@@ -9,6 +9,7 @@ import { createCache, finalize, verifyCache } from './cache.js';
 import { trackSearchLoad } from '../searchLoad.js';
 import { trackStreamPressure } from '../streamLoad.js';
 import { TERMINAL, adaptChunks, launchChunks, pollChunks, retryCancels } from './chunks.js';
+import { countResumes } from './resume.js';
 import { type EngineDeps, QUERY_ERROR, clone, errMessage, isChunkTerminal, log } from './core.js';
 import { checkCounts } from './counts.js';
 import { deliverAll, requestDestinationEngines, sendAndCleanup } from './delivery.js';
@@ -95,6 +96,8 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
       if (run.status === 'running') await watchStream(run, deps);
       if (run.config.adaptive) adaptChunks(run, now);
       // Paused: running chunks are checked until they finish, but nothing new starts.
+      // Resumed exports (1.3.73): count what failed attempts wrote before their next attempt starts.
+      if (run.engine === deps.engine && run.status === 'running') await countResumes(run, jobs);
       if (run.engine === deps.engine && run.status === 'running') await launchChunks(run, jobs);
       if (progressDue(run, deps.now())) await raiseProgressAlert(run, deps);
       const leaves = leafChunks(run.chunks);

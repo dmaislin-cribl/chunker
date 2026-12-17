@@ -10,7 +10,7 @@
 //   search          the results the chunk's job kept
 
 import { chunkSourceQuery } from './historySource.js';
-import { trimTrailingPipe } from './query.js';
+import { fieldRef, trimTrailingPipe } from './query.js';
 import { splunkCountQuery } from './splunk.js';
 import type { Chunk, CountCheck, LateCheck, Run } from './types.js';
 
@@ -29,7 +29,9 @@ export function chunkCountQuery(config: Run['config'], c: Chunk): string {
     if (config.splunk.mode === 'paged') throw new Error('Counting a Splunk job + pages run needs its status dataset, which reports Splunk\'s own count.');
     return splunkCountQuery(config.splunk);
   }
-  return sourceCountQuery(chunkSourceQuery(config, c));
+  // A partition of a resumed export (1.3.73) counts only its share of the window.
+  const part = c.part && config.export?.keyField ? ` | where hash(tostring(${fieldRef(config.export.keyField)}), ${c.part.mod}) == ${c.part.rem}` : '';
+  return sourceCountQuery(`${trimTrailingPipe(chunkSourceQuery(config, c))}${part}`);
 }
 
 /** How many times a count search is tried before the chunk's check gives up. */
@@ -55,20 +57,36 @@ export function compareCounts(run: Pick<Run, 'config'>, chunks: Chunk[]): Omit<C
   let extra = 0;
   let unknown = 0;
   const mismatched: string[] = [];
+  // The parts of one resumed export chunk (1.3.73) are compared together: the first part holds the
+  // failed attempts' events for every part, so only their sum matches the window.
+  const groups = new Map<string, Chunk[]>();
   for (const c of chunks) {
     if (c.status !== 'completed') continue;
-    const src = c.check?.source;
-    const got = deliveredCount(run, c);
-    if (src === undefined || !got.exact || got.n === undefined) {
-      unknown++;
+    const k = c.partOf ?? c.id;
+    groups.set(k, [...(groups.get(k) ?? []), c]);
+  }
+  for (const g of groups.values()) {
+    let src = 0;
+    let n = 0;
+    let known = true;
+    for (const c of g) {
+      const got = deliveredCount(run, c);
+      if (c.check?.source === undefined || !got.exact || got.n === undefined) known = false;
+      else {
+        src += c.check.source;
+        n += got.n;
+      }
+    }
+    if (!known) {
+      unknown += g.length;
       continue;
     }
-    checked++;
-    if (got.n === src) matched++;
+    checked += g.length;
+    if (n === src) matched += g.length;
     else {
-      mismatched.push(c.id);
-      if (src > got.n) missing += src - got.n;
-      else extra += got.n - src;
+      mismatched.push(...g.map((c) => c.id));
+      if (src > n) missing += src - n;
+      else extra += n - src;
     }
   }
   return { checked, matched, mismatched, missing, extra, unknown };

@@ -5,6 +5,7 @@ import { chunkSourceQuery } from './historySource.js';
 import { isSplunkControl, pagedSourceQuery } from './splunk.js';
 import { ENGINE_SIZES, type Chunk, type EventTags, type EventTime, type EventTimeUnit, type LakeLayout, type ExportTarget, type ExtraField, type Run, type RunConfig, type SendTarget } from './types.js';
 import { tagsStage, validateTags } from './tags.js';
+import { resumeStages } from './resume.js';
 
 /** Lakehouse engine IDs. */
 export const ENGINE_ID = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
@@ -409,7 +410,7 @@ export function resultsLimitPrefix(maxResults: number | undefined): string {
 }
 
 /** The query one chunk runs. */
-export function chunkQuery(config: RunConfig, runId: string, cacheTag?: string, chunk?: Pick<Chunk, 'sourceJobId' | 'splunk'>): string {
+export function chunkQuery(config: RunConfig, runId: string, cacheTag?: string, chunk?: ChunkForQuery): string {
   // Stream Replay: a Collector in Stream reads the data; there is no search.
   if (config.delivery === 'collect') return '';
   // Migrate from Splunk, paged: creating the chunk's Splunk job or reading its status delivers nothing.
@@ -417,7 +418,10 @@ export function chunkQuery(config: RunConfig, runId: string, cacheTag?: string, 
   return resultsLimitPrefix(config.maxResults) + chunkStages(config, runId, cacheTag, chunk);
 }
 
-function chunkStages(config: RunConfig, runId: string, cacheTag?: string, chunk?: Pick<Chunk, 'sourceJobId' | 'splunk'>): string {
+/** What a chunk's query depends on besides the run: its history job, Splunk phase and resume (1.3.73). */
+export type ChunkForQuery = Pick<Chunk, 'sourceJobId' | 'splunk'> & Partial<Pick<Chunk, 'earliest' | 'latest' | 'skipTags' | 'part'>>;
+
+function chunkStages(config: RunConfig, runId: string, cacheTag?: string, chunk?: ChunkForQuery): string {
   const base = withExtraFields(chunkSourceQuery(config, chunk), config.extraFields, config.tags, config.eventTime);
   switch (config.delivery) {
     case 'search':
@@ -436,7 +440,11 @@ function chunkStages(config: RunConfig, runId: string, cacheTag?: string, chunk?
       if (!config.export) throw new Error('Export runs need a dataset.');
       if (config.export.tag && !cacheTag) throw new Error('Tagged exports need an attempt tag.');
       const tags = config.export.tag ? ` | extend sc_run=${kqlString(runId)}, sc_try=${kqlString(cacheTag!)}` : '';
-      return `${trimTrailingPipe(base)}${tags} | ${exportClause(config.export)}`;
+      // A resumed chunk (shared/resume.ts) writes only its partition, minus what earlier attempts wrote.
+      const resume = chunk && chunk.earliest !== undefined && chunk.latest !== undefined && config.export.tag
+        ? resumeStages(config, runId, { earliest: chunk.earliest, latest: chunk.latest, skipTags: chunk.skipTags, part: chunk.part })
+        : '';
+      return `${trimTrailingPipe(base)}${resume}${tags} | ${exportClause(config.export)}`;
     }
   }
 }

@@ -1,5 +1,5 @@
 import { CONCURRENCY_LIMIT } from '../../shared/searchCapacity';
-import { Alert, Breadcrumb, Breadcrumbs, Button, NumberField, PageHeader, Radio, RadioGroup, RadioTile, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
+import { Alert, Breadcrumb, Breadcrumbs, Button, Checkbox, NumberField, PageHeader, Radio, RadioGroup, RadioTile, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
 import { useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS, type Settings } from '../../shared/types';
 import { chunkLimit, DEFAULT_HISTORY_MARGIN, MAX_CHUNKS_CAP } from '../../shared/chunkLimit';
@@ -81,6 +81,16 @@ export default function SettingsPage() {
             <SelectField label="Time zone" items={[{ id: 'local', label: 'Local' }, { id: 'utc', label: 'UTC' }]} value={s.defaultTimeZone}
               onChange={(k: Key | null) => k && set('defaultTimeZone', k as Settings['defaultTimeZone'])} />
             <TextField label="Default Worker Group" value={s.sendGroup} onChange={(v) => set('sendGroup', v.trim() || 'default')} />
+          </div>
+        </div>
+
+        <div className="span-6 panel stack-md">
+          <HelpHeading help="Starting values for New run when it exports to a Lake or Lakehouse dataset. Several heavy exports at once can make Cribl Search drop searches (Unable to connect to host). Each run can change them, also while it runs (Pacing on the run page).">Export pacing</HelpHeading>
+          <Checkbox checked={s.exportWaitForEach !== false} onChange={(e) => set('exportWaitForEach', e.target.checked)}>Wait for each chunk to finish before starting the next</Checkbox>
+          <div className="field-pair">
+            <NumberField label="Pause after each chunk (seconds)" min={0} max={3600} value={s.exportPauseSeconds ?? DEFAULT_SETTINGS.exportPauseSeconds!} onChange={num('exportPauseSeconds', 0, 3600)} disabled={s.exportWaitForEach === false} />
+            <NumberField label="Most events per export chunk" min={0} max={100_000_000} value={s.exportMaxEvents ?? DEFAULT_SETTINGS.exportMaxEvents!} onChange={num('exportMaxEvents', 0, 100_000_000)}
+              helperText="Recommended chunks for exports stay under this. 0 = no cap." />
           </div>
         </div>
 

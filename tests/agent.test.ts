@@ -248,7 +248,9 @@ describe('run commands', () => {
     await store.saveRun(createRun(config(), 'backend', 'r1', NOW));
     expect(await callTool(ctx, 'resume_run', { runId: 'r1' }, true)).toMatchObject({ status: 'error' });
     expect(await callTool(ctx, 'send_cache', { runId: 'r1' }, true)).toMatchObject({ status: 'error' });
-    expect(await callTool(ctx, 'resize_run', { runId: 'r1', chunk: '1h' }, true)).toMatchObject({ status: 'error', error: expect.stringMatching(/Pause/) });
+    // 1.3.73: chunk size changes while running too; only a finished run has nothing to re-plan.
+    await store.saveRun({ ...createRun(config(), 'backend', 'r2', NOW), status: 'completed' });
+    expect(await callTool(ctx, 'resize_run', { runId: 'r2', chunk: '1h' }, true)).toMatchObject({ status: 'error', error: expect.stringMatching(/finished/) });
     expect(await callTool(ctx, 'get_run', { runId: 'nope' })).toMatchObject({ status: 'error' });
   });
 

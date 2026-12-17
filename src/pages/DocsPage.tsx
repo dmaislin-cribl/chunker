@@ -111,6 +111,19 @@ export default function DocsPage() {
         <div className="flow-demo-card"><FlowDemo method="direct" fixed /></div>
         <h3 id="flow-export-lake">Export to a Lake dataset</h3>
         <p>Keeps the events in a Cribl Lake dataset, new or existing, with exact per-chunk counts from the event tags.</p>
+        <p id="export-pacing"><strong>Export pacing.</strong> Heavy exports side by side can make Cribl Search drop searches
+          (<em>Error running search: Unable to connect to host</em>). By default an export runs one chunk at a time: the next starts
+          only after the last search has finished, plus a 60-second pause, and recommended chunks hold at most 500,000 events.
+          Settings &gt; <em>Export pacing</em> has the defaults; New run (Expert, How it runs) and <em>Pacing</em> on the run page change
+          them per run. When Cribl drops a search, the run drops to one search at a time on its own. If chunks still fail, make them
+          smaller: a view that expands every record can be heavy even at 100,000 events.</p>
+        <p id="export-resume"><strong>Resume a chunk that fails part-way.</strong> Lake can't delete events. With tags on and an{' '}
+          <em>Event ID field</em> (a field unique per event, such as CloudTrail&apos;s <code>eventID</code>; Test query suggests one),
+          Chunker counts what the failed attempt wrote, waits until two counts 30 seconds apart agree, and the next attempt writes
+          only the rest (<code>join kind=leftanti</code> on that field), so nothing is written twice. A Cribl join reads at most
+          50,000 events from its right side, so a chunk whose failed attempt wrote more than 40,000 is split into parts by event ID
+          (<em>part 2 of 4</em>), each skipping its own share. Without the field, a retry writes the chunk again and the Validation tab
+          reports the duplicates with a query that excludes them; without tags, the chunk waits for you.</p>
         <DeliveryExplainer method="export-lake" />
         <div className="flow-demo-card"><FlowDemo method="export-lake" fixed /></div>
         <h3 id="flow-export-search">Export to a Lakehouse dataset</h3>
@@ -1194,8 +1207,8 @@ export default function DocsPage() {
           Next to the chunk size, choose <em>Size chunks by events per search</em> and enter about how many events each search should
           handle. The app turns that into a chunk length from the estimated event rate (whole minutes, or hours and days when exact),
           and so sets how many searches the run makes: more events per search means fewer, bigger searches. Nothing is dropped. It
-          says what the busiest chunks would hold and warns when they would pass the results limit. On a paused run,
-          <em>Change chunk size</em> offers the same choice, using the rate the finished chunks actually saw. With adaptive sizing on,
+          says what the busiest chunks would hold and warns when they would pass the results limit. On a running or paused run,
+          <em>Pacing</em> offers the same choice, using the rate the finished chunks actually saw. With adaptive sizing on,
           chunks that turn out to hold well over the number are halved before they start.
         </p>
 
@@ -1271,9 +1284,11 @@ export default function DocsPage() {
           Search history shows running and who ran them. Lower the number, pause until they finish, or wait.
         </p>
         <p>
-          While paused, <em>Change chunk size</em> re-plans the chunks that have not started at a new size (and can change how many run
-          at a time). Finished, running and retried chunks keep their size, and the new chunks cover exactly the same time, so nothing
-          is searched twice or skipped. Resume carries on from there. The run page shows the time left (after Resume, while paused)
+          <em>Pacing</em> on the run page (while it runs or is paused) re-plans the chunks that have not started at a new size, and
+          changes how many run at a time, waiting for each chunk and the pause after each. Finished, running and retried chunks keep
+          their size, and the new chunks cover exactly the same time, so nothing is searched twice or skipped. A running run carries
+          on with the new settings; a paused one carries on after Resume. When chunks fail or retry, the run page offers
+          <em>Adjust remaining chunks</em>, which opens Pacing with smaller chunks and a longer pause filled in. The run page shows the time left (after Resume, while paused)
           and the estimated total; before any chunk finishes, it uses the estimate New run made.
         </p>
 

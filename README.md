@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.72/chunker-1.3.72.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.73/chunker-1.3.73.tgz
 ```
 
-That link installs version 1.3.72. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.73. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.72.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.73.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.72.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.73.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -250,6 +250,27 @@ Preview mode lets you, or someone you are showing the app to, go through the who
 Choose **Export to a Lake dataset** or **Export to a Search dataset (Lakehouse)** under Delivery. Pick an existing dataset, or, for Lake, create a new one with its retention. Each chunk ends with `| export to lake <id>` or `| export to search <id>`, and its events stay in that dataset.
 
 With **Tag events** on (the default), every event gets `sc_run` and `sc_try`. After the last chunk, the app counts the dataset per attempt, so each chunk's count is exact. If a retried chunk had already written some events, the Validation tab reports how many and gives a query that excludes them. With tags off, counts come from Cribl's export statistics, and duplicates can't be identified.
+
+**Resume a chunk that fails part-way (1.3.73).** Give **Event ID field (to resume a failed chunk)**, a field unique per event (Test query suggests one, such as CloudTrail's `eventID`). Cribl Lake can't delete events, so without it a chunk that fails after writing some events is written again in full and the failed attempt's events stay in the dataset. With it, Chunker counts what the failed attempt wrote (it waits until two counts 30 seconds apart agree, because Lake data becomes searchable gradually). It then writes only the rest: the next attempt adds `| join kind=leftanti (<what earlier attempts wrote> | project <field>) on <field>`, so events already in the dataset are left out.
+
+- **The join limit.** A Cribl join reads at most 50,000 events from its right side and ignores the rest without warning. When the failed attempt wrote more than 40,000 events, the chunk is split into parts by `hash(<field>, n)`, for example *part 2 of 4*, and each part skips only its own share.
+- **Nothing written.** When the failed attempt wrote nothing, the next attempt is a plain one, with no join.
+- **Counting.** Validation counts the parts of one chunk together.
+
+**What happens to duplicates.**
+
+- With tags and an event ID field, a resumed chunk doesn't write an event twice.
+- Two events in the source with the same ID are both kept, unless the failure hit between them.
+- With tags but no event ID field, a retry writes the chunk again: the Validation tab reports how many events the earlier attempts left and gives a query that excludes them.
+- Without tags, a chunk that fails part-way isn't retried on its own.
+
+**Export pacing (1.3.73).** Heavy exports can make Cribl Search drop searches (*Error running search: Unable to connect to host*). For example, an export reading a `mv-expand` view over S3 failed this way for a 10-hour window and ran in 9 seconds for 1-hour windows. Exports therefore wait for each chunk by default: one chunk runs at a time, and the next starts only after the last search has finished plus a pause (60 seconds). Recommended chunks for exports also hold at most 500,000 events.
+
+- **Defaults.** Settings > **Export pacing** sets all three for new runs. New run (Expert mode, How it runs) sets them per run.
+- **While a run goes.** **Pacing** on the run page changes the size of the chunks that haven't started, parallel searches, the wait and the pause.
+- **After a failure.** When chunks fail or retry, the run page offers **Adjust remaining chunks**, which opens Pacing with smaller chunks and a longer pause filled in.
+- **Dropped searches.** When Cribl drops a search, the run drops to one search at a time on its own.
+- **Too slow?** If chunks still fail, make them smaller: a view that expands every record can be heavy even at 100,000 events.
 
 **Keep the results in Cribl Search history (tee=true)** is on by default for exports, the Lake cache and Direct to Stream. Each chunk's search job then holds the events it wrote, instead of the two-per-worker statistics events you get with tee off, so you can open them in the job viewer or in Cribl Search. Turn it off for very large chunks. With tee on, a Lakehouse export can be capped at the "max results per search" limit; keep tagging on so the app counts what each chunk really wrote.
 
@@ -700,6 +721,9 @@ The server-side engine uses only the app's approved policies, not your role. The
 ### Chunks show Stopped on a server-side run
 Only a Stop command marks chunks Stopped. Check the run's Activity tab for "Stopped by …". Older builds could apply a Stop that was sent just as a run finished when the run was later retried. Now a stop sent before the run was last started is ignored and logged.
 
+### Export chunks fail with "Unable to connect to host"
+Cribl Search dropped the search, usually because several heavy exports ran at once or one chunk read too much. Keep **Wait for each chunk** on (Settings > Export pacing), and use **Adjust remaining chunks** or **Pacing** on the run page to make the remaining chunks smaller and the pause longer. With an event ID field, the retried chunks write only the events the failed attempt didn't (see Exporting to a Lake or Search dataset).
+
 ### Export chunks show 0 events
 In older builds the count for export runs came from the job's send metrics, which are 0 for `export`. The app now adds up the `eventsOut` statistics each worker reports. Open the chunk's search job to see those statistics.
 
@@ -875,7 +899,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.72 |
+| Version | 1.3.73 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |
