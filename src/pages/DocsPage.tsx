@@ -215,7 +215,8 @@ export default function DocsPage() {
         </p>
         <h3>A run</h3>
         <p>
-          <strong>How the data is moving</strong> shows the run&apos;s diagram live: running chunks pulse, data moves along the arrows
+          <strong>How the data is moving</strong> shows the run&apos;s diagram live: in <em>Plan the chunks</em>, Chunk, the app&apos;s mascot, stands for each state with its count
+          (waving while chunks wait, munching a data chunk while they run, arms up when done, sheepish when they fail), running chunks pulse, data moves along the arrows
           into the step that is working, the count check and each destination fill as they progress, and a bar under every step shows
           how far it has got, with events, events a minute, parallel searches at a time and time left beside the title. Click a step to open its
           detail (the Chunks, Validation, Activity or Results tab). Under the boxes, the <em>stage track</em> lists every stage this run really

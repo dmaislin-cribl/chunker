@@ -2,8 +2,9 @@ import { Button, Progress, Text, ToggleButtonGroup } from '@capra/core';
 import { PANEL_SIZES, PANEL_WIDTH, isPreset, sizeToWidth, widthToSize, type PanelSize } from '../../lib/collapse';
 import { ArrowUpRightFromSquare, ChevronDown, ChevronUp } from '@capra/icons';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { METHOD_LABEL, notifyLines, stepTitle, type FlowCell, type FlowModel, type FlowStepId, type FlowStepState } from '../../../shared/flowModel';
+import { METHOD_LABEL, notifyLines, stepTitle, type FlowModel, type FlowStepId, type FlowStepState } from '../../../shared/flowModel';
 import { fmtNum } from '../../lib/format';
+import ChunkMascot, { type ChunkPose } from '../ChunkMascot';
 
 /**
  * The flow diagram: data → plan → run → check → deliver, with the notification underneath, drawn
@@ -147,12 +148,38 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
 
   // ---- 1. data
   const sources = m.sources.length ? m.sources : ['Your query'];
-  // ---- 2. plan grid
-  const cols = 12;
-  const cell = (c: FlowCell, i: number) => (
-    <rect key={i} className={`flow-cell cell-${c}`} x={BOX.plan.x + 14 + (i % cols) * 13} y={TOP + 84 + Math.floor(i / cols) * 13} width={10} height={10} rx={2}
-      style={c === 'running' || c === 'retry' ? { animationDelay: `${(i % 5) * 0.15}s` } : undefined} />
-  );
+  // ---- 2. plan: Chunk, the mascot, once per state the chunks are in (1.3.71), each with its count.
+  // Before anything runs, a short queue of waving Chunks.
+  const t = m.tally;
+  const crowd: { pose: ChunkPose; n: number; word: string }[] = [
+    { pose: 'running' as const, n: t.running, word: 'running' },
+    { pose: 'done' as const, n: t.done, word: 'done' },
+    { pose: 'failed' as const, n: t.failed, word: 'failed' },
+    { pose: 'hello' as const, n: t.pending, word: 'waiting' },
+  ].filter((c) => c.n > 0);
+  const queue = !t.running && !t.done && !t.failed;
+  const planW = BOX.plan.w - 28;
+  const mascots = queue
+    ? <>
+        {[0, 1, 2].slice(0, Math.max(1, Math.min(3, m.chunks))).map((i, _, all) => {
+          const size = 46;
+          const gap = (planW - size * all.length) / Math.max(1, all.length);
+          return <ChunkMascot key={i} pose="hello" size={size} delay={i * 0.4} asGroup={{ x: BOX.plan.x + 14 + gap / 2 + i * (size + gap), y: TOP + 88 }} />;
+        })}
+        {m.chunks > 0 && <text className="flow-small" x={BOX.plan.x + BOX.plan.w / 2} y={TOP + 150} textAnchor="middle">{`${fmtShort(m.chunks)} waiting`}</text>}
+      </>
+    : crowd.map((c, i) => {
+        const slot = planW / crowd.length;
+        const size = Math.min(54, slot - 6);
+        const x = BOX.plan.x + 14 + i * slot + (slot - size) / 2;
+        return (
+          <g key={c.pose}>
+            <ChunkMascot pose={c.pose} size={size} delay={i * 0.3} asGroup={{ x, y: TOP + 80 + (54 - size) }} />
+            <text className="flow-small" x={BOX.plan.x + 14 + i * slot + slot / 2} y={TOP + 150} textAnchor="middle">{fmtShort(c.n)}</text>
+            <text className="flow-small flow-subtle" x={BOX.plan.x + 14 + i * slot + slot / 2} y={TOP + 166} textAnchor="middle">{c.word}</text>
+          </g>
+        );
+      });
   // ---- 4. check bars
   const ck = m.check;
   const barW = BOX.check.w - 28;
@@ -214,10 +241,10 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
   
             {frame('plan', <>
               <text className="flow-small" x={BOX.plan.x + 14} y={TOP + 66}>{m.rangeLabel}</text>
-              {m.cells.map(cell)}
+              {mascots}
               <text className="flow-metric" x={BOX.plan.x + 14} y={TOP + 196}>{fmtNum(m.chunks)}</text>
               <text className="flow-small flow-subtle" x={BOX.plan.x + 14} y={TOP + 216}>{`chunks of ${m.chunkLabel}`}</text>
-              <text className="flow-small flow-subtle" x={BOX.plan.x + 14} y={TOP + 234}>{m.perCell > 1 ? `each square is ${m.perCell} chunks` : 'no gaps, no overlaps'}</text>
+              <text className="flow-small flow-subtle" x={BOX.plan.x + 14} y={TOP + 234}>no gaps, no overlaps</text>
             </>)}
   
             {frame('run', <>

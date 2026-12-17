@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planChunks } from '../shared/chunking.ts';
 import {
-  chunkCells, DEMO_DEFAULTS, notifyLines, notifyText, notifyPhrase, NOTIFY_LINE_MAX, flowLabels, demoConfig, demoModel, exampleRows, FLOW_STEPS, MAX_CELLS, methodOf, modelFromRun, SIM, simulatedRun, stepExplanation, type FlowMethod,
+  chunkCells, chunkTally, DEMO_DEFAULTS, notifyLines, notifyText, notifyPhrase, NOTIFY_LINE_MAX, flowLabels, demoConfig, demoModel, exampleRows, FLOW_STEPS, MAX_CELLS, methodOf, modelFromRun, SIM, simulatedRun, stepExplanation, type FlowMethod,
 } from '../shared/flowModel.ts';
 import { createRun } from '../shared/runs.ts';
 import type { Chunk, Run } from '../shared/types.ts';
@@ -15,6 +15,12 @@ describe('flow model', () => {
     expect(methodOf({ delivery: 'export', export: { kind: 'search', datasetId: 'x', tag: true } })).toBe('export-search');
     expect(methodOf({ delivery: 'export', export: { kind: 'lake', datasetId: 'x', tag: true } })).toBe('export-lake');
     expect(methodOf({ delivery: 'direct' })).toBe('direct');
+  });
+
+  it('counts chunks by state for the Plan box mascots (1.3.71): retries count as running', () => {
+    const c = planChunks(0, 10 * 3600, 3600);
+    c[0].status = 'completed'; c[1].status = 'completed'; c[2].status = 'running'; c[3].status = 'failed';
+    expect(chunkTally(c)).toEqual({ pending: 6, running: 1, done: 2, failed: 1 });
   });
 
   it('draws one square per chunk up to the grid, then groups them, showing the worst state', () => {
@@ -98,7 +104,8 @@ describe('flow model', () => {
     expect(m.chunks).toBe(168);
     expect(m.perCell).toBe(3);
     expect(m.sources).toEqual(['firewall', 'proxy', 'auth']);
-    expect(m.steps.plan.detail).toMatch(/168 chunks of 1 hour \(each square is 3\)/);
+    expect(m.steps.plan.detail).toBe('168 chunks of 1 hour');
+    expect(m.tally.pending + m.tally.running + m.tally.done + m.tally.failed).toBe(168);
     expect(m.rows[0].label).toMatch(/^Nov \d+ \d\d:00$/);
     expect(m.lanes).toBe(3);
     const running = simulatedRun(demoConfig({ ...DEMO_DEFAULTS, concurrency: 3 }), 0.3).chunks.filter((c) => c.status === 'running').length;

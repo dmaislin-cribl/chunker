@@ -3,6 +3,17 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.71
+
+- **Chunk, the mascot, in the diagrams.** The **Plan the chunks** box of every flow diagram (the run page's
+  *How the data is moving*, New run's preview, Welcome and Help) no longer draws a grid of little squares. It shows
+  Chunk once per state with the count: waving while chunks wait, munching a data chunk while they run, arms up with
+  sparkles when they're done, and a sheepish look with a sweat drop when they fail. Before anything runs, a short queue
+  of waving Chunks. Each pose is animated, has a transparent background and an outline that suits light and dark
+  mode, and stays still when your system asks for reduced motion.
+- **New app icon.** The browser tab and bookmark icon is Chunk's Done pose, with a light outline in dark browser
+  themes.
+
 ## 1.3.70
 
 - **No whole-range count on buckets.** When the six sampled windows of a long range come back mostly empty, the app

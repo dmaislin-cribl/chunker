@@ -60,6 +60,8 @@ export interface FlowModel {
   chunkLabel: string;
   chunks: number;
   cells: FlowCell[];
+  /** Chunks by state, for the Plan box's Chunk mascots (1.3.71): retries count as running. */
+  tally: ChunkTally;
   /** Chunks drawn by each cell (1 when every chunk has its own). */
   perCell: number;
   rows: FlowRow[];
@@ -180,6 +182,18 @@ export function notifyLines(text: string, max = NOTIFY_LINE_MAX): string[] {
     else lines.push(w);
   }
   return lines;
+}
+
+export interface ChunkTally { pending: number; running: number; done: number; failed: number }
+
+/** How many chunks are waiting, running (or retrying), done and failed. */
+export function chunkTally(chunks: Chunk[]): ChunkTally {
+  const t: ChunkTally = { pending: 0, running: 0, done: 0, failed: 0 };
+  for (const c of chunks) {
+    const k = cellOf(c);
+    t[k === 'retry' ? 'running' : k]++;
+  }
+  return t;
 }
 
 /** Groups chunks into at most MAX_CELLS cells; a cell shows the "worst" state of its chunks. */
@@ -387,7 +401,7 @@ export function modelFromRun(run: Run, opts: ModelOptions): FlowModel {
 
   const steps: Record<FlowStepId, FlowStep> = {
     data: { state: started ? 'done' : 'idle', progress: started ? 1 : undefined, detail: src.detail ?? (ds.length ? `${ds.length === 1 ? ds[0] : `${ds.length} datasets`}${cfg.query.includes('|') ? ', with your query' : ''}` : 'Your KQL query') },
-    plan: { state: started ? 'done' : 'idle', progress: started ? 1 : undefined, detail: `${total.toLocaleString()} ${total === 1 ? 'chunk' : 'chunks'} of ${cfg.chunkLabel}${perCell > 1 ? ` (each square is ${perCell})` : ''}` },
+    plan: { state: started ? 'done' : 'idle', progress: started ? 1 : undefined, detail: `${total.toLocaleString()} ${total === 1 ? 'chunk' : 'chunks'} of ${cfg.chunkLabel}` },
     run: { state: runState, progress: runProgress, detail: runDetail },
     check: checkStep,
     deliver: deliverStep,
@@ -409,6 +423,7 @@ export function modelFromRun(run: Run, opts: ModelOptions): FlowModel {
     chunkLabel: cfg.chunkLabel,
     chunks: total,
     cells,
+    tally: chunkTally(leaves),
     perCell,
     rows: exampleRows(leaves, opts.fmtRow),
     lanes: Math.min(run.flow?.limit ?? run.throttle?.limit ?? cfg.concurrency, run.stream?.limit ?? Infinity),

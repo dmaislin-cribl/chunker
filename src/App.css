@@ -730,3 +730,36 @@ body.dark .panel .panel, body.dark .panel .mono { background: token('color.backg
 .ev-fold:focus-visible { outline: 2px solid token('color.border.accent.strong'); outline-offset: 2px; }
 .ev-more { color: token('color.foreground.subtle'); }
 @media (max-width: 720px) { .ev-head, .ev-line { grid-template-columns: 1.5rem 2.5rem minmax(0, 1fr); } .ev-head > :nth-child(4), .ev-json { display: none; } .ev-body { padding-inline-start: token('spacing.sm'); } }
+
+/* Chunk, the mascot (src/components/ChunkMascot.tsx, 1.3.71). Transparent background; the outline and
+   shadow follow the theme so he reads on light and dark pages. Animations stop with reduced motion. */
+.chunk { --chunk-edge: #2B1A0E; --chunk-shadow: rgb(0 0 0 / 10%); --chunk-body-1: #FFC24D; --chunk-body-2: #F59A1B; overflow: visible; }
+body.dark .chunk { --chunk-edge: #FFE9C7; --chunk-shadow: rgb(255 255 255 / 12%); }
+.chunk .chunk-edge { stroke: var(--chunk-edge); }
+.chunk .chunk-edge-stroke { stroke: var(--chunk-edge); }
+.chunk .chunk-shadow { fill: var(--chunk-shadow); }
+.chunk g, .chunk path { transform-box: fill-box; }
+.chunk-bob { transform-origin: 50% 100%; animation: chunk-bob 2.4s ease-in-out infinite; }
+.chunk-wave { transform-origin: 100% 100%; animation: chunk-wave 1.2s ease-in-out infinite; }
+.chunk-blink { transform-origin: 50% 50%; animation: chunk-blink 4s infinite; }
+.chunk-jump { transform-origin: 50% 100%; animation: chunk-jump 1.1s cubic-bezier(.3,.7,.4,1) infinite; }
+.chunk-twinkle { transform-origin: 50% 50%; animation: chunk-twinkle 1.1s ease-in-out infinite; }
+.chunk * { animation-delay: var(--chunk-delay, 0s); }
+.chunk .chunk-delay { animation-delay: calc(var(--chunk-delay, 0s) + .45s); }
+.chunk-chew { transform-origin: 50% 50%; animation: chunk-chew .5s ease-in-out infinite; }
+.chunk-snack { transform-origin: 50% 50%; animation: chunk-snack .5s ease-in-out infinite; }
+.chunk-motion { animation: chunk-motion .5s ease-in-out infinite alternate; }
+.chunk-wobble { transform-origin: 50% 100%; animation: chunk-wobble 1.8s ease-in-out infinite; }
+.chunk-sweat { transform-origin: 50% 0; animation: chunk-sweat 1.8s ease-in infinite; }
+@keyframes chunk-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes chunk-wave { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-22deg); } }
+@keyframes chunk-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes chunk-jump { 0%, 100% { transform: translateY(0) scale(1, 1); } 15% { transform: translateY(0) scale(1.06, .92); } 45% { transform: translateY(-16px) scale(.97, 1.04); } 75% { transform: translateY(0) scale(1.03, .96); } }
+@keyframes chunk-twinkle { 0%, 100% { transform: scale(.6) rotate(0deg); opacity: .5; } 50% { transform: scale(1.15) rotate(25deg); opacity: 1; } }
+@keyframes chunk-chew { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.06, .88); } }
+@keyframes chunk-snack { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-3px) rotate(-4deg); } }
+@keyframes chunk-motion { from { opacity: .25; } to { opacity: 1; } }
+@keyframes chunk-wobble { 0%, 100% { transform: rotate(0deg); } 20% { transform: rotate(-3deg); } 40% { transform: rotate(3deg); } 60% { transform: rotate(-2deg); } 80% { transform: rotate(0deg); } }
+@keyframes chunk-sweat { 0% { transform: translateY(-4px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(14px); opacity: 0; } }
+.chunk.is-still *, .chunk.is-still { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .chunk, .chunk * { animation: none !important; } }
