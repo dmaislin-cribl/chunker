@@ -3,6 +3,23 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.66
+
+- **Runs on Dataset views work server-side.** Cribl Search runs a search on a Dataset view only when whoever runs it
+  can read the view itself, and the server-side engine has only the app's grants, so every chunk on a view failed
+  with "All the datasets addressed in this query are disallowed by permissions". The app's permissions add
+  `GET /m/default_search/search/dataset/views/:id` (read only); an admin approves them when Cribl asks after the update.
+- **That error fails the run once.** When Cribl refuses every dataset a query names, the run now fails at the first
+  chunk with a message naming the grant, and the other chunks are marked "Not started", instead of each chunk failing
+  with "The search may have started anyway".
+- **Time for each event is in step 1.** The panel moved from Processing to Sources, right under Test query. Its example
+  event is one of Test query's events (**Use another event** steps through them), and **Check event time** reads Test
+  query's window (all time by default), so a range that starts before the data no longer says "No events in the first
+  day of the range". When Test query suggests a field, the panel opens with it.
+- **The chunk table folds while a run goes.** Like a finished run, a running or paused run's chunk table folds to one
+  line of counts (done, running, waiting, failed) that keeps up with the run, with **Show running**, **Show failed** and
+  **Show chunks**.
+
 ## 1.3.65
 
 - **Each event's own time, in any format.** *Time for each event* (New run, Processing, for every delivery that

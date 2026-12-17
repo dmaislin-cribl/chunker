@@ -763,8 +763,21 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
   const c = run.cache;
   // Every chunk done and nothing flagged: the table folds to one line (Show chunks opens it).
   const allDone = all.length > 0 && counts.done === all.length && !counts.limit && !counts.mismatch;
+  // While the run goes (1.3.66), the table folds too, to a line of counts that keeps up with it.
+  const live = run.status === 'running' || run.status === 'paused';
+  const foldable = all.length > 0 && (allDone || live);
   const [showChunks, setShowChunks] = useState(false);
-  const folded = allDone && !showChunks && !segment && !text.trim() && filter === 'all';
+  const folded = foldable && !showChunks && !segment && !text.trim() && filter === 'all';
+  const openWith = (f: ChunkFilter) => { setFilter(f); setShowChunks(true); };
+  const foldLine = allDone
+    ? `${fmtNum(counts.done)} of ${fmtNum(all.length)} ${all.length === 1 ? 'chunk' : 'chunks'} done${counts.retried ? `, ${fmtNum(counts.retried)} retried` : ''}`
+    : `${fmtNum(all.length)} ${all.length === 1 ? 'chunk' : 'chunks'}: ${[
+      `${fmtNum(counts.done)} done`,
+      counts.active ? `${fmtNum(counts.active)} running` : '',
+      counts.waiting ? `${fmtNum(counts.waiting)} waiting` : '',
+      counts.failed ? `${fmtNum(counts.failed)} failed or stopped` : '',
+      counts.retried ? `${fmtNum(counts.retried)} retried` : '',
+    ].filter(Boolean).join(', ')}`;
   return (
     <>
       {c && (
@@ -817,12 +830,16 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
       )}
       {folded ? (
         <div className="span-12 panel row-between">
-          <Text variant="body-sm-semibold">{`${fmtNum(counts.done)} of ${fmtNum(all.length)} ${all.length === 1 ? 'chunk' : 'chunks'} done${counts.retried ? `, ${fmtNum(counts.retried)} retried` : ''}`}</Text>
-          <Button size="sm" variant="secondary" onClick={() => setShowChunks(true)}>Show chunks</Button>
+          <Text variant="body-sm-semibold">{foldLine}</Text>
+          <div className="row-tight">
+            {!allDone && counts.active > 0 && <Button size="sm" variant="tertiary" onClick={() => openWith('active')}>{`Show running (${fmtNum(counts.active)})`}</Button>}
+            {!allDone && counts.failed > 0 && <Button size="sm" variant="tertiary" onClick={() => openWith('failed')}>{`Show failed (${fmtNum(counts.failed)})`}</Button>}
+            <Button size="sm" variant="secondary" onClick={() => setShowChunks(true)}>Show chunks</Button>
+          </div>
         </div>
       ) : (
       <div className="span-12 stack-sm">
-        {allDone && <div className="row-end"><Button size="sm" variant="tertiary" onClick={() => { setShowChunks(false); setFilter('all'); setText(''); onClearSegment(); }}>Hide chunks</Button></div>}
+        {foldable && <div className="row-end"><Button size="sm" variant="tertiary" onClick={() => { setShowChunks(false); setFilter('all'); setText(''); onClearSegment(); }}>Hide chunks</Button></div>}
         <FilterToolbar
           selectedKeys={new Set()}
           filterInputProps={{ label: 'Filter chunks', placeholder: 'Filter chunks', value: text, onChange: setText }}

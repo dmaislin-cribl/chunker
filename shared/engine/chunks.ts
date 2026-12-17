@@ -6,7 +6,7 @@ import { keptResultsCapCount, retrySafe, rowLimitApplies, sourceCapped } from '.
 import { chunkQuery, newCacheTag, writesAsItRuns } from '../query.js';
 import { jobTool, readSid, readStatus, runPageSize } from '../splunk.js';
 import type { Chunk, Run, RunStatus } from '../types.js';
-import { type EngineDeps, LAUNCH_GRACE_MS, MAX_POLL_ERRORS, type PollErrors, backoffMs, errMessage, failAttempt, isQueryError, log, noteCanceledOutside, permissionFailure, permissionHint, queryErrorText } from './core.js';
+import { type EngineDeps, LAUNCH_GRACE_MS, MAX_POLL_ERRORS, type PollErrors, backoffMs, errMessage, failAttempt, isDatasetDenied, datasetDeniedText, isQueryError, log, noteCanceledOutside, permissionFailure, permissionHint, queryErrorText } from './core.js';
 
 /** Job ids per batched status read (one call each); keeps the URL short. */
 export const STATUS_BATCH = 50;
@@ -576,14 +576,15 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
       }
       const msg = errMessage(e);
       const hint = permissionHint(msg);
-      if (isQueryError(e)) {
-        // Same query in every chunk: fail them all once instead of retrying each one.
+      if (isQueryError(e) || isDatasetDenied(e)) {
+        // Same query and datasets in every chunk: fail them all once instead of retrying each one.
+        const denied = isDatasetDenied(e);
         giveBack(i + 1);
-        failAttempt(run, c, now, queryErrorText(msg), false);
+        failAttempt(run, c, now, denied ? datasetDeniedText(msg) : queryErrorText(msg), false);
         for (const o of leafChunks(run.chunks)) {
           if (o === c || o.status !== 'pending') continue;
           o.status = 'failed';
-          o.error = 'Not started: the query has an error (see the first failed chunk).';
+          o.error = denied ? 'Not started: Cribl Search would not let the run read the dataset (see the first failed chunk).' : 'Not started: the query has an error (see the first failed chunk).';
           o.completedAt = now;
         }
         return;

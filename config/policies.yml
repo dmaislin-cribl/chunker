@@ -196,7 +196,14 @@ policies:
 
   # Dataset views (1.3.63): list them, so the Datasets page, New run's Datasets picker and Billy show them
   # beside datasets. Read only; a view is searched as dataset="<id>" like any dataset.
+  # One view (1.3.66): Cribl Search lets a search read a view only when whoever runs it can GET the view
+  # itself, and the server-side engine has only these grants, so without this every chunk on a view
+  # fails with "All the datasets addressed in this query are disallowed by permissions". Read only.
   - object: '/m/default_search/search/dataset/views'
+    actions: ['GET']
+  - object: '/m/default_search/search/dataset/views/:id'
+    actions: ['GET']
+  - object: '/m/default_search/search/dataset/views/*'
     actions: ['GET']
 
   # Generic HTTP API providers: read one provider's endpoints, so New run and plan_run can check that a

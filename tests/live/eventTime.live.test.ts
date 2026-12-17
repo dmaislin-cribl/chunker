@@ -44,6 +44,15 @@ describe.skipIf(!live)('live event time', () => {
     expect(check.rows[0]?.parsed).toBe(check.rows[0]?.with_field);
     expect(words.level).not.toBe('danger');
 
+    // Over all time (1.3.66: the panel reads Test query's window, all time by default), so a range that
+    // starts before the data still finds events.
+    const now = Math.floor(Date.now() / 1000);
+    const allTime = await api.runAndWait(eventTimeCheckQuery(query, et), 0, now, 1);
+    const allWords = explainEventTimeCheck(allTime.rows[0], et, 0, now, 'all time');
+    log('all-time check says', allWords.level, allWords.text);
+    expect(Number(allTime.rows[0]?.parsed)).toBeGreaterThan(0);
+    expect(allWords.level).toBe('success');
+
     // As each chunk runs it: every event's _time equals its eventTime; the source's is kept.
     const stage = eventTimeStage({ ...et, keepSource: true });
     const set = await api.runAndWait(`${query} | limit 2000 | ${stage} | extend want=todouble(todatetime(eventTime)) | summarize events=count(), exact=countif(_time == want), kept=countif(isnotnull(_time_source)), changed=countif(_time != _time_source)`, earliest, latest, 1);

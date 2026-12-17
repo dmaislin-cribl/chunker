@@ -144,8 +144,22 @@ export function isQueryError(e: unknown): boolean {
   return /KustoError|mismatched input|no viable alternative|extraneous input|missing .* at|syntax error|parse error/i.test(e.message);
 }
 
+/**
+ * Cribl Search refused every dataset the query names (1.3.66): the one running it can't read them. For a
+ * Dataset view Cribl checks GET on the view itself (/m/<group>/search/dataset/views/<id>), and the
+ * server-side engine has only the app's grants. Every chunk names the same datasets, so none can succeed.
+ */
+export function isDatasetDenied(e: unknown): boolean {
+  return /datasets addressed in this query are disallowed by permissions/i.test(errMessage(e));
+}
+
+/** The words shown when every dataset was refused. */
+export function datasetDeniedText(msg: string): string {
+  return `${msg.replace(/\s*\(HTTP \d+\)\s*$/, '')}. Cribl Search would not let the run read the dataset: it needs GET on the dataset (or, for a Dataset view, on the view) for the app and for your role. Since 1.3.66 the app's policies include read access to Dataset views: after updating, an admin approves the new policies when Cribl asks, then start the run again. Every chunk reads the same datasets, so the other chunks were not started.`;
+}
+
 /** Matches the words below, so the run can end as failed. */
-export const QUERY_ERROR = /Cribl Search could not read the query/;
+export const QUERY_ERROR = /Cribl Search could not read the query|Cribl Search would not let the run read the dataset/;
 
 /** The words shown for a query Cribl can't parse. */
 export function queryErrorText(msg: string): string {

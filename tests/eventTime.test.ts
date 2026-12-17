@@ -71,6 +71,11 @@ describe('explaining the check', () => {
   it('says how many change hour and how far the field is from _time', () => {
     expect(explainEventTimeCheck(row, et, day, day + 86_400)).toMatchObject({ level: 'success', text: expect.stringMatching(/303 of 2,000 move to another hour \(eventTime is up to 5 minutes 19 seconds from the source's _time\)/) });
   });
+  it('names the window it checked and catches a wrong unit over all time', () => {
+    expect(explainEventTimeCheck(undefined, et, 0, day, 'all time').text).toMatch(/^No events in all time/);
+    expect(explainEventTimeCheck({ ...row, first: 1_797_292, last: 1_797_305 }, et, 0, day + 86_400, 'all time')).toMatchObject({ level: 'danger', text: expect.stringMatching(/outside all time\. Check the unit/) });
+    expect(explainEventTimeCheck(row, et, 0, day + 86_400, 'all time').level).toBe('success');
+  });
   it('does not call one hour suspicious when the run is one hour long', () => {
     expect(explainEventTimeCheck({ ...row, hours: 1, orig_hours: 1, last: day + 3599 }, et, day, day + 3600).level).toBe('success');
     expect(explainEventTimeCheck({ ...row, hours: 1, orig_hours: 1, last: day + 3599 }, et, day, day + 86_400).level).toBe('warning');

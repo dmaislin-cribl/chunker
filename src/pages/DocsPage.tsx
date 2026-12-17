@@ -248,7 +248,7 @@ export default function DocsPage() {
           countdown. Time left in Run status uses it too. Tabs:
         </p>
         <ul>
-          <li><strong>Chunks.</strong> Each chunk&apos;s window, status, attempts, events, sent and dropped, duration and search job. Filter by running, failed or waiting.</li>
+          <li><strong>Chunks.</strong> Each chunk&apos;s window, status, attempts, events, sent and dropped, duration and search job. Filter by running, failed or waiting. While the run goes the table folds to a line of counts (<em>Show running</em>, <em>Show failed</em>, <em>Show chunks</em>), and once every chunk is done to one line.</li>
           <li><strong>Results.</strong> Search what the run wrote, with example searches made for it.</li>
           <li><strong>Validation.</strong> One verdict for the run, the run-wide checks, and every chunk&apos;s own verdict with its evidence, <em>Details</em>, <em>Re-run</em>, <em>First and last events</em>, <em>Refresh counts from Cribl</em> and log download.</li>
           <li><strong>Activity.</strong> The run&apos;s log: launches, retries, splits, commands and errors.</li>
@@ -1102,16 +1102,16 @@ export default function DocsPage() {
           Lake, <code>time</code> in milliseconds; for CloudTrail, <code>eventTime</code>), so a day&apos;s events don&apos;t all land in one hour. The field can be an epoch
           number in any unit or a date and time as text (ISO 8601, RFC 2822, Apache, US or syslog); it is converted to epoch seconds. Times
           without a zone are read as UTC unless you choose the zone they were written in; <em>Keep the source&apos;s _time in _time_source</em> keeps
-          the original. When <em>Test query</em> finds a field that is a better time than <code>_time</code>, it suggests it with a <em>Use</em> button. <em>Load an example event</em> runs the query
-          with <code>| limit 1</code> and lists its fields; <em>How the folders change</em> shows its folder as <code>%Y/%m/%d</code> and as
-          <code>%Y/%m/%d/%H</code>. <em>Check event time</em> shows how many hours a sample spans. The new dataset is Parquet. Chunks are whole days,
+          the original. When <em>Test query</em> finds a field that is a better time than <code>_time</code>, it suggests it with a <em>Use</em> button. The panel is in step 1, under <em>Test query</em>: its example
+          event is one of Test query&apos;s events, and it lists its fields; <em>How the folders change</em> shows its folder as <code>%Y/%m/%d</code> and as
+          <code>%Y/%m/%d/%H</code>. <em>Check event time</em> reads Test query&apos;s window (all time by default) and shows how many hours a sample spans. The new dataset is Parquet. Chunks are whole days,
           because shorter ones each list the whole day again. If Cribl refuses the format, the dataset is created with
           Cribl&apos;s defaults and the run log says so.
         </p>
 
         <h3>Datasets, fields and summaries</h3>
         <p>
-          The Datasets page lists every Search dataset you can read, with its kind (Lakehouse, Cribl Lake, Amazon S3, Generic HTTP API, Snowflake, ClickHouse, Cribl Edge…) and a filter for each kind; Generic HTTP API datasets also name their provider, as New run&apos;s Datasets picker does. Dataset views (a dataset defined by a Cribl Search query over other datasets) are listed too, with the kind Dataset view: search, summarize or run on one like any dataset; it is read only here, never an export target, and its query shows only to people who can change it. Open one to see its fields, inferred from a sample of recent
+          The Datasets page lists every Search dataset you can read, with its kind (Lakehouse, Cribl Lake, Amazon S3, Generic HTTP API, Snowflake, ClickHouse, Cribl Edge…) and a filter for each kind; Generic HTTP API datasets also name their provider, as New run&apos;s Datasets picker does. Dataset views (a dataset defined by a Cribl Search query over other datasets) are listed too, with the kind Dataset view: search, summarize or run on one like any dataset; it is read only here, never an export target, and its query shows only to people who can change it. A run on a view needs the app&apos;s read grant on the view, added in 1.3.66: without it, Cribl refuses every chunk with &quot;All the datasets addressed in this query are disallowed by permissions&quot;, and the run now fails once, saying so, instead of chunk by chunk. Open one to see its fields, inferred from a sample of recent
           events, with types, coverage, distinct values and top values. The Summarize tab builds a <code>summarize</code> from the
           fields you pick; preview it on the sample, or run it over a long range as a chunked run. Each chunk is summarized separately,
           so prefer count, sum, minimum and maximum, which can be added up across chunks.

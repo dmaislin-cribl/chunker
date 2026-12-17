@@ -41,8 +41,13 @@ interface Props {
   /** Whether this run writes its events somewhere (not Search only). */
   writes: boolean;
   query: string;
-  earliest?: number;
-  latest?: number;
+  /**
+   * The window the example event and the check read (1.3.66): Test query's (all time by default, else
+   * the run's range or the first chunk), so a range that starts before the data still finds events.
+   */
+  window?: { earliest: number; latest: number; label: string };
+  /** Test query's events: the example event comes from them, without another search. */
+  testRows?: Record<string, unknown>[];
 }
 
 /** The hour folder a sample value lands in, for the worked example. */
@@ -70,29 +75,36 @@ function zoneItems(): { id: string; label: string }[] {
   ];
 }
 
-export default function EventTimePanel({ on, setOn, field, setField, unit, setUnit, zoneMinutes, setZoneMinutes, keepSource, setKeepSource, suggestion, advice, writes, query, earliest, latest }: Props) {
+export default function EventTimePanel({ on, setOn, field, setField, unit, setUnit, zoneMinutes, setZoneMinutes, keepSource, setKeepSource, suggestion, advice, writes, query, window, testRows }: Props) {
   const [check, setCheck] = useState<EventTimeCheck & { key: string }>();
   const [checking, setChecking] = useState(false);
   const [example, setExample] = useState<{ key: string; row?: Record<string, unknown>; time?: number; error?: string }>();
   const [loading, setLoading] = useState(false);
   const et = { field: field.trim(), unit, ...(zoneMinutes ? { zoneMinutes } : {}), ...(keepSource ? { keepSource } : {}) };
   const err = on ? validateEventTime(et) : undefined;
+  const earliest = window?.earliest;
+  const latest = window?.latest;
+  const where = window?.label ?? 'the test window';
   const key = `${query}|${et.field}|${unit}|${zoneMinutes}|${earliest}|${latest}`;
-  const exampleKey = `${query}|${earliest}`;
+  const exampleKey = `${query}|${earliest}|${latest}`;
   const coarse = !!advice?.coarse;
-  const ready = earliest !== undefined && latest !== undefined && !!query.trim();
-  const ex = example?.key === exampleKey ? example : undefined;
+  const ready = earliest !== undefined && latest !== undefined && latest > earliest && !!query.trim();
+  // Test query's events, when there are any: the example is one of them (Use another event steps through them).
+  const rows = testRows?.length ? testRows : undefined;
+  const [pick, setPick] = useState(0);
+  const fromTest = rows && !(example?.key === exampleKey) ? rows[pick % rows.length] : undefined;
+  const ex = fromTest ? { key: exampleKey, row: fromTest, time: typeof fromTest._time === 'number' ? fromTest._time : undefined } : example?.key === exampleKey ? example : undefined;
 
   const loadExample = async () => {
     if (!ready) return;
     setLoading(true);
     try {
-      const id = await api.createJob(exampleEventQuery(query), earliest!, Math.min(latest!, earliest! + 86_400));
+      const id = await api.createJob(exampleEventQuery(query), earliest!, latest!);
       try {
         await api.waitForJob(id, { timeoutMs: 120_000, timeoutMessage: 'Reading an example event took longer than 2 minutes.', isCurrent: () => true });
         const res = await api.results(id, 1);
         const row = res.rows[0];
-        setExample({ key: exampleKey, row, time: typeof row?._time === 'number' ? row._time : undefined, error: row ? undefined : 'No events in the first day of the range. Try a range that has data.' });
+        setExample({ key: exampleKey, row, time: typeof row?._time === 'number' ? row._time : undefined, error: row ? undefined : `No events in ${where}. Run Test query over a window that has data (All time finds the first events there are).` });
       } catch (e) {
         await api.cancelJob(id).catch(() => undefined);
         throw e;
@@ -107,14 +119,12 @@ export default function EventTimePanel({ on, setOn, field, setField, unit, setUn
   const runCheck = async () => {
     if (!ready) return;
     setChecking(true);
-    // The source's first partition (a day) from the start of the range.
-    const end = Math.min(latest!, earliest! + 86_400);
     try {
-      const id = await api.createJob(eventTimeCheckQuery(query, et), earliest!, end);
+      const id = await api.createJob(eventTimeCheckQuery(query, et), earliest!, latest!);
       try {
         await api.waitForJob(id, { timeoutMs: 120_000, timeoutMessage: 'The check took longer than 2 minutes.', isCurrent: () => true });
         const res = await api.results(id, 1);
-        setCheck({ ...explainEventTimeCheck(res.rows[0], et, earliest!, latest!), key });
+        setCheck({ ...explainEventTimeCheck(res.rows[0], et, earliest!, latest!, where), key });
       } catch (e) {
         await api.cancelJob(id).catch(() => undefined);
         throw e;
@@ -126,7 +136,6 @@ export default function EventTimePanel({ on, setOn, field, setField, unit, setUn
     }
   };
 
-  if (!writes && !on) return null;
   const exFields: ExampleField[] = ex?.row ? exampleFields(ex.row, zoneMinutes) : [];
   const chosen = exFields.find((f) => f.name === et.field);
   const fieldSec = on ? sampleSeconds(chosen, unit) : undefined;
@@ -180,19 +189,29 @@ export default function EventTimePanel({ on, setOn, field, setField, unit, setUn
         <Text variant="body-xs-normal" color="subtle">
           {exampleSec !== undefined
             ? `From the example event${on && et.field ? ` (${et.field})` : ' (_time)'}.`
-            : 'Times are UTC. Load an example event to see the folder your events land in.'}
+            : 'Times are UTC. Run Test query (or load an example event) to see the folder your events land in.'}
         </Text>
       </div>
       <RadioGroup name="partition-time" aria-label="Partition time" layout="vertical" value={on ? 'field' : 'time'} onChange={(e) => setOn(e.target.value === 'field')}>
         <Radio value="time">{advice?.criblLake ? '_time (recommended: in a Cribl Lake dataset it is already each event\'s own time)' : '_time, as the source gives it (default)'}</Radio>
         <Radio value="field">A time field from the event (any format)</Radio>
       </RadioGroup>
-      <div className="row-tight">
-        <Button size="sm" variant="primary" pending={loading} disabled={!ready} onClick={() => void loadExample()}>
-          {ex ? 'Load another example event' : 'Load an example event'}
-        </Button>
-        <Text variant="body-sm-normal" color="subtle">Runs your query with | limit 1 over the first day of the range and lists the event's fields.</Text>
-      </div>
+      {!writes && (
+        <Text variant="body-sm-normal" color="subtle">It applies when the run writes the events (Export, Lake cache, Send to Stream: chosen under Destinations). Searches that only summarize keep _time.</Text>
+      )}
+      {rows ? (
+        <div className="row-tight">
+          <Button size="sm" variant="secondary" disabled={rows.length < 2} onClick={() => { setExample(undefined); setPick((n) => n + 1); }}>Use another event</Button>
+          <Text variant="body-sm-normal" color="subtle">{`The example is event ${(pick % rows.length) + 1} of Test query's ${rows.length.toLocaleString()}.`}</Text>
+        </div>
+      ) : (
+        <div className="row-tight">
+          <Button size="sm" variant="primary" pending={loading} disabled={!ready} onClick={() => void loadExample()}>
+            {ex ? 'Load another example event' : 'Load an example event'}
+          </Button>
+          <Text variant="body-sm-normal" color="subtle">{`Runs your query with | limit 1 over ${where} and lists the event's fields. Test query does the same with more events.`}</Text>
+        </div>
+      )}
       {ex?.error && <Alert appearance="warning" layout="inline">{ex.error}</Alert>}
       {ex && !ex.error && !on && srcSec !== undefined && (
         <Text variant="body-sm-normal" color="subtle">{`Its _time is ${new Date(srcSec * 1000).toISOString().replace('.000Z', 'Z').replace('T', ' ')}.${usable.length ? ` Time fields in the event: ${usable.map((f) => f.name).join(', ')}.` : ''}`}</Text>
@@ -206,7 +225,7 @@ export default function EventTimePanel({ on, setOn, field, setField, unit, setUn
               items={fieldItems.length ? fieldItems : et.field ? [{ id: et.field, label: et.field }] : []}
               value={et.field || null}
               onChange={(k: Key | null) => k && setField(String(k))}
-              placeholder={ex ? 'Choose a field' : suggestion ? `Load an example event, or use ${suggestion.field}` : 'Load an example event first'}
+              placeholder={ex ? 'Choose a field' : suggestion ? `Run Test query, or use ${suggestion.field}` : 'Run Test query first'}
               helperText={err ?? (advice?.securityLake ? 'Amazon Security Lake (OCSF) keeps each event\'s time in time, in milliseconds.' : 'An epoch number (seconds, ms, µs or ns) or a date and time as text. Events without it, or whose value isn\'t a time, keep their _time.')}
             />
             <SelectField label="Written as" items={UNITS} value={unit} onChange={(k: Key | null) => k && setUnit(String(k) as EventTimeUnit)} />
@@ -231,7 +250,7 @@ export default function EventTimePanel({ on, setOn, field, setField, unit, setUn
             <Button size="sm" variant="primary" pending={checking} disabled={!!err || !ready} onClick={() => void runCheck()}>
               Check event time
             </Button>
-            <Text variant="body-sm-normal" color="subtle">Reads up to 10,000 events from the first day of the range: how many read as a time, the hours they land in, and how many change hour.</Text>
+            <Text variant="body-sm-normal" color="subtle">{`Reads up to 10,000 events over ${where}: how many read as a time, the hours they land in, and how many change hour.`}</Text>
           </div>
           {check && check.key === key && <Alert appearance={check.level} title="Event time">{check.text}</Alert>}
         </div>

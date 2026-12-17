@@ -150,8 +150,10 @@ export function previewPlan(job: Pick<FakeJob, 'query' | 'earliest' | 'latest'>,
   if (/\| extend sc_orig=_time, sc_new=/.test(q)) {
     const n = Math.min(10_000, events);
     const field = q.match(/sc_new=.*?\['([^']+)'\]/)?.[1] ?? 'eventTime';
-    const end = Math.min(l, e + 86_400);
-    return { polls: 1, final: 'completed', rows: [{ events: n, with_field: n, parsed: n, hours: Math.max(1, Math.round((end - e) / 3600)), orig_hours: Math.max(1, Math.round((end - e) / 3600)), moved: Math.round(n * 0.15), ahead: 0, behind: -319, first: e, last: end - 1, sample: field === 'eventTime' ? new Date(e * 1000).toISOString().replace('.000Z', 'Z') : String(e) }], count: 1 };
+    // All time (earliest 0): the made-up events are the last day's.
+    const start = e < 631_152_000 ? l - 86_400 : e;
+    const end = Math.min(l, start + 86_400);
+    return { polls: 1, final: 'completed', rows: [{ events: n, with_field: n, parsed: n, hours: Math.max(1, Math.round((end - start) / 3600)), orig_hours: Math.max(1, Math.round((end - start) / 3600)), moved: Math.round(n * 0.15), ahead: 0, behind: -319, first: start, last: end - 1, sample: field === 'eventTime' ? new Date(start * 1000).toISOString().replace('.000Z', 'Z') : String(start) }], count: 1 };
   }
   if (limit && !/\| summarize/.test(q)) return { polls: 1, final: 'completed', rows: sampleRows(q, e, l, Math.min(Number(limit[1]), events)) };
   if (/\| summarize/.test(q) && !writes) return { polls: 1, final: 'completed', rows: [summaryRow(q, events)], count: events };

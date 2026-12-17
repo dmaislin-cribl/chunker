@@ -27,7 +27,7 @@ import {
   type Key,
 } from '@capra/core';
 import { EventList } from '../components/EventList';
-import { suggestEventTime, suggestionText } from '../../shared/eventTime';
+import { suggestEventTime } from '../../shared/eventTime';
 import { Bookmark, ClockOutlined, Copilot, Database, Lakehouse, Lightbulb, Play, Plus, Search, Stream, Table as TableIcon, Trash, Upload } from '@capra/icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -1412,14 +1412,6 @@ export default function NewRunPage() {
                 {!!test.rows?.length && (
                   <>
                     <EventList rows={testShowAll ? test.rows : test.rows.slice(0, TEST_SHOWN)} tz={tz} label="Sample events" />
-                    {timeSuggestion && !collecting && !(eventTimeOn && eventField.trim() === timeSuggestion.field) && (
-                      <Alert appearance="info" title={`A more accurate time: ${timeSuggestion.field}`}>
-                        <div className="stack-sm">
-                          <span>{`${suggestionText(timeSuggestion)} ${delivery === 'search' ? 'It matters once the run writes the events somewhere (Lake files each event under the hour of its _time).' : 'Use it and each event is written with that time (see Time for each event in Chunks and timing).'}`}</span>
-                          <div><Button size="sm" variant="secondary" onClick={() => { setEventTimeOn(true); setEventField(timeSuggestion.field); setEventUnit('auto'); Toast.success(`Each event's _time will be set from ${timeSuggestion.field} before it is written.`); }}>{`Use ${timeSuggestion.field}`}</Button></div>
-                        </div>
-                      </Alert>
-                    )}
                     {test.rows.length > TEST_SHOWN && !testShowAll ? (
                       <div className="row-tight">
                         <Text variant="body-sm-normal" color="subtle">{`Showing ${TEST_SHOWN} of ${test.rows.length.toLocaleString()} events.`}</Text>
@@ -1845,6 +1837,11 @@ export default function NewRunPage() {
             )}
           </div>
   );
+  // The example event and Check event time read Test query's window (1.3.66), not the range's first day.
+  const eventWindow = (() => {
+    const w = currentTestWindow();
+    return 'error' in w ? undefined : { earliest: w.earliest, latest: w.latest, label: testLabel };
+  })();
   const eventTimePanel = (
           <EventTimePanel
             on={eventTimeOn} setOn={setEventTimeOn}
@@ -1852,9 +1849,11 @@ export default function NewRunPage() {
             unit={eventUnit} setUnit={setEventUnit}
             zoneMinutes={eventZone} setZoneMinutes={setEventZone}
             keepSource={eventKeepSource} setKeepSource={setEventKeepSource}
-            suggestion={delivery !== 'search' && !collecting ? timeSuggestion : undefined}
+            suggestion={collecting ? undefined : timeSuggestion}
             advice={srcAdvice} writes={delivery !== 'search'}
-            query={query} earliest={earliest} latest={latest}
+            query={query}
+            {...(eventWindow ? { window: eventWindow } : {})}
+            {...(test?.state === 'done' && test.rows?.length && !test.stamped ? { testRows: test.rows } : {})}
           />
   );
   const tagsPanel = (
@@ -2099,11 +2098,17 @@ export default function NewRunPage() {
       <Button size="sm" variant="tertiary" onClick={() => goStep(0)}>Change</Button>
     </div>
   );
-  // Partition time matters for day-partitioned sources and the re-partition goal; otherwise it waits under Advanced.
-  const showEventTime = view === 'form' || goalId === 'repartition' || eventTimeOn || !!srcAdvice?.coarse || (!!timeSuggestion && delivery !== 'search');
+  // Partition time sits in Sources under Test query (1.3.66), where its events are. It is open for
+  // day-partitioned sources, the re-partition goal, or when Test query suggests a field; else under Advanced.
+  const showEventTime = view === 'form' || goalId === 'repartition' || eventTimeOn || !!srcAdvice?.coarse || !!timeSuggestion;
+  const eventTimeSource = hist || collecting ? null : showEventTime ? eventTimePanel : (
+    <div className="panel">
+      <Collapse title="Advanced: time for each event (partition time)" headingLevel={2}>{eventTimePanel}</Collapse>
+    </div>
+  );
   const wizardBody = (
     <div className="stack-lg">
-      {wstep === 0 && (hist ? historyPanel : collecting ? collectSourcePanel : searchPanel)}
+      {wstep === 0 && (hist ? historyPanel : collecting ? collectSourcePanel : <>{searchPanel}{eventTimeSource}</>)}
       {wstep === 1 && (
         <>
           {hist ? historyTimePanel : <div className="panel stack-md">{rangeLine}{easy ? easyChunks : <>{timeA}{timeB}</>}</div>}
@@ -2120,12 +2125,10 @@ export default function NewRunPage() {
             </Text>
             {verifyControl}
           </div>
-          {showEventTime && eventTimePanel}
           <div className="panel">
-            <Collapse title={`Advanced: event tags${tagsOn ? ` (on, in ${tagField})` : ''}${showEventTime ? '' : ', partition time'}`} headingLevel={2}>
+            <Collapse title={`Advanced: event tags${tagsOn ? ` (on, in ${tagField})` : ''}`} headingLevel={2}>
               <div className="stack-md">
                 {tagsPanel}
-                {!showEventTime && eventTimePanel}
               </div>
             </Collapse>
           </div>
@@ -2246,6 +2249,7 @@ export default function NewRunPage() {
               <div className="section-tone fs-data stack-lg">
                 <FormSection n={1} step="data" title="Sources" text={WIZARD[0].intro} />
                 {hist ? historyPanel : collecting ? collectSourcePanel : searchPanel}
+                {eventTimeSource}
               </div>
               <div className="section-tone fs-plan stack-lg">
                 <FormSection n={2} step="plan" title="Processing" text={WIZARD[1].intro} />
@@ -2257,7 +2261,6 @@ export default function NewRunPage() {
                     {!hist && timeB}
                   </>}
                 </div>
-                {eventTimePanel}
                 {tagsPanel}
                 {!easy && limitsPanel}
               </div>

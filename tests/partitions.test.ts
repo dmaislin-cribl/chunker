@@ -93,7 +93,7 @@ describe('event time', () => {
     expect(explainEventTimeCheck({ events: 100, with_field: 100, hours: 24, orig_hours: 1, first: day, last: day + 86_000 }, et, day, day + 86_400)).toMatchObject({ level: 'success', text: expect.stringMatching(/span 24 hours.*source put them in 1/) });
     expect(explainEventTimeCheck({ events: 100, with_field: 0 }, et, day, day + 86_400).level).toBe('danger');
     expect(explainEventTimeCheck({ events: 100, with_field: 100, hours: 1, orig_hours: 1, first: day, last: day }, et, day, day + 86_400).level).toBe('warning');
-    expect(explainEventTimeCheck({ events: 100, with_field: 100, hours: 24, orig_hours: 1, first: day * 1000, last: day * 1000 }, et, day, day + 86_400)).toMatchObject({ level: 'danger', text: expect.stringMatching(/outside the run's range/) });
+    expect(explainEventTimeCheck({ events: 100, with_field: 100, hours: 24, orig_hours: 1, first: day * 1000, last: day * 1000 }, et, day, day + 86_400)).toMatchObject({ level: 'danger', text: expect.stringMatching(/outside the checked window/) });
   });
 });
 

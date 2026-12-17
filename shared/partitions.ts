@@ -169,10 +169,10 @@ export function partitionLabel(a: PartitionAdvice): string {
 // ---- Picking the partition time field from an example event -------------------------------------
 
 /** Plain words for the check's one row, given the window it searched. */
-export function explainEventTimeCheck(row: Record<string, unknown> | undefined, et: EventTime, earliest: number, latest: number): EventTimeCheck {
+export function explainEventTimeCheck(row: Record<string, unknown> | undefined, et: EventTime, earliest: number, latest: number, where = 'the checked window'): EventTimeCheck {
   const n = (k: string) => Number(row?.[k] ?? 0);
   const events = n('events');
-  if (!row || !events) return { level: 'warning', text: 'No events in the first part of the range, so the event time could not be checked. Try a range that has data.' };
+  if (!row || !events) return { level: 'warning', text: `No events in ${where}, so the event time could not be checked. Run Test query over a window that has data (All time finds the first events there are).` };
   const withField = n('with_field');
   if (!withField) return { level: 'danger', text: `None of ${events.toLocaleString()} sampled events has ${et.field}. Choose the field that holds each event's time.` };
   // Older rows (before 1.3.65) have no parsed count: every event with the field was read.
@@ -199,12 +199,12 @@ export function explainEventTimeCheck(row: Record<string, unknown> | undefined, 
   if (text?.yearless) notes.push(`Its times have no year (${sample}), so they are read as this year: don't use it to backfill earlier years.`);
   if (text?.dateOnly) notes.push(`It holds a date with no time of day (${sample}), so every event of a day lands at midnight.`);
   const tail = notes.length ? ` ${notes.join(' ')}` : '';
-  // Allow a day either side: the sample is the source's first partition.
-  if (last < earliest - 86_400 || first > latest + 86_400) {
-    return { level: 'danger', text: `${span}, outside the run's range. Check the unit of ${et.field}.${tail}` };
+  // Allow a day either side of the window searched; before 1990 is a wrong unit even over all time.
+  if (first < 631_152_000 || last < earliest - 86_400 || first > latest + 86_400) {
+    return { level: 'danger', text: `${span}, outside ${where}. Check the unit of ${et.field}.${tail}` };
   }
-  // One hour is only suspicious when the checked window (the range's first day) is longer than an hour.
-  const window = Math.min(latest, earliest + 86_400) - earliest;
+  // One hour is only suspicious when the checked window is longer than an hour.
+  const window = latest - earliest;
   if ((hours <= 1 && events > 1 && window > 3600) || text?.dateOnly) return { level: 'warning', text: `${span}${was}. Every sampled event lands in one hour; check that ${et.field} is each event's own time.${tail}` };
   if (text?.yearless || unread > withField * 0.05) return { level: 'warning', text: `${span}${was}.${tail}` };
   return { level: 'success', text: `${span}${was}. Each is written to its own hour.${tail}` };

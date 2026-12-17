@@ -179,6 +179,8 @@ export class FakeCribl {
   userApproved = false;
   /** Refuse job creation for queries matching this, as Cribl does for a KQL syntax error (HTTP 400). */
   refuseQuery?: RegExp;
+  /** Refuse job creation for queries matching this as Cribl does when the caller can't read any dataset (HTTP 500). */
+  denyDatasets?: RegExp;
   /** Answer 400 to Lake datasets created with a format or Lake Partitions (acceleratedFields). */
   refuseLakeLayout = false;
   calls: string[] = [];
@@ -396,6 +398,9 @@ export class FakeCribl {
       const req = JSON.parse(body ?? '{}');
       if (this.refuseQuery?.test(req.query ?? '')) {
         return json({ message: "mismatched input '(' expecting ')'; token: (; line: 1 column: 137", name: 'KustoError', line: 1, column: 137 }, 400);
+      }
+      if (this.denyDatasets?.test(req.query ?? '')) {
+        return json({ message: 'All the datasets addressed in this query are disallowed by permissions' }, 500);
       }
       const id = `job${++this.seq}`;
       const base = { id, query: req.query, earliest: req.earliest, latest: req.latest };

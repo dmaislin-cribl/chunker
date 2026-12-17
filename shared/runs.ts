@@ -75,11 +75,12 @@ export function validateSetup(config: RunConfig, settings: Settings): SetupIssue
     const e = validateExtraField(f);
     if (e) errors.push(e);
   }
-  step = 1;
+  step = 0; // Time for each event sits in Sources, under Test query (1.3.66)
   if (config.eventTime) {
     const e = validateEventTime(config.eventTime);
     if (e) errors.push(`Event time: ${e}`);
   }
+  step = 1;
   if (config.tags?.templates.length) {
     const e = validateTags(config.tags);
     if (e) errors.push(e);

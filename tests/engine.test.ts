@@ -499,6 +499,22 @@ describe('engine: pause and resume', () => {
   });
 });
 
+describe('engine: a dataset Cribl will not let the run read', () => {
+  it('fails the run once, naming the grant, instead of every chunk asking "may have started"', async () => {
+    const t = setup({ latest: 1_000 + 6 * 86_400, concurrency: 2, retries: 3 });
+    t.cribl.denyDatasets = /dataset/;
+    await t.store.saveRun(t.run);
+    const done = await t.until((r) => r.status !== 'running');
+    expect(done.status).toBe('failed');
+    const failed = done.chunks.filter((c) => c.status === 'failed');
+    expect(failed.length).toBe(done.chunks.length);
+    expect(failed[0].error).toMatch(/would not let the run read the dataset.*Dataset view/);
+    expect(failed[0].error).not.toMatch(/may have started anyway/);
+    expect(failed[1].error).toMatch(/^Not started/);
+    expect(done.chunks.filter((c) => c.attempts > 0)).toHaveLength(1);
+  });
+});
+
 describe('engine: a query Cribl cannot parse', () => {
   it('fails the run once instead of retrying every chunk', async () => {
     const t = setup({ latest: 1_000 + 6 * 86_400, concurrency: 2, retries: 3 });
