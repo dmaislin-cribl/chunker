@@ -88,6 +88,7 @@ const HIGH_CARDINALITY = /^(account_?id|accountid|host(name)?|ip|src_?ip|dest_?i
 
 export function partitionAdvice(ds: Pick<SearchDataset, 'type' | 'provider' | 'lakehouse'> & { path?: string; bucket?: string }): PartitionAdvice {
   const kind = `${ds.type ?? ''} ${ds.provider ?? ''}`;
+  if (ds.type === 'dataset_view') return { coarse: false, summary: 'Dataset view: reads the datasets its query names, partitioned as they are.', securityLake: false, partitions: [] };
   if (ds.lakehouse) return { coarse: false, summary: 'Lakehouse dataset: indexed by time.', securityLake: false, partitions: [] };
   if (/cribl_lake/i.test(kind) && !ds.path) {
     return { coarse: false, summary: 'Cribl Lake dataset: partitioned by hour.', securityLake: false, criblLake: true, partitions: [] };
@@ -174,6 +175,7 @@ export function partitionLabel(a: PartitionAdvice): string {
   if (a.securityLake) return 'By day';
   if (/Lakehouse/.test(a.summary)) return 'Indexed';
   if (/Cribl Lake/.test(a.summary)) return 'By hour';
+  if (/^Dataset view/.test(a.summary)) return 'As its datasets';
   return '';
 }
 

@@ -194,6 +194,11 @@ policies:
   - object: '/m/default_search/search/datasets/*'
     actions: ['GET', 'PATCH', 'DELETE']
 
+  # Dataset views (1.3.63): list them, so the Datasets page, New run's Datasets picker and Billy show them
+  # beside datasets. Read only; a view is searched as dataset="<id>" like any dataset.
+  - object: '/m/default_search/search/dataset/views'
+    actions: ['GET']
+
   # Generic HTTP API providers: read one provider's endpoints, so New run and plan_run can check that a
   # query passes the API's own arguments, its time range above all. Connect to Splunk (Migrate from
   # Splunk) creates or updates the app's own provider, chunker_splunk, after the user confirms

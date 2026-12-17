@@ -688,6 +688,10 @@ body.dark .panel .panel, body.dark .panel .mono { background: token('color.backg
 .trp-cal-head { display: flex; align-items: center; justify-content: space-between; gap: token('spacing.sm'); margin-block-end: token('spacing.sm'); }
 .trp-cal-title { margin: 0; font: inherit; font-weight: 600; }
 .trp-cal-nav { display: inline-flex; align-items: center; justify-content: center; inline-size: 28px; block-size: 28px; border: 0; border-radius: token('radius.md'); background: none; color: token('color.foreground.default'); cursor: pointer; }
+.view-query { display: block; padding: token('spacing.sm'); border-radius: token('radius.md'); background: token('color.background.neutral.subtle'); font-family: monospace; font-size: 1em; white-space: pre-wrap; word-break: break-word; }
+.trp-cal-navs { display: inline-flex; gap: 2px; }
+.trp-cal-double { display: inline-flex; }
+.trp-cal-double > * + * { margin-inline-start: -0.55em; }
 .trp-cal-nav:hover, .trp-cal-nav[data-focus-visible] { background: token('color.background.neutral.subtle'); }
 .trp-cal-grid { border-collapse: collapse; }
 .trp-cal-grid th { padding: 4px 0; font-weight: 400; color: token('color.foreground.subtle'); }

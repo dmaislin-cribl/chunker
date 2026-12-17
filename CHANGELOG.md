@@ -3,6 +3,21 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.63
+
+- **Dataset views in Datasets.** Cribl Search's new Dataset views (a dataset defined by a query over other datasets,
+  under Data › Dataset Views) are now listed in **Datasets**, in New run's Datasets picker and to Billy, with the kind
+  **Dataset view** and their own filter. Open one to see its fields, search or summarize it, or start a run on it:
+  each chunk runs `dataset="<view>"`, so the view's query runs over that chunk's window. The description column
+  shows the view's query when it has no description, and the view's page shows the query. Views are read only here:
+  never an export target, not deletable, and without a Dataset Intelligence tab. Cribl shows a view's query only to
+  people who can change the view. Where Dataset views aren't available, nothing changes. The app's permissions add
+  `GET /m/default_search/search/dataset/views`.
+- **Easier Date range.** The time picker's **Date range** tab is now two plain fields, **From** and **To**, in 24-hour
+  `YYYY-MM-DD HH:mm:ss`, each with a calendar button. The old field squeezed both ends into one line and cut off AM/PM.
+- **Calendar steps by year.** The calendar (Earliest, Latest, From and To) has « and » to go back or forward a year,
+  next to ‹ and › for a month, as in Cribl Search.
+
 ## 1.3.62
 
 - **The scan always reflects the time range you chose, sparse or not.** Ranges over a day are measured with six

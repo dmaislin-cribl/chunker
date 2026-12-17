@@ -22,6 +22,7 @@ export function deletability(
   ctx: { lakeDatasetIds?: ReadonlySet<string>; inUseBy?: string },
 ): Deletability {
   if (ctx.inUseBy) return { ok: false, reason: `Run "${ctx.inUseBy}" is still writing to it. Stop the run first.` };
+  if (ds.view) return { ok: false, reason: 'A Dataset view. Change or delete it in Cribl Search, under Data › Dataset Views.' };
   if (ds.id.startsWith(CACHE_DATASET_PREFIX)) return { ok: false, reason: 'A cache dataset. Delete it from Cache datasets.' };
   if (ds.lakehouse) {
     if (ds.id === 'main') return { ok: false, reason: 'main is the Lakehouse fallback dataset. Cribl does not allow deleting it.' };

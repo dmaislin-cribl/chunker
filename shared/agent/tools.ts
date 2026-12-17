@@ -1014,12 +1014,12 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'list_datasets',
     title: 'List Search datasets',
-    description: 'Cribl Search datasets with their kind (Lakehouse, Cribl Lake, Amazon S3, Generic HTTP API, Snowflake…), provider, which are Lakehouse (export-search targets) and which are Lake/S3 (can be migrated to Lakehouse).',
+    description: 'Cribl Search datasets and Dataset views with their kind (Lakehouse, Cribl Lake, Amazon S3, Generic HTTP API, Snowflake, Dataset view…), provider, which are Lakehouse (export-search targets) and which are Lake/S3 (can be migrated to Lakehouse).',
     readOnly: true,
     inputSchema: { type: 'object', properties: {} },
     async run(ctx) {
       const ds = await ctx.api.searchDatasets();
-      return ok(ds.map((d) => { const p = partitionAdvice(d); return { id: d.id, kind: datasetKind(d), type: d.type, provider: d.provider, ...(d.type === HTTP_DATASET_TYPE ? { http: 'Generic HTTP API: call check_http_dataset with the query before answering or planning (its provider may take no time range, so every chunk would return the same events). Pass the time range as arguments ({{earliest}}/{{latest}} or earliestTime()), and set spec.sourceLimit if the API caps events per call.' } : {}), lakehouse: d.lakehouse, migratable: d.migratable, description: d.description, partitions: p.summary, ...(p.coarse ? { repartition: `Coarser than an hour: suggest the Re-partition by hour goal (Export to Lake with eventTime ${p.eventTime ? `${p.eventTime.field}/${p.eventTime.unit}` : '<event time field>'}, Parquet) and 1-day chunks.` } : {}) }; }));
+      return ok(ds.map((d) => { const p = partitionAdvice(d); return { id: d.id, kind: datasetKind(d), type: d.type, provider: d.provider, ...(d.type === HTTP_DATASET_TYPE ? { http: 'Generic HTTP API: call check_http_dataset with the query before answering or planning (its provider may take no time range, so every chunk would return the same events). Pass the time range as arguments ({{earliest}}/{{latest}} or earliestTime()), and set spec.sourceLimit if the API caps events per call.' } : {}), ...(d.view ? { view: 'Dataset view: a saved query over other datasets. Search it as dataset="<id>" like any dataset (a run on it runs the view\'s query per chunk). Read only: never an export target, and not deletable here.', ...(d.query ? { viewQuery: d.query } : {}) } : {}), lakehouse: d.lakehouse, migratable: d.migratable, description: d.description, partitions: p.summary, ...(p.coarse ? { repartition: `Coarser than an hour: suggest the Re-partition by hour goal (Export to Lake with eventTime ${p.eventTime ? `${p.eventTime.field}/${p.eventTime.unit}` : '<event time field>'}, Parquet) and 1-day chunks.` } : {}) }; }));
     },
   },
   {

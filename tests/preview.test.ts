@@ -145,4 +145,10 @@ describe('preview mode: a made-up Cribl where everything is set up', () => {
     const ids = (await t.api.searchDatasets()).map((d) => d.id).filter((id) => !id.startsWith('chunker_'));
     expect(ids).toEqual(expect.arrayContaining(['firewall_logs', 'web_access', 'dns_logs', 'windows_security', 'okta_auth', 'cloudtrail_archive']));
   });
+
+  it('offers a sample Dataset view (1.3.63)', async () => {
+    const t = preview();
+    const v = (await t.api.searchDatasets()).find((d) => d.id === 'cloudtrail_expanded');
+    expect(v).toMatchObject({ view: true, query: expect.stringContaining('dataset="cloudtrail_archive"') });
+  });
 });

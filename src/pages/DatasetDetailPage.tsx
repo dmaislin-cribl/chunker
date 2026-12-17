@@ -121,7 +121,7 @@ export default function DatasetDetailPage() {
     { key: 'search', name: 'Search', href: `${base}/search` },
     { key: 'summarize', name: 'Summarize', href: `${base}/summarize` },
     { key: 'intelligence', name: 'Dataset Intelligence', href: `${base}/intelligence` },
-  ];
+  ].filter((t) => !(ds?.view && t.key === 'intelligence'));
 
   return (
     <>
@@ -129,7 +129,7 @@ export default function DatasetDetailPage() {
         breadcrumbs={<Breadcrumbs><Breadcrumb href="/explore">Datasets</Breadcrumb><Breadcrumb>{id}</Breadcrumb></Breadcrumbs>}
         actions={
           <div className="row">
-            <HelpTip placement="bottom" label="this dataset" text="Fields are inferred from a sample of recent events. Summarize builds a summary, Search runs queries, and Dataset Intelligence has Cribl AI describe the dataset." />
+            <HelpTip placement="bottom" label="this dataset" text="Fields are inferred from a sample of recent events (for a Dataset view, of the events its query returns). Summarize builds a summary, Search runs queries, and Dataset Intelligence has Cribl AI describe the dataset." />
             <Button variant="secondary" leadingIcon={Plus} onClick={() => navigate('/runs/new', { state: { query: `dataset=${kqlString(id)}`, name: `Search ${id}` } })}>
               New run on this dataset
             </Button>
@@ -152,10 +152,20 @@ export default function DatasetDetailPage() {
       />
       {del.modal}
       <div className="content">
-        <div className="span-3"><Metric help="Where the dataset lives or what it calls: Lakehouse, Cribl Lake, Amazon S3, a Generic HTTP API, Snowflake and so on. Generic HTTP API datasets also name the provider they call." label="Kind" value={ds ? kindOf(ds) : '—'} hint={ds ? [ds.type, ds.type === 'api_http' && ds.provider ? `provider ${ds.provider}` : ''].filter(Boolean).join(' · ') : undefined} /></div>
+        <div className="span-3"><Metric help="Where the dataset lives or what it calls: Lakehouse, Cribl Lake, Amazon S3, a Generic HTTP API, Snowflake and so on. Generic HTTP API datasets also name the provider they call." label="Kind" value={ds ? kindOf(ds) : '—'} hint={ds && !ds.view ? [ds.type, ds.type === 'api_http' && ds.provider ? `provider ${ds.provider}` : ''].filter(Boolean).join(' · ') : undefined} /></div>
         <div className="span-3"><Metric help="Fields seen in the sampled events. Change the sample window or size below." label="Fields found" value={sample ? fmtNum(sample.fields.length) : '—'} hint={sample ? `In ${fmtNum(sample.events)} sampled events` : undefined} /></div>
-        <div className="span-3"><Metric help="A reference file Cribl AI writes so Search investigations can pick datasets and write queries." label="Dataset Intelligence" value={ds?.intelligenceEnabled === undefined ? 'Unknown' : ds.intelligenceEnabled ? 'On' : 'Off'} /></div>
+        {ds?.view ? (
+          <div className="span-3"><Metric help="A Dataset view is a dataset defined by a Cribl Search query over other datasets. Change it in Cribl Search, under Data › Dataset Views." label="Dataset view" value="Read only" hint={`Search it as dataset=${kqlString(id)}`} /></div>
+        ) : (
+          <div className="span-3"><Metric help="A reference file Cribl AI writes so Search investigations can pick datasets and write queries." label="Dataset Intelligence" value={ds?.intelligenceEnabled === undefined ? 'Unknown' : ds.intelligenceEnabled ? 'On' : 'Off'} /></div>
+        )}
         <div className="span-3"><Metric label="Description" value={ds?.description || '—'} /></div>
+        {ds?.view && (
+          <div className="span-12 stack-xs">
+            <Text variant="body-sm-semibold">Query</Text>
+            {ds.query ? <code className="view-query">{ds.query}</code> : <Text variant="body-sm-normal" color="subtle">Cribl shows a view's query only to people who can change the view.</Text>}
+          </div>
+        )}
         {parts?.coarse && (
           <div className="span-12">
             <Alert appearance="warning" title={parts.summary}>

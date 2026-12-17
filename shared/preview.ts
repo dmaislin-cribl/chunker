@@ -174,6 +174,9 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
     { id: 'legacy_archive', type: 's3', provider: 's3_keys', bucket: 'acme-legacy-archive', path: '/fw/', region: 'us-east-1', description: 'Older archive read with access keys (made up)' },
     ...http,
   ];
+  cribl.datasetViewList = [
+    { id: 'cloudtrail_expanded', description: 'CloudTrail, one event per record (made up)', query: 'dataset="cloudtrail_archive" | project-away _raw | mv-expand Records | extract type=JSON source=Records | project-away Records' },
+  ];
   for (const id of ['firewall_logs', 'web_access', 'dns_logs', 'windows_security', 'okta_auth', 'archive_2025']) cribl.datasets.set(id, { id, rows: new Map() });
   cribl.engines.set('preview_engine', { id: 'preview_engine', tierSize: 'small', status: 'ready', polls: 0 });
   cribl.notificationTargetList = [

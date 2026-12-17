@@ -244,6 +244,8 @@ export class FakeCribl {
   usageGroups?: Array<Record<string, unknown>>;
   /** Search datasets returned by GET /search/datasets. */
   searchDatasetList: Record<string, unknown>[] = [];
+  /** Dataset views returned by GET /search/dataset/views; undefined answers 404 (the feature is off). */
+  datasetViewList?: Record<string, unknown>[];
   intelligence = new Map<string, { status: string; content?: string }>();
   /** Lakehouse engines: a new one reports `provisioning` for `engineProvisionPolls` GETs, then `ready`. */
   engines = new Map<string, { id: string; tierSize: string; status: string; polls: number }>();
@@ -482,6 +484,7 @@ export class FakeCribl {
       }
     }
     if (path === '/m/default_search/search/datasets' && method === 'GET') return json({ items: this.searchDatasetList });
+    if (path === '/m/default_search/search/dataset/views' && method === 'GET') return this.datasetViewList ? json({ items: this.datasetViewList, count: this.datasetViewList.length }) : json({ message: 'Not found' }, 404);
     const sp = path.match(/^\/m\/default_search\/search\/dataset-providers\/([^/]+)$/);
     if (sp && method === 'GET' && this.searchProviders.has(decodeURIComponent(sp[1]))) return json({ items: [this.searchProviders.get(decodeURIComponent(sp[1]))] });
     if (path === '/m/default_search/search/datasets' && method === 'POST') {

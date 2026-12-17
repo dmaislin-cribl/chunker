@@ -30,6 +30,7 @@ const KIND_BY_TYPE: Record<string, string> = {
   cribl_edge: 'Cribl Edge',
   cribl_leader: 'Cribl Leader',
   cribl_meta: 'Cribl metadata',
+  dataset_view: 'Dataset view',
 };
 
 const WORDS: Record<string, string> = { api: 'API', aws: 'AWS', gcp: 'GCP', gcs: 'GCS', http: 'HTTP', s3: 'S3' };

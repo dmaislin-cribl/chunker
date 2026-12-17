@@ -2,17 +2,18 @@
 // Date Time Selection pattern: a read-only range display (clock icon, time zone tag) that opens a
 // panel with Quick selections and Relative / Date range / Around tabs and one Apply button; quick
 // range buttons beside it; Copy and Paste date range in Search's own JSON format.
+// 1.3.63: Date range is two readable From / To fields with the calendar button (the segmented
+// DateRangePickerField was cramped and cut off AM/PM), and the calendar steps by year (« ») as well as month.
 import { useState } from 'react';
-import { parseDate, parseDateTime, type CalendarDate, type CalendarDateTime } from '@internationalized/date';
+import { getLocalTimeZone, parseDate, today, type CalendarDate } from '@internationalized/date';
 import { Button as AriaButton, Calendar, CalendarCell, CalendarGrid, Heading } from 'react-aria-components';
-import { Button, DateRangePickerField, IconButton, ListItem, Popover, SelectField, Tag, Text, TextField, Toast, ToggleButtonGroup, Tooltip, type Key } from '@capra/core';
+import { Button, IconButton, ListItem, Popover, SelectField, Tag, Text, TextField, Toast, ToggleButtonGroup, Tooltip, type Key } from '@capra/core';
 import { CalendarOutlined, ChevronLeft, ChevronRight, ClockOutlined, CopyOutlined, Paste } from '@capra/icons';
 import type { TimeZoneMode } from '../../shared/types';
 import { fmtTime, fromInputValue } from '../lib/format';
 import { aroundRange, isRelative, parseTimeExpr, QUICK_BUTTONS, QUICK_SELECTIONS, rangeFromClipboard, rangeText, rangeToClipboard, withDay, zoneText, type PastedRange } from '../lib/timeRange';
 
 type Tab = 'relative' | 'absolute' | 'around';
-type DateRange = { start: CalendarDateTime; end: CalendarDateTime } | null;
 
 const AROUND_SPANS = [
   { id: '60', label: '± 1 minute' },
@@ -24,8 +25,9 @@ const AROUND_SPANS = [
 ];
 
 /**
- * The calendar button inside Earliest and Latest (1.3.62): a month calendar that sets the field's date
- * and keeps its time. Capra has no standalone calendar, so this is react-aria's (Capra's base) with tokens.
+ * The calendar button inside a time field (1.3.62): a month calendar that sets the field's date and
+ * keeps its time. « and » step a year, ‹ and › a month, as in Cribl Search (1.3.63). Capra has no
+ * standalone calendar, so this is react-aria's (Capra's base) with tokens.
  */
 function DayButton({ label, current, tz, onPick }: { label: string; current: number | undefined; tz: TimeZoneMode; onPick: (text: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -35,14 +37,31 @@ function DayButton({ label, current, tz, onPick }: { label: string; current: num
   } catch {
     value = null;
   }
+  const [focused, setFocused] = useState<CalendarDate>(() => value ?? today(getLocalTimeZone()));
+  const onOpen = (next: boolean) => {
+    if (next) setFocused(value ?? today(getLocalTimeZone()));
+    setOpen(next);
+  };
+  const year = (n: number) => setFocused((f) => f.add({ years: n }));
   return (
-    <Popover isOpen={open} onOpenChange={setOpen} placement="bottomRight" content={
+    <Popover isOpen={open} onOpenChange={onOpen} placement="bottomRight" content={
       <Calendar aria-label={`${label}: choose a day`} className="trp-cal" {...(value ? { value } : {})}
+        focusedValue={focused} onFocusChange={setFocused}
         onChange={(d) => { onPick(withDay(d.toString(), current, tz)); setOpen(false); }}>
         <div className="trp-cal-head">
-          <AriaButton slot="previous" className="trp-cal-nav" aria-label="Previous month"><ChevronLeft /></AriaButton>
+          <span className="trp-cal-navs">
+            <button type="button" className="trp-cal-nav" aria-label="Previous year" onClick={() => year(-1)}>
+              <span className="trp-cal-double"><ChevronLeft /><ChevronLeft /></span>
+            </button>
+            <AriaButton slot="previous" className="trp-cal-nav" aria-label="Previous month"><ChevronLeft /></AriaButton>
+          </span>
           <Heading className="trp-cal-title" />
-          <AriaButton slot="next" className="trp-cal-nav" aria-label="Next month"><ChevronRight /></AriaButton>
+          <span className="trp-cal-navs">
+            <AriaButton slot="next" className="trp-cal-nav" aria-label="Next month"><ChevronRight /></AriaButton>
+            <button type="button" className="trp-cal-nav" aria-label="Next year" onClick={() => year(1)}>
+              <span className="trp-cal-double"><ChevronRight /><ChevronRight /></span>
+            </button>
+          </span>
         </div>
         <CalendarGrid className="trp-cal-grid">{(date) => <CalendarCell date={date} className="trp-cal-cell" />}</CalendarGrid>
       </Calendar>
@@ -69,12 +88,6 @@ export interface TimeRangePickerProps {
   nowSec: () => number;
 }
 
-const toCal = (sec: number, tz: TimeZoneMode) => parseDateTime(fmtTime(sec, tz).replace(' ', 'T'));
-const fromCal = (v: { toString(): string }, tz: TimeZoneMode) => {
-  const s = v.toString();
-  return fromInputValue(s.includes('T') ? s.slice(0, 19) : `${s}T00:00:00`, tz);
-};
-
 async function writeClipboard(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
@@ -100,7 +113,8 @@ export function TimeRangePicker(p: TimeRangePickerProps) {
   const [tab, setTab] = useState<Tab>('relative');
   const [relE, setRelE] = useState('');
   const [relL, setRelL] = useState('');
-  const [abs, setAbs] = useState<DateRange>(null);
+  const [absE, setAbsE] = useState('');
+  const [absL, setAbsL] = useState('');
   const [at, setAt] = useState('');
   const [span, setSpan] = useState('300');
 
@@ -109,7 +123,8 @@ export function TimeRangePicker(p: TimeRangePickerProps) {
     if (next) {
       setRelE(earliest !== undefined ? fmtTime(earliest, tz) : '-1h');
       setRelL(endsNow ? 'now' : latest !== undefined ? fmtTime(latest, tz) : 'now');
-      setAbs(earliest !== undefined && latest !== undefined ? { start: toCal(earliest, tz), end: toCal(latest, tz) } : null);
+      setAbsE(earliest !== undefined ? fmtTime(earliest, tz) : '');
+      setAbsL(latest !== undefined ? fmtTime(latest, tz) : '');
       setAt(earliest !== undefined && latest !== undefined ? fmtTime(Math.round((earliest + latest) / 2), tz) : '');
     }
     setOpen(next);
@@ -137,10 +152,10 @@ export function TimeRangePicker(p: TimeRangePickerProps) {
       return { r: { earliest: e, latest: l, endsNow: lNow } };
     }
     if (tab === 'absolute') {
-      if (!abs) return { why: 'Choose a start and an end.' };
-      const e = fromCal(abs.start, tz);
-      const l = fromCal(abs.end, tz);
-      if (e === undefined || l === undefined) return { why: 'Choose a start and an end.' };
+      const e = fromInputValue(absE.trim(), tz);
+      const l = fromInputValue(absL.trim(), tz);
+      if (e === undefined) return { why: 'From: a date and time like 2026-12-01 00:00:00, or pick a day on the calendar.' };
+      if (l === undefined) return { why: 'To: a date and time like 2026-12-01 01:00:00, or pick a day on the calendar.' };
       if (l <= e) return { why: 'The end must be after the start.' };
       return { r: { earliest: e, latest: l, endsNow: false } };
     }
@@ -225,8 +240,13 @@ export function TimeRangePicker(p: TimeRangePickerProps) {
           </div>
         )}
         {tab === 'absolute' && (
-          <DateRangePickerField label={`From - To (${tz === 'utc' ? 'UTC' : 'local time'})`} granularity="second" shouldCloseOnSelect={false}
-            value={abs as never} onChange={(v: unknown) => setAbs((v as DateRange) ?? null)} />
+          <div className="stack-sm">
+            <TextField label={`From (${tz === 'utc' ? 'UTC' : 'local time'})`} value={absE} onChange={setAbsE} placeholder="2026-12-01 00:00:00"
+              trailingSlot={<DayButton label="From" current={fromInputValue(absE.trim(), tz)} tz={tz} onPick={setAbsE} />} />
+            <TextField label={`To (${tz === 'utc' ? 'UTC' : 'local time'})`} value={absL} onChange={setAbsL} placeholder="2026-12-01 01:00:00"
+              trailingSlot={<DayButton label="To" current={fromInputValue(absL.trim(), tz)} tz={tz} onPick={setAbsL} />}
+              helperText="YYYY-MM-DD HH:mm:ss, 24-hour. The calendar changes the day and keeps the time." />
+          </div>
         )}
         {tab === 'around' && (
           <div className="field-pair">

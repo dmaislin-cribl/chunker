@@ -97,7 +97,15 @@ export interface SearchDataset {
   enabledEndpoints?: string[];
   /** "v2" runs on Search v2 compute, which Cribl starts on demand (shared/compute.ts). */
   searchVersion?: string;
+  /** A Dataset view (1.3.63): a dataset defined by a Search query over other datasets. Searched as
+   * `dataset="<id>"`, read-only, never an export target; type is DATASET_VIEW_TYPE. */
+  view?: boolean;
+  /** Dataset views: the defining query. Empty when Cribl withholds it (no update permission on the view). */
+  query?: string;
 }
+
+/** The type the app gives Dataset views, which Cribl lists apart from datasets (search/dataset/views). */
+export const DATASET_VIEW_TYPE = 'dataset_view';
 
 export type IntelligenceStatus = 'processing' | 'complete' | 'partial' | 'failed';
 
@@ -1389,10 +1397,10 @@ export class CriblApi {
 
   /** Every Search dataset the caller can read, with Dataset Intelligence status where available. */
   async searchDatasets(): Promise<SearchDataset[]> {
-    const res = await this.call(`/m/${SEARCH_GROUP}/search/datasets?datasetIntelligence=1`);
+    const [res, views] = await Promise.all([this.call(`/m/${SEARCH_GROUP}/search/datasets?datasetIntelligence=1`), this.datasetViews()]);
     if (!res.ok) return toError(res);
     const items: Array<Record<string, unknown>> = (await res.json())?.items ?? [];
-    return items
+    const datasets = items
       .filter((d) => typeof d.id === 'string' && d.id)
       .map((d) => {
         const type = typeof d.type === 'string' ? d.type : undefined;
@@ -1409,9 +1417,37 @@ export class CriblApi {
           bucket: typeof d.bucket === 'string' && d.bucket ? d.bucket : undefined,
           enabledEndpoints: Array.isArray(d.enabledEndpoints) ? (d.enabledEndpoints as unknown[]).map(String) : undefined,
           searchVersion: typeof d.searchVersion === 'string' ? d.searchVersion : undefined,
-        };
-      })
-      .sort((a, b) => a.id.localeCompare(b.id));
+        } as SearchDataset;
+      });
+    const ids = new Set(datasets.map((d) => d.id));
+    return [...datasets, ...views.filter((v) => !ids.has(v.id))].sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  /**
+   * Dataset views (1.3.63), as datasets of type DATASET_VIEW_TYPE. Cribl lists them apart from datasets,
+   * at search/dataset/views. Where the feature is off (404) or the caller can't read them, there are none.
+   */
+  async datasetViews(): Promise<SearchDataset[]> {
+    let res: Response;
+    try {
+      res = await this.call(`/m/${SEARCH_GROUP}/search/dataset/views`);
+    } catch {
+      return [];
+    }
+    if (!res.ok) return [];
+    const body = await res.json().catch(() => undefined);
+    const items: Array<Record<string, unknown>> = Array.isArray(body?.items) ? body.items : [];
+    return items
+      .filter((v) => typeof v.id === 'string' && v.id)
+      .map((v) => ({
+        id: String(v.id),
+        type: DATASET_VIEW_TYPE,
+        description: typeof v.description === 'string' && v.description ? v.description : undefined,
+        lakehouse: false,
+        migratable: false,
+        view: true,
+        query: typeof v.query === 'string' ? v.query : '',
+      }));
   }
 
   /** A Generic HTTP API provider's endpoints (shared/httpProvider.ts), or undefined if Cribl has none by that id. */

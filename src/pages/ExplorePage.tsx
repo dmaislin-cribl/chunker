@@ -62,8 +62,9 @@ export default function ExplorePage() {
           id: d.id,
           kind: kindOf(d),
           provider: d.type === 'api_http' && d.provider ? d.provider : '',
-          type: d.type ?? '—',
-          description: d.description || '—',
+          type: d.view ? 'view' : d.type ?? '—',
+          // A Dataset view without a description shows its query, as Cribl Search's Dataset Views list does.
+          description: d.description || (d.view && d.query ? d.query : '—'),
           migratable: d.migratable,
           ...(() => { const a = partitionAdvice(d); return { partitions: partitionLabel(a) || '—', coarse: a.coarse }; })(),
         })),
@@ -82,7 +83,7 @@ export default function ExplorePage() {
     <>
       <PageHeader
         breadcrumbs={<Breadcrumbs><Breadcrumb>Datasets</Breadcrumb></Breadcrumbs>}
-        actions={<div className="row-tight"><HelpTip placement="bottom" label="Datasets" text="Every Search dataset you can read. Open one to see its fields, summarize or search it, or set up Dataset Intelligence. Lake and S3 datasets can be migrated to Lakehouse. Sources partitioned by day can be re-partitioned by hour into a Lake dataset." /><Button size="sm" variant="secondary" leadingIcon={Lakehouse} onClick={() => setEngineOpen(true)}>New engine</Button><IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void refresh()} /></div>}
+        actions={<div className="row-tight"><HelpTip placement="bottom" label="Datasets" text="Every Search dataset and Dataset view you can read. Open one to see its fields, summarize or search it, or set up Dataset Intelligence. Lake and S3 datasets can be migrated to Lakehouse. Sources partitioned by day can be re-partitioned by hour into a Lake dataset." /><Button size="sm" variant="secondary" leadingIcon={Lakehouse} onClick={() => setEngineOpen(true)}>New engine</Button><IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void refresh()} /></div>}
       />
       <CreateEngineModal isOpen={engineOpen} onClose={() => setEngineOpen(false)} />
       {del.modal}
@@ -90,7 +91,7 @@ export default function ExplorePage() {
         {error && <div className="span-12"><Alert appearance="danger" title="Could not list Search datasets">{error}</Alert></div>}
         <div className="span-12">
           <Text variant="body-sm-normal" color="subtle">
-            Open a dataset to see its fields, build a summary, or turn on Dataset Intelligence. Lake and S3 datasets can be migrated into a Lakehouse dataset, and sources partitioned only by day re-partitioned by hour. Lakehouse and Cribl Lake datasets you created can be deleted; the app asks you to type the name first.
+            Open a dataset to see its fields, build a summary, or turn on Dataset Intelligence. Lake and S3 datasets can be migrated into a Lakehouse dataset, and sources partitioned only by day re-partitioned by hour. Dataset views (a query over other datasets) are listed too, with the kind Dataset view: open one, search it or start a run on it. Lakehouse and Cribl Lake datasets you created can be deleted; the app asks you to type the name first.
           </Text>
         </div>
         <div className="span-12">

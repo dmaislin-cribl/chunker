@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.62/chunker-1.3.62.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.63/chunker-1.3.63.tgz
 ```
 
-That link installs version 1.3.62. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.63. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.62.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.63.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.62.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.63.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -66,7 +66,7 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
 
 1. Install the package (see [Install](#install)), approve its permissions, and share it with its users.
 2. Open the app. **Welcome** explains what the app does and why, with a diagram of the flow. Choose **Take the one-minute tour** there for a page-by-page walkthrough, and **Don't show again** to start on New run from then on.
-3. Choose **New run**, pick a dataset, write the query and set the time range (it starts as one whole hour that ended at least an hour ago, for example 12:00 to 13:00 at 14:20, so late events have arrived). The time range is one picker that works like Cribl Search's: click it for Quick selections (Last 5 minutes to Last 90 days) and the **Relative** (`-7d`, `-1h@h`, `@w`, `now`, or a date: Earliest and Latest each have a calendar button that changes the day and keeps the time), **Date range** (a calendar) and **Around** tabs, then **Apply**, or use the 1h, 4h, 24h, 7d and 30d buttons. Hover it for **Copy date range** and **Paste date range**, in Search's own JSON, so a range copied in Search pastes here (⌘V or Ctrl+V on the range works where the browser blocks the clipboard). Quick ranges end 5 minutes ago, because the newest events may still be arriving: New run says so and offers **End now instead**. An end within 5 minutes of now gets a warning and **End 5 minutes ago**. Set Latest to `now` to end the run at the minute you press Start. The time range also comes first in step 1, above the query, so you can test over it; it carries over to step 2. **Recommended chunks** sizes the chunks for you.
+3. Choose **New run**, pick a dataset, write the query and set the time range (it starts as one whole hour that ended at least an hour ago, for example 12:00 to 13:00 at 14:20, so late events have arrived). The time range is one picker that works like Cribl Search's: click it for Quick selections (Last 5 minutes to Last 90 days) and the **Relative** (`-7d`, `-1h@h`, `@w`, `now`, or a date: Earliest and Latest each have a calendar button that changes the day and keeps the time; « and » step a year, ‹ and › a month), **Date range** (From and To, typed in 24-hour time or picked on a calendar) and **Around** tabs, then **Apply**, or use the 1h, 4h, 24h, 7d and 30d buttons. Hover it for **Copy date range** and **Paste date range**, in Search's own JSON, so a range copied in Search pastes here (⌘V or Ctrl+V on the range works where the browser blocks the clipboard). Quick ranges end 5 minutes ago, because the newest events may still be arriving: New run says so and offers **End now instead**. An end within 5 minutes of now gets a warning and **End 5 minutes ago**. Set Latest to `now` to end the run at the minute you press Start. The time range also comes first in step 1, above the query, so you can test over it; it carries over to step 2. **Recommended chunks** sizes the chunks for you.
 4. Choose where the events go, then **Start run**. Follow the run on its page, or close the browser and come back later.
 
 ## Help Inside The App
@@ -150,6 +150,7 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
   * Background searches and a Search jobs page. Every search you start in the app (a run's Results tab, a dataset's Search tab, the job viewer, the first-chunk test) runs as a Cribl Search background job: leaving the page or closing the app never cancels it. Choose **Run in background** to stop waiting; a search still running after 2 minutes moves to the background on its own. **Search jobs** lists every search the app started (**Started in this app**: run chunks, New run estimates and the searches above, found by the app id Cribl tags them with among the newest 600 jobs in history, plus the ones the app recorded), or your whole Cribl Search history, with **Open**, **Cancel**, **Delete** and a download icon for each job, an **Event count** column, and check boxes to export several jobs' results at once (see Exporting results from Search history).
   * Search job viewer. Select a chunk's search job to open it inside the app (Cribl Search can't be shown in the app's frame). See the job's query, time range, status and results as a table (choose the columns), as events, or as a field summary, page through them, and filter a page. **Rerun read-only** runs the query again without its `export` or `send` stage, so nothing is written twice. **Search these results** queries the job's stored results with `dataset="$vt_results" jobId="…"` without rerunning it.
   * Results tab. Every run that wrote to a dataset has a **Results** tab with a search box and example searches made for that run: its dataset, its `sc_run` tag, the fields it kept with `| project`, and its chunk size. Examples cover the latest events, events over time, a check that every kept field arrived, top values and measures over time, events per chunk attempt, and excluding retried attempts.
+  * Dataset views. Cribl Search's Dataset views are listed in **Datasets**, in New run's Datasets picker and to Billy, with the kind **Dataset view**, and can be searched, summarized and run on like any dataset.
   * Delete datasets. Lakehouse datasets and Cribl Lake datasets you created can be deleted from **Datasets**, after you type the dataset name. `main`, the engine metrics datasets, built-in Lake datasets, federated datasets and datasets a run is writing to can't be deleted.
   * Delete runs. Use the trashcan on a run's row, or select runs on the Runs page and choose **Delete runs** (the run page's **⋯** menu has **Delete run** too), optionally also deleting their search jobs from Cribl Search history. Running runs can't be deleted.
   * Pause, Resume, Stop, Retry unfinished, and Deliver (Send to Stream on older Lake cache runs) from any browser, at any time.
@@ -427,7 +428,7 @@ What history can give you:
 
 ### Exploring a dataset
 
-Open **Datasets** and choose a dataset. The list names each dataset's kind from its type (Lakehouse, Cribl Lake, Amazon S3, Amazon Security Lake, Azure Blob Storage, Google Cloud Storage, Generic HTTP API, Snowflake, ClickHouse, Cribl Edge and so on), with a filter for each kind you have. Generic HTTP API datasets also name the provider they call, here and in New run's Datasets picker (`Generic HTTP API · provider NIST`).
+Open **Datasets** and choose a dataset. The list names each dataset's kind from its type (Lakehouse, Cribl Lake, Amazon S3, Amazon Security Lake, Azure Blob Storage, Google Cloud Storage, Generic HTTP API, Snowflake, ClickHouse, Cribl Edge and so on), with a filter for each kind you have. Generic HTTP API datasets also name the provider they call, here and in New run's Datasets picker (`Generic HTTP API · provider NIST`). Dataset views (a dataset defined by a Cribl Search query over other datasets, under Data › Dataset Views in Cribl Search) are listed too, with the kind **Dataset view**. Their partitions show as **As its datasets**, and the description column shows the view's query when it has no description. Open one to see its fields, search it or summarize it, or start a run on it, and New run's Datasets picker offers it like any dataset (`dataset="CloudTrail_Expanded"`; each chunk runs the view's query over its own window). A view is read only here: it is never an export target, it can't be deleted, it has no Dataset Intelligence tab, and Cribl shows its query only to people who can change the view.
 
 * **Fields:** a schema inferred from up to 10,000 recent events: type, how often each field is present, distinct values, top values, and whether it suits a measure or a group-by.
 * **Summarize:** pick calculations (count, sum, average, minimum, maximum, distinct count), group-by fields and an optional time bucket. Preview the result on the sample window, or choose **Run over a long range** to open it as a new chunked run.
@@ -551,6 +552,7 @@ If an admin turns Strict mode on, the browser engine is limited to `policies.yml
 | POST, PATCH | `/products/stream/groups/:group/deploy`, `/master/groups/:group/deploy` | Deploy that commit to the group, on the same press |
 | GET, POST | `/products/lake/lakes/:lakeId/datasets` | List Lake datasets; create one per Lake cache run, export and destination datasets you ask for (Parquet unless you choose JSON), and the `chunker_alerts` dataset on the first alert to a target |
 | GET, PATCH, DELETE | `/products/lake/lakes/:lakeId/datasets/:id` | Write to and delete a run's cache dataset |
+| GET | `/m/default_search/search/dataset/views` | List Dataset views, so they show in Datasets, New run's Datasets picker and Billy's dataset list |
 | GET, POST | `/m/default_search/search/datasets` | List Search datasets, their kind, engine and Dataset Intelligence status; create a Lakehouse dataset on an engine (an export run or a Lake cache destination), or the Generic HTTP datasets of a Connect (Splunk or another tool) |
 | GET, POST | `/m/default_search/search/local_search/engines` | List lakehouse engines with size and status; create one when you choose New engine (an export run or a Lake cache destination) |
 | GET | `/m/default_search/search/local_search/engines/:id` | Wait for an engine to be Ready before creating a dataset on it |
@@ -868,7 +870,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.62 |
+| Version | 1.3.63 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |
