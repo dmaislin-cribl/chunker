@@ -17,6 +17,7 @@ import {
   defineColumns,
   type Key,
 } from '@capra/core';
+import { PageCrumbs } from '../components/ChunkMascot';
 import { Lakehouse, PartitionOutlined, Play, Plus, Reload, Robot, Search, Trash } from '@capra/icons';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -126,7 +127,7 @@ export default function DatasetDetailPage() {
   return (
     <>
       <PageHeader
-        breadcrumbs={<Breadcrumbs><Breadcrumb href="/explore">Datasets</Breadcrumb><Breadcrumb>{id}</Breadcrumb></Breadcrumbs>}
+        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/explore">Datasets</Breadcrumb><Breadcrumb>{id}</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
           <div className="row">
             <HelpTip placement="bottom" label="this dataset" text="Fields are inferred from a sample of recent events (for a Dataset view, of the events its query returns). Summarize builds a summary, Search runs queries, and Dataset Intelligence has Cribl AI describe the dataset." />

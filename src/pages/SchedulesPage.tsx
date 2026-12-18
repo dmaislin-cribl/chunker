@@ -16,7 +16,7 @@ import {
   Toast,
   defineColumns,
 } from '@capra/core';
-import { ChunkEmpty } from '../components/ChunkMascot';
+import { ChunkEmpty, PageCrumbs } from '../components/ChunkMascot';
 import { Plus, Reload, Trash } from '@capra/icons';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -162,7 +162,7 @@ export default function SchedulesPage() {
   return (
     <>
       <PageHeader
-        breadcrumbs={<Breadcrumbs><Breadcrumb>Schedules</Breadcrumb></Breadcrumbs>}
+        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Schedules</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
           <div className="row-tight">
             <HelpTip placement="bottom" label="Schedules" text="Each schedule starts a run on Cribl at a set time, once or on repeat. Create one from New run with Schedule…. A repeating schedule covers the period that just ended each time, so the destination gets every event once." />

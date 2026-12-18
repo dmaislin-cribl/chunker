@@ -159,6 +159,8 @@ export interface Chunk {
   /** 1.3.80: Stop canceled this chunk's search part-way (epoch ms). Retry asks whether to run it again
    * when that could deliver events twice (shared/pickUp.ts stopPickUp). */
   stoppedMidway?: number;
+  /** 1.3.82: when the user stopped or skipped this chunk on its own (the run went on). */
+  skipped?: number;
   /** History runs (RunConfig.source): the Search history job whose stored results this chunk delivers. */
   sourceJobId?: string;
   error?: string;
@@ -914,7 +916,7 @@ export interface RunSummary {
 }
 
 /** `retryFailed` only resets chunks that already failed, so it is safe while a run is going. */
-export type CommandType = 'stop' | 'retry' | 'retryFailed' | 'rerunChunks' | 'send' | 'deleteCache' | 'pause' | 'resume' | 'resize' | 'cleanupStream' | 'checkCleanup' | 'refreshCounts' | 'restoreReady' | 'restoreFailed' | 'clearRestore' | 'resendAlert' | 'alertLimit';
+export type CommandType = 'stop' | 'skipChunks' | 'retry' | 'retryFailed' | 'rerunChunks' | 'send' | 'deleteCache' | 'pause' | 'resume' | 'resize' | 'cleanupStream' | 'checkCleanup' | 'refreshCounts' | 'restoreReady' | 'restoreFailed' | 'clearRestore' | 'resendAlert' | 'alertLimit';
 
 export interface PauseMark {
   at: number;

@@ -10,7 +10,7 @@ import { TERMINAL } from './chunks.js';
 import { type EngineDeps, clone, log, resetChunk } from './core.js';
 import { reactivateRouting, routingRetryDone, watchCleanup } from './stream.js';
 import { refreshCounts } from './refresh.js';
-import { stopRun } from './stop.js';
+import { skipChunks, stopRun } from './stop.js';
 import { pickUpPoint, stopPickUp } from '../pickUp.js';
 import { clearRestore, markRestoreReady, restoreConfig } from './restore.js';
 
@@ -41,6 +41,11 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
   switch (cmd.type) {
     case 'stop': {
       await stopRun(run, deps, now, `Stopped by ${cmd.by ?? 'user'}.`);
+      break;
+    }
+    case 'skipChunks': {
+      if (run.status !== 'running' && run.status !== 'paused') break;
+      await skipChunks(run, deps, now, cmd.chunkIds ?? [], cmd.by);
       break;
     }
     case 'pause': {

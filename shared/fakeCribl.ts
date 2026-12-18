@@ -362,6 +362,8 @@ export class FakeCribl {
       if (!/^[A-Za-z0-9/_.-]+$/.test(key)) return json({ message: 'Invalid key' }, 400);
       if (method === 'GET') return this.kv.has(key) ? new Response(this.kv.get(key)) : new Response('', { status: 404 });
       if (method === 'PUT') {
+        // Cribl's limit for one value: MAX_KV_VALUE_SIZE, 100 KiB; bigger is HTTP 413 (1.3.82).
+        if (new TextEncoder().encode(body ?? '').length > 100 * 1024) return new Response('request entity too large', { status: 413 });
         this.kv.set(key, body ?? '');
         return new Response(null, { status: 204 });
       }

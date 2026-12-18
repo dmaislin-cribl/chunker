@@ -14,6 +14,7 @@ import {
   Toast,
   defineColumns,
 } from '@capra/core';
+import { PageCrumbs } from '../components/ChunkMascot';
 import { Copy, Download, Reload, Trash, Upload } from '@capra/icons';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -128,7 +129,7 @@ export default function TemplatesPage() {
   return (
     <>
       <PageHeader
-        breadcrumbs={<Breadcrumbs><Breadcrumb href="/runs/new">New run</Breadcrumb><Breadcrumb>Templates</Breadcrumb></Breadcrumbs>}
+        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/runs/new">New run</Breadcrumb><Breadcrumb>Templates</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
           <div className="row-tight">
             <HelpTip placement="bottom" label="Templates" text="A template is a run's settings under a name. Save one from New run or a run's page (Save as template). Start a run from it here or in New run; the range defaults to the same length of time, ending now." />

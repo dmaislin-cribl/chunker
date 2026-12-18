@@ -1,4 +1,5 @@
 import { CONCURRENCY_LIMIT, capacityText } from '../../shared/searchCapacity';
+import { PageCrumbs } from '../components/ChunkMascot';
 import { Alert, Breadcrumb, Breadcrumbs, Button, Checkbox, NumberField, PageHeader, Radio, RadioGroup, RadioTile, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
 import { useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS, type Settings } from '../../shared/types';
@@ -38,7 +39,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader breadcrumbs={<Breadcrumbs><Breadcrumb>Settings</Breadcrumb></Breadcrumbs>} actions={<HelpTip placement="bottom" label="Settings" text="Defaults for new runs, shared by everyone using the app. Runs already started keep their own settings." />} />
+      <PageHeader breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Settings</Breadcrumb></Breadcrumbs></PageCrumbs>} actions={<HelpTip placement="bottom" label="Settings" text="Defaults for new runs, shared by everyone using the app. Runs already started keep their own settings." />} />
       <div className="content">
         {settingsError && <div className="span-12"><Alert appearance="warning" title="Using default settings">{`Saved settings could not be read: ${settingsError}`}</Alert></div>}
 

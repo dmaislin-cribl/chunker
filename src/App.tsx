@@ -83,7 +83,7 @@ export default function App() {
               <VerticalNavigation.Item as={NavLink} label="Cleanup" icon={<Database />} href="/cleanup/stream" isActive={is('/cleanup')} />
             </VerticalNavigation.ItemList>
             <VerticalNavigation.Footer>
-              <VerticalNavigation.Item label="Ask Billy" icon={<Copilot />} onClick={() => setAskOpen(true)} />
+              <VerticalNavigation.Item label="Ask Chunker" icon={<Copilot />} onClick={() => setAskOpen(true)} />
               <VerticalNavigation.Item as={NavLink} label="Health" icon={<MonitoringOutlined />} href="/health" isActive={is('/health')} />
               <VerticalNavigation.Item as={NavLink} label="Settings" icon={<Cog />} href="/settings" isActive={is('/settings')} />
               <VerticalNavigation.Item as={NavLink} label="Help" icon={<QuestionCircleOutlined />} href="/docs" isActive={is('/docs')} />

@@ -1,4 +1,5 @@
 import { Alert, Breadcrumb, Breadcrumbs, Card, EmptyState, IconButton, Link, PageHeader, Pill, Spinner, TabNav, Table, Text, Toast, defineColumns } from '@capra/core';
+import { PageCrumbs } from '../components/ChunkMascot';
 import { Reload, Trash } from '@capra/icons';
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -180,7 +181,7 @@ export default function CleanupPage() {
   return (
     <>
       <PageHeader
-        breadcrumbs={<Breadcrumbs><Breadcrumb>Cleanup</Breadcrumb></Breadcrumbs>}
+        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Cleanup</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
           <div className="row">
             <HelpTip placement="bottom" label="Cleanup" text="Everything the app may leave behind: its Stream Routes, Output Routers and Cribl Lake Destinations, the Lake datasets it created, cache datasets and alert searches. Nothing in Stream is committed or deployed from this page (commit and deploy in Stream afterwards), and the app never deletes a Lake dataset by itself." />

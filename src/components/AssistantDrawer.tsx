@@ -142,10 +142,10 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
     const ctl = new AbortController();
     abort.current = ctl;
     const timer = setTimeout(() => ctl.abort(), LOOP_TIMEOUT_MS);
-    setBusy('Billy is thinking…');
+    setBusy('Chunker is thinking…');
     try {
       const end = await step(loop, ctl.signal);
-      if (end === 'budget') setTurns((t) => [...t, { kind: 'error', text: `Billy took ${MAX_AGENT_STEPS} steps for this message, so the app paused here. Say "go on" to let it continue.` }]);
+      if (end === 'budget') setTurns((t) => [...t, { kind: 'error', text: `Chunker took ${MAX_AGENT_STEPS} steps for this message, so the app paused here. Say "go on" to let it continue.` }]);
     } catch (e) {
       loop.stop();
       const stopped = ctl.signal.aborted && e instanceof DOMException;
@@ -206,21 +206,21 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
     <Drawer isOpen={isOpen} onClose={onClose} width={600} mode="overlay" title={<BillyTitle busy={!!busy} />}>
       <div className="billy-pane">
         <Conversation
-          aria-label="Conversation with Billy"
+          aria-label="Conversation with Chunker"
           footer={
             <div className="stack-sm">
               <AgentPrompt
-                aria-label="Message to Billy"
+                aria-label="Message to Chunker"
                 autoFocus
                 layout="multiline"
-                placeholder="Ask about runs, schedules, templates, datasets and settings, or ask Billy to plan, start, pause, resize or schedule a run"
+                placeholder="Ask about runs, schedules, templates, datasets and settings, or ask Chunker to plan, start, pause, resize or schedule a run"
                 state={busy ? 'processing' : 'default'}
                 value={prompt}
                 onChange={setPrompt}
                 onSubmit={(v) => (busy ? abort.current?.abort() : void send(v))}
               />
               <div className="row-between">
-                <Text variant="body-sm-normal" color="subtle">Billy looks things up on his own. He changes nothing until you approve the card.</Text>
+                <Text variant="body-sm-normal" color="subtle">Chunker looks things up on its own. It changes nothing until you approve the card.</Text>
                 {turns.length > 0 && <Button size="sm" variant="tertiary" onClick={reset}>New conversation</Button>}
               </div>
             </div>
@@ -229,7 +229,7 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
           {turns.length === 0 && (
             <div className="stack-md">
               <Text as="p">
-                Billy can use everything in Chunker: list and explain runs, their chunks, logs and validation; plan a run, start it or run
+                Chunker can use everything in Chunker: list and explain runs, their chunks, logs and validation; plan a run, start it or run
                 one again; pause, resume, resize, retry, re-run chunks or stop it; send a Lake cache and clean up Stream Routes; look at search
                 jobs and their results, run a quick search, cancel a job; read the app&apos;s logs and health, and sum up what happened while you
                 were away; size and create a Lakehouse engine; and create or change schedules and settings. He knows which page you are on. Every
@@ -261,7 +261,7 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
                   </div>
                 );
               case 'error':
-                return <Alert key={i} appearance="warning" layout="inline" title="Billy couldn't go on">{t.text}</Alert>;
+                return <Alert key={i} appearance="warning" layout="inline" title="Chunker couldn't go on">{t.text}</Alert>;
               case 'approval': {
                 const title = titleOf(t.approval.name);
                 const heading = { pending: `Approve: ${title}`, running: `Running: ${title}`, approved: `Done: ${title}`, declined: `Not done: ${title}`, failed: `Didn't work: ${title}` }[t.state];

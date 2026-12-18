@@ -15,6 +15,7 @@
 //   schedules/next/<id>/<epoch s>    marker: the schedule's next start (listed by every engine tick)
 //   templates/<id>                   RunTemplate (shared/templates.ts)
 
+import { isPacked, packDoc, partKey, partPrefix, unpackDoc } from './runDoc.js';
 import { datasetsWrittenBy } from './datasets.js';
 import type { Diagnosis } from './flow.js';
 import { ApiError, type CallBudget, type FetchFn } from './api.js';
@@ -52,6 +53,9 @@ export function assertKvKey(key: string): void {
   if (!KV_KEY.test(key)) throw new Error(`"${key}" is not a valid app store key: Cribl allows only letters, digits, / _ . and -.`);
 }
 
+/** Cribl's limit for one app-store value (MAX_KV_VALUE_SIZE, 100 KiB). */
+export const KV_VALUE_MAX_BYTES = 100 * 1024;
+
 export class KvStore {
   private readonly fetchFn: FetchFn;
   private readonly base: string;
@@ -88,13 +92,20 @@ export class KvStore {
   }
 
   async put(key: string, value: unknown): Promise<void> {
+    const body = JSON.stringify(value);
+    // Cribl refuses a value over 100 KiB with HTTP 413 (MAX_KV_VALUE_SIZE): say so, without the call.
+    const bytes = new TextEncoder().encode(body).length;
+    if (bytes > KV_VALUE_MAX_BYTES) throw new ApiError(413, `Could not save "${key}" to the app store: it is ${Math.ceil(bytes / 1024)} KB, over Cribl's ${KV_VALUE_MAX_BYTES / 1024} KB limit for one value.`);
     this.budget?.take();
     const res = await this.fetchFn(this.url(key), {
       method: 'PUT',
       headers: { 'content-type': 'text/plain' },
-      body: JSON.stringify(value),
+      body,
     });
-    if (!res.ok) throw new ApiError(res.status, `Could not save "${key}" to the app store (HTTP ${res.status}).`);
+    if (!res.ok) {
+      const why = res.status === 413 ? `: ${(await res.text().catch(() => '')).slice(0, 200) || 'the app store is full or the value is too big'}` : '';
+      throw new ApiError(res.status, `Could not save "${key}" to the app store (HTTP ${res.status})${why}.`);
+    }
   }
 
   async delete(key: string): Promise<void> {
@@ -338,8 +349,48 @@ export class RunStore {
 
   /** The run, migrated to the current schema (shared/migrate.ts). */
   async getRun(id: string): Promise<Run | undefined> {
-    const raw = await this.kv.get<Run>(`runs/doc/${id}`);
+    const raw = await this.readRunDoc(id);
     return raw && migrateRun(raw).doc;
+  }
+
+  /** Last stored generation of a split run, so the next save can delete its parts. */
+  private readonly runParts = new Map<string, { gen: string; parts: number }>();
+
+  /** Reads `runs/doc/<id>`: plain JSON, or packed and possibly split (shared/runDoc.ts). */
+  private async readRunDoc(id: string, again = true): Promise<Run | undefined> {
+    const head = await this.kv.get<unknown>(`runs/doc/${id}`);
+    if (!isPacked(head)) return head as Run | undefined;
+    const rest: string[] = [];
+    if (head.parts > 1 && head.gen) {
+      for (let n = 1; n < head.parts; n++) {
+        const part = await this.kv.get<string>(partKey(id, head.gen, n));
+        // A save replaced this generation while we read it: read the new one.
+        if (typeof part !== 'string') {
+          if (again) return this.readRunDoc(id, false);
+          throw new ApiError(500, `Run "${id}" is stored in parts and part ${n} is missing.`);
+        }
+        rest.push(part);
+      }
+      this.runParts.set(id, { gen: head.gen, parts: head.parts });
+    } else this.runParts.delete(id);
+    return unpackDoc<Run>(head, rest);
+  }
+
+  /**
+   * Writes `runs/doc/<id>`. A run too big for one value (Cribl's 100 KiB) is gzipped, and split
+   * when still too big: new parts first, then the envelope, then the old generation's parts.
+   */
+  async putRunDoc(run: Run): Promise<void> {
+    const prev = this.runParts.get(run.id);
+    const gen = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const { head, parts } = packDoc(run, gen);
+    for (const [i, part] of parts.entries()) await this.kv.put(partKey(run.id, gen, i + 1), part);
+    await this.kv.put(`runs/doc/${run.id}`, head);
+    if (parts.length) this.runParts.set(run.id, { gen, parts: parts.length + 1 });
+    else this.runParts.delete(run.id);
+    if (prev && prev.gen !== gen) {
+      for (let n = 1; n < prev.parts; n++) await this.kv.delete(partKey(run.id, prev.gen, n)).catch(() => undefined);
+    }
   }
 
   /**
@@ -354,7 +405,7 @@ export class RunStore {
     const active = needsEngine(run);
     const markerChange = opts.wasActive === undefined || opts.wasActive !== active || !!opts.engineChanged;
     if (markerChange && active) await this.kv.put(`active/${run.engine}/${run.id}`, run.updatedAt);
-    await this.kv.put(`runs/doc/${run.id}`, run);
+    await this.putRunDoc(run);
     await this.kv.put(`runs/sum/${run.id}`, summarize(run));
     if (markerChange && !active) await this.kv.delete(`active/${run.engine}/${run.id}`);
     // A pending late recount: a wake-up marker the backend's schedule check already lists.
@@ -406,6 +457,8 @@ export class RunStore {
     await this.kv.delete(`active/browser/${id}`);
     await this.kv.delete(`runs/sum/${id}`);
     await this.kv.delete(`runs/doc/${id}`);
+    for (const k of await this.kv.keys(partPrefix(id)).catch(() => [] as string[])) await this.kv.delete(k).catch(() => undefined);
+    this.runParts.delete(id);
     await this.kv.delete(`diag/${id}`);
   }
 

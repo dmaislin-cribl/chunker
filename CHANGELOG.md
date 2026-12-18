@@ -3,6 +3,24 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.82
+
+- **Fixed: runs with many chunks stopped saving.** Cribl keeps each app-store value under 100 KB, and a run of about 700
+  chunks and more outgrew it: every save failed with HTTP 413, the engine stopped driving the run, and Stop couldn't take
+  effect. Large runs are now stored gzipped (split over a few keys when still too big), and older runs read as before.
+  A run that stopped this way has **Drive it again** on its page; nothing started while it couldn't be saved, and a Stop
+  you asked for applies then. The Runs list's trash also works for a run whose engine hasn't saved it for 10 minutes.
+- **Stop or skip one chunk.** While a run goes, the Chunks table has **Skip** beside each waiting chunk and **Stop** beside
+  each running one, and **Stop or skip shown** for every unfinished chunk the filter shows. The rest of the run carries on;
+  **Retry unfinished** runs them later.
+- **Ask Billy is now Ask Chunker**, in the menu, the side chat and New run, and in Help and the README.
+- **Chunk waves beside every page title**, like on Schedules.
+- **The Tour shows Chunk on every step**, in the pose that fits it, and covers more of the app: Pause and Stop and where a
+  run picks up (the stopwatch and the sleeping Chunk), Resume and Retry on the Runs list, the 20-row chunk window, datasets
+  in use, the copy button on Delete, Ask Chunker, and a **Meet Chunk** step that shows every pose and what it means.
+- **Help explains each icon**: a new **Chunk's poses** section (waving, munching, stopwatch, asleep, arms up, sheepish) and
+  the other icons (time range, copy, ?, pop-out, filter pills, In use).
+
 ## 1.3.81
 
 - **Chunk tables scroll in a window of about 20 rows.** The Chunks tab, Validation's chunk table, **Jobs and logs > Search

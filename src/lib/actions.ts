@@ -141,6 +141,19 @@ export function streamLeftoverText(left: string[]): string {
   return `${t[0].toUpperCase()}${t.slice(1)}.`;
 }
 
+/**
+ * 1.3.82: the engine stopped driving a run it couldn't save (before 1.3.82, a run over the app store's
+ * 100 KiB value limit). Save it again (large runs are now compressed), put its active marker back and
+ * wake the engine; commands queued meanwhile (a Stop) then apply. Safe: a launch whose save failed
+ * never started its search, so the saved state is all that ran.
+ */
+export async function driveAgain(run: Run): Promise<void> {
+  await store.saveRun(run, { wasActive: false });
+  await store.kv.put(`active/${run.engine}/${run.id}`, run.updatedAt);
+  await store.kv.delete(`${SAVE_ERROR_PREFIX}${run.id}`).catch(() => undefined);
+  if (run.engine === 'backend') kickBackend();
+}
+
 /** Why the engine couldn't save this run, when it couldn't (shared/driver.ts). */
 export async function runSaveError(id: string): Promise<SaveError | undefined> {
   return store.kv.get<SaveError>(`${SAVE_ERROR_PREFIX}${id}`).catch(() => undefined);

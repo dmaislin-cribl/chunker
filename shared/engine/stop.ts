@@ -1,4 +1,5 @@
 // Stopping a run: the user's Stop command, and a run whose search was canceled outside the app.
+import { leafChunks } from '../chunking.js';
 import { resumable } from '../resume.js';
 import type { Run } from '../types.js';
 import { rememberCancel } from './chunks.js';
@@ -55,6 +56,43 @@ export async function stopRun(run: Run, deps: EngineDeps, now: number, message: 
   run.finishedAt = now;
   const left = run.pendingCancels?.length ?? 0;
   log(run, now, 'info', `${message}${left ? ` ${left} ${left === 1 ? 'search' : 'searches'} could not be canceled yet; the engine keeps trying.` : ''}`);
+}
+
+/**
+ * Stop or skip chosen chunks (1.3.82) and let the rest of the run go on. A waiting chunk is skipped
+ * (never searched); a running one has its search canceled, cut off as Stop does. Both end canceled,
+ * with `skipped` set, so Validation shows them as not completed and Retry can run them later.
+ */
+export async function skipChunks(run: Run, deps: EngineDeps, now: number, ids: string[], by?: string): Promise<void> {
+  const want = new Set(ids);
+  const picked = leafChunks(run.chunks).filter((c) => want.has(c.id) && !isChunkTerminal(c));
+  if (!picked.length) return;
+  let stopped = 0;
+  for (const c of picked) {
+    if (c.status === 'running' || c.status === 'launching') {
+      if (c.jobId) {
+        if (deps.canSpend && !deps.canSpend(1)) rememberCancel(run, c.jobId, now);
+        else if (!(await deps.api.cancelJob(c.jobId))) rememberCancel(run, c.jobId, now);
+        c.lastJobId = c.jobId;
+        delete c.jobId;
+      }
+      c.stoppedMidway = now;
+      if (resumable(run.config) && c.cacheTag) {
+        c.skipTags = [...new Set([...(c.skipTags ?? []), c.cacheTag])];
+        c.keptTags = [...new Set([...(c.keptTags ?? []), c.cacheTag])];
+        delete c.cacheTag;
+      }
+      c.error = `Stopped by ${by ?? 'you'} while searching; the rest of the run carries on.`;
+      stopped++;
+    } else c.error = `Skipped by ${by ?? 'you'}: this window wasn't searched.`;
+    c.status = 'canceled';
+    c.skipped = now;
+    c.completedAt = now;
+    delete c.notBefore;
+  }
+  const skipped = picked.length - stopped;
+  const names = picked.length > 6 ? `${picked.slice(0, 6).map((c) => c.id).join(', ')} and ${picked.length - 6} more` : picked.map((c) => c.id).join(', ');
+  log(run, now, 'info', `${[stopped ? `Stopped ${stopped} running` : '', skipped ? `skipped ${skipped} waiting` : ''].filter(Boolean).join(' and ').replace(/^s/, 'S')} ${picked.length === 1 ? 'chunk' : 'chunks'} (${names})${by ? `, asked by ${by}` : ''}. The other chunks carry on; Retry unfinished runs these later.`);
 }
 
 /** Where a job of this run lives, for the log line. */

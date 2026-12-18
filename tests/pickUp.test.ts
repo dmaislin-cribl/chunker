@@ -134,3 +134,21 @@ describe('old Search Splitter datasets (1.3.81)', () => {
     expect(deletability({ id: 'search_splitter_x', type: 's3' } as never, {}).ok).toBe(false);
   });
 });
+
+describe('stop or skip chosen chunks (1.3.82)', () => {
+  it('skips a waiting chunk and stops a running one; the rest of the run carries on', async () => {
+    const run = midRun({ delivery: 'export', export: { kind: 'lake', datasetId: 'ds', lakeId: 'default', tag: true, keyField: 'eventID' } });
+    const waiting = run.chunks[2].id;
+    const out = await applyCommand(run, cmd('skipChunks', { chunkIds: [run.chunks[1].id, waiting] }), deps);
+    expect(out.status).toBe('running');
+    expect(canceled).toContain('j1');
+    expect(out.chunks[1]).toMatchObject({ status: 'canceled', skipTags: ['t1'], lastJobId: 'j1' });
+    expect(out.chunks[1].jobId).toBeUndefined();
+    expect(out.chunks[2]).toMatchObject({ status: 'canceled', error: expect.stringMatching(/^Skipped by me/) });
+    expect(out.chunks.slice(3).every((c) => c.status === 'pending')).toBe(true);
+    expect(out.log.at(-1)?.message).toMatch(/Stopped 1 running and skipped 1 waiting chunks/);
+    const retried = await applyCommand(out, cmd('retry'), deps);
+    expect(retried.chunks[2].status).toBe('pending');
+    expect(retried.chunks[2].skipped).toBeUndefined();
+  });
+});

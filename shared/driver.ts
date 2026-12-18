@@ -57,7 +57,7 @@ export async function driveRun(runId: string, opts: DriveOptions): Promise<Run |
     engine: opts.engine,
     canSpend: opts.canSpend,
     memberIds: opts.memberIds,
-    checkpoint: (r) => opts.store.kv.put(`runs/doc/${r.id}`, r),
+    checkpoint: (r) => opts.store.putRunDoc(r),
     markAlertSearches: (ids, at) => markAlertSearches(opts.store.kv, ids, at),
     claimAlert: (rid, key, at, limit) => opts.store.claimAlert(rid, key, at, limit.max, limit.windowMs),
     routeInUse: (routeId, except) => opts.store.runsUsingRoute(routeId, except),
@@ -102,7 +102,7 @@ export async function driveRun(runId: string, opts: DriveOptions): Promise<Run |
     // Leftover marker from a save that failed part-way: the run is idle, so stop driving it.
     await opts.store.kv.delete(`active/${opts.engine}/${next.id}`);
   } else if (heartbeatDue) {
-    await opts.store.kv.put(`runs/doc/${next.id}`, next);
+    await opts.store.putRunDoc(next);
   }
   await opts.store.ackCommands(keys);
   return next;

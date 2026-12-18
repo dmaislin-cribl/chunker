@@ -2,11 +2,11 @@ import { Breadcrumb, Breadcrumbs, Button, PageHeader, Prose, TableOfContents, To
 import { Lightbulb } from '@capra/icons';
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { useTour } from '../components/Tour';
+import { ChunkLegend, useTour } from '../components/Tour';
 import { CACHE_DATASET_PREFIX, ENGINE_SIZES } from '../../shared/types';
 import SKILL from '../../skills/chunker/SKILL.md?raw';
 import FlowDemo from '../components/flow/FlowDemo';
-import ChunkMascot from '../components/ChunkMascot';
+import ChunkMascot, { PageCrumbs } from '../components/ChunkMascot';
 import DeliveryExplainer from '../components/DeliveryExplainer';
 import { CoordinatorDiagram, RecoveryDiagram, StreamReplayDiagram, TuningDiagram } from '../components/flow/ConceptDiagrams';
 
@@ -41,7 +41,7 @@ export default function DocsPage() {
   return (
     <>
       <PageHeader
-        breadcrumbs={<Breadcrumbs><Breadcrumb>Help</Breadcrumb></Breadcrumbs>}
+        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Help</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={<Button size="sm" variant="secondary" leadingIcon={Lightbulb} onClick={open}>Take the tour</Button>}
       />
       <div className="content">
@@ -76,7 +76,7 @@ export default function DocsPage() {
           <li><strong>Manage search jobs.</strong> Open any search job in the app: results, events, fields, rerun read-only, and search its results with <code>$vt_results</code>.</li>
           <li><strong>Send several datasets at once.</strong> Pick more than one dataset and every chunk reads them all in one search, so their events go to the same destination together.</li>
           <li><strong>Schedule runs.</strong> Start a run later, or repeat one every few hours, days or weeks over the period that just ended. Keep as many schedules as you need.</li>
-          <li><strong>Get help with the query.</strong> Query tips flag slow or risky syntax and fix it in one click, and <em>Ask Billy</em> (Cribl AI Copilot) writes queries from plain English and recommends how to replay or export the data.</li>
+          <li><strong>Get help with the query.</strong> Query tips flag slow or risky syntax and fix it in one click, and <em>Ask Chunker</em> (Cribl AI Copilot) writes queries from plain English and recommends how to replay or export the data.</li>
           <li><strong>Pause and resume.</strong> Pause a run to stop new chunks starting, and resume it later from where it stopped.</li>
           <li><strong>Run on Cribl.</strong> A server-side engine drives every run once a minute with the app&apos;s approved permissions. Several runs can go at once.</li>
           <li><strong>Reuse a setup.</strong> <em>Save as template</em> keeps a run&apos;s settings under a name; start new runs from it on the Templates page or in New run.</li>
@@ -145,7 +145,7 @@ export default function DocsPage() {
           were perfect: Splunk Cloud is connected (with DDAA restores), so is every other tool, and there are sample Lake, S3 and
           Lakehouse datasets, a Stream Worker Group and notification targets. Test query, Recommended chunks, Splunk&apos;s index list and
           the restore steps answer with believable results, runs finish in a minute or two, a DDAA restore is ready in seconds, and counts
-          always add up. Alerts are shown but never sent, and Ask Billy isn&apos;t available. The sample datasets have familiar names
+          always add up. Alerts are shown but never sent, and Ask Chunker isn&apos;t available. The sample datasets have familiar names
           (<code>firewall_logs</code>, <code>web_access</code>, <code>dns_logs</code>, <code>windows_security</code>, <code>okta_auth</code>,
           <code>cloudtrail_archive</code>); the app&apos;s own connection datasets (<code>chunker_…</code>) are hidden from the lists.
           Cancel and Delete in Jobs and logs work, running searches too. A banner that stays at the top of every page,
@@ -220,7 +220,7 @@ export default function DocsPage() {
           The sections:
         </p>
         <ul>
-          <li><strong>Search.</strong> Name the run and write the KQL query. The dataset picker sets <code>dataset=&quot;…&quot;</code>; pick several to read them together (see Several datasets in one run). <em>Fields</em> chooses which fields reach the destination, renaming or combining them across datasets, or adds a count by a field. <em>Test query</em> runs the query over <em>Test over</em>. For Cribl datasets the default is <em>All time</em>: <code>| limit 20</code> with no sort, so Cribl stops at the first 20 events it finds, wherever they are (<em>Events to read</em> sets another number, 10 to 10,000; the first 5 show, <em>Show all</em> shows the rest); the result says when those events start and end, and <em>Use this time range</em> sets the run to them (whole hours), so you don&apos;t have to guess a range that holds data. It shows 50 events at first, with <em>Show all</em>. Splunk, other tools, Generic HTTP API datasets and queries with <code>{'{{earliest}}'}</code> use the run&apos;s time range instead (all time would ask the remote API for everything). Or pick the run&apos;s time range, the first chunk&apos;s window or a recent span, with <code>| limit 20</code>. Nothing is sent. It shows the window it used and the query as it ran, and the 20 sample events in a short box with its own scroll bar. For a <strong>Generic HTTP API</strong> dataset Cribl doesn't pass the time range on to the API, so pass it as arguments with time tokens: <code>startTime='{'{{earliest}}'}' endTime='{'{{latest}}'}'</code>. Every search the app starts fills in its own window (ISO 8601 in UTC; add <code>:ms</code>, <code>:epoch</code>, <code>:epoch_ms</code> or <code>:date</code> for other formats). Or compute them in KQL, which also works in Cribl Search: <code>let startISO = strftime(earliestTime(), '%Y-%m-%dT%H:%M:%SZ');</code> before the dataset, then <code>| where startTime == startISO</code>; <code>earliestTime()</code> and <code>latestTime()</code> follow each chunk&apos;s window. New run reads the dataset&apos;s provider: when its endpoint takes a start and end time the query doesn&apos;t pass, it adds them as <code>{'{{earliest}}'}</code> and <code>{'{{latest}}'}</code> by itself (<em>Undo</em> takes them out), so you keep setting the range above the query. It warns when the endpoint takes no time range (Cribl stamps events without a time of their own with the window&apos;s end, so every chunk would deliver them again; use one chunk), and Test query says when every event was stamped that way. Every other argument the provider uses must be set in the query (Exabeam: <code>exaFilter='…'</code>): Cribl fails the search otherwise (&quot;must be set to exact values by Provider&quot;), and the notice and the error name what&apos;s missing. Fixed dates get <em>Use time tokens</em>. <em>API limit per request</em> is for APIs that return at most N events per call and can&apos;t page (Exabeam: 3,000): chunks stay at half of it, and a chunk that returns N is marked cut off by the API. Other datasets (S3, Lake, Lakehouse) need nothing. Problems with the query (for example an <code>export</code> or <code>send</code> already in it) show under the query, followed by <em>Query tips</em>. <em>Ask Billy</em> opens a conversation with the Cribl AI Copilot.</li>
+          <li><strong>Search.</strong> Name the run and write the KQL query. The dataset picker sets <code>dataset=&quot;…&quot;</code>; pick several to read them together (see Several datasets in one run). <em>Fields</em> chooses which fields reach the destination, renaming or combining them across datasets, or adds a count by a field. <em>Test query</em> runs the query over <em>Test over</em>. For Cribl datasets the default is <em>All time</em>: <code>| limit 20</code> with no sort, so Cribl stops at the first 20 events it finds, wherever they are (<em>Events to read</em> sets another number, 10 to 10,000; the first 5 show, <em>Show all</em> shows the rest); the result says when those events start and end, and <em>Use this time range</em> sets the run to them (whole hours), so you don&apos;t have to guess a range that holds data. It shows 50 events at first, with <em>Show all</em>. Splunk, other tools, Generic HTTP API datasets and queries with <code>{'{{earliest}}'}</code> use the run&apos;s time range instead (all time would ask the remote API for everything). Or pick the run&apos;s time range, the first chunk&apos;s window or a recent span, with <code>| limit 20</code>. Nothing is sent. It shows the window it used and the query as it ran, and the 20 sample events in a short box with its own scroll bar. For a <strong>Generic HTTP API</strong> dataset Cribl doesn't pass the time range on to the API, so pass it as arguments with time tokens: <code>startTime='{'{{earliest}}'}' endTime='{'{{latest}}'}'</code>. Every search the app starts fills in its own window (ISO 8601 in UTC; add <code>:ms</code>, <code>:epoch</code>, <code>:epoch_ms</code> or <code>:date</code> for other formats). Or compute them in KQL, which also works in Cribl Search: <code>let startISO = strftime(earliestTime(), '%Y-%m-%dT%H:%M:%SZ');</code> before the dataset, then <code>| where startTime == startISO</code>; <code>earliestTime()</code> and <code>latestTime()</code> follow each chunk&apos;s window. New run reads the dataset&apos;s provider: when its endpoint takes a start and end time the query doesn&apos;t pass, it adds them as <code>{'{{earliest}}'}</code> and <code>{'{{latest}}'}</code> by itself (<em>Undo</em> takes them out), so you keep setting the range above the query. It warns when the endpoint takes no time range (Cribl stamps events without a time of their own with the window&apos;s end, so every chunk would deliver them again; use one chunk), and Test query says when every event was stamped that way. Every other argument the provider uses must be set in the query (Exabeam: <code>exaFilter='…'</code>): Cribl fails the search otherwise (&quot;must be set to exact values by Provider&quot;), and the notice and the error name what&apos;s missing. Fixed dates get <em>Use time tokens</em>. <em>API limit per request</em> is for APIs that return at most N events per call and can&apos;t page (Exabeam: 3,000): chunks stay at half of it, and a chunk that returns N is marked cut off by the API. Other datasets (S3, Lake, Lakehouse) need nothing. Problems with the query (for example an <code>export</code> or <code>send</code> already in it) show under the query, followed by <em>Query tips</em>. <em>Ask Chunker</em> opens a conversation with the Cribl AI Copilot.</li>
           <li><strong>Time range.</strong> One range, picked the way Cribl Search picks it, in Local or UTC time. Click the range for <em>Quick selections</em> (Last 5 minutes to Last 90 days) and the <em>Relative</em> tab (Search's relative times, such as <code>-7d</code>, <code>-1h@h</code>, <code>@w</code> or <code>now</code>; <code>@</code> snaps to the start of a unit; or a date, typed or picked with the calendar button in Earliest and Latest, which keeps the time of day; « and » step a year, ‹ and › a month), <em>Date range</em> (From and To, typed in 24-hour time or picked on the same calendar) or <em>Around</em> (a time, plus or minus a span), then <em>Apply</em>. Relative times are fixed when you apply them. The buttons beside it (1h, 4h, 24h, 7d, 30d) are quick ranges. Hover the range for <em>Copy date range</em> and <em>Paste date range</em>: they use Search's own format, so a range copied in Search's time picker pastes here and back. If the browser blocks the clipboard, click the range and press ⌘V or Ctrl+V, or paste it into Earliest. New runs start with one whole hour that ended at least an hour ago (at 14:20, 12:00 to 13:00), so late events have arrived. Quick ranges end 5 minutes ago, because the newest events may still be arriving; a note says so and offers <em>End now instead</em>. An end within 5 minutes of now shows a warning with <em>End 5 minutes ago</em>. Set Latest to <code>now</code> to end the run at the minute you press Start. The goal and template pickers show on step 1 only. <em>Recommended chunks</em> (on by default) sizes the chunks for you and shows a table of other sizes with what to expect from each. <em>Smaller chunks</em> and <em>Larger chunks</em> step the size, and <em>Use</em> picks a size from the table. Run order (oldest or newest first) and parallel searches at a time can be set by hand.</li>
           <li><strong>Delivery.</strong> Direct to Stream, Cribl Lake cache, Export to a Lake dataset, Export to a Search (Lakehouse) dataset, or Search only. Each has its own options, described under Delivery below.</li>
           <li><strong>Limits, retries and extra fields.</strong> The row limit to watch for, automatic retries, how long before a chunk is canceled, auto-split, and extra fields added to every event.</li>
@@ -246,8 +246,20 @@ export default function DocsPage() {
          The chunk table lists the chunks top to bottom in the run&apos;s order
           (newest or oldest first), running ones in their place, with Chunk in each chunk&apos;s pose beside its status. Point at a segment of the timeline for a card
           with Chunk, its state and window. Run status shows Chunk cheering when every chunk is done and the totals match, and sheepish
-          beside <em>Retry unfinished</em> when chunks failed. Chunk also waves on empty lists, Welcome and the Tour, and is Billy&apos;s
-          avatar, munching while Billy works.
+          beside <em>Retry unfinished</em> when chunks failed. Chunk also waves on empty lists, Welcome, every step of the Tour and beside every page title, and is the
+          avatar of Ask Chunker, munching while it works.
+        </p>
+        <h3 id="chunk-poses">Chunk&apos;s poses</h3>
+        <p>
+          Wherever Chunk stands beside a chunk or a run, the pose is its state. The same six poses appear in the chunk table, the
+          timeline&apos;s hover card, the run diagram, the Paused notice and the Tour&apos;s <em>Meet Chunk</em> step:
+        </p>
+        <ChunkLegend />
+        <p>
+          Other icons: the clock button opens the time range picker; the copy icon beside a name (Delete, Run name) copies it, so
+          you can paste it into the confirmation box; the circled <em>?</em> explains the field beside it; the pop-out button on a
+          diagram opens it in its own window; the pills over the chunk table (All, Running, Waiting, Done, Failed) filter it; and{' '}
+          <em>In use</em> on a dataset means a running or paused run is sending to it, so it can&apos;t be deleted yet.
         </p>
         <p>
           <strong>Run status</strong>, at the top, shows the whole run on one screen. Its first line says what is happening and what, if
@@ -513,7 +525,7 @@ export default function DocsPage() {
             runs start at 1). When the app can&apos;t read Cribl&apos;s limits, it allows up to 20, as before.</li>
           <li><strong>Always within Cribl&apos;s limit.</strong> Whatever a run is set to, the engine never starts more searches at once
             than Cribl Search allows the app now. New run records the limit it read, so the first searches keep to it too; a run from a
-            schedule or Billy reads it before its first search. It is read again every 30 minutes (every 5 while Cribl queues the
+            schedule or Chunker reads it before its first search. It is read again every 30 minutes (every 5 while Cribl queues the
             run&apos;s searches), and the run log says when the limit holds the run below its own number.</li>
           <li>The server-side engine reads the workspace&apos;s limit on app backend calls (Settings &gt; Global &gt; App Platform &gt;
             Leader requests limit; 100 a minute on Cribl.Cloud, 50 by default elsewhere) and uses 45% of it each minute, so a UI kick and the
@@ -586,27 +598,27 @@ export default function DocsPage() {
           partition fields; the data is bursty; and <code>send</code> is faster without tee for large replays.</li>
         </ul>
 
-        <h3 id="ask-billy">Ask Billy</h3>
+        <h3 id="ask-billy">Ask Chunker</h3>
         <p>
-          <em>Ask Billy</em> in New run opens a conversation with Billy, the Cribl AI Copilot. Billy is told what the app can do, the current
+          <em>Ask Chunker</em> in New run opens a conversation with Chunker, the Cribl AI Copilot. Chunker is told what the app can do, the current
           query, datasets, time range, delivery and chunks, the size estimate and the query tips, so you can just describe the goal, for
-          example &quot;replay last month of firewall denies to our SIEM without duplicates&quot;. Billy can ask questions back.
-          The drawer and the queries and code Billy writes carry Cribl&apos;s AI gradient (teal to purple), so you can tell what the AI
+          example &quot;replay last month of firewall denies to our SIEM without duplicates&quot;. Chunker can ask questions back.
+          The drawer and the queries and code Chunker writes carry Cribl&apos;s AI gradient (teal to purple), so you can tell what the AI
           wrote from what the app shows.
         </p>
         <ul>
-          <li><code>/query</code> followed by a description writes KQL with Billy&apos;s KQL assistant. <em>Use this query</em> puts it in the query box.</li>
+          <li><code>/query</code> followed by a description writes KQL with Chunker&apos;s KQL assistant. <em>Use this query</em> puts it in the query box.</li>
           <li><code>/optimize</code> rewrites the current query to read less data and explains each change.</li>
           <li><code>/explain</code> explains the query stage by stage.</li>
           <li><code>/plan</code> recommends the delivery (replay to Stream, collect then deliver once to one or more destinations, export to Lake or Lakehouse, or keep in Search),
           a chunk size and whether to keep results in Search history.</li>
           <li>The app asks Cribl&apos;s <code>cribl_copilot</code> agent first, then <code>open_investigator</code> and <code>search_agent</code>. If
-          none answers, <em>Billy couldn&apos;t answer</em> lists each agent with its HTTP status and error.</li>
+          none answers, <em>Chunker couldn&apos;t answer</em> lists each agent with its HTTP status and error.</li>
         </ul>
         <p>
-          When Billy recommends settings, they appear as a card; <em>Apply these settings</em> changes only those fields in New run. Nothing
-          starts until you choose Start run. Billy needs Cribl AI turned on for your organization with its terms accepted (Settings &gt;
-          Global &gt; AI Settings). Billy can be wrong, so check its query with <em>Test query</em>. The conversation is not
+          When Chunker recommends settings, they appear as a card; <em>Apply these settings</em> changes only those fields in New run. Nothing
+          starts until you choose Start run. Chunker needs Cribl AI turned on for your organization with its terms accepted (Settings &gt;
+          Global &gt; AI Settings). Chunker can be wrong, so check its query with <em>Test query</em>. The conversation is not
           saved when you leave New run.
         </p>
 
@@ -908,7 +920,7 @@ export default function DocsPage() {
           minutes clear it adds one back until it is at your setting again. Destinations that were already red before the run started are
           ignored. Run status shows it under <em>Handled</em>, the Deliver step turns yellow with <em>Stream is backing up</em>, and the
           run&apos;s log says what backed up. Searches already running are never interrupted. If the app can&apos;t read the metrics (they need
-          the workspace&apos;s metrics API), the run says so once and carries on at your setting. Ask Billy can check a group too
+          the workspace&apos;s metrics API), the run says so once and carries on at your setting. Ask Chunker can check a group too
           (&quot;will a 2 TB replay fit default?&quot;).
         </p>
         <StreamReplayDiagram />
@@ -1279,7 +1291,7 @@ export default function DocsPage() {
         </ul>
         <p>
           <em>Keep my choice</em> folds a card into a one-line note (<em>Show why</em> opens it again), and the Start summary still lists what
-          was recommended. Billy&apos;s plans carry the same recommendations, and Billy asks before changing the run.
+          was recommended. Chunker&apos;s plans carry the same recommendations, and Chunker asks before changing the run.
         </p>
 
         <h3 id="diagnose">Diagnose slowness</h3>
@@ -1339,6 +1351,16 @@ export default function DocsPage() {
           <li>Pause lets running searches finish and starts no new ones; Resume carries on. Stop cancels running searches. Retry unfinished re-runs failed or stopped chunks and keeps the completed ones.</li>
           <li>When Cribl refuses a cancel, the app cancels the search as the app through its backend endpoint (which may act only on searches the app started). Refused cancels are retried for 15 minutes; then the run stops waiting for them and its Activity names the searches. A minute after Stop, a run that still hasn&apos;t stopped shows <em>This run hasn&apos;t stopped</em> with <strong>Force stop</strong> (also in the run&apos;s … menu): it cancels every search it can, marks the run Stopped and stops waiting. On a run that has already finished and is only waiting for those searches, it cancels them and stops waiting, and the run keeps its result.</li>
           <li id="canceled-in-cribl"><strong>A search canceled in Cribl Search.</strong> When someone cancels one of a run&apos;s searches in Cribl Search (its Search History or the job&apos;s page, or the API), or a Stream Replay Collector job in Stream, the app stops the whole run the way Stop does: it cancels the run&apos;s other searches, starts nothing more and marks the run Stopped, with no failed chunk and no failure alert. The run page says which search was canceled; <strong>Retry</strong> runs what didn&apos;t finish. Cribl reports a canceled search as completed and says it was canceled only in the job&apos;s details (&quot;User canceled execution&quot;), so the app reads them once when a search ends and never counts a canceled one as done. Cancels Cribl makes itself because its search queue is full are throttling, not a stop: the app waits and runs those chunks again.</li>
+          <li id="skip-chunks"><strong>Stop or skip one chunk.</strong> While a run goes, the Chunks table has <em>Skip</em> beside each
+            waiting chunk and <em>Stop</em> beside each running one; <em>Stop or skip shown</em> does it for every unfinished chunk the
+            filter shows (type a date in Filter chunks to pick a stretch, such as windows with no data). The rest of the run carries
+            on. Those chunks end stopped, Validation shows them as not completed, and <em>Retry unfinished</em> runs them later. To
+            stop everything, use the run&apos;s Stop.</li>
+          <li id="run-too-big"><strong>Runs with many chunks.</strong> Cribl keeps each app-store value under 100 KB. Since 1.3.82 a bigger
+            run is stored compressed, and split over a few keys when still too big; before that, a run with hundreds of chunks failed
+            every save (HTTP 413) and the engine stopped driving it. Such a run shows <em>Drive it again</em>: it saves the run again and
+            hands it back to the engine (nothing started while it couldn&apos;t be saved; a Stop you asked for applies then). The Runs
+            list&apos;s trash also works for a run whose engine hasn&apos;t saved it for 10 minutes.</li>
           <li id="run-cant-be-saved"><strong>The engine can&apos;t save a run.</strong> When the app store keeps refusing a run, the run page says so (<em>The engine is having trouble saving this run</em>). Alerts still go out at most once each: every alert is recorded in the app store before it is sent, apart from the run, and a run sends no more than its <a href="#alert-limit">alert limit</a> (20 in any hour unless you set one). A Stop is saved with a shortened log when the full run won&apos;t fit; when nothing can be saved, or after 5 failed saves in 10 minutes, the engine stops driving the run, so nothing more is searched or sent. <strong>Delete run</strong> is then offered even though the run looks active (also when the engine hasn&apos;t saved it for 10 minutes): deleting it is what removes it for good.</li>
           <li><strong>Provisioning.</strong> Cribl Search starts compute only when a search needs it, so the first search on a dataset after a quiet spell can wait while Cribl shows <em>Provisioning instances...</em> or <em>Getting instances ready...</em>. The app shows the same notice at the top of the page, on Test query and as a <em>Provisioning</em> pill on the chunk, and that wait (up to 5 minutes) doesn&apos;t count against the timeout. The Fields drawer and Explore show it too. Before any search, picking a v2 dataset in New run (and the Fields drawer) reads Cribl&apos;s <code>.show compute</code> and says whether <em>Search v2 compute is running</em> (and in which region, and when Cribl stops it if idle) or <em>asleep</em>: then the first search starts it, about 15 seconds from a stopped machine, a few minutes for a new one. When Cribl couldn&apos;t provision compute, Test query and the app&apos;s other small searches try once more.</li>
           <li>If an engine stops in the middle of launching a Direct to Stream chunk, the app marks that chunk failed instead of launching it again, because it may already have sent events.</li>
@@ -1388,7 +1410,7 @@ export default function DocsPage() {
 
         <h2>AI assistant and automation</h2>
         <p>
-          <strong>Ask Billy</strong> (in the navigation) can use everything in the app from a prompt. It can:
+          <strong>Ask Chunker</strong> (in the navigation) can use everything in the app from a prompt. It can:
         </p>
         <ul>
           <li>list and explain runs, and read their reports, chunk queries, single chunks, logs and Validation checks;</li>
@@ -1399,30 +1421,30 @@ export default function DocsPage() {
           </li>
           <li>list Search history (this app&apos;s searches or everyone&apos;s), open a job and page through its results, run a quick read-only search, and cancel a job;</li>
           <li>
-            search the app&apos;s logs, check its health, and sum up what happened while you were away. When you open Ask Billy after 30 minutes
+            search the app&apos;s logs, check its health, and sum up what happened while you were away. When you open Ask Chunker after 30 minutes
             or more, it offers <strong>What happened since your last visit</strong>.
           </li>
           <li>size and create Lakehouse engines;</li>
           <li>create, change, or turn schedules and settings on and off.</li>
         </ul>
         <ul>
-          <li>Billy looks things up on his own, several at once when he needs to. His answer appears as he writes it.</li>
+          <li>Chunker looks things up on its own, several at once when it needs to. Its answer appears as it writes it.</li>
           <li>
             Anything that changes something is shown as a card with exactly what will happen. It runs only when you choose{' '}
-            <strong>Approve</strong>, and it runs exactly what the card shows. If Billy changes anything, a new card appears. Billy can&apos;t
+            <strong>Approve</strong>, and it runs exactly what the card shows. If Chunker changes anything, a new card appears. Chunker can&apos;t
             approve his own change, and text inside runs, logs or search results can&apos;t make him.
           </li>
-          <li>Billy knows the page you&apos;re on: the run and tab you have open, or your New run draft.</li>
+          <li>Chunker knows the page you&apos;re on: the run and tab you have open, or your New run draft.</li>
           <li>Each lookup and each finished change has <strong>Open</strong> links to the run, Schedules, Templates or Settings.</li>
           <li>
-            For one message Billy takes up to 12 steps, then the app stops and asks you to say &quot;go on&quot;. Writing a new message
+            For one message Chunker takes up to 12 steps, then the app stops and asks you to say &quot;go on&quot;. Writing a new message
             while a card is open leaves that change undone.
           </li>
           <li>
-            Billy uses Cribl&apos;s native tool calling. Where Cribl refuses it, the app switches on its own to the older way, where Billy
+            Chunker uses Cribl&apos;s native tool calling. Where Cribl refuses it, the app switches on its own to the older way, where Chunker
             asks for tools in his text.
           </li>
-          <li>Billy cannot delete runs, datasets, caches or schedules, or change Usage Group limits; those stay on their own pages.</li>
+          <li>Chunker cannot delete runs, datasets, caches or schedules, or change Usage Group limits; those stay on their own pages.</li>
         </ul>
         <h3>Claude, Cursor and other AI clients</h3>
         <p>

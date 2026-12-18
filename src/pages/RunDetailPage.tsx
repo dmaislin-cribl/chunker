@@ -27,7 +27,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { inTableOrder, leafChunks } from '../../shared/chunking';
 import { partLabel } from '../../shared/resume';
-import ChunkMascot, { poseOf } from '../components/ChunkMascot';
+import ChunkMascot, { poseOf, PageCrumbs } from '../components/ChunkMascot';
 import { ChunkAsleep, ChunkStopwatch } from '../components/ChunkCountdown';
 import RetryStoppedModal from '../components/RetryStoppedModal';
 import { nextStartAt, pickUpPoint, stopPickUp, stoppedChunks, waitingChunks } from '../../shared/pickUp';
@@ -52,7 +52,7 @@ import ExportResultsModal from '../components/ExportResultsModal';
 import { runExportCandidates, type ExportCandidate } from '../../shared/resultsExport';
 import ValidationTab from '../components/ValidationTab';
 import { ChunkStatusPill, EnginePill, RunStatusPill, StepPill } from '../components/common';
-import { deleteRun, forceStop, moveRun, runJobIds, runSaveError, sendCommand, streamLeftoverText } from '../lib/actions';
+import { deleteRun, driveAgain, forceStop, moveRun, runJobIds, runSaveError, sendCommand, streamLeftoverText } from '../lib/actions';
 import type { SaveError } from '../../shared/driver';
 import { TERMINAL as TERMINAL_RUN } from '../../shared/engine/chunks';
 import { browserEngine } from '../lib/browserEngine';
@@ -253,7 +253,7 @@ export default function RunDetailPage() {
   if (!run) {
     return (
       <>
-        <PageHeader breadcrumbs={<Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb>Not found</Breadcrumb></Breadcrumbs>} />
+        <PageHeader breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb>Not found</Breadcrumb></Breadcrumbs></PageCrumbs>} />
         <div className="content"><div className="span-12"><Alert appearance="danger" title="Run not found" action={{ label: 'Back to Runs', onClick: () => navigate('/', { replace: true }) }}>{error ?? 'This run was deleted or never existed.'}</Alert></div></div>
       </>
     );
@@ -304,7 +304,7 @@ export default function RunDetailPage() {
   const failures = failed ? failureGroups(run) : [];
   /** The Stream card goes above the tabs while you have to commit and deploy, below them otherwise. */
   const streamNeedsYou = !!run.streamSetup?.some((x) => (x.state === 'pending' && x.awaiting) || x.cleanupUncommitted || x.state === 'failed');
-  const stale = active && Date.now() - (run.heartbeat?.at ?? run.updatedAt) > STALE_MS;
+  const stale = active && !saveErr?.halted && Date.now() - (run.heartbeat?.at ?? run.updatedAt) > STALE_MS;
   /** Delete is the way out when the run looks active but its engine can't save it, or hasn't for 10 minutes. */
   const deleteAnyway = active && (!!saveErr?.halted || (!!saveErr && stuckStop) || Date.now() - (run.heartbeat?.at ?? run.updatedAt) > 10 * 60_000);
   const canSend = !!run.cache && (run.status === 'waiting_to_send' || (run.status === 'completed_with_errors' && run.cache.send === 'failed')) && !run.cache.sendRequested;
@@ -483,7 +483,7 @@ export default function RunDetailPage() {
   return (
     <>
       <PageHeader
-        breadcrumbs={<Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb>{run.config.name}</Breadcrumb></Breadcrumbs>}
+        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb>{run.config.name}</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
           <div className="row">
             <HelpTip placement="bottom" label="this run" text="Stop cancels running searches. Retry unfinished runs failed or stopped chunks again and keeps finished ones. Run again copies the settings to a new run. The run keeps going on Cribl when you close the app." />
@@ -644,8 +644,9 @@ export default function RunDetailPage() {
         )}
         {saveErr && active && (
           <div className="span-12">
-            <Alert appearance="danger" title={saveErr.halted ? 'The engine stopped driving this run: it can\'t save it' : 'The engine is having trouble saving this run'}>
-              {`Since ${fmtAgo(saveErr.first)}, saving this run to the app store has failed${saveErr.count > 1 ? ` ${saveErr.count} times` : ''}: ${saveErr.message}. ${saveErr.halted ? 'So nothing more is searched or sent for it. Delete the run (More > Delete run) to remove it; what is shown here is its last saved state.' : saveErr.slimmed ? 'It was saved with a shortened log instead.' : 'Each alert is sent at most once even so. If it keeps failing, the engine stops driving the run, and Delete run removes it.'}`}
+            <Alert appearance="danger" title={saveErr.halted ? 'The engine stopped driving this run: it can\'t save it' : 'The engine is having trouble saving this run'}
+              action={saveErr.halted ? { label: 'Drive it again', onClick: () => void driveAgain(run).then(() => { setSaveErr(undefined); Toast.success('Saved. The engine picks the run up within a minute; a Stop you asked for applies then.'); }, (e) => Toast.error(`Still can't save it: ${e instanceof Error ? e.message : String(e)}`)) } : undefined}>
+              {`Since ${fmtAgo(saveErr.first)}, saving this run to the app store has failed${saveErr.count > 1 ? ` ${saveErr.count} times` : ''}: ${saveErr.message}. ${saveErr.halted ? 'So nothing more is searched or sent for it; what is shown here is its last saved state. Drive it again saves it and hands it back to the engine (runs too big for one app-store value are compressed since 1.3.82; nothing started while it couldn\'t be saved), or Delete the run (More > Delete run) to remove it.' : saveErr.slimmed ? 'It was saved with a shortened log instead.' : 'Each alert is sent at most once even so. If it keeps failing, the engine stops driving the run, and Delete run removes it.'}`}
             </Alert>
           </div>
         )}
@@ -848,6 +849,23 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
   const [showChunks, setShowChunks] = useState(() => !(allDone || live));
   const folded = foldable && !showChunks && !segment && !text.trim() && filter === 'all';
   const openWith = (f: ChunkFilter) => { setFilter(f); setShowChunks(true); };
+  // 1.3.82: stop one running chunk or skip waiting ones; the rest of the run carries on.
+  const canSkip = run.status === 'running' || run.status === 'paused';
+  const open = (r: ChunkRow) => r.status === 'pending' || r.status === 'running' || r.status === 'launching';
+  const shownOpen = rows.filter(open);
+  const skip = (ids: string[], what: string) => confirmWarning({
+    title: what,
+    content: `${ids.length === 1 ? `Chunk ${ids[0]}` : `${fmtNum(ids.length)} chunks`}: a waiting chunk is skipped (never searched), and a running one has its search canceled part-way. The rest of the run carries on. Validation shows them as not completed, and Retry unfinished runs them later.`,
+    confirmButtonText: ids.length === 1 ? 'Stop or skip it' : `Stop or skip ${fmtNum(ids.length)}`,
+    onConfirm: async () => {
+      try {
+        await sendCommand(run, 'skipChunks', { chunkIds: ids });
+        Toast.success(`${ids.length === 1 ? 'Chunk' : `${fmtNum(ids.length)} chunks`} will be stopped or skipped on the engine's next step.`);
+      } catch (e) {
+        Toast.error(e instanceof Error ? e.message : String(e));
+      }
+    },
+  });
   const foldNextAt = all.find((r) => r.nextAt)?.nextAt;
   const foldLine = allDone
     ? `${fmtNum(counts.done)} of ${fmtNum(all.length)} ${all.length === 1 ? 'chunk' : 'chunks'} done${counts.retried ? `, ${fmtNum(counts.retried)} retried` : ''}`
@@ -922,7 +940,16 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
         </div>
       ) : (
       <div className="span-12 stack-sm">
-        {foldable && <div className="row-end"><Button size="sm" variant="tertiary" onClick={() => { setShowChunks(false); setFilter('all'); setText(''); onClearSegment(); }}>Hide chunks</Button></div>}
+        {foldable && (
+          <div className="row-end">
+            {canSkip && shownOpen.length > 0 && (
+              <Button size="sm" variant="tertiary" onClick={() => skip(shownOpen.map((r) => r.id), `Stop or skip the ${fmtNum(shownOpen.length)} unfinished ${shownOpen.length === 1 ? 'chunk' : 'chunks'} shown?`)}>
+                {`Stop or skip shown (${fmtNum(shownOpen.length)})`}
+              </Button>
+            )}
+            <Button size="sm" variant="tertiary" onClick={() => { setShowChunks(false); setFilter('all'); setText(''); onClearSegment(); }}>Hide chunks</Button>
+          </div>
+        )}
         <FilterToolbar
           selectedKeys={new Set()}
           filterInputProps={{ label: 'Filter chunks', placeholder: 'Filter chunks', value: text, onChange: setText }}
@@ -937,6 +964,9 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
         />
         <div className="table-scroll rows-window" tabIndex={0} aria-label="Chunks, scrollable">
           <Table aria-label="Chunks" columns={run.config.delivery === 'collect' ? collectColumns : chunkColumns} items={rows} density="compact"
+            renderActionColumn={canSkip ? (r) => (open(r)
+              ? <Button size="sm" variant="tertiary" aria-label={`${r.status === 'pending' ? 'Skip' : 'Stop'} chunk ${r.id}`} onClick={() => skip([r.id], `${r.status === 'pending' ? 'Skip' : 'Stop'} chunk ${r.id}?`)}>{r.status === 'pending' ? 'Skip' : 'Stop'}</Button>
+              : <span />) : undefined}
             visibleColumns={['id', 'window', 'status', 'attempts', 'events', 'sent', ...(run.config.verifyCounts ? ['source' as const] : []), 'duration', 'jobId', 'detail']} />
         </div>
         {!rows.length && <Text color="subtle">No chunks match these filters.</Text>}

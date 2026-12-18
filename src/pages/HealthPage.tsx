@@ -1,4 +1,5 @@
 import { Alert, Breadcrumb, Breadcrumbs, Button, Card, Drawer, EmptyState, IconButton, Link, PageHeader, Pill, Spinner, Table, Text, defineColumns } from '@capra/core';
+import { PageCrumbs } from '../components/ChunkMascot';
 import { Reload } from '@capra/icons';
 import { useCallback, useEffect, useState } from 'react';
 import { explainApiError, HEALTH_KEY, type ApiError, type EndpointClass, type EndpointStats, type EngineHealth } from '../../shared/health';
@@ -86,7 +87,7 @@ export default function HealthPage() {
   return (
     <>
       <PageHeader
-        breadcrumbs={<Breadcrumbs><Breadcrumb>Health</Breadcrumb></Breadcrumbs>}
+        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Health</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
           <div className="row-tight">
             <HelpTip placement="bottom" label="Health" text="What the server-side engine did on its last minute with work to do: Cribl API calls by area, errors and throttling, and runs waiting on something outside the app. Idle minutes are not recorded, to keep them to one API call." />

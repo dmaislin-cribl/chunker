@@ -1,4 +1,5 @@
 import { Alert, Breadcrumb, Breadcrumbs, Button, EmptyState, IconButton, Link, PageHeader, Pill, Table, Text, defineColumns, Spinner } from '@capra/core';
+import { PageCrumbs } from '../components/ChunkMascot';
 import { Lakehouse, PartitionOutlined, Reload, Trash } from '@capra/icons';
 import { partitionAdvice, partitionLabel } from '../../shared/partitions';
 import { datasetKind, kindCounts } from '../../shared/datasetKinds';
@@ -83,7 +84,7 @@ export default function ExplorePage() {
   return (
     <>
       <PageHeader
-        breadcrumbs={<Breadcrumbs><Breadcrumb>Datasets</Breadcrumb></Breadcrumbs>}
+        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Datasets</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={<div className="row-tight"><HelpTip placement="bottom" label="Datasets" text="Every Search dataset and Dataset view you can read. Open one to see its fields, summarize or search it, or set up Dataset Intelligence. Lake and S3 datasets can be migrated to Lakehouse. Sources partitioned by day can be re-partitioned by hour into a Lake dataset." /><Button size="sm" variant="secondary" leadingIcon={Lakehouse} onClick={() => setEngineOpen(true)}>New engine</Button><IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void refresh()} /></div>}
       />
       <CreateEngineModal isOpen={engineOpen} onClose={() => setEngineOpen(false)} />

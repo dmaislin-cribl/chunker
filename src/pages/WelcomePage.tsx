@@ -3,7 +3,7 @@ import { Copilot, EyeOutlined, Lightbulb, Plus } from '@capra/icons';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import FlowDemo from '../components/flow/FlowDemo';
-import ChunkMascot from '../components/ChunkMascot';
+import ChunkMascot, { PageCrumbs } from '../components/ChunkMascot';
 import { lazy, Suspense } from 'react';
 
 const ChunkGameModal = lazy(() => import('../components/game/ChunkGameModal'));
@@ -115,7 +115,7 @@ export default function WelcomePage({ onAsk }: { onAsk: () => void }) {
   return (
     <>
       <PageHeader
-        breadcrumbs={<Breadcrumbs><Breadcrumb>Welcome</Breadcrumb></Breadcrumbs>}
+        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Welcome</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={atStart === undefined ? undefined : atStart
           ? <Button variant="secondary" onClick={() => void hide()}>Don&apos;t show again</Button>
           : <Button variant="secondary" onClick={() => void show()}>Show at startup</Button>}
@@ -128,7 +128,7 @@ export default function WelcomePage({ onAsk }: { onAsk: () => void }) {
             <Text FORCE__className="welcome-lead">{WELCOME_LEAD}</Text>
             <div className="row">
               <ButtonLink href="/runs/new" variant="primary" leadingIcon={Plus}>Start a run</ButtonLink>
-              <Button variant="secondary" leadingIcon={Copilot} onClick={onAsk}>Ask Billy how</Button>
+              <Button variant="secondary" leadingIcon={Copilot} onClick={onAsk}>Ask Chunker how</Button>
               <Button variant="tertiary" leadingIcon={Lightbulb} onClick={openTour}>Take the one-minute tour</Button>
               {!previewOn() && <Button variant="tertiary" leadingIcon={EyeOutlined} onClick={askStartPreview}>Try it in preview mode</Button>}
             </div>

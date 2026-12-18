@@ -1,5 +1,5 @@
 import { useWidth } from '../lib/useWidth';
-import { ChunkEmpty } from '../components/ChunkMascot';
+import { ChunkEmpty, PageCrumbs } from '../components/ChunkMascot';
 import {
   Alert,
   BooleanPillter,
@@ -58,6 +58,7 @@ type Row = {
   progress: number;
   events: string;
   created: string;
+  updatedAt: number;
   done: number;
   total: number;
   failed: number;
@@ -127,6 +128,10 @@ function runColumnsFor(width?: number): Array<'name' | 'status' | 'progress' | '
   return all.filter((c) => !drop.has(c));
 }
 
+/** No save for this long while it should be running: the engine can't drive it (1.3.82). */
+const ENGINE_GONE_MS = 10 * 60_000;
+const engineGone = (r: Pick<RunSummary, 'status' | 'updatedAt'>) => (r.status === 'running' || r.status === 'waiting_to_send') && Date.now() - r.updatedAt > ENGINE_GONE_MS;
+
 export default function RunsPage() {
   const navigate = useNavigate();
   const { data, error, loading, refresh } = useRuns();
@@ -176,6 +181,7 @@ export default function RunsPage() {
         progress: s.total ? s.done / s.total : 0,
         events: s.events === undefined ? EMPTY_CELL_PLACEHOLDER : fmtNum(s.events),
         created: fmtAgo(s.updatedAt),
+        updatedAt: s.updatedAt,
         done: s.done,
         total: s.total,
         failed: s.failed,
@@ -239,7 +245,9 @@ export default function RunsPage() {
     const ids = selected === 'all' ? new Set(rows.map((r) => r.id)) : new Set([...selected].map(String));
     return all.filter((r) => ids.has(r.id));
   };
-  const isActive = (r: Pick<RunSummary, 'status'>) => r.status === 'running' || r.status === 'waiting_to_send';
+  // 1.3.82: a run that says it is running but whose engine hasn't saved it for 10 minutes (it can't
+  // save it, or the engine is gone) can be deleted from here too, as on its page.
+  const isActive = (r: Pick<RunSummary, 'status' | 'updatedAt'>) => (r.status === 'running' || r.status === 'waiting_to_send') && !engineGone(r);
 
   const start = (id: TemplateId) => navigate('/runs/new', { state: { template: id } });
   const migrate = () => navigate('/runs/new', { state: { migrate: true } });
@@ -247,7 +255,7 @@ export default function RunsPage() {
   return (
     <>
       <PageHeader
-        breadcrumbs={<Breadcrumbs><Breadcrumb>Runs</Breadcrumb></Breadcrumbs>}
+        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Runs</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={<div className="row-tight"><HelpTip placement="bottom" label="Runs" text="Every run the app has started. A run splits one query over a long time range into chunks and runs them on Cribl. Open one to follow it, or start a new one." /><ButtonLink href="/runs/new" variant="primary" leadingIcon={Plus}>New run</ButtonLink></div>}
       />
       {retrying && (
@@ -430,8 +438,8 @@ function DeleteRunsModal({ runs, onClose, onDone }: { runs: RunSummary[]; onClos
       try {
         const full = await store.getRun(r.id);
         // Re-check: a run may have been retried since the list was loaded.
-        if (full && (full.status === 'running' || full.status === 'waiting_to_send')) {
-          failures.push(`"${r.name}" is running again`);
+        if (full && (full.status === 'running' || full.status === 'waiting_to_send') && Date.now() - Math.max(full.updatedAt, full.heartbeat?.at ?? 0) <= ENGINE_GONE_MS) {
+          failures.push(`"${r.name}" is still running (stop it first)`);
           continue;
         }
         // 1.3.76: never delete a run whose Stream cleanup isn't done (it would leave its Route in Stream).

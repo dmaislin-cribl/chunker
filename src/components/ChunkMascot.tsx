@@ -250,8 +250,18 @@ export function ChunkEmpty({ title, description, children, pose = 'hello' }: { t
 export function BillyTitle({ busy }: { busy: boolean }) {
   return (
     <span className="chunk-inline">
-      <ChunkMascot pose={busy ? 'running' : 'hello'} size={28} still={!busy} label={busy ? 'Billy is working' : undefined} />
-      <span>Ask Billy</span>
+      <ChunkMascot pose={busy ? 'running' : 'hello'} size={28} still={!busy} label={busy ? 'Chunker is working' : undefined} />
+      <span>Ask Chunker</span>
+    </span>
+  );
+}
+
+/** Every page's title (1.3.82): the happy, waving Chunk beside the breadcrumbs, still and decorative. */
+export function PageCrumbs({ children }: { children: ReactNode }) {
+  return (
+    <span className="page-crumbs">
+      <ChunkMascot pose="hello" size={30} still />
+      {children}
     </span>
   );
 }

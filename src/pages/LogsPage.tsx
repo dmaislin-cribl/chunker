@@ -16,6 +16,7 @@ import {
   ToggleButtonGroup,
   defineColumns,
 } from '@capra/core';
+import { PageCrumbs } from '../components/ChunkMascot';
 import JobsLogsTabs from '../components/JobsLogsTabs';
 import { Reload } from '@capra/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -161,7 +162,7 @@ export default function LogsPage() {
   return (
     <>
       <PageHeader
-        breadcrumbs={<Breadcrumbs><Breadcrumb>Jobs and logs</Breadcrumb><Breadcrumb>Logs</Breadcrumb></Breadcrumbs>}
+        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Jobs and logs</Breadcrumb><Breadcrumb>Logs</Breadcrumb></Breadcrumbs></PageCrumbs>}
         navigation={<JobsLogsTabs active="logs" />}
         actions={
           <div className="row-tight">

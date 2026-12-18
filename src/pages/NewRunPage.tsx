@@ -1,4 +1,5 @@
 import ComputeStatusLine from '../components/ComputeStatusLine';
+import { PageCrumbs } from '../components/ChunkMascot';
 import {
   Alert,
   Breadcrumb,
@@ -1149,7 +1150,7 @@ export default function NewRunPage() {
       else setTee(rec.tee);
       changed.push('tee');
     }
-    if (changed.length) Toast.success(`Applied Billy's ${changed.join(', ')}. Check them, then use Test query.`);
+    if (changed.length) Toast.success(`Applied Chunker's ${changed.join(', ')}. Check them, then use Test query.`);
   }
 
   /** You chose a size yourself, so stop replacing it. */
@@ -1501,7 +1502,7 @@ export default function NewRunPage() {
               <Button leadingIcon={Search} onClick={runTest} disabled={!query.trim() || (testOn === 'first' && !plan.length) || (testOn === 'range' && (earliest === undefined || latest === undefined || latest <= earliest))} pending={test?.state === 'running'}>
                 Test query
               </Button>
-              <Button variant="secondary" leadingIcon={Copilot} onClick={() => setBillyOpen(true)}>Ask Billy</Button>
+              <Button variant="secondary" leadingIcon={Copilot} onClick={() => setBillyOpen(true)}>Ask Chunker</Button>
               <Button variant="secondary" leadingIcon={TableIcon} onClick={() => setFieldsOpen(true)} disabled={!queryDataset || (!!builtBy && !fieldsSample)}>
                 {builtBy ? (projected ? `Fields: ${projected.length} kept` : 'Fields') : queryDataset ? (projected ? `Fields: ${projected.length} kept` : queryDatasets.length > 1 ? `Fields in ${queryDatasets.length} datasets` : `Fields in ${queryDataset}`) : 'Fields'}
               </Button>
@@ -2372,7 +2373,7 @@ export default function NewRunPage() {
   return (
     <PendingEntries.Provider value={reportPending}>
       <div className="newrun-pin" ref={pinRef} style={{ top: bannerH }}>
-      <PageHeader breadcrumbs={<Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb>New run</Breadcrumb></Breadcrumbs>} actions={
+      <PageHeader breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb>New run</Breadcrumb></Breadcrumbs></PageCrumbs>} actions={
         <div className="row-tight">
           {modeSwitch('Mode')}
           <HelpTip placement="bottom" label="Easy and Expert" text="Easy (the default) picks the chunks for you from your data, shows why, and hides the chunk, retry and limit settings. Expert shows every setting: Safer, Balanced or Faster, sizing by time or by events per search, parallel searches, when to start, retries, timeouts and limits. This switch applies to this New run only; the default for every New run is set in Settings (Easy unless you change it there)." />

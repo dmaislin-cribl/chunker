@@ -64,12 +64,12 @@ export function friendlyError(e: unknown): string {
     if (e.status === 401 || e.status === 403) {
       return /consent|disabled|not enabled|terms/i.test(e.message)
         ? 'Cribl AI is turned off or its terms have not been accepted for this organization. An admin can turn it on in Settings > Global > AI Settings.'
-        : `Billy refused the request (${e.status}). Cribl AI may be off for this organization, or your role may not allow it. ${e.message}`;
+        : `Chunker refused the request (${e.status}). Cribl AI may be off for this organization, or your role may not allow it. ${e.message}`;
     }
-    if (e.status === 404) return 'Billy is not available on this Cribl version.';
+    if (e.status === 404) return 'Chunker is not available on this Cribl version.';
     return e.message;
   }
-  if (e instanceof DOMException && e.name === 'AbortError') return 'Billy took too long to answer. Try again, or ask a shorter question.';
+  if (e instanceof DOMException && e.name === 'AbortError') return 'Chunker took too long to answer. Try again, or ask a shorter question.';
   return e instanceof Error ? e.message : String(e);
 }
 
@@ -171,7 +171,7 @@ export default function BillyDrawer({ isOpen, onClose, context, delivery, onAppl
         if (signal.aborted || (e instanceof ApiError && (e.status === 401 || e.status === 403))) throw e;
       }
     }
-    if (tried.length > 1) throw new Error(`No Billy agent answered. ${tried.join(' · ')}`);
+    if (tried.length > 1) throw new Error(`No Chunker agent answered. ${tried.join(' · ')}`);
     throw last;
   }
 
@@ -198,7 +198,7 @@ export default function BillyDrawer({ isOpen, onClose, context, delivery, onAppl
           ...history,
           {
             role: 'assistant',
-            text: kql ? `Here is a query for that.${tips.length ? ` The app has ${tips.length} ${tips.length === 1 ? 'tip' : 'tips'} for it once applied.` : ''}` : 'Billy did not return a query. Try describing the events you want in other words.',
+            text: kql ? `Here is a query for that.${tips.length ? ` The app has ${tips.length} ${tips.length === 1 ? 'tip' : 'tips'} for it once applied.` : ''}` : 'Chunker did not return a query. Try describing the events you want in other words.',
             raw: kql ? `Query: ${kql}` : 'No query.',
             kql: kql || undefined,
           },
@@ -219,7 +219,7 @@ export default function BillyDrawer({ isOpen, onClose, context, delivery, onAppl
   function startWith(text: string) {
     setPrompt(text);
     setTimeout(() => {
-      const el = document.querySelector<HTMLElement>('[aria-label="Message to Billy"]');
+      const el = document.querySelector<HTMLElement>('[aria-label="Message to Chunker"]');
       el?.focus();
       const sel = window.getSelection();
       if (el && sel && el.isContentEditable) {
@@ -239,11 +239,11 @@ export default function BillyDrawer({ isOpen, onClose, context, delivery, onAppl
     <Drawer isOpen={isOpen} onClose={onClose} width={560} mode="overlay" title={<BillyTitle busy={!!busy} />}>
       <div className="billy-pane">
         <Conversation
-          aria-label="Conversation with Billy"
+          aria-label="Conversation with Chunker"
           footer={
             <div className="stack-sm">
               <AgentPrompt
-                aria-label="Message to Billy"
+                aria-label="Message to Chunker"
                 autoFocus
                 layout="multiline"
                 placeholder="Describe what you want to do with the data, or type / for commands"
@@ -254,7 +254,7 @@ export default function BillyDrawer({ isOpen, onClose, context, delivery, onAppl
                 onSubmit={(v) => void send(v)}
               />
               <div className="row-between">
-                <Text variant="body-sm-normal" color="subtle">Billy can be wrong. Check its query with Test query.</Text>
+                <Text variant="body-sm-normal" color="subtle">Chunker can be wrong. Check its query with Test query.</Text>
                 {turns.length > 0 && <Button size="sm" variant="tertiary" onClick={reset}>New conversation</Button>}
               </div>
             </div>
@@ -263,8 +263,8 @@ export default function BillyDrawer({ isOpen, onClose, context, delivery, onAppl
           {turns.length === 0 && (
             <div className="stack-md">
               <Text as="p">
-                Tell Billy what you want to do, for example &quot;replay last month of firewall denies to our SIEM&quot; or &quot;copy this dataset into
-                Lakehouse&quot;. Billy sees the query, datasets, time range, delivery, the size estimate and the app&apos;s query tips, and can
+                Tell Chunker what you want to do, for example &quot;replay last month of firewall denies to our SIEM&quot; or &quot;copy this dataset into
+                Lakehouse&quot;. Chunker sees the query, datasets, time range, delivery, the size estimate and the app&apos;s query tips, and can
                 recommend settings you apply with one click.
               </Text>
               {STARTERS.map((s) => (
@@ -278,7 +278,7 @@ export default function BillyDrawer({ isOpen, onClose, context, delivery, onAppl
             t.role === 'user' ? (
               <Bubble key={i} side="end">{t.text}</Bubble>
             ) : t.error ? (
-              <Alert key={i} appearance="warning" layout="inline" title="Billy couldn't answer">{t.text}</Alert>
+              <Alert key={i} appearance="warning" layout="inline" title="Chunker couldn't answer">{t.text}</Alert>
             ) : (
               <div key={i} className="stack-sm">
                 <ReplyText text={t.text} />
@@ -298,7 +298,7 @@ export default function BillyDrawer({ isOpen, onClose, context, delivery, onAppl
               </div>
             ),
           )}
-          {busy && <Text color="subtle">Billy is thinking. This usually takes 5 to 30 seconds.</Text>}
+          {busy && <Text color="subtle">Chunker is thinking. This usually takes 5 to 30 seconds.</Text>}
         </Conversation>
       </div>
     </Drawer>
