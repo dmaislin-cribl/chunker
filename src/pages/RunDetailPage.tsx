@@ -41,7 +41,7 @@ import { canDrive, NEWER_RUN_TEXT } from '../../shared/migrate';
 import StreamRoutingCard from '../components/StreamRoutingCard';
 import RestoreCard from '../components/RestoreCard';
 import RunProgressDialog from '../components/RunProgressDialog';
-import { routedTargets as routedTargetsOf } from '../../shared/streamRouting';
+import { routedTargets as routedTargetsOf, streamLeftovers } from '../../shared/streamRouting';
 import { runAgainState } from '../lib/templates';
 import { JobLink } from '../components/JobViewer';
 import RunResultsTab from '../components/RunResultsTab';
@@ -49,7 +49,7 @@ import ExportResultsModal from '../components/ExportResultsModal';
 import { runExportCandidates, type ExportCandidate } from '../../shared/resultsExport';
 import ValidationTab from '../components/ValidationTab';
 import { ChunkStatusPill, EnginePill, RunStatusPill, StepPill } from '../components/common';
-import { deleteRun, forceStop, moveRun, runJobIds, runSaveError, sendCommand } from '../lib/actions';
+import { deleteRun, forceStop, moveRun, runJobIds, runSaveError, sendCommand, streamLeftoverText } from '../lib/actions';
 import type { SaveError } from '../../shared/driver';
 import { TERMINAL as TERMINAL_RUN } from '../../shared/engine/chunks';
 import { browserEngine } from '../lib/browserEngine';
@@ -436,12 +436,21 @@ export default function RunDetailPage() {
       onConfirm: () => command('deleteCache', 'Delete cache', 'Cache dataset deleted.'),
     });
 
+  const streamLeft = streamLeftovers(run);
   const confirmDeleteRun = () =>
     confirmDanger({
       title: 'Delete this run?',
-      content: `"${run.config.name}" is removed from the app. Nothing in Cribl Search, Lake or your destinations is deleted.${cacheLeft ? ' Its cache dataset is kept; delete it from Cache datasets.' : ''}${deleteAnyway ? ' It still looks active, but its engine hasn\'t been able to save it, so deleting it is what stops it: no engine drives it afterwards and it sends no more alerts. Searches it already started finish in Cribl Search; Stop them there if needed.' : ''}`,
+      content: `"${run.config.name}" is removed from the app. Nothing in Cribl Search, Lake or your destinations is deleted.${streamLeft.length ? ` ${streamLeftoverText(streamLeft)} ${deleteAnyway ? 'Deleting it leaves that in Stream: remove it afterwards on Cleanup, Stream.' : 'Delete waits until that is done, so nothing the run added stays in Stream.'}` : ''}${cacheLeft ? ' Its cache dataset is kept; delete it from Cache datasets.' : ''}${deleteAnyway ? ' It still looks active, but its engine hasn\'t been able to save it, so deleting it is what stops it: no engine drives it afterwards and it sends no more alerts. Searches it already started finish in Cribl Search; Stop them there if needed.' : ''}`,
       confirmButtonText: 'Delete run',
-      onConfirm: () => act('Delete run', () => deleteRun(run, { force: deleteAnyway })).then(() => navigate('/')),
+      onConfirm: async () => {
+        try {
+          const left = await deleteRun(run, { force: deleteAnyway });
+          if (left.length) Toast.warning(`Deleted. ${streamLeftoverText(left)} Remove it on Cleanup, Stream.`);
+          navigate('/');
+        } catch (e) {
+          Toast.error(`Delete run failed: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      },
     });
 
   // Runs execute on Cribl. Older runs still on the browser engine can be moved there; nothing moves the other way.
@@ -478,7 +487,8 @@ export default function RunDetailPage() {
             {canRetry && <Button leadingIcon={Reload} onClick={confirmRetry} pending={busy === 'Retry'}>Retry unfinished</Button>}
             {run.config.delivery === 'search' && run.chunks.some((c) => c.jobId) && <Button variant="secondary" leadingIcon={Download} onClick={openExport}>Export results</Button>}
             {!active && !paused && <Button variant={canRetry || canSend ? 'secondary' : 'primary'} leadingIcon={Copy} onClick={() => navigate('/runs/new', { state: runAgainState(run) })}>Run again</Button>}
-            <Menu trigger={<IconButton icon={Ellipsis} aria-label="More actions" variant="tertiary" />}>
+            {/* 1.3.76: Capra sized the panel to the already-shortened labels (173 px, "Downlo…(Markdown)"); a minimum width fits every label. */}
+            <Menu maxWidth={480} FORCE__className="run-more-menu" trigger={<IconButton icon={Ellipsis} aria-label="More actions" variant="tertiary" />}>
               <Menu.Item label="Download report (Markdown)" onPress={downloadReport} />
               <Menu.Item label="Show the query each chunk runs" onPress={() => setQueriesOpen(true)} />
               {run.config.delivery !== 'search' && run.chunks.some((c) => c.jobId) && <Menu.Item label="Export results from Search history" onPress={openExport} />}

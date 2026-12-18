@@ -17,6 +17,6 @@ describe('delivery guide', () => {
     for (const t of TEMPLATES) expect(DELIVERY_GUIDE[t.delivery]).toBeDefined();
     expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(TEMPLATES.length);
     // Summarize and Search a long range both use Search only: New run tracks the goal id, not the delivery.
-    expect(TEMPLATES.filter((t) => t.delivery === 'search').map((t) => t.id)).toEqual(['summarize', 'search']);
+    expect(TEMPLATES.filter((t) => t.delivery === 'search').map((t) => t.id)).toEqual(['search', 'summarize']);
   });
 });

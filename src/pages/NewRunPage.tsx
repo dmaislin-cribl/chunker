@@ -83,6 +83,9 @@ import { capacityOf } from '../../shared/stagger';
 import { capacityText, concurrencyMax, FALLBACK_MAX, overCapacityText } from '../../shared/searchCapacity';
 import { appMemberIds, useSearchCapacity } from '../lib/useSearchCapacity';
 import { effectiveResultsLimit, groupFor, type UsageGroup } from '../../shared/usageGroups';
+
+/** Events per search when sizing chunks by events (1.3.76: 50,000, Cribl's default results limit). */
+const DEFAULT_TARGET_EVENTS = 50_000;
 import BillyDrawer from '../components/BillyDrawer';
 import { CollectSourcePanel, CollectTargetPanel, DEFAULT_COLLECT } from '../components/newrun/CollectPanel';
 import { collectorId, validateCollect, validateCollectTarget } from '../../shared/collect';
@@ -112,7 +115,7 @@ import { useMode } from '../lib/mode';
 import { defaultRunBase, defaultRunName } from '../../shared/runName';
 import SplunkPanel, { draftFromConfig, draftQuery, draftSpl, draftToConfig, type SplunkDraft } from '../components/SplunkPanel';
 import { SPLUNK_ONESHOT_LIMIT, jobTool, oneshotQuery, splunkSizeQuery, testPaged } from '../../shared/splunk';
-import { ALL_TIME_LIMIT, TEST_OVER_ITEMS, TEST_SHOWN, allTimeAllowed, allTimeQuery, effectiveTestOver, eventSpan, rangeForSpan, testOverItems, testWindow, type TestOver } from '../../shared/testWindow';
+import { TEST_MAX_EVENTS, TEST_OVER_ITEMS, TEST_SHOWN, testEventsOf, allTimeAllowed, allTimeQuery, effectiveTestOver, eventSpan, rangeForSpan, testOverItems, testWindow, type TestOver } from '../../shared/testWindow';
 import GoalTiles from '../components/GoalTiles';
 import VendorPanel, { vendorDraftFrom, vendorDraftParts, type VendorDraft } from '../components/VendorPanel';
 import { CUSTOM_ID, resolve as resolveVendor, vendorById } from '../../shared/vendors';
@@ -147,7 +150,7 @@ export type { NewRunState } from '../lib/templates';
 
 interface TestResult {
   state: 'running' | 'done' | 'error';
-  /** An all-time test (1.3.61): up to ALL_TIME_LIMIT events, unsorted. */
+  /** An all-time test (1.3.61): up to testN events, unsorted. */
   all?: boolean;
   message?: string;
   rows?: Record<string, unknown>[];
@@ -278,7 +281,7 @@ export default function NewRunPage() {
   const [tagTemplates, setTagTemplates] = useState<string[]>(from?.tags?.templates ?? ['ss_{YYmmddHH}']);
   const [maxResults, setMaxResults] = useState<number | undefined>(from?.maxResults);
   const [sizeBy, setSizeBy] = useState<'time' | 'events'>(from?.targetEvents ? 'events' : 'time');
-  const [targetEvents, setTargetEvents] = useState(from?.targetEvents ?? 100_000);
+  const [targetEvents, setTargetEvents] = useState(from?.targetEvents ?? DEFAULT_TARGET_EVENTS);
   const [adaptive, setAdaptive] = useState(from ? !!from.adaptive : true);
   // Coordinator safeguards (shared/flow.ts): on for new runs; Run again keeps the earlier run's choice.
   const [stallMin, setStallMin] = useState(from ? from.stallMinutes ?? 0 : DEFAULT_STALL_MINUTES);
@@ -467,6 +470,11 @@ export default function NewRunPage() {
     const n = maxResults ?? usageLimit;
     if (n) setRowLimit(n);
   }, [usageLimit, maxResults, rowLimitTouched]);
+  // Events per search goes up to the Usage Group's results limit (1.3.76), the most one search keeps.
+  const eventsMax = usageLimit;
+  useEffect(() => {
+    if (eventsMax && targetEvents > eventsMax) setTargetEvents(eventsMax);
+  }, [eventsMax, targetEvents]);
 
   // Re-express the times when the zone changes so the instants stay the same.
   const changeTz = (next: TimeZoneMode) => {
@@ -521,6 +529,9 @@ export default function NewRunPage() {
   const simpleQuery = !!builtBy && !!sourceQuery && queryView === 'simple';
   // Test query's window (Step 1): the first chunk's by default, or a recent span, or one you type.
   const [testOver, setTestOver] = useState<TestOver>('all');
+  /** Events Test query reads (1.3.76), 1,000 by default. */
+  const [testEventsIn, setTestEvents] = useState<number | undefined>(undefined);
+  const testN = testEventsOf(testEventsIn);
   const [testShowAll, setTestShowAll] = useState(false);
   // Stream Replay names itself after what the Collector reads (its dataset, bucket or Collector id).
   const replayFrom = delivery === 'collect' ? (collect.source.kind === 'lake' ? collect.source.dataset : collect.source.kind === 's3' ? collect.source.bucket : collect.source.id) : undefined;
@@ -815,9 +826,9 @@ export default function NewRunPage() {
       }
       // All time: the first 1,000 events Cribl finds, unsorted, so it stops early instead of sorting everything.
       const all = testOn === 'all';
-      const q = all ? allTimeQuery(query, trimTrailingPipe) : previewQuery(query, 'first', 20);
+      const q = all ? allTimeQuery(query, trimTrailingPipe, testN) : previewQuery(query, 'first', testN);
       const filled = hasTimeTokens(q) ? fillTimeTokens(q, first.earliest, first.latest) : undefined;
-      const window = all ? `all time, the first ${ALL_TIME_LIMIT.toLocaleString()} events Cribl finds (in no particular order)` : `${fmtTime(first.earliest, tz)} to ${fmtTime(first.latest, tz)} (${tzLabel(tz)})`;
+      const window = all ? `all time, the first ${testN.toLocaleString()} events Cribl finds (in no particular order)` : `${fmtTime(first.earliest, tz)} to ${fmtTime(first.latest, tz)} (${tzLabel(tz)})`;
       let id = '';
       // A test that failed because Cribl couldn't provision compute never read anything: run it once more.
       for (let attempt = 1; ; attempt++) {
@@ -835,7 +846,7 @@ export default function NewRunPage() {
           throw e;
         }
       }
-      const res = await api.results(id, all ? ALL_TIME_LIMIT : 20);
+      const res = await api.results(id, testN);
       setTest({ state: 'done', all, rows: res.rows, total: res.total, ms: Date.now() - t0, window, ...(filled ? { filled } : {}), ...(httpSource && stampedWithWindowEnd(res.rows, first.latest) ? { stamped: true } : {}) });
     } catch (e) {
       setTest({ state: 'error', message: e instanceof Error ? e.message : String(e) });
@@ -1490,8 +1501,12 @@ export default function NewRunPage() {
             </div>
             <div className="row">
               <SelectField label="Test over" items={testOverItems(allTimeOk)} value={testOn} onChange={(k: Key | null) => setTestOver((k ?? 'range') as TestOver)} />
+              {!splunkPaged && (
+                <NumberField label="Events to read" min={100} max={TEST_MAX_EVENTS} step={100} value={testN}
+                  helperText={`100 to ${TEST_MAX_EVENTS.toLocaleString()}.`} onChange={(n: number) => setTestEvents(Number.isFinite(n) ? n : undefined)} />
+              )}
             </div>
-            <Text variant="body-sm-normal" color="subtle">{testOn === 'all' ? `Test query runs it over all time with | limit ${ALL_TIME_LIMIT.toLocaleString()} and no sort, so Cribl stops at the first ${ALL_TIME_LIMIT.toLocaleString()} events it finds, and says when they start and end: use that to set the time range. Nothing is sent or copied.` : `Test query runs it with | limit 20 over ${testLabel}${builtBy ? `, asking ${builtBy} for that window` : ", with {{earliest}} and {{latest}} filled from it"}. Nothing is sent or copied. ${testOver === 'range' ? (view === 'wizard' ? 'That is the Time range above, which the run covers too.' : 'The time range is set below.') : 'The run itself covers the Time range above.'}${builtBy && !splunkPaged ? ' Fields samples the same window.' : ''}`}</Text>
+            <Text variant="body-sm-normal" color="subtle">{testOn === 'all' ? `Test query runs it over all time with | limit ${testN.toLocaleString()} and no sort, so Cribl stops at the first ${testN.toLocaleString()} events it finds, and says when they start and end: use that to set the time range. Nothing is sent or copied.` : `Test query runs it with | limit ${testN.toLocaleString()} over ${testLabel}${builtBy ? `, asking ${builtBy} for that window` : ", with {{earliest}} and {{latest}} filled from it"}. Nothing is sent or copied. ${testOver === 'range' ? (view === 'wizard' ? 'That is the Time range above, which the run covers too.' : 'The time range is set below.') : 'The run itself covers the Time range above.'}${builtBy && !splunkPaged ? ' Fields samples the same window.' : ''}`}</Text>
             {!allTimeOk && testOver === 'all' && <Text variant="body-sm-normal" color="subtle">{`All time isn't offered here: ${builtBy ? `${builtBy} would be asked for everything it holds` : httpSource ? 'a Generic HTTP API dataset would be asked for everything it holds' : '{{earliest}} and {{latest}} would be filled with 1970'}, so the test uses the run's time range.`}</Text>}
             <FieldsDrawer datasetIds={queryDatasets} v2Datasets={queryDatasets.filter((id) => searchDatasets?.find((d) => d.id === id)?.searchVersion === 'v2')} query={query} isOpen={fieldsOpen} onClose={() => setFieldsOpen(false)} onCountBy={countBy} {...(fieldsSample ? { sample: fieldsSample } : {})}
               onProject={(q) => setQuery(q)} />
@@ -1510,7 +1525,7 @@ export default function NewRunPage() {
             {test?.state === 'done' && (
               <div className="stack-sm">
                 <Text variant="body-sm-semibold">
-                  {test.rows?.length ? (test.all ? `${test.rows.length.toLocaleString()} events${test.rows.length >= ALL_TIME_LIMIT ? ` (the first ${ALL_TIME_LIMIT.toLocaleString()} found; there may be more)` : ' (all there are)'}` : `${test.rows.length} sample events`) : test.all ? 'No events match, over all time' : builtBy ? `${builtBy} found no events in the test window` : 'No events matched in the test window'} · {fmtDuration(test.ms)}
+                  {test.rows?.length ? (test.all ? `${test.rows.length.toLocaleString()} events${test.rows.length >= testN ? ` (the first ${testN.toLocaleString()} found; there may be more)` : ' (all there are)'}` : `${test.rows.length} sample events`) : test.all ? 'No events match, over all time' : builtBy ? `${builtBy} found no events in the test window` : 'No events matched in the test window'} · {fmtDuration(test.ms)}
                 </Text>
                 {test.window && <Text variant="body-sm-normal" color="subtle">Window: {test.window}</Text>}
                 {test.all && testSpan && (() => {
@@ -1518,7 +1533,7 @@ export default function NewRunPage() {
                   const same = earliest === r.earliest && latest === r.latest;
                   return (
                     <Alert layout="inline" appearance="info" title={`These events run from ${fmtTime(testSpan.earliest, tz)} to ${fmtTime(testSpan.latest, tz)} (${tzLabel(tz)})`}>
-                      {test.rows!.length >= ALL_TIME_LIMIT ? `That is where the first ${ALL_TIME_LIMIT.toLocaleString()} events Cribl found fall; the data can reach further either side. ` : 'That is all the data the query matches. '}
+                      {test.rows!.length >= testN ? `That is where the first ${testN.toLocaleString()} events Cribl found fall; the data can reach further either side. ` : 'That is all the data the query matches. '}
                       {same ? 'The time range is set to it.' : `Set the time range to ${fmtTime(r.earliest, tz).slice(0, 16)} – ${fmtTime(r.latest, tz).slice(0, 16)} (whole hours) to cover them.`}
                       {!same && <div className="row-tight"><Button size="sm" variant="secondary" onClick={() => { setStartText(toInputSeconds(r.earliest, tz)); setEndText(toInputSeconds(r.latest, tz)); setSettledNote(false); setQuickKey(undefined); }}>Use this time range</Button></div>}
                     </Alert>
@@ -1639,12 +1654,12 @@ export default function NewRunPage() {
               </RadioGroup>
               {sizeBy === 'events' && (
                 <div className="field-pair">
-                  <NumberField label="Events per search, about" min={1} value={targetEvents}
-                    onChange={(v) => setTargetEvents(Number.isFinite(v) ? Math.max(1, Math.round(v)) : 100_000)}
+                  <NumberField label="Events per search, about" min={1} {...(eventsMax ? { max: eventsMax } : {})} value={targetEvents}
+                    onChange={(v) => setTargetEvents(Number.isFinite(v) ? Math.min(eventsMax ?? Infinity, Math.max(1, Math.round(v))) : DEFAULT_TARGET_EVENTS)}
                     appearance={delivery === 'export' && exportMaxEvents > 0 && targetEvents > exportMaxEvents ? 'warning' : 'default'}
                     helperText={delivery === 'export' && exportMaxEvents > 0 && targetEvents > exportMaxEvents
                       ? `More than the ${fmtNum(exportMaxEvents)} events per export chunk set in Settings. Big export chunks are the ones Cribl Search drops (Unable to connect to host).`
-                      : 'The app picks the chunk length that holds about this many events, from the estimated event rate, so a larger number means fewer, bigger searches. Nothing is dropped.'} />
+                      : `The app picks the chunk length that holds about this many events, from the estimated event rate, so a larger number means fewer, bigger searches. Nothing is dropped.${eventsMax ? ` Up to ${fmtNum(eventsMax)}, the results limit of the app's Usage Group.` : ''}`} />
                   <Text variant="body-sm-normal">
                     {bySize
                       ? `${sizeAdjective(bySize)} chunks hold about ${fmtNum(bySize.perChunk)} events on average${bySize.busiestPerChunk > bySize.perChunk * 1.2 ? ` (up to about ${fmtNum(bySize.busiestPerChunk)} in the busiest period)` : ''}: ${fmtNum(bySize.chunks)} ${bySize.chunks === 1 ? 'search' : 'searches'}.${bySize.chunks > maxChunks ? ` That is over the ${fmtNum(maxChunks)} allowed per run; use more events per search, or split the run.` : ''}${rowLimit > 0 && sizingInput?.rowBound && bySize.busiestPerChunk > rowLimit ? ` The busiest chunks would pass the ${fmtNum(rowLimit)} results limit and be cut off.` : ''}${httpSource && sourceLimit > 0 && bySize.busiestPerChunk >= sourceLimit ? ` The busiest chunks would reach the API's ${fmtNum(sourceLimit)} per request and be cut off: use about ${fmtNum(Math.floor(sourceLimit / 2 / Math.max(1, estimate?.est?.peak ?? 1)))} events per search or fewer.` : ''}${adaptive ? ' Adaptive sizing halves chunks that turn out to hold well over this.' : ''}`
@@ -2265,6 +2280,7 @@ export default function NewRunPage() {
       {wstep === 0 && (hist ? historyPanel : collecting ? collectSourcePanel : <>{searchPanel}{eventTimeSource}</>)}
       {wstep === 1 && (
         <>
+          <div className="row-between"><Text variant="body-sm-normal" color="subtle">{easy ? 'Easy: the app picks the chunks from your data. Expert shows every chunk, pacing and limit setting.' : 'Expert: every chunk, pacing and limit setting. Easy lets the app pick the chunks from your data.'}</Text>{modeSwitch('Mode on this step')}</div>
           {hist ? historyTimePanel : <div className="panel stack-md">{rangeLine}{easy ? easyChunks : <>{timeA}{timeB}</>}</div>}
           {!easy && <div className="panel stack-md">{runIntro}{runControls}</div>}
           {!easy && limitsPanel}
@@ -2331,14 +2347,19 @@ export default function NewRunPage() {
       </div>
   );
 
+  /** Easy or Expert (page header, and again on the Processing step, 1.3.76, where it matters most). */
+  function modeSwitch(label: string) {
+    return <ToggleButtonGroup aria-label={label} size="sm" disallowEmptySelection selectedKeys={new Set([mode])}
+      onSelectionChange={(k) => setMode(([...k][0] as 'easy' | 'expert') ?? mode)}
+      items={[{ key: 'easy', text: 'Easy' }, { key: 'expert', text: 'Expert' }]} />;
+  }
+
   return (
     <PendingEntries.Provider value={reportPending}>
       <div className="newrun-pin" ref={pinRef} style={{ top: bannerH }}>
       <PageHeader breadcrumbs={<Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb>New run</Breadcrumb></Breadcrumbs>} actions={
         <div className="row-tight">
-          <ToggleButtonGroup aria-label="Mode" size="sm" disallowEmptySelection selectedKeys={new Set([mode])}
-            onSelectionChange={(k) => setMode(([...k][0] as 'easy' | 'expert') ?? mode)}
-            items={[{ key: 'easy', text: 'Easy' }, { key: 'expert', text: 'Expert' }]} />
+          {modeSwitch('Mode')}
           <HelpTip placement="bottom" label="Easy and Expert" text="Easy (the default) picks the chunks for you from your data, shows why, and hides the chunk, retry and limit settings. Expert shows every setting: Safer, Balanced or Faster, sizing by time or by events per search, parallel searches, when to start, retries, timeouts and limits. This switch applies to this New run only; the default for every New run is set in Settings (Easy unless you change it there)." />
           <ToggleButtonGroup aria-label="Layout" size="sm" disallowEmptySelection selectedKeys={new Set([view])}
             onSelectionChange={(k) => setView(([...k][0] as 'wizard' | 'form') ?? view)}

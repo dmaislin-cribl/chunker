@@ -21,17 +21,17 @@ export interface Template {
 }
 
 export const TEMPLATES: Template[] = [
+  { id: 'search', title: 'Search a long range', description: 'Run any query over a long range and keep the results in Search history.', delivery: 'search' },
+  { id: 'stage', title: 'Collect, check, then deliver', description: 'Stage every chunk in Cribl Lake, verify the totals, then deliver once to one or more destinations. No duplicates.', delivery: 'lake' },
+  { id: 'summarize', title: 'Summarize a long range', description: 'Run an aggregation over months of data without hitting result limits.', delivery: 'search', query: 'dataset="my_dataset" | summarize count() by bin(_time, 1h)' },
   { id: 'replay', title: 'Stream Replay', description: 'Replay archived data from S3 or a Cribl Lake dataset with a Collector in Cribl Stream, one chunk of time per Collector run, to any Destination (Lake, Lakehouse, a SIEM). No search runs. Checks the Worker Group has room and slows down when Stream backs up.', delivery: 'collect' },
   { id: 'backfill', title: 'Send to Stream', description: 'Search a long time range, filter or reshape it, and send what matches into a Stream Worker Group and on to its Destinations. Checks the group has room first and slows down when Stream backs up, so live data keeps flowing.', delivery: 'direct' },
-  { id: 'stage', title: 'Collect, check, then deliver', description: 'Stage every chunk in Cribl Lake, verify the totals, then deliver once to one or more destinations. No duplicates.', delivery: 'lake' },
+  { id: 'export-lake', title: 'Export to a Lake dataset', description: 'Write search results into a Cribl Lake dataset you keep.', delivery: 'export-lake' },
   { id: 'migrate', title: 'Migrate to Lakehouse', description: 'Copy a Cribl Lake or S3 dataset into a Lakehouse dataset, chunk by chunk.', delivery: 'export-search' },
+  { id: 'repartition', title: 'Re-partition by hour', description: 'Rewrite a source partitioned by day (such as Amazon Security Lake) into a Lake dataset partitioned by hour, with each event filed under its own time, so later searches read only the hours they ask for.', delivery: 'export-lake' },
   { id: 'splunk', migrate: true, title: 'Migrate from Splunk', description: 'Copy data out of Splunk, chunk by chunk: straight from Splunk Cloud or Splunk Enterprise through Splunk\'s search API (Splunk Cloud archives can be restored first), or from archived buckets on S3. Search head runs are checked against Splunk\'s own counts.', delivery: 'export-lake' },
   ...DEDICATED.map((v): Template => ({ id: v.id as TemplateId, migrate: true, vendor: v.id, title: `Migrate from ${v.name}`, description: v.description, delivery: 'export-lake' })),
   { id: 'api', migrate: true, vendor: 'api', title: 'Migrate from another tool (any API)', description: `Copy logs, metrics, traces, spans or events out of any tool with a JSON API: ${GENERIC.filter((v) => v.id !== 'custom').map((v) => v.name).join(', ')}, or a custom endpoint you describe.`, delivery: 'export-lake' },
-  { id: 'repartition', title: 'Re-partition by hour', description: 'Rewrite a source partitioned by day (such as Amazon Security Lake) into a Lake dataset partitioned by hour, with each event filed under its own time, so later searches read only the hours they ask for.', delivery: 'export-lake' },
-  { id: 'export-lake', title: 'Export to a Lake dataset', description: 'Write search results into a Cribl Lake dataset you keep.', delivery: 'export-lake' },
-  { id: 'summarize', title: 'Summarize a long range', description: 'Run an aggregation over months of data without hitting result limits.', delivery: 'search', query: 'dataset="my_dataset" | summarize count() by bin(_time, 1h)' },
-  { id: 'search', title: 'Search a long range', description: 'Run any query over a long range and keep the results in Search history.', delivery: 'search' },
 ];
 
 /** Navigation state accepted by the New run page. */

@@ -65,7 +65,9 @@ export async function reviewCommit(api: CriblApi, run: Run, s: StreamSetup, stag
     if (s.enabledSource) added.push({ what: 'Cribl HTTP Source in_cribl_http turned on', conf: { id: 'in_cribl_http', disabled: false } });
   }
   const othersInFiles = (s.othersInFiles ?? []).filter((f) => files.includes(f));
-  const blocked = !files.length
+  const blocked = !status
+    ? `The app couldn't read Worker Group ${s.group}'s uncommitted changes, so it can't tell whether committing would also publish someone else's edits. Commit and deploy in Stream instead.`
+    : !files.length
     ? 'Nothing the app changed is left to commit. If it is committed but not deployed, deploy the group in Stream.'
     : othersInFiles.length
       ? `${shortFiles(othersInFiles, s.group)} also ${othersInFiles.length === 1 ? 'holds' : 'hold'} someone else's uncommitted edits, so committing ${othersInFiles.length === 1 ? 'it' : 'them'} would publish those too. Review and commit in Stream instead.`
@@ -82,8 +84,16 @@ export async function commitAndDeploy(api: CriblApi, review: CommitReview, opts:
   if (review.blocked) throw new Error(review.blocked);
   if (review.undeployed.length && !opts.alsoUndeployed) throw new Error('Confirm that the deploy also makes the other committed changes live.');
   const status = await api.versionStatus(review.group);
-  const now = status ? pendingConflicts(status, review.files) : review.files;
+  if (!status) throw new Error(`The app couldn't read Worker Group ${review.group}'s uncommitted changes. Commit and deploy in Stream instead.`);
+  const now = pendingConflicts(status, review.files);
   if (!now.length) throw new Error('Someone committed these files since the review. Close and check the run: it starts by itself once the group is deployed.');
+  // 1.3.76: a file whose changes differ from the ones reviewed (someone else edited it since) isn't committed.
+  const changedSince: string[] = [];
+  await Promise.all(now.map(async (f) => {
+    const d = await api.versionDiff(review.group, f).catch(() => undefined);
+    if (JSON.stringify(d) !== JSON.stringify(review.diffs[f])) changedSince.push(f);
+  }));
+  if (changedSince.length) throw new Error(`${shortFiles(changedSince.sort(), review.group)} changed since you reviewed ${changedSince.length === 1 ? 'it' : 'them'}, perhaps by someone else. Nothing was committed. Review the commit again.`);
   const commit = await api.commitFiles(review.group, now, opts.message.trim() || review.message);
   if (!commit) throw new Error('Cribl reported nothing to commit. Deploy the group in Stream if it is committed.');
   await api.deployGroup(review.group, commit);

@@ -35,6 +35,13 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
   try {
     if (!cfg) throw new Refused('This Stream Replay run has no Collector set.');
     const g = cfg.group;
+    if (s.commit && !s.deployedAt) {
+      // 1.3.76: committed in an earlier pass, but the deploy failed or never ran: deploy that commit.
+      await deps.api.deployGroup(g, s.commit);
+      s.deployedAt = deps.now();
+      log(run, deps.now(), 'info', `Deployed Worker Group ${g} (${s.commit.slice(0, 7)}), the commit with Collector ${s.jobId}.`);
+      return false;
+    }
     if (s.deployedAt) {
       const live = await deps.api.groupConfigVersion(g);
       if (sameVersion(live, s.commit)) {
@@ -64,23 +71,29 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
       if (cloud?.provider === 'azure') throw new Refused(`Worker Group ${g} runs on Azure, and Azure-based Workers have no AWS identity, so the S3 Collector couldn't sign in with a role. Save an S3 Collector with access keys (or a secret) in Stream and choose A saved Collector, or use an AWS-based group.`);
     }
     const want = buildCollector(cfg.source, `Saved by the Chunker app for Stream Replay (first used by run ${run.config.name}).`);
-    if (have && sameCollector(have, want)) {
+    // 1.3.76: saved in an earlier pass of this run (the commit failed or the engine stopped) still needs committing.
+    const resumeCommit = !!s.saved && !!have && sameCollector(have, want);
+    if (have && sameCollector(have, want) && !resumeCommit) {
       ready(run, now, `Using Collector ${id}, saved by an earlier run, in Worker Group ${g}${target(cfg)}. Nothing changed in Stream.`);
       return true;
     }
     // Before writing: nothing of anyone else's may go live with the deploy, or sit in the same file.
     const before = await deps.api.versionStatus(g);
     const theirs = (before ? statusPaths(before) : []).filter((p) => p.startsWith(`groups/${g}/`));
-    if (theirs.some(isJobsFile)) throw new Refused(`Worker Group ${g} has someone else's uncommitted Collector changes (${shortFiles(theirs.filter(isJobsFile), g)}). Commit or undo them in Stream, then start again: the app commits and deploys only its own Collector.`);
+    if (!resumeCommit && theirs.some(isJobsFile)) throw new Refused(`Worker Group ${g} has someone else's uncommitted Collector changes (${shortFiles(theirs.filter(isJobsFile), g)}). Commit or undo them in Stream, then start again: the app commits and deploys only its own Collector.`);
     s.baseVersion = await deps.api.groupConfigVersion(g);
     const changed = s.baseVersion ? await deps.api.filesChangedSince(g, s.baseVersion).catch(() => undefined) : undefined;
     const others = undeployedChanges(g, changed, before);
     if (others.length) throw new Refused(`Worker Group ${g} has changes committed but not deployed (${shortFiles(others, g)}). Deploying the Collector would make those live too, so the app didn't. Deploy or revert them in Stream, then start again.`);
-    await deps.api.saveCollector(g, want, !!have);
-    s.saved = true;
-    await deps.checkpoint?.(run);
+    if (!resumeCommit) {
+      // Recorded and saved first, so a crash after the write still commits it on the next pass.
+      s.saved = true;
+      await deps.checkpoint?.(run);
+      await deps.api.saveCollector(g, want, !!have);
+    }
     const after = await deps.api.versionStatus(g);
-    const ours = (after ? statusPaths(after) : []).filter((p) => p.startsWith(`groups/${g}/`) && !theirs.includes(p));
+    // Only the Collector's own file (1.3.76): never anything else that changed in the group meanwhile.
+    const ours = (after ? statusPaths(after) : []).filter((p) => p.startsWith(`groups/${g}/`) && isJobsFile(p) && (resumeCommit || !theirs.includes(p)));
     log(run, deps.now(), 'info', `${have ? 'Updated' : 'Saved'} Collector ${id} in Worker Group ${g} (${cfg.source.kind === 'lake' ? `Cribl Lake dataset ${cfg.source.dataset}` : `S3 bucket ${cfg.source.bucket}${cfg.source.path ? `, path ${cfg.source.path}` : ''}, ${cfg.source.assumeRoleArn ? 'assuming the role you gave' : "with the Workers' IAM role"}`}).`);
     if (!ours.length) {
       ready(run, deps.now(), `Collector ${id} has nothing to commit in Worker Group ${g}; starting now.`);
@@ -91,8 +104,9 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
       ready(run, deps.now(), `Collector ${id} was already committed in Worker Group ${g}; starting now.`);
       return true;
     }
-    await deps.api.deployGroup(g, commit);
     s.commit = commit;
+    await deps.checkpoint?.(run);
+    await deps.api.deployGroup(g, commit);
     s.deployedAt = deps.now();
     delete s.error;
     delete s.errorSince;

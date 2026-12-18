@@ -5,6 +5,7 @@ import type { ToolContext } from '../../shared/agent/tools';
 import { issueCommand, saveNewPartRuns, saveNewRun, type CommandDeps, type CommandExtra, type StartExtras } from '../../shared/commands';
 import { newRunId } from '../../shared/runs';
 import { needsEngine } from '../../shared/store';
+import { streamLeftovers } from '../../shared/streamRouting';
 import type { CommandType, EngineKind, Run, RunConfig } from '../../shared/types';
 import { applyCommand } from '../../shared/engine/commands';
 import { TERMINAL } from '../../shared/engine/chunks';
@@ -124,9 +125,20 @@ export async function forceStop(run: Run): Promise<{ run: Run; notStopped: strin
 }
 
 /** Deletes a run. `force`: it still looks active, but its engine can't save it (or has gone quiet), so deleting is the way to stop it. */
-export async function deleteRun(run: Run, opts: { force?: boolean } = {}): Promise<void> {
+export async function deleteRun(run: Run, opts: { force?: boolean } = {}): Promise<string[]> {
   if (needsEngine(run) && !opts.force) throw new Error('Stop the run before deleting it.');
+  // 1.3.76: a run whose Stream cleanup isn't finished keeps it on its run page; deleting it would leave
+  // its Route, Output Router or Lake Destinations in Stream. Force (a run no engine can save) still goes.
+  const left = streamLeftovers(run);
+  if (left.length && !opts.force) throw new Error(`${streamLeftoverText(left)} Delete it once that is done: the run page shows its cleanup and Commit and deploy.`);
   await store.deleteRun(run.id);
+  return left;
+}
+
+/** "Route X in Worker Group G isn't cleaned up yet." for one or more leftovers. */
+export function streamLeftoverText(left: string[]): string {
+  const t = left.slice(0, 3).join('; ') + (left.length > 3 ? `; and ${left.length - 3} more` : '');
+  return `${t[0].toUpperCase()}${t.slice(1)}.`;
 }
 
 /** Why the engine couldn't save this run, when it couldn't (shared/driver.ts). */

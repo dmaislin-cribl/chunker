@@ -1,0 +1,167 @@
+/* Baby Ruth Toss (1.3.76), the Welcome page's Easter egg: click the big Chunk. Every rule is scoped to
+   .cg-root so nothing leaks into the app. Ported from the standalone chunker.html. */
+.cg-root, .cg-root * {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cg-root {
+  position: relative;
+  width: 100%;
+  height: min(72vh, 700px);
+  min-height: 420px;
+  overflow: hidden;
+  border-radius: 10px;
+  background-color: #0b0814;
+  color: #f8fafc;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+.cg-root .font-mono-retro { font-family: "Courier New", Courier, monospace; font-weight: 800; letter-spacing: 0.04em; }
+.cg-root .font-comic { font-family: Impact, "Arial Black", sans-serif; letter-spacing: 0.05em; }
+
+.cg-root header {
+  width: 100%;
+  background-color: #09090b;
+  border-bottom: 2px solid rgba(245, 158, 11, 0.45);
+  padding: 10px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+  z-index: 20;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+}
+.cg-root .header-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.cg-root .tag-1985 {
+  padding: 4px 8px; border-radius: 6px; background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.5); color: #fcd34d; font-size: 11px; white-space: nowrap;
+}
+.cg-root .game-title { font-size: 24px; color: #fbbf24; text-shadow: 2px 2px 0 #000; white-space: nowrap; }
+.cg-root .header-center { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cg-root .hud-box {
+  background: #18181b; border: 1px solid #27272a; border-radius: 10px; padding: 6px 12px;
+  display: flex; align-items: center; gap: 12px;
+}
+.cg-root .hud-label { font-size: 9px; color: #a1a1aa; margin-bottom: 2px; }
+.cg-root .hud-value { font-size: 15px; color: #ffffff; }
+.cg-root .hud-value.gold { color: #fbbf24; }
+.cg-root .hud-divider { border-left: 1px solid #27272a; padding-left: 12px; }
+.cg-root .streak-box { display: flex; flex-direction: column; align-items: center; }
+.cg-root .streak-pips { display: flex; gap: 5px; margin-top: 2px; }
+.cg-root .streak-pip {
+  width: 20px; height: 20px; border-radius: 5px; background: #27272a; border: 1px solid #3f3f46;
+  display: flex; align-items: center; justify-content: center; font-size: 11px; opacity: 0.35; transition: all 0.2s ease;
+}
+.cg-root .streak-pip.active {
+  opacity: 1; background: rgba(245, 158, 11, 0.25); border-color: #fbbf24;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.6); transform: scale(1.08);
+}
+.cg-root .wind-box { border-color: rgba(56, 189, 248, 0.4); }
+.cg-root .wind-label { font-size: 9px; color: #7dd3fc; margin-bottom: 2px; }
+.cg-root .doubloon-badge {
+  background: #18181b; border: 1px solid #3f3f46; border-radius: 10px; padding: 6px 12px;
+  display: flex; align-items: center; gap: 8px; color: #71717a; font-size: 11px; transition: all 0.3s ease;
+}
+.cg-root .doubloon-badge.unlocked {
+  background: rgba(245, 158, 11, 0.2); border-color: #fbbf24; color: #fde68a; box-shadow: 0 0 14px rgba(251, 191, 36, 0.55);
+}
+.cg-root .header-right { display: flex; align-items: center; gap: 8px; }
+.cg-root .btn-icon {
+  width: 36px; height: 36px; border-radius: 10px; background: #18181b; border: 1px solid #3f3f46; color: #fff;
+  font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.15s;
+}
+.cg-root .btn-icon:hover { background: #27272a; }
+.cg-root .btn-reset {
+  height: 36px; padding: 0 14px; border-radius: 10px; background: #f59e0b; border: none; color: #09090b; font-size: 11px;
+  cursor: pointer; box-shadow: 0 2px 8px rgba(245, 158, 11, 0.35); transition: background 0.15s;
+}
+.cg-root .btn-reset:hover { background: #fbbf24; }
+
+.cg-root .cg-start {
+  position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: radial-gradient(circle at 50% 42%, rgba(9, 9, 11, 0.42) 0%, rgba(9, 9, 11, 0.82) 100%);
+  backdrop-filter: blur(2px); transition: opacity 0.25s ease;
+}
+.cg-root .cg-start.hidden { opacity: 0; pointer-events: none; }
+.cg-root .start-card {
+  background: linear-gradient(180deg, rgba(24, 24, 27, 0.94) 0%, rgba(9, 9, 11, 0.96) 100%);
+  border: 3px solid #fbbf24; border-radius: 20px; padding: 24px 32px; max-width: 560px; width: 100%; text-align: center;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.85), 0 0 28px rgba(251, 191, 36, 0.28);
+}
+.cg-root .start-kicker {
+  display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.5); color: #7dd3fc; font-size: 11px; margin-bottom: 10px;
+}
+.cg-root .start-logo { font-size: 46px; color: #fbbf24; text-shadow: 3px 3px 0 #dc2626, 5px 5px 0 #000; line-height: 1.05; margin-bottom: 6px; }
+.cg-root .start-subtitle { font-size: 13px; color: #fde68a; margin-bottom: 16px; }
+.cg-root .start-instructions {
+  background: rgba(39, 39, 42, 0.72); border: 1px solid #3f3f46; border-radius: 12px; padding: 10px 14px;
+  font-size: 13px; color: #e4e4e7; line-height: 1.45; margin-bottom: 20px;
+}
+.cg-root .start-instructions strong { color: #4ade80; }
+.cg-root .btn-start-game {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 14px 34px; border-radius: 14px;
+  border: 3px solid #fef08a; background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%); color: #09090b; font-size: 26px;
+  cursor: pointer; box-shadow: 0 6px 0 #78350f, 0 0 24px rgba(251, 191, 36, 0.65);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease; animation: cgStartPulse 1.6s infinite ease-in-out;
+}
+.cg-root .btn-start-game:hover { filter: brightness(1.08); transform: translateY(-2px); }
+.cg-root .btn-start-game:active { transform: translateY(3px); box-shadow: 0 2px 0 #78350f; }
+.cg-root .start-press-hint { margin-top: 12px; font-size: 11px; color: #a1a1aa; }
+@keyframes cgStartPulse {
+  0%, 100% { box-shadow: 0 6px 0 #78350f, 0 0 18px rgba(251, 191, 36, 0.5); }
+  50% { box-shadow: 0 6px 0 #78350f, 0 0 32px rgba(251, 191, 36, 0.9); }
+}
+
+.cg-root .cg-stage { position: relative; flex: 1; width: 100%; min-height: 200px; overflow: hidden; background: #120d1f; }
+.cg-root canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+.cg-root .crt-scanlines {
+  position: absolute; inset: 0; background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.22) 50%);
+  background-size: 100% 4px; pointer-events: none;
+}
+
+.cg-root .cg-banner {
+  position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%); z-index: 30; pointer-events: none;
+  text-align: center; width: 92%; max-width: 540px; display: none;
+}
+.cg-root .cg-banner.visible { display: block; animation: cgBannerPop 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.cg-root .banner-card {
+  display: inline-block; background: #fbbf24; border: 4px solid #09090b; border-radius: 18px; padding: 18px 28px; box-shadow: 0 12px 0 #09090b;
+}
+.cg-root .banner-headline { font-size: 48px; color: #dc2626; text-shadow: 3px 3px 0 #000; line-height: 1.05; }
+.cg-root .banner-sub { font-size: 11px; color: #09090b; margin-top: 8px; }
+@keyframes cgBannerPop {
+  0% { transform: translate(-50%, -50%) scale(0.3) rotate(-8deg); opacity: 0; }
+  65% { transform: translate(-50%, -50%) scale(1.08) rotate(2deg); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1) rotate(0deg); opacity: 1; }
+}
+
+.cg-root .cg-ready {
+  position: absolute; bottom: 22%; left: 50%; transform: translateX(-50%); z-index: 20; pointer-events: none;
+  background: rgba(9, 9, 11, 0.9); border: 1px solid rgba(251, 191, 36, 0.65); color: #fcd34d; padding: 8px 18px;
+  border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+  transition: opacity 0.4s ease;
+}
+
+.cg-root footer {
+  width: 100%; background: #09090b; border-top: 1px solid #27272a; padding: 8px 18px; display: flex; align-items: center;
+  justify-content: space-between; gap: 12px; font-size: 12px; color: #a1a1aa; flex-shrink: 0; z-index: 20;
+}
+.cg-root .controls-hint strong { color: #fbbf24; }
+.cg-root kbd {
+  font-family: "Courier New", Courier, monospace; font-weight: 700; font-size: 10px; padding: 2px 6px; border-radius: 4px;
+  background: #18181b; border: 1px solid #3f3f46; border-bottom-width: 2px; color: #fbbf24;
+}
+.cg-root .cg-ticker { color: #34d399; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 900px) {
+  .cg-root .doubloon-badge, .cg-root .controls-hint { display: none; }
+  .cg-root .game-title { font-size: 18px; }
+}

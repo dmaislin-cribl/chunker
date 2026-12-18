@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import FlowDemo from '../components/flow/FlowDemo';
 import ChunkMascot from '../components/ChunkMascot';
+import { lazy, Suspense } from 'react';
+
+const ChunkGameModal = lazy(() => import('../components/game/ChunkGameModal'));
 import { useTour } from '../components/Tour';
 import { askStartPreview } from '../components/PreviewMode';
 import { previewOn } from '../lib/preview';
@@ -51,6 +54,7 @@ export function useWelcomeOnStart() {
 export default function WelcomePage({ onAsk }: { onAsk: () => void }) {
   const { open: openTour } = useTour();
   const [atStart, setAtStart] = useState<boolean | undefined>(undefined);
+  const [game, setGame] = useState(false);
 
   // Remember the page was seen; the box shows whether it opens at start (until Don't show again).
   useEffect(() => {
@@ -116,7 +120,10 @@ export default function WelcomePage({ onAsk }: { onAsk: () => void }) {
               {!previewOn() && <Button variant="tertiary" leadingIcon={EyeOutlined} onClick={askStartPreview}>Try it in preview mode</Button>}
             </div>
           </div>
-          <ChunkMascot pose="hello" size={150} className="welcome-chunk" label="Chunk waves hello" />
+          <button type="button" className="welcome-chunk-button welcome-chunk" aria-label="Chunk waves hello. Click to play Baby Ruth Toss" title="Psst… click me" onClick={() => setGame(true)}>
+            <ChunkMascot pose="hello" size={150} label="Chunk waves hello" />
+          </button>
+          {game && <Suspense fallback={null}><ChunkGameModal onClose={() => setGame(false)} /></Suspense>}
         </section>
 
         <div className="span-12"><Card>

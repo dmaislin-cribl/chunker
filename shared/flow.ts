@@ -84,7 +84,11 @@ export function flowWindowMs(run: Run): number {
   return Math.min(FLOW_MAX_WINDOW_MS, Math.max(FLOW_MIN_WINDOW_MS, avg * 1.5));
 }
 
-export const flowStartLimit = (concurrency: number): number => Math.max(1, Math.ceil(concurrency / 2));
+/**
+ * Where throughput tuning starts: about half the setting, but never below 2 (1.3.76). A run set to 2
+ * started at 1 and, finishing before the first 5-minute measurement, never ran 2 at once.
+ */
+export const flowStartLimit = (concurrency: number): number => Math.min(concurrency, Math.max(2, Math.ceil(concurrency / 2)));
 /** How many more parallel searches tuning tries after a step that helped: about a quarter, at least one. */
 export const flowStep = (limit: number): number => Math.max(1, Math.round(limit / 4));
 

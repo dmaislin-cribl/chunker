@@ -3,6 +3,29 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.76
+
+- **Cleanup comes first for Stream Replay and Send to Stream.** Every commit and deploy covers only the app's own files.
+  Send to Stream's **Commit and deploy** now refuses when it can't read the group's uncommitted changes, and when a file
+  changed since you reviewed it (nothing is committed; review again). Stream Replay commits only the Collector's
+  `jobs.yml`, and a commit or deploy that was cut off is finished on the next pass instead of stopping at "Nothing
+  changed". Each Route, Destination and turned-on Source is recorded before it is written, so a run stopped mid-setup
+  still cleans everything up. A reusable Route is removed only when no other run uses it, and kept when that can't be
+  checked.
+- **No deleting runs with Stream left-overs by accident.** Delete on a run whose Stream items aren't cleaned up, or whose
+  cleanup isn't committed and deployed, says so and asks again; bulk delete on Runs skips those runs.
+- **Goals in a new order.** Search a long range, Collect, check, then deliver, Summarize a long range, Stream Replay, Send
+  to Stream, Export to a Lake Dataset, Migrate to Lakehouse, Re-partition by hour, then Migrate from another tool.
+- **Test query: choose how many events.** **Events to read** (100 to 10,000, default 1,000) replaces the fixed first
+  1,000 events.
+- **Easy and Expert on step 2.** Processing has its own Easy/Expert switch at the top, as well as the one in the header.
+- **Events per search defaults to 50,000** and can go up to the results limit of the app's Usage Group.
+- **Parallel searches start at 2.** With throughput tuning on, a run set to 2 or 3 searches at a time started with one,
+  and a short run finished before the first measurement could add the second. Tuning now starts at least 2.
+- **The run page's ⋯ menu fits its labels.** It was cut to about 170 px, so items read "Downl…(Markdown)" and
+  "Logs: search…alerts"; it is now wide enough for every item.
+- **Psst: click Chunk on the Welcome page.**
+
 ## 1.3.75
 
 - **No Cribl Edge datasets in the app.** The Datasets page, its kind filters, New run's dataset pickers, dataset

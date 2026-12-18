@@ -9,7 +9,7 @@
 // in shared/engine.ts (setupStreamRouting, cleanupStreamRouting).
 
 import { CUSTOM_URL_GROUP, lakeOutputId, MARKER_FIELD, MAX_ROUTED_OUTPUTS, markerFor, sharedRouteKey, targetMarker, validateSendTarget } from './query.js';
-import type { CacheDestination, RunConfig, SendTarget, StreamRouting, StreamSetup } from './types.js';
+import type { CacheDestination, Run, RunConfig, SendTarget, StreamRouting, StreamSetup } from './types.js';
 
 import { assertAppId, CRIBL_HTTP_ID, isAppId, isAppLakeOutput, LAKE_OUTPUT_PREFIX, ROUTE_PREFIX } from './ids.js';
 
@@ -426,3 +426,18 @@ export const DEFAULT_ROUTING: StreamRouting = { mode: 'route', outputs: [], clea
 
 /** Routing loaded from a saved run, template or schedule: unset `reuse` meant a Route just for that run. */
 export const loadedRouting = (r: StreamRouting | undefined): StreamRouting => (r ? { ...DEFAULT_ROUTING, reuse: false, ...r } : { ...DEFAULT_ROUTING });
+
+/**
+ * What a run still has to clean up in Stream (1.3.76): Routes, Output Routers and Lake Destinations it
+ * wrote that cleanup hasn't removed yet, and cleanups not yet committed and deployed. Deleting the run
+ * then would lose the run page's cleanup and Commit and deploy, so Delete waits for these.
+ * Reusable Routes kept on purpose (cleanup skipped) aren't left over.
+ */
+export function streamLeftovers(run: Pick<Run, 'streamSetup'>): string[] {
+  const out: string[] = [];
+  for (const s of run.streamSetup ?? []) {
+    if (s.written && s.cleanup !== 'completed' && s.cleanup !== 'skipped') out.push(`Route ${s.routeId} in Worker Group ${s.group} isn't cleaned up yet`);
+    else if (s.cleanupUncommitted && !s.cleanupLiveAt) out.push(`the cleanup of Route ${s.routeId} in Worker Group ${s.group} isn't committed and deployed yet`);
+  }
+  return out;
+}

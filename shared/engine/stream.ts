@@ -199,8 +199,10 @@ export async function setupStreamRouting(run: Run, deps: EngineDeps): Promise<bo
             await deps.checkpoint?.(run);
           }
           if (enable) {
-            await deps.api.saveStreamInput(s.group, { ...input!, disabled: false });
+            // 1.3.76: recorded (and saved) before the write, so a crash between the two can't leave it on unrecorded.
             s.enabledSource = true;
+            await deps.checkpoint?.(run);
+            await deps.api.saveStreamInput(s.group, { ...input!, disabled: false });
             log(run, deps.now(), 'info', `Turned on the Cribl HTTP Source ${CRIBL_HTTP_ID} in Worker Group ${s.group}.`);
           }
           for (const l of lakeMissing) {
@@ -213,8 +215,12 @@ export async function setupStreamRouting(run: Run, deps: EngineDeps): Promise<bo
               }
             }
             const out = buildLakeOutput(l.datasetId);
+            // 1.3.76: recorded and saved before the write, so cleanup always knows the app made it.
+            if (!s.createdOutputs?.includes(String(out.id))) {
+              (s.createdOutputs ??= []).push(String(out.id));
+              await deps.checkpoint?.(run);
+            }
             await deps.api.putStreamOutput(s.group, out);
-            if (!s.createdOutputs?.includes(String(out.id))) (s.createdOutputs ??= []).push(String(out.id));
             log(run, deps.now(), 'info', `Added Cribl Lake Destination ${out.id} in Worker Group ${s.group}, writing to Lake dataset ${l.datasetId}. Cleanup removes it after the run unless something else sends to it; the Lake dataset stays (Cleanup page).`);
           }
           if (s.routerId) await deps.api.putStreamOutput(s.group, buildRouter(s));
@@ -379,7 +385,10 @@ export async function cleanupStreamRouting(run: Run, deps: EngineDeps): Promise<
     if (s.shared) {
       const want = s.cleanupMode ?? routingOf(run, s)?.reuseCleanup ?? 'keep';
       const users = want !== 'keep' && deps.routeInUse ? await deps.routeInUse(s.routeId, run.id).catch(() => undefined) : undefined;
-      if (want === 'keep' || !deps.routeInUse || !users || users.length || s.state !== 'ready') {
+      // 1.3.76: a reusable Route this run wrote itself (not reused) is cleaned up even when the run
+      // failed or stopped before it was ready, so a half-done setup doesn't stay in Stream.
+      const ours = s.state === 'ready' || (!!s.written && !s.reused);
+      if (want === 'keep' || !deps.routeInUse || !users || users.length || !ours) {
         s.cleanup = 'skipped';
         if (s.state === 'ready') {
           log(run, now, 'info', want === 'keep'
@@ -402,12 +411,26 @@ export async function cleanupStreamRouting(run: Run, deps: EngineDeps): Promise<
     }
     const release = await lockGroup(run, s, deps, now);
     if (release === false) continue;
+    // 1.3.76: with the group locked, check again that no other run started using the reusable Route.
+    if (s.shared && deps.routeInUse) {
+      const again = await deps.routeInUse(s.routeId, run.id).catch(() => undefined);
+      if (!again || again.length) {
+        await release?.();
+        s.cleanup = 'skipped';
+        log(run, now, 'info', again?.length ? `Kept the reusable Route ${s.routeId} in Worker Group ${s.group}: ${again.slice(0, 3).join(', ')} started using it.` : `Kept the reusable Route ${s.routeId} in Worker Group ${s.group}: the app couldn't check whether another run still uses it.`);
+        continue;
+      }
+    }
     s.cleanup = 'running';
     try {
       try {
         // Someone else's uncommitted edits in the files cleanup changes: Commit and deploy refuses them.
-        const theirs = pendingConflicts(await deps.api.versionStatus(s.group).catch(() => undefined), configFiles(s.group, { router: mode === 'remove' && (!!s.routerId || !!s.createdOutputs?.length) }));
-        s.othersInFiles = theirs.length ? theirs : undefined;
+        // A status that can't be read keeps what was known (1.3.76): it never clears the guard.
+        const st = await deps.api.versionStatus(s.group).catch(() => undefined);
+        if (st) {
+          const theirs = pendingConflicts(st, configFiles(s.group, { router: mode === 'remove' && (!!s.routerId || !!s.createdOutputs?.length) }));
+          s.othersInFiles = theirs.length ? theirs : undefined;
+        }
         const table = await deps.api.routesTable(s.group);
         if (hasRoute(table, s.routeId, false)) {
           await changeRoutingTable(deps, s.group, (t) => withoutRoute(t, s.routeId, mode), (t) => (mode === 'remove' ? !hasRoute(t, s.routeId, false) : hasRoute(t, s.routeId, false) && !hasRoute(t, s.routeId)));

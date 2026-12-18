@@ -31,7 +31,8 @@ import ResendAlertModal from '../components/ResendAlertModal';
 import { EnginePill, Metric, RunProgress, RunStatusPill } from '../components/common';
 import EngineBanner from '../components/EngineBanner';
 import RunTotals from '../components/RunTotals';
-import { sendCommand } from '../lib/actions';
+import { sendCommand, streamLeftoverText } from '../lib/actions';
+import { streamLeftovers } from '../../shared/streamRouting';
 import { api, store } from '../lib/clients';
 import { currentUserKey } from '../lib/env';
 import { fmtAgo, fmtNum, fmtTime } from '../lib/format';
@@ -397,6 +398,12 @@ function DeleteRunsModal({ runs, onClose, onDone }: { runs: RunSummary[]; onClos
         // Re-check: a run may have been retried since the list was loaded.
         if (full && (full.status === 'running' || full.status === 'waiting_to_send')) {
           failures.push(`"${r.name}" is running again`);
+          continue;
+        }
+        // 1.3.76: never delete a run whose Stream cleanup isn't done (it would leave its Route in Stream).
+        const left = full ? streamLeftovers(full) : [];
+        if (left.length) {
+          failures.push(`"${r.name}": ${streamLeftoverText(left)}`);
           continue;
         }
         if (alsoJobs && full) {
