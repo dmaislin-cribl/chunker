@@ -145,6 +145,12 @@ export function previewPlan(job: Pick<FakeJob, 'query' | 'earliest' | 'latest'>,
     const bucket = (id: string) => /cloudtrail|vpc_flows|legacy_archive|security_lake/i.test(id);
     const lo = Math.max(e, from), hi = Math.min(l, now);
     const inBucket = hi > lo ? Math.max(1, Math.round((hi - lo) / 300)) : 0;
+    // Lake objects by event hour (1.3.83): the made-up Lake datasets hold the last 45 days.
+    if (/\| extend k=/.test(q)) {
+      const key = (t: number) => { const d = new Date(t * 1000); return d.getUTCFullYear() * 1e6 + (d.getUTCMonth() + 1) * 1e4 + d.getUTCDate() * 100 + d.getUTCHours(); };
+      const start = Math.floor((now - 45 * 86_400) / 3600) * 3600;
+      return quick([ids.length ? { objects: 45 * 24, first: key(start), last: key(now) } : { objects: 0 }]);
+    }
     if (/summarize objects=count\(\), first=/.test(q)) return quick([ids.some(bucket) && inBucket ? { objects: inBucket, first: lo + 290, last: hi - 10 } : { objects: 0 }]);
     return quick(ids.flatMap((id) => {
       if (!bucket(id)) return [{ dataset: id, datasetType: 'cribl_lake', objects: Math.max(1, Math.round(events / 20_000)), bytes: events * 380, largest: 48_000_000, failed: 0 }];
@@ -206,7 +212,7 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
     { id: 'firewall_logs', type: 'cribl_lake', provider: 'cribl_lake', searchVersion: 'v2', description: 'Firewall traffic (made up for the preview)' },
     { id: 'web_access', type: 'cribl_lake', provider: 'cribl_lake', description: 'Web server access logs (made up)' },
     { id: 'security_lake_cloudtrail', type: 's3', provider: 's3', bucket: 'aws-security-data-lake-us-east-1-preview', path: '/ext/AWS/CloudTrail/2.0/region=${region}/accountId=${accountId}/eventDay=${eventDay}', description: 'Amazon Security Lake, partitioned by day (made up)' },
-    { id: 'app_events', type: 'cribl_search', provider: 'lakehouse', engine: 'preview_engine', description: 'A Lakehouse dataset (made up)' },
+    { id: 'app_events', type: 'cribl_search', provider: 'lakehouse', engine: 'preview_engine', description: 'A Lakehouse dataset (made up)', minEventTime: (Math.floor(Date.now() / 3_600_000) - 30 * 24) * 3_600_000, maxEventTime: Date.now(), totalEventCount: 41_250_000 },
     { id: 'dns_logs', type: 'cribl_lake', provider: 'cribl_lake', description: 'DNS queries (made up)' },
     { id: 'windows_security', type: 'cribl_lake', provider: 'cribl_lake', description: 'Windows Security event log (made up)' },
     { id: 'okta_auth', type: 'cribl_lake', provider: 'cribl_lake', description: 'Sign-in events (made up)' },

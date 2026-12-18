@@ -3,6 +3,20 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.83
+
+- **All time.** The time range's Quick selections start with **All time** for Cribl Lake, Lakehouse and bucket datasets
+  (S3, Azure Blob, GCS, Amazon Security Lake). It runs from the hour of the data's first event to now, found without
+  reading the data: a Lakehouse dataset's own statistics, the hours in a Lake dataset's object paths, or a bucket's oldest
+  object less a day. Splunk, other tools and Generic HTTP API datasets don't offer it.
+- **A range that starts long before the data is trimmed to the first event**, with **Undo**, so a run no longer searches
+  years of empty windows. **Migrate to Lakehouse** and **Re-partition by hour** start at All time.
+- **The engine stops searching empty history.** A run New run started knows where the data starts and marks chunks
+  before it done with no data, without a search. A newest-first run whose 3 oldest finished chunks found nothing runs one
+  `| limit 1` search over everything older; if there is nothing, the remaining older chunks are marked done with no data
+  ("Not searched: no data before …"). Chunks with data are never skipped on a guess.
+- **Ask Chunker** takes `earliest: "all"` the same way, and says where the data starts.
+
 ## 1.3.82
 
 - **Fixed: runs with many chunks stopped saving.** Cribl keeps each app-store value under 100 KB, and a run of about 700

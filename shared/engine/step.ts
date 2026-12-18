@@ -20,6 +20,7 @@ import { arrivalDue, runArrival, scheduleArrival } from './arrival.js';
 import { restoreChoreDue, restoreChores, restoreHolding, stepRestore } from './restore.js';
 import { collectApi, collectPending, setupCollect } from './collect.js';
 import { stopCanceledOutside } from './stop.js';
+import { skipBeforeData } from './dataStart.js';
 import { checkCleanupLive, cleanupStreamRouting, routingCleanupDue, routingPending, setupStreamRouting, watchRouting } from './stream.js';
 
 export interface StepResult {
@@ -104,6 +105,7 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
       const capFirst = !run.searchCap;
       if (capFirst && run.engine === deps.engine && run.status === 'running') await checkSearchCap(run, deps);
       if (run.engine === deps.engine && run.status === 'running') await countResumes(run, jobs);
+      if (run.engine === deps.engine && run.status === 'running') await skipBeforeData(run, jobs);
       if (run.engine === deps.engine && run.status === 'running') await launchChunks(run, jobs);
       if (!capFirst && run.engine === deps.engine && run.status === 'running') await checkSearchCap(run, deps);
       if (progressDue(run, deps.now())) await raiseProgressAlert(run, deps);

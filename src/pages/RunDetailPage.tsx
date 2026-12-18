@@ -804,7 +804,9 @@ function rowsFor(run: Run): ChunkRow[] {
         ? `Counting what the failed attempt wrote${c.resume.count !== undefined ? ` (${fmtNum(c.resume.count)} so far, checking it has settled)` : ''}; the next attempt writes only the rest.`
         : c.stoppedMidway !== undefined && c.status === 'canceled'
           ? `Stop cut this chunk off part-way (${fmtStamp(c.stoppedMidway)}).${c.skipTags?.length ? ' Retry counts what it wrote and writes only the rest.' : ''}`
-          : c.error ?? (c.part ? `Resumed from ${c.partOf ?? c.splitFrom}: writes only the events of ${partLabel(c)} that are missing` : c.splitFrom ? `Split from ${c.splitFrom}` : ''),
+          : c.noDataBefore !== undefined
+            ? `Not searched: no data before ${fmtStamp(c.noDataBefore * 1000)}.`
+            : c.error ?? (c.part ? `Resumed from ${c.partOf ?? c.splitFrom}: writes only the events of ${partLabel(c)} that are missing` : c.splitFrom ? `Split from ${c.splitFrom}` : ''),
       jobId: c.jobId ?? c.lastJobId ?? '',
       truncated: !!c.maybeTruncated,
       minimum: !!c.countIsMinimum,

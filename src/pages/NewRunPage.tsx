@@ -77,6 +77,7 @@ import { approvalReasons, costPreview, fmtHours, fmtTB, streamCopies } from '../
 import { findOverlaps, splitIntoParts } from '../../shared/runs';
 import { deliveryTarget } from '../../shared/store';
 import { describeObjects, objectsQuery, parseObjects, type ObjectsSummary } from '../../shared/objects';
+import { allTimeBlocked, allTimeRange, findExtent, METHOD_TEXT, trimStart, type DataExtent } from '../../shared/dataExtent';
 import { bucketCheckable, extentOf, objectsExtentQuery, objectsWindow, parseExtent, rangeAdvice, rangeAdviceText, type ObjectsExtent } from '../../shared/objectsRange';
 import type { RunSummary } from '../../shared/types';
 import type { Schedule } from '../../shared/schedules';
@@ -896,6 +897,71 @@ export default function NewRunPage() {
       (x) => fromInputValue(`${toInputValue(x, tz).slice(0, 10)}T00:00`, tz) ?? Math.floor(x / 86_400) * 86_400, SETTLE_SECONDS)
     : undefined;
   const bucketChecking = !!bucketKey && bucketAll?.key === bucketKey && bucketAll.running;
+
+  // All time and the data's first event (1.3.83, shared/dataExtent.ts). Lakehouse datasets carry their
+  // first and last event; Lake datasets list their objects' hours and buckets their oldest object (both
+  // read no data), found as soon as the datasets are picked. A range that starts well before the data is
+  // trimmed to the first event's hour, with Undo. Migrate to Lakehouse and Re-partition start at All time.
+  const extentSets = useMemo(() => queryDatasets.map((id) => searchDatasets?.find((d) => d.id === id)).filter((d): d is SearchDataset => !!d), [queryDatasets, searchDatasets]);
+  const allTimeWhy = splunkCfg || vendorOn || collecting || hist
+    ? 'All time is for Cribl Lake, Lakehouse and bucket datasets.'
+    : !searchDatasets ? 'Loading datasets…' : extentSets.length < queryDatasets.length ? 'Some datasets in the query aren\'t in the list.' : allTimeBlocked(extentSets);
+  const extentKey = !allTimeWhy ? [...queryDatasets].sort().join(',') : undefined;
+  const [extent, setExtent] = useState<{ key: string; x?: DataExtent; running?: boolean; error?: string }>();
+  const extentNow = extentKey && extent?.key === extentKey ? extent : undefined;
+  const findGen = useRef(0);
+  const runFind = async (key: string, allowSearch: boolean): Promise<DataExtent | undefined> => {
+    const my = ++findGen.current;
+    setExtent({ key, running: true });
+    try {
+      const x = await findExtent(api, extentSets, { allowSearch, timeoutMs: 300_000 });
+      if (my === findGen.current) setExtent({ key, x });
+      return x;
+    } catch (e) {
+      if (my === findGen.current) setExtent({ key, error: e instanceof Error ? e.message : String(e) });
+      return undefined;
+    }
+  };
+  useEffect(() => {
+    if (extentKey) void runFind(extentKey, false);
+  }, [extentKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const settledEnd = () => Math.floor((nowSec() - SETTLE_SECONDS) / 60) * 60;
+  const applyAllTime = (x: DataExtent | undefined) => {
+    const r = x && allTimeRange(x, settledEnd());
+    if (!r) {
+      Toast.warning(x?.empty ? 'These datasets hold no events, so there is no first event to start from.' : 'Could not find where the data starts.');
+      return;
+    }
+    setStartText(toInputSeconds(r.earliest, tz));
+    setEndText(toInputSeconds(r.latest, tz));
+    setSettledNote(true);
+    setQuickKey(undefined);
+    setTrimmed(undefined);
+    Toast.success(`All time: ${fmtTime(r.earliest, tz).slice(0, 16)} (the first event's hour, ${METHOD_TEXT[x!.method]}) to ${SETTLE_SECONDS / 60} minutes ago.`);
+  };
+  const pickAllTime = async () => {
+    if (!extentKey) return;
+    applyAllTime(extentNow?.x ?? (await runFind(extentKey, true)));
+  };
+  // Goals that copy a whole dataset start at All time once the first event is known.
+  const [wantAllTime, setWantAllTime] = useState(!from && (initial.template === 'migrate' || initial.template === 'repartition'));
+  useEffect(() => {
+    if (!wantAllTime || !extentNow?.x) return;
+    setWantAllTime(false);
+    applyAllTime(extentNow.x);
+  }, [wantAllTime, extentNow?.x]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Trim a range that starts well before the data; Undo puts it back and keeps it.
+  const [trimmed, setTrimmed] = useState<{ from: string; to: number; key: string }>();
+  const kept = useRef(new Set<string>());
+  const trimKey = extentKey && earliest !== undefined && latest !== undefined ? `${extentKey}|${earliest}|${latest}` : undefined;
+  useEffect(() => {
+    if (!trimKey || kept.current.has(trimKey) || wantAllTime || earliest === undefined || latest === undefined) return;
+    const start = trimStart(extentNow?.x, earliest, latest);
+    if (start === undefined) return;
+    const was = startText;
+    setStartText(toInputSeconds(start, tz));
+    setTrimmed({ from: was, to: start, key: trimKey });
+  }, [trimKey, extentNow?.x]); // eslint-disable-line react-hooks/exhaustive-deps
   // The app's own searches that size the run: the estimate (samples or a count), the object listing and
   // the all-time listing. How it runs says so while they run, and reads the free searches again after.
   const listingRunning = !!storage && !storage.s && !storage.error && storage.key === `${query}|${earliest}|${latest}`;
@@ -1236,13 +1302,16 @@ export default function NewRunPage() {
         partsMode: startChoice.partsMode,
         staggerMinutes: startChoice.staggerMinutes,
       };
+      // The data's first event (1.3.83): the engine marks chunks before it as done with no data.
+      const first = extentNow?.x && !extentNow.x.empty ? extentNow.x.first : undefined;
+      const withFirst = (c: RunConfig): RunConfig => (first !== undefined && first > c.earliest ? { ...c, dataFirst: first } : c);
       if (parts) {
-        const ids = await startPartRuns(parts, engine, extras);
+        const ids = await startPartRuns(parts.map(withFirst), engine, extras);
         Toast.success(`${parts.length} runs created. ${startLine(startChoice, parts.length, () => undefined)}`);
         navigate(`/runs/${ids[0]}`);
         return;
       }
-      const id = await startRun(config, engine, runIdPreview, extras);
+      const id = await startRun(withFirst(config), engine, runIdPreview, extras);
       Toast.success(`Run "${config.name}" started on Cribl. You can close the app; it keeps going.`);
       navigate(`/runs/${id}`);
     } catch (e) {
@@ -1373,7 +1442,15 @@ export default function NewRunPage() {
                 setSettledNote(shift > 0);
                 setQuickKey(key.replace(/^-/, ''));
               }}
+              allTime={{ onPick: () => void pickAllTime(), blocked: allTimeWhy, busy: !!extentNow?.running }}
             />
+            {extentNow?.running && wantAllTime && <Text variant="body-sm-normal" color="subtle">Finding where the data starts, to start at All time (a listing; nothing is read)…</Text>}
+            {trimmed && earliest === trimmed.to && (
+              <Alert appearance="info" layout="inline" title="Starts at the data's first event"
+                action={{ label: 'Undo', onClick: () => { kept.current.add(trimmed.key); setStartText(trimmed.from); setTrimmed(undefined); } }}>
+                {`The range started well before the data, so it now starts at ${fmtTime(trimmed.to, tz).slice(0, 16)}, the hour of the first event (${extentNow?.x ? METHOD_TEXT[extentNow.x.method] : 'found for these datasets'}). Chunks before it would all be empty. Undo keeps your start.`}
+              </Alert>
+            )}
             {bucketChecking && <Text variant="body-sm-normal" color="subtle">No objects in the bucket for this range. Looking for where the bucket&apos;s objects are (a listing; nothing is read)…</Text>}
             {bucketAdvice && (() => {
               const words = rangeAdviceText(bucketAdvice, (x) => `${fmtTime(x, tz).slice(0, 16)}`);
@@ -2418,6 +2495,7 @@ export default function NewRunPage() {
                 setDeliveryOpen(false);
                 setChoice(t.delivery);
                 if (t.id === 'repartition') { setExportCreate(true); setEventTimeOn(true); setLakeFormat('parquet'); }
+                if (t.id === 'repartition' || t.id === 'migrate') setWantAllTime(true);
                 if (t.query && !query.trim()) setQuery(t.query);
               }} />
               {goal && !goal.migrate && <DeliveryExplainer method={goal.delivery} goal={goal} />}

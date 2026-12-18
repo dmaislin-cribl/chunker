@@ -114,6 +114,8 @@ export interface RunSpec {
   /** ISO date-time, epoch seconds, `now`, or relative such as `-30d`, `-12h`, `-90m`, `-2w`. */
   earliest: string | number;
   latest?: string | number;
+  /** Set by plan_run for earliest "all" (1.3.83): the data's first event, epoch seconds. */
+  dataFirst?: number;
   delivery?: SpecDelivery;
   /** collect (Stream Replay): the Worker Group, the Collector source and where Stream sends. No query. */
   collect?: CollectConfig;
@@ -313,6 +315,7 @@ export function configFromSpec(spec: RunSpec, settings: Settings, opts: { runId:
     ...(spec.vendor ? { vendor: spec.vendor } : {}),
     earliest: earliest!,
     latest: latest!,
+    ...(spec.dataFirst !== undefined && spec.dataFirst > earliest! ? { dataFirst: spec.dataFirst } : {}),
     chunkSeconds: size!.seconds,
     chunkLabel: chunkLabel(size!.amount, size!.unit),
     order: spec.order ?? 'newest',

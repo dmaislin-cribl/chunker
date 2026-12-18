@@ -87,6 +87,11 @@ export interface TimeRangePickerProps {
   /** Shown under the display, in red. */
   error?: string;
   nowSec: () => number;
+  /**
+   * 1.3.83: All time, first in Quick selections: the data's first event (to the hour) through now. The
+   * page finds the first event; `blocked` says why it isn't offered for the picked datasets.
+   */
+  allTime?: { onPick: () => void; blocked?: string; busy?: boolean };
 }
 
 export function TimeRangePicker(p: TimeRangePickerProps) {
@@ -186,6 +191,21 @@ export function TimeRangePicker(p: TimeRangePickerProps) {
     <div className="trp-panel">
       <div className="trp-quick" aria-label="Quick selections">
         <Text variant="body-sm-semibold">Quick selections</Text>
+        {p.allTime && (
+          <div className="trp-quick-group">
+            <Text variant="body-xs-semibold" color="subtle">All</Text>
+            <ul className="trp-quick-list">
+              <ListItem as="button" type="button" FORCE__className="trp-quick-item" disabled={!!p.allTime.blocked || p.allTime.busy}
+                onClick={() => { p.allTime?.onPick(); setOpen(false); }}>
+                <ListItem.Content>
+                  <ListItem.Label>{p.allTime.busy ? 'All time (finding the first event…)' : 'All time'}</ListItem.Label>
+                  {p.allTime.blocked && <ListItem.Description>{p.allTime.blocked}</ListItem.Description>}
+                </ListItem.Content>
+                <ListItem.Trailing><Text variant="code" color="subtle">first event</Text></ListItem.Trailing>
+              </ListItem>
+            </ul>
+          </div>
+        )}
         {QUICK_SELECTIONS.map((g) => (
           <div key={g.group} className="trp-quick-group">
             <Text variant="body-xs-semibold" color="subtle">{g.group}</Text>

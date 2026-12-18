@@ -161,6 +161,8 @@ export interface Chunk {
   stoppedMidway?: number;
   /** 1.3.82: when the user stopped or skipped this chunk on its own (the run went on). */
   skipped?: number;
+  /** Not searched because the data starts later (1.3.83): epoch seconds of where it starts. */
+  noDataBefore?: number;
   /** History runs (RunConfig.source): the Search history job whose stored results this chunk delivers. */
   sourceJobId?: string;
   error?: string;
@@ -576,6 +578,9 @@ export interface HistorySource {
 }
 
 export interface RunConfig {
+  /** Epoch seconds of the data's first event, when New run found it (1.3.83, shared/dataExtent.ts):
+   * chunks that end before it are marked "no data" without a search. */
+  dataFirst?: number;
   /** Missing = search the data (query over earliest..latest). history = deliver searches already in Search history. */
   source?: HistorySource;
   name: string;
@@ -778,6 +783,8 @@ export interface SearchLoad {
 }
 
 export interface Run {
+  /** Newest-first runs (1.3.83): the one probe for older data after empty chunks (shared/engine/dataStart.ts). */
+  dataProbe?: { at: number; before: number; found: boolean };
   id: string;
   /** Schema version of this document (shared/migrate.ts RUN_SCHEMA_VERSION). */
   v: number;

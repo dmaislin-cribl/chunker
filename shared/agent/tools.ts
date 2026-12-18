@@ -22,7 +22,7 @@ import { checkCriblHttp, CRIBL_HTTP_ID, describeStreamChanges, pickableOutputs, 
 import { describeDestination, runDestinations } from '../deliver.js';
 import { alertEvents, alertLimit, alertLimitText, NOTIFY_TYPES, pickableTargets } from '../notify.js';
 import { describeTargetForm, TARGET_TYPE_INFO, targetBody, validateTargetForm, type TargetForm } from '../notifyTargets.js';
-import type { CriblApi } from '../api.js';
+import type { CriblApi, SearchDataset } from '../api.js';
 import { stopPickUp, stoppedChunks } from '../pickUp.js';
 import { UNLISTED_DATASETS } from '../ids.js';
 import { countChunks, isUnstarted, leafChunks, chunkLabel } from '../chunking.js';
@@ -74,6 +74,7 @@ import { connectedConfig, splunkDatasetId } from '../splunkSetup.js';
 import { VENDORS, datasetIdFor, providerId, resolve as resolveVendor, vendorProblems, vendorRunParts } from '../vendors.js';
 import { DEFAULT_SETTINGS, ENGINE_SIZES, ENGINE_SIZE_INFO, type EngineSize } from '../types.js';
 import type { CommandType, EngineKind, Run, RunConfig, Settings } from '../types.js';
+import { allTimeBlocked, allTimeRange, findExtent, METHOD_TEXT } from '../dataExtent.js';
 import { configFromSpec, parseChunk, parseTime, SPEC_DELIVERIES, type RunSpec } from './spec.js';
 import { OPS_TOOLS } from './opsTools.js';
 import { confirmFirst, deps, fail, isOutcome, iso, loadRun, nowMs, num, ok, str } from './kit.js';
@@ -166,7 +167,7 @@ const SPEC_SCHEMA: Json = {
   properties: {
     name: { type: 'string' },
     query: { type: 'string', description: 'KQL, e.g. dataset="cribl_logs" | where level=="error". No time range, export or send: the app adds those.' },
-    earliest: { type: 'string', description: 'ISO time (2026-11-01T00:00:00Z), epoch seconds, or relative: -30d, -12h, -90m, -2w.' },
+    earliest: { type: 'string', description: 'ISO, epoch seconds, relative (-30d, -2w), or all (from the first event).' },
     latest: { type: 'string', description: 'Same formats; default now.' },
     delivery: { type: 'string', enum: SPEC_DELIVERIES, description: 'search (results stay in Search), direct (send each chunk to Stream), lake (stage in Lake, verify, then deliver to one or more destinations), export-lake, export-search (write to a dataset you keep), collect (Stream Replay, a Collector in Stream; give collect, no query).' },
     collect: {
@@ -460,6 +461,23 @@ async function planRun(ctx: ToolContext, args: Json): Promise<Plan | ToolOutcome
   }
   const settings = await ctx.store.settings();
   const nowSec = Math.floor(nowMs(ctx) / 1000);
+  let allTimeNote: string | undefined;
+  if (typeof spec.earliest === 'string' && /^all( time)?$/i.test(spec.earliest.trim())) {
+    // All time (1.3.83): from the data's first event, found the cheapest way (shared/dataExtent.ts).
+    if (spec.splunk || spec.vendor || collecting) return fail('earliest "all" is for Cribl Lake, Lakehouse and bucket datasets; give a start time for this source.');
+    const all = await ctx.api.searchDatasets().catch(() => [] as SearchDataset[]);
+    const ids = bucketDatasets(spec.query);
+    const sets = ids.map((id) => all.find((d) => d.id === id)).filter((d): d is SearchDataset => !!d);
+    const why = sets.length < ids.length ? `Not every dataset in the query is in the list (${ids.join(', ')}).` : allTimeBlocked(sets);
+    if (why) return fail(`earliest "all": ${why} Give a start time instead.`);
+    const x = await findExtent(ctx.api, sets, { nowSec, timeoutMs: ctx.where === 'backend' ? 60_000 : 180_000 }).catch(() => undefined);
+    if (!x) return fail('earliest "all": the first event can\'t be found without searching every event (a Lakehouse dataset without statistics, or Lake objects with a custom partition). Give a start time instead.');
+    if (x.empty || x.first === undefined) return fail('earliest "all": these datasets hold no data.');
+    const r = allTimeRange(x, parseTime(spec.latest ?? 'now', nowSec) ?? nowSec);
+    if (!r) return fail('earliest "all": the data starts after the end time.');
+    spec = { ...spec, earliest: r.earliest, dataFirst: x.first };
+    allTimeNote = `All time: the data starts ${iso(r.earliest)} (${METHOD_TEXT[x.method]}), so the run starts there. Tell the user.`;
+  }
   const earliest = parseTime(spec.earliest, nowSec);
   const latest = parseTime(spec.latest ?? 'now', nowSec);
   const delivery = spec.delivery ?? 'search';
@@ -535,6 +553,7 @@ async function planRun(ctx: ToolContext, args: Json): Promise<Plan | ToolOutcome
     recommendation,
     range: { earliest: earliest ?? 0, latest: latest ?? 0 },
   });
+  if (allTimeNote) plan.warnings.push(allTimeNote);
   if (http.length) {
     // The provider's own arguments when Cribl lets us read it; the generic advice otherwise.
     const q = spec.query;

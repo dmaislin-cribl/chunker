@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.82/chunker-1.3.82.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.83/chunker-1.3.83.tgz
 ```
 
-That link installs version 1.3.82. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.83. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.82.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.83.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.82.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.83.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -96,6 +96,7 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
   * Recommended chunks (on by default). Once you set the query and time range, the app measures the data: one count search for ranges up to a day, or six 10-minute samples spread across longer ranges, so a year of petabytes costs six small searches. From the event rate, the busiest sample and how long Cribl took to search each second of data, it picks the largest chunk size where each search takes about 10 minutes, stays under half the chunk timeout and, when the row limit applies, holds at most half of it. The busiest chunk also stays under about 1,000,000 events, even with a 10,000,000 results limit, so a failure never redoes a huge search. Three recommendations are offered as tiles: **Safer** (smaller chunks), **Balanced** (the default) and **Faster** (fewer, larger chunks inside the limits); each says what a failed chunk would redo. With no query, it splits the range into about 24 chunks.
   * Chunk size options. A table beside the recommendation shows smaller and larger sizes with the number of searches, events per chunk, time per search, time for the whole run and an outcome (Recommended, OK, Slower, Risky or Blocked). Step the size with **Smaller chunks** / **Larger chunks**, or choose **Use** on a row. A size you set yourself that isn't one of the rows gets its own row, marked **(selected)**, in size order (1.3.79). The recommended row is purple; on a narrow window the table hides Time per search, then Events per chunk, then Whole run, so **Use** always shows.
   * Query tips. Under the query, the app flags slow or risky syntax and scan results, following Cribl's Optimize Log Searches guidance: unnamed or wildcard datasets, `where` filters that belong before the first pipe, `contains` where `has` would do, `lookup`/`sort` before filters, separate `extend`s, per-chunk `sort`/`limit`/averages, large events with no `project`, slow reads, bursty data, and `send` with tee. Safe rewrites have an **Apply** button.
+  * All time and where the data starts. For Cribl Lake, Lakehouse and bucket datasets, the time range's Quick selections start with **All time**: from the hour of the first event to now, found without reading the data (a Lakehouse dataset's statistics, the hours in a Lake dataset's object paths, a bucket's oldest object less a day). A range that starts more than a day (or a tenth of the range) before the data is trimmed to the first event, with **Undo**. Migrate to Lakehouse and Re-partition by hour start at All time. The engine marks chunks before the first event done with no data, without searching them; and a newest-first run whose 3 oldest finished chunks were empty runs one `| limit 1` search over everything older and, when there is nothing, marks the rest **Not searched: no data before …** (1.3.83).
   * Stop or skip one chunk. While a run goes, each waiting chunk in the Chunks table has **Skip** and each running one **Stop**; **Stop or skip shown** does it for every unfinished chunk the filter shows (filter by a date to skip a stretch). The rest of the run carries on, Validation shows those chunks as not completed, and **Retry unfinished** runs them later (1.3.82).
   * Chunk, the mascot, shows each chunk's and run's state (waving, munching, stopwatch, asleep, arms up, sheepish) and waves beside every page title; Help's **Chunk's poses** and the Tour's **Meet Chunk** explain each pose (1.3.82).
   * Ask Chunker. A conversation with the Cribl AI Copilot in New run. Chunker is briefed on the app's delivery options, the current settings, the size estimate and the query tips. Describe the goal ("replay last month of denies to our SIEM") and Chunker recommends the delivery, chunk size and tee, shown as a card you apply in one click. `/query` writes KQL from plain English with Chunker's KQL assistant, `/optimize` rewrites the query, `/explain` explains it, `/plan` recommends an approach. Needs Cribl AI turned on with its terms accepted. The app tries Cribl's `cribl_copilot` agent, then `open_investigator` and `search_agent`; if none answers, the message names each agent with its HTTP status and error.
@@ -917,7 +918,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.82 |
+| Version | 1.3.83 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

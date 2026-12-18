@@ -103,6 +103,10 @@ export interface SearchDataset {
   view?: boolean;
   /** Dataset views: the defining query. Empty when Cribl withholds it (no update permission on the view). */
   query?: string;
+  /** Lakehouse datasets (1.3.83, live): the first and last event (epoch ms) and the events stored. */
+  minEventTime?: number;
+  maxEventTime?: number;
+  totalEventCount?: number;
 }
 
 /** The type the app gives Dataset views, which Cribl lists apart from datasets (search/dataset/views). */
@@ -1418,6 +1422,9 @@ export class CriblApi {
           bucket: typeof d.bucket === 'string' && d.bucket ? d.bucket : undefined,
           enabledEndpoints: Array.isArray(d.enabledEndpoints) ? (d.enabledEndpoints as unknown[]).map(String) : undefined,
           searchVersion: typeof d.searchVersion === 'string' ? d.searchVersion : undefined,
+          ...(typeof d.minEventTime === 'number' ? { minEventTime: d.minEventTime } : {}),
+          ...(typeof d.maxEventTime === 'number' ? { maxEventTime: d.maxEventTime } : {}),
+          ...(typeof d.totalEventCount === 'number' ? { totalEventCount: d.totalEventCount } : {}),
         } as SearchDataset;
       });
     const ids = new Set(datasets.map((d) => d.id));
