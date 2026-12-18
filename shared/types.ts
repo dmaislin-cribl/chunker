@@ -92,6 +92,10 @@ export interface ResumeState {
   /** Count searches run, to give up after a few failures. */
   tries?: number;
   error?: string;
+  /** 1.3.75: the count found `count` events written but the run has no event ID field: sample one. */
+  needKey?: boolean;
+  /** The search that samples one event the failed attempt wrote, to pick the event ID field. */
+  keyJobId?: string;
 }
 
 export interface Chunk {
@@ -166,6 +170,8 @@ export interface Chunk {
   progress?: ChunkProgress;
   /** Times this chunk was canceled for making no progress, over its whole life. */
   stalls?: number;
+  /** 1.3.75: export attempts that timed out or that Cribl dropped; at 2 the chunk is halved in time before its next attempt. */
+  heavy?: number;
   /** What the finished search read, from its job metrics (totalMetrics bytesIn / eventsIn). */
   bytesRead?: number;
   eventsScanned?: number;

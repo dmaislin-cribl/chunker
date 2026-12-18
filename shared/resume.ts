@@ -47,6 +47,19 @@ export function canResume(config: Pick<RunConfig, 'delivery' | 'export'>): boole
   return config.delivery === 'export' && !!config.export?.tag && !!config.export.keyField && !validateKeyField(config.export.keyField);
 }
 
+/**
+ * Whether a failed tagged export attempt is resumed (1.3.75): with an event ID field, or without one,
+ * in which case the engine samples what the attempt wrote to find one (resumeSampleQuery).
+ */
+export function resumable(config: Pick<RunConfig, 'delivery' | 'export'>): boolean {
+  return config.delivery === 'export' && !!config.export?.tag && (!config.export.keyField || !validateKeyField(config.export.keyField));
+}
+
+/** One event the chunk's earlier attempts wrote, to pick its event ID field (suggestKeyField). */
+export function resumeSampleQuery(config: Pick<RunConfig, 'export'>, runId: string, c: Pick<Chunk, 'earliest' | 'latest' | 'skipTags' | 'part'>): string {
+  return `${writtenScope(config.export!, runId, c)} | limit 1`;
+}
+
 /** Every attempt tag whose events belong to this chunk: its own and the ones it resumed. */
 export function chunkTags(c: Pick<Chunk, 'cacheTag' | 'keptTags'>): string[] {
   return [...(c.keptTags ?? []), ...(c.cacheTag ? [c.cacheTag] : [])];
@@ -60,7 +73,7 @@ function partFilter(key: string, part: Chunk['part']): string {
 function writtenScope(t: ExportTarget, runId: string, c: Pick<Chunk, 'earliest' | 'latest' | 'skipTags' | 'part'>): string {
   const e = c.earliest - RIGHT_SLACK_SECONDS;
   const l = c.latest + RIGHT_SLACK_SECONDS;
-  return `dataset=${kqlString(t.datasetId)} earliest=${e} latest=${l} | where sc_run == ${kqlString(runId)} and sc_try in (${(c.skipTags ?? []).map(kqlString).join(', ')})${partFilter(t.keyField!, c.part)}`;
+  return `dataset=${kqlString(t.datasetId)} earliest=${e} latest=${l} | where sc_run == ${kqlString(runId)} and sc_try in (${(c.skipTags ?? []).map(kqlString).join(', ')})${t.keyField ? partFilter(t.keyField, c.part) : ''}`;
 }
 
 /**

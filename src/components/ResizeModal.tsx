@@ -3,6 +3,7 @@ import { observedRate, sizeAdjective, sizeForEvents } from '../../shared/suggest
 import { useEffect, useMemo, useState } from 'react';
 import { chunkLabel, isUnstarted, leafChunks, replanUnstarted, toSeconds, type ChunkUnit } from '../../shared/chunking';
 import type { Run } from '../../shared/types';
+import { pauseAfterEach, waitsForEach } from '../../shared/pacing';
 import { fmtNum } from '../lib/format';
 
 const UNITS = [
@@ -57,16 +58,16 @@ export default function ResizeModal({ run, isOpen, onClose, maxChunks, maxConcur
   const [saving, setSaving] = useState(false);
   const [by, setBy] = useState<'time' | 'events'>(run.config.targetEvents ? 'events' : 'time');
   const [target, setTarget] = useState(run.config.targetEvents ?? 100_000);
-  const [wait, setWait] = useState(!!run.config.waitForEach);
-  const [pause, setPause] = useState(run.config.pauseSeconds ?? 0);
+  const [wait, setWait] = useState(waitsForEach(run.config));
+  const [pause, setPause] = useState(pauseAfterEach(run.config));
   useEffect(() => {
     if (!isOpen) return;
     const s = split(run.config.chunkSeconds);
     setAmount(s.amount);
     setUnit(s.unit);
     setConcurrency(run.config.concurrency);
-    setWait(!!run.config.waitForEach);
-    setPause(run.config.pauseSeconds ?? 0);
+    setWait(waitsForEach(run.config));
+    setPause(pauseAfterEach(run.config));
     if (suggest) {
       const g = pacingSuggestion(run);
       if (g.targetEvents) {
@@ -98,7 +99,7 @@ export default function ResizeModal({ run, isOpen, onClose, maxChunks, maxConcur
   const sizeChanged = seconds !== run.config.chunkSeconds;
   const tooMany = total > maxChunks;
   const canSize = run.status === 'paused' || run.status === 'running';
-  const pacingChanged = wait !== !!run.config.waitForEach || (wait && pause !== (run.config.pauseSeconds ?? 0));
+  const pacingChanged = wait !== waitsForEach(run.config) || (wait && pause !== pauseAfterEach(run.config));
 
   async function apply() {
     setSaving(true);
@@ -108,8 +109,8 @@ export default function ResizeModal({ run, isOpen, onClose, maxChunks, maxConcur
         chunkLabel: sizeChanged && canSize ? label : undefined,
         targetEvents: sizeChanged && canSize && by === 'events' ? target : undefined,
         concurrency: concurrency !== run.config.concurrency ? concurrency : undefined,
-        waitForEach: wait !== !!run.config.waitForEach ? wait : undefined,
-        pauseSeconds: wait && pause !== (run.config.pauseSeconds ?? 0) ? pause : undefined,
+        waitForEach: wait !== waitsForEach(run.config) ? wait : undefined,
+        pauseSeconds: wait && pause !== pauseAfterEach(run.config) ? pause : undefined,
       });
       onClose();
     } finally {

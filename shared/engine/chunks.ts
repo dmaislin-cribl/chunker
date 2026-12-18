@@ -8,7 +8,8 @@ import { canResume } from '../resume.js';
 import { jobTool, readSid, readStatus, runPageSize } from '../splunk.js';
 import type { Chunk, Run, RunStatus } from '../types.js';
 import { searchCapLimit } from './searchCap.js';
-import { type EngineDeps, LAUNCH_GRACE_MS, MAX_POLL_ERRORS, type PollErrors, backoffMs, errMessage, failAttempt, failMaybeWrote, isDatasetDenied, datasetDeniedText, isQueryError, log, noteCanceledOutside, permissionFailure, permissionHint, queryErrorText } from './core.js';
+import { pauseAfterEach, waitsForEach } from '../pacing.js';
+import { type EngineDeps, LAUNCH_GRACE_MS, MAX_POLL_ERRORS, type PollErrors, backoffMs, errMessage, failAttempt, failMaybeWrote, isHeavyFailure, isDatasetDenied, datasetDeniedText, isQueryError, log, noteCanceledOutside, permissionFailure, permissionHint, queryErrorText } from './core.js';
 
 /** Job ids per batched status read (one call each); keeps the URL short. */
 export const STATUS_BATCH = 50;
@@ -116,7 +117,10 @@ export async function pollChunks(run: Run, deps: EngineDeps): Promise<void> {
             continue;
           }
         }
-        if (run.config.delivery === 'export') failMaybeWrote(run, c, now, `Timed out after ${run.config.jobTimeoutMinutes} minutes.`);
+        if (run.config.delivery === 'export') {
+          slowDown(run, c, now);
+          failMaybeWrote(run, c, now, `Timed out after ${run.config.jobTimeoutMinutes} minutes.`);
+        }
         else failAttempt(run, c, now, `Timed out after ${run.config.jobTimeoutMinutes} minutes.`, !writesAsItRuns(run.config.delivery));
       }
       continue;
@@ -423,14 +427,14 @@ export { retrySafe };
 /** Cribl dropped the search part-way: "Unable to connect to host" (internal_service_error), seen live
  * when several heavy chunks ran on one Search executor at once. */
 export function isDropped(reason: string): boolean {
-  return /unable to connect to host|internal_service_error/i.test(reason);
+  return isHeavyFailure(reason);
 }
 
 /** After a dropped search, run one chunk at a time for a while (the throttle steps back up). */
 function slowDown(run: Run, c: Chunk, now: number): void {
-  if (run.config.waitForEach || (run.throttle?.limit ?? run.config.concurrency) <= 1) return;
+  if (waitsForEach(run.config) || (run.throttle?.limit ?? run.config.concurrency) <= 1) return;
   run.throttle = { limit: 1, at: now };
-  log(run, now, 'warn', 'Cribl Search dropped the search (Unable to connect to host), which usually means its executor is overloaded. Running 1 chunk at a time for now; smaller chunks or a pause after each (Pacing) help too.', c.id);
+  log(run, now, 'warn', 'Cribl Search dropped or timed out the search, which usually means it is overloaded. Running 1 chunk at a time for now; smaller chunks or a pause after each (Pacing) help too.', c.id);
 }
 
 /** Cribl canceled the job because its search queue was full ("Search queue limit reached"). */
@@ -516,9 +520,9 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
   let limit = Math.min(run.config.concurrency, run.throttle?.limit ?? Infinity, flow.limit, run.stream?.limit ?? Infinity, run.config.delivery === 'collect' ? Infinity : searchCapLimit(run));
   // Wait for each chunk (1.3.73): one at a time, and only once the last one finished (and its
   // resume count, if any) plus the pause.
-  if (run.config.waitForEach) {
+  if (waitsForEach(run.config)) {
     if (inFlight || run.chunks.some((c) => c.resume?.jobId)) return;
-    if ((run.lastFinishedAt ?? 0) + (run.config.pauseSeconds ?? 0) * 1000 > now0) return;
+    if ((run.lastFinishedAt ?? 0) + pauseAfterEach(run.config) * 1000 > now0) return;
     limit = 1;
   }
   let slots = Math.max(0, limit - inFlight);

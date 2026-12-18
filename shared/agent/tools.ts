@@ -34,6 +34,7 @@ import { describeSchedule, newScheduleId, validateSchedule, windowFor, type Repe
 import { scanConfig } from '../secrets.js';
 import { chunkVerdicts, refreshableChunks, runVerdict, validateRun } from '../validate.js';
 import { approachAdvice, type Advice } from '../advice.js';
+import { waitsForEach } from '../pacing.js';
 import { capacityText, CONCURRENCY_LIMIT, concurrencyMax, readCapacity, type SearchCapacity } from '../searchCapacity.js';
 import { activeLoad, DEFAULT_STAGGER_MINUTES, MAX_STAGGER_MINUTES, searchCapacity, startAdvice, type RunStart, type StartAdvice, type StartMode } from '../stagger.js';
 import { failureGroups, runStats } from '../stats.js';
@@ -1375,13 +1376,13 @@ export const AGENT_TOOLS: AgentTool[] = [
         lines.push(`Run ${n} parallel searches at a time (now ${run.config.concurrency}).`);
         if (cap) lines.push(capacityText(cap));
       }
-      if (typeof args.waitForEach === 'boolean' && args.waitForEach !== !!run.config.waitForEach) {
+      if (typeof args.waitForEach === 'boolean' && args.waitForEach !== waitsForEach(run.config)) {
         extra.waitForEach = args.waitForEach;
         lines.push(args.waitForEach ? 'Run one chunk at a time, each after the last finishes.' : 'Stop waiting for each chunk; run up to the parallel searches at a time.');
       }
       if (typeof args.pauseSeconds === 'number' && args.pauseSeconds >= 0) {
         extra.pauseSeconds = Math.min(3600, Math.round(args.pauseSeconds));
-        lines.push(`Pause ${extra.pauseSeconds} seconds after each chunk${(extra.waitForEach ?? run.config.waitForEach) ? '' : ' (applies while waiting for each chunk is on)'}.`);
+        lines.push(`Pause ${extra.pauseSeconds} seconds after each chunk${(extra.waitForEach ?? waitsForEach(run.config)) ? '' : ' (applies while waiting for each chunk is on)'}.`);
       }
       if (!lines.length) return fail('Give chunk, targetEvents, concurrency, waitForEach or pauseSeconds.');
       lines.unshift(`Change "${run.config.name}":`);

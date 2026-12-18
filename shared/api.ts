@@ -1,3 +1,4 @@
+import { isEdgeDataset } from './datasetKinds.js';
 import type { UsageGroup } from './usageGroups.js';
 // Cribl REST client. Takes the fetch implementation and base URL as inputs so the same code runs:
 //   - in the browser:  base = window.CRIBL_API_URL (the platform proxy adds auth)
@@ -1401,7 +1402,7 @@ export class CriblApi {
     if (!res.ok) return toError(res);
     const items: Array<Record<string, unknown>> = (await res.json())?.items ?? [];
     const datasets = items
-      .filter((d) => typeof d.id === 'string' && d.id)
+      .filter((d) => typeof d.id === 'string' && d.id && !isEdgeDataset(d))
       .map((d) => {
         const type = typeof d.type === 'string' ? d.type : undefined;
         return {

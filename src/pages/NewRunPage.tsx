@@ -288,7 +288,7 @@ export default function NewRunPage() {
   const [collect, setCollect] = useState<CollectConfig>(from?.collect ?? DEFAULT_COLLECT);
   const [launchGap, setLaunchGap] = useState(from ? from.launchGapSeconds ?? 0 : DEFAULT_LAUNCH_GAP_SECONDS);
   // 1.3.73 Pacing: exports wait for each chunk, with a pause after it, unless you change it (Settings has the defaults).
-  const [waitPick, setWaitPick] = useState<boolean | undefined>(from ? !!from.waitForEach : undefined);
+  const [waitPick, setWaitPick] = useState<boolean | undefined>(from?.waitForEach);
   const [pausePick, setPausePick] = useState<number | undefined>(from?.pauseSeconds);
   /** Resume a failed export: the field unique per event (undefined = the one Test query suggests). */
   const [keyPick, setKeyPick] = useState<string | undefined>(from?.export ? from.export.keyField ?? '' : undefined);
@@ -618,7 +618,8 @@ export default function NewRunPage() {
     tuneConcurrency: tune || undefined,
     streamPressure: streamPressure ? undefined : false,
     launchGapSeconds: launchGap > 0 ? launchGap : undefined,
-    waitForEach: waitForEach || undefined,
+    // Exports store an explicit false when turned off: unset means one at a time (shared/pacing.ts).
+    waitForEach: delivery === 'export' ? waitForEach : waitForEach || undefined,
     pauseSeconds: waitForEach ? pauseSeconds : undefined,
     alert: alertFrom(alertEvs, delivery === 'lake', alertNotify, alertCadence),
     stageMessages: stageMsgs,

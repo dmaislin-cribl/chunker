@@ -2,7 +2,7 @@
 import { ApiError, type CriblApi } from '../api.js';
 import type { Chunk, EngineKind, LakeLayout, LakeSearchVersion, LogEntry, Run } from '../types.js';
 import { retrySafe } from '../limits.js';
-import { canResume } from '../resume.js';
+import { resumable } from '../resume.js';
 
 export interface EngineDeps {
   api: CriblApi;
@@ -90,8 +90,15 @@ export function resetChunk(c: Chunk): void {
  * keep, Chunker counts what they wrote, and the next attempt writes only the rest. Otherwise it is
  * retried in full only when that can't duplicate data (retrySafe), else it fails and waits for you.
  */
+/** A search Cribl dropped (Unable to connect to host) or that timed out: the chunk is too heavy for
+ * Cribl Search right now (1.3.73, timeouts 1.3.75). */
+export function isHeavyFailure(reason: string): boolean {
+  return /unable to connect to host|internal_service_error|timed? ?out|timeout/i.test(reason);
+}
+
 export function failMaybeWrote(run: Run, c: Chunk, now: number, reason: string): void {
-  if (canResume(run.config) && c.cacheTag) {
+  if (isHeavyFailure(reason)) c.heavy = (c.heavy ?? 0) + 1;
+  if (resumable(run.config) && c.cacheTag) {
     const tag = c.cacheTag;
     c.skipTags = [...new Set([...(c.skipTags ?? []), tag])];
     c.keptTags = [...new Set([...(c.keptTags ?? []), tag])];

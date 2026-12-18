@@ -33,6 +33,13 @@ const KIND_BY_TYPE: Record<string, string> = {
   dataset_view: 'Dataset view',
 };
 
+/** 1.3.75: Cribl Edge datasets (type or provider cribl_edge: an Edge fleet's own logs, metrics and state)
+ * are never shown or offered anywhere in the app. */
+export function isEdgeDataset(d: { type?: unknown; provider?: unknown }): boolean {
+  const is = (v: unknown) => typeof v === 'string' && v.trim().toLowerCase() === 'cribl_edge';
+  return is(d.type) || is(d.provider);
+}
+
 const WORDS: Record<string, string> = { api: 'API', aws: 'AWS', gcp: 'GCP', gcs: 'GCS', http: 'HTTP', s3: 'S3' };
 
 /** A readable name for a type the app doesn't know, e.g. api_foo_bar → "Foo Bar API". */

@@ -292,6 +292,8 @@ export class FakeCribl {
   /** Delivery searches matching one of these fail once each (the pattern is then removed), after
    * writing `partial` events. */
   failDeliveries: Array<{ match: RegExp; partial?: number; reason?: string }> = [];
+  /** Fields of the events an export wrote, as a resume's sample search sees them (1.3.75). */
+  writtenFields: Record<string, unknown> = { message: 'x' };
 
   private isDelivery(q: string) {
     return /^(set [^;]+; )?cribl dataset="[^"]+" \| where sc_try in \([^)]*\) \| project-away sc_run, sc_try \|/.test(q);
@@ -814,6 +816,14 @@ export class FakeCribl {
       return [JSON.stringify({ isFinished: true, job: {}, totalEventCount: 1 }), JSON.stringify(row)].join('\n');
     }
     if (job.plan.rows) return [JSON.stringify({ isFinished: true, job: {}, totalEventCount: job.plan.rows.length }), ...job.plan.rows.map((r) => JSON.stringify(r))].join('\n');
+    // Resume of a failed export (1.3.73, 1.3.75): count or sample what earlier attempts wrote.
+    const written = job.query.match(/^dataset="([^"]+)" earliest=\S+ latest=\S+ \| where sc_run == "[^"]+" and sc_try in \(([^)]*)\)/);
+    if (written && /\| (summarize n=count\(\)|limit 1)$/.test(job.query)) {
+      const ds = this.datasets.get(written[1]);
+      const n = [...written[2].matchAll(/"([^"]+)"/g)].reduce((s, x) => s + (ds?.rows.get(x[1]) ?? 0), 0);
+      const rows = /summarize/.test(job.query) ? [{ n }] : n ? [{ _time: 1, ...this.writtenFields }] : [];
+      return [JSON.stringify({ isFinished: true, job: {}, totalEventCount: rows.length }), ...rows.map((r) => JSON.stringify(r))].join('\n');
+    }
     if (job.plan.delivery && /\| export to /.test(job.query)) {
       const n = job.status === 'completed' ? job.plan.count ?? 0 : job.plan.partial ?? 0;
       return [JSON.stringify({ isFinished: true, job: {}, totalEventCount: 1 }), JSON.stringify({ status: 'Exporting complete', eventsOut: n })].join('\n');

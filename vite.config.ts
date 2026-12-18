@@ -92,5 +92,22 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     assetsDir: 'assets',
+    // 1.3.75: pages load on first visit (src/App.tsx) and each library is one file of its own, so an
+    // app update doesn't re-download them. Capra's component library is one 1.1 MB file that can't be
+    // split further: splitting it by size broke module start-up order in the built app ("o is not a
+    // function"). The warning limit sits just above it; every file of the app's own code is under 500 kB.
+    chunkSizeWarningLimit: 1200,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'capra-icons', test: /node_modules[\\/]@capra[\\/]icons[\\/]/, priority: 20 },
+            { name: 'capra', test: /node_modules[\\/]@capra[\\/]/, priority: 15 },
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 10 },
+            { name: 'vendor', test: /node_modules[\\/]/, priority: 5 },
+          ],
+        },
+      },
+    },
   }
 })

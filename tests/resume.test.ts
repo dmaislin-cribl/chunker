@@ -7,6 +7,7 @@ import { driveRun } from '../shared/driver.ts';
 import { applyCommand } from '../shared/engine.ts';
 import { isDropped } from '../shared/engine/chunks.ts';
 import { chunkQuery } from '../shared/query.ts';
+import { pauseAfterEach, waitsForEach } from '../shared/pacing.ts';
 import {
   RESUME_RIGHT_MAX, canResume, chunkTags, partLabel, partitionChunk, partsFor, resumeCountQuery, resumeStages, suggestKeyField, validateKeyField,
 } from '../shared/resume.ts';
@@ -198,7 +199,14 @@ describe('wait for each chunk, then pause', () => {
     t.cribl.planner = () => ({ polls: 50, final: 'completed', count: 10 });
     await t.store.saveRun(t.run);
     let r = (await t.drive())!;
-    r = await applyCommand(r, { id: 'p1', runId: 'r1', type: 'resize', at: t.now(), waitForEach: true, pauseSeconds: 120 }, { api: undefined as never, store: t.store, engine: 'backend', now: t.now } as never);
+    const deps = { api: undefined as never, store: t.store, engine: 'backend', now: t.now } as never;
+    // 1.3.75: an export with no setting already waits for each chunk (shared/pacing.ts).
+    expect(waitsForEach(r.config)).toBe(true);
+    expect(pauseAfterEach(r.config)).toBe(60);
+    r = await applyCommand(r, { id: 'p0', runId: 'r1', type: 'resize', at: t.now(), waitForEach: false }, deps);
+    expect(r.config.waitForEach).toBe(false);
+    expect(waitsForEach(r.config)).toBe(false);
+    r = await applyCommand(r, { id: 'p1', runId: 'r1', type: 'resize', at: t.now(), waitForEach: true, pauseSeconds: 120 }, deps);
     expect(r.config).toMatchObject({ waitForEach: true, pauseSeconds: 120 });
   });
 });
@@ -210,5 +218,66 @@ describe('the most events per export chunk (Settings)', () => {
     const capped = suggestChunking({ ...input, maxEvents: 500_000 })!;
     expect(capped.seconds).toBeLessThan(free.seconds);
     expect((30_000_000 * capped.seconds) / (30 * DAY)).toBeLessThanOrEqual(500_000);
+  });
+});
+
+describe('1.3.75: exports run one at a time and retry on their own', () => {
+  it('an export with no pacing setting (Run again of an older run) runs one chunk at a time, 60 s apart', async () => {
+    const t = setup({ latest: 1_000 + 3 * DAY, concurrency: 3 });
+    const starts: number[] = [];
+    t.cribl.planner = (j) => {
+      if (/export to /.test(j.query)) starts.push(t.now());
+      return { polls: 1, final: 'completed', count: 10 };
+    };
+    await t.store.saveRun(t.run);
+    let most = 0;
+    const done = await t.until((r) => {
+      most = Math.max(most, r.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length);
+      return r.status !== 'running';
+    });
+    expect(done.status).toBe('completed');
+    expect(most).toBe(1);
+    for (let i = 1; i < starts.length; i++) expect(starts[i] - starts[i - 1]).toBeGreaterThanOrEqual(60_000);
+  });
+
+  it('without an event ID field, finds one in what the failed attempt wrote and writes only the rest', async () => {
+    const t = setup({ export: { ...exportTo, keyField: undefined } });
+    t.cribl.writtenFields = { eventID: 'e1', eventName: 'AssumeRole' };
+    const queries = failOnceAfter(t, 500);
+    await t.store.saveRun(t.run);
+    const done = await t.until((r) => r.status !== 'running');
+    expect(done.status).toBe('completed');
+    expect(done.config.export?.keyField).toBe('eventID');
+    expect(done.log.some((l) => /Found eventID in the events the failed attempt wrote/.test(l.message))).toBe(true);
+    const exports = queries.filter((q) => /export to /.test(q));
+    expect(exports.at(-1)).toMatch(/join kind=leftanti .* on eventID/);
+  });
+
+  it('when no event ID field can be found, writes the chunk again and reports the duplicates', async () => {
+    const t = setup({ export: { ...exportTo, keyField: undefined } });
+    t.cribl.writtenFields = { message: 'no id here' };
+    const queries = failOnceAfter(t, 500);
+    await t.store.saveRun(t.run);
+    const done = await t.until((r) => r.status !== 'running');
+    expect(done.log.some((l) => /No field unique per event was found/.test(l.message))).toBe(true);
+    expect(queries.filter((q) => /export to /.test(q)).at(-1)).not.toMatch(/leftanti/);
+    expect(done.chunks[0].keptTags).toBeUndefined();
+    expect(done.cache?.superseded).toBe(500);
+  });
+
+  it('a chunk that times out twice is halved in time before its next attempt', async () => {
+    const t = setup({ retries: 3 });
+    let n = 0;
+    t.cribl.planner = (j) => {
+      if (/summarize n=count\(\)$/.test(j.query)) return { final: 'completed', rows: [{ n: 0 }] };
+      if (/export to /.test(j.query) && n++ < 2) return { final: 'failed', reason: 'Search job timed out' };
+      return { final: 'completed', count: 10 };
+    };
+    await t.store.saveRun(t.run);
+    const done = await t.until((r) => r.status !== 'running');
+    expect(done.status).toBe('completed');
+    expect(done.chunks[0]).toMatchObject({ status: 'split', heavy: 2 });
+    expect(done.chunks.filter((c) => c.splitFrom === done.chunks[0].id)).toHaveLength(2);
+    expect(done.log.some((l) => /split in half by time/.test(l.message))).toBe(true);
   });
 });

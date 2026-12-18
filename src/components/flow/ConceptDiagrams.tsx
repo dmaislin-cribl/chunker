@@ -1,13 +1,15 @@
 import { Button } from '@capra/core';
 import { Pause, Play } from '@capra/icons';
 import { useRef, type ReactNode } from 'react';
+import ChunkMascot, { type ChunkPose } from '../ChunkMascot';
 import { useFlowClock } from './useFlowClock';
 
 /**
  * Small animated diagrams for Help: why export funnels through the coordinator while send fans out,
  * how a chunk recovers (retry, stall restart, split), and how throughput tuning finds its level.
  * Colours come from the .flow-* and .cc-* token classes in App.css; animation follows the shared
- * clock (paused off screen and with reduced motion).
+ * clock (paused off screen and with reduced motion). Chunk (ChunkMascot) stands for each chunk and for
+ * the app, as in every diagram (1.3.75).
  */
 
 function Frame({ title, desc, children, clock }: { title: string; desc: string; children: ReactNode; clock: ReturnType<typeof useFlowClock> }) {
@@ -47,7 +49,8 @@ export function CoordinatorDiagram() {
           {execs.map((i) => (
             <g key={i}>
               <rect className="cc-exec" x={20} y={44 + i * 50} width={120} height={36} rx={8} />
-              <text className="flow-small" x={80} y={67 + i * 50} textAnchor="middle">{`Executor ${i + 1}`}</text>
+              <ChunkMascot pose="running" size={26} delay={i * 0.3} asGroup={{ x: 26, y: 50 + i * 50 }} />
+              <text className="flow-small" x={92} y={67 + i * 50} textAnchor="middle">{`Executor ${i + 1}`}</text>
               <line className="flow-line" x1={140} y1={62 + i * 50} x2={260} y2={130} />
               {packet(i, 140, 62 + i * 50, 260, 130, i * 0.25, 'cc-packet')}
             </g>
@@ -66,7 +69,8 @@ export function CoordinatorDiagram() {
           {execs.map((i) => (
             <g key={i}>
               <rect className="cc-exec" x={560} y={44 + i * 50} width={120} height={36} rx={8} />
-              <text className="flow-small" x={620} y={67 + i * 50} textAnchor="middle">{`Executor ${i + 1}`}</text>
+              <ChunkMascot pose="running" size={26} delay={i * 0.3} asGroup={{ x: 566, y: 50 + i * 50 }} />
+              <text className="flow-small" x={632} y={67 + i * 50} textAnchor="middle">{`Executor ${i + 1}`}</text>
               <line className="flow-line" x1={680} y1={62 + i * 50} x2={830} y2={62 + i * 50} markerEnd="url(#cc-arrow)" />
               {packet(i + 4, 680, 62 + i * 50, 826, 62 + i * 50, i * 0.13, 'cc-packet-fast')}
               {packet(i + 8, 680, 62 + i * 50, 826, 62 + i * 50, i * 0.13 + 0.5, 'cc-packet-fast')}
@@ -92,13 +96,15 @@ export function RecoveryDiagram() {
   const ref = useRef<HTMLDivElement>(null);
   const clock = useFlowClock(ref, 9000, 0.7);
   const t = clock.t;
+  const poseFor = (cls: string): ChunkPose => (cls === 'cc-bar-done' ? 'done' : cls === 'cc-bar-fail' ? 'failed' : 'running');
   const lane = (y: number, label: string, phases: Array<{ until: number; cls: string; text: string }>) => {
     const ph = phases.find((p) => t < p.until) ?? phases[phases.length - 1];
     const w = 520;
     const prog = Math.min(1, t / phases[phases.length - 1].until);
     return (
       <g>
-        <text className="flow-small" x={20} y={y + 22}>{label}</text>
+        <ChunkMascot pose={poseFor(ph.cls)} size={34} still={ph.cls !== 'cc-bar-run' && ph.cls !== 'cc-bar-retry'} asGroup={{ x: 16, y: y + 3 }} />
+        <text className="flow-small" x={58} y={y + 22}>{label}</text>
         <rect className="flow-track" x={200} y={y + 8} width={w} height={20} rx={6} />
         <rect className={ph.cls} x={200} y={y + 8} width={w * prog} height={20} rx={6} />
         <text className="flow-small" x={740} y={y + 23}>{ph.text}</text>
@@ -109,7 +115,7 @@ export function RecoveryDiagram() {
     <div ref={ref}>
       <Frame clock={clock} title="How a chunk recovers"
         desc="A failed search is retried (up to the retries you set). A search whose progress counters stop moving is canceled and restarted, and split in half if it stalls again. A Search only chunk that reaches the row limit is split into two halves, down to one-minute chunks. Writing deliveries that may have sent part of their events are never rerun on their own.">
-        <svg viewBox="0 0 1000 200" className="flow-svg concept-svg" role="img" aria-label="Retry, stall restart and split, shown as three chunks over time">
+        <svg viewBox="0 0 1000 200" className="flow-svg concept-svg" role="img" aria-label="Retry, stall restart and split, shown as three chunks (Chunk) over time">
           {lane(10, 'Chunk fails', [{ until: 0.3, cls: 'cc-bar-run', text: 'running' }, { until: 0.38, cls: 'cc-bar-fail', text: 'failed: Cribl busy' }, { until: 0.8, cls: 'cc-bar-retry', text: 'retry 2 of 2' }, { until: 1.01, cls: 'cc-bar-done', text: '✓ done on retry' }])}
           {lane(70, 'Chunk stalls', [{ until: 0.25, cls: 'cc-bar-run', text: 'running' }, { until: 0.5, cls: 'cc-bar-fail', text: 'no progress for 15 min' }, { until: 0.85, cls: 'cc-bar-retry', text: 'canceled, restarted' }, { until: 1.01, cls: 'cc-bar-done', text: '✓ done' }])}
           {lane(130, 'Chunk too big', [{ until: 0.35, cls: 'cc-bar-run', text: 'running' }, { until: 0.45, cls: 'cc-bar-fail', text: 'hit the row limit' }, { until: 0.9, cls: 'cc-bar-retry', text: 'split into 2 halves' }, { until: 1.01, cls: 'cc-bar-done', text: '✓ both halves done' }])}
@@ -181,7 +187,8 @@ export function StreamReplayDiagram({ collector = false }: { collector?: boolean
           ? `Chunker starts ${lanes} Collector runs at a time in a Stream Worker Group; the Collector reads the archive and the group sends to Lake, Lakehouse and a SIEM. ${note}.`
           : `Chunker sends ${lanes} searches at a time to a Stream Worker Group that routes to Lake, Lakehouse and a SIEM. ${note}.`}>
           <rect className="cc-exec" x={20} y={86} width={170} height={90} rx={10} />
-          <text className="flow-small" x={105} y={114} textAnchor="middle">Chunker</text>
+          <ChunkMascot pose={busy ? 'hello' : 'running'} size={30} asGroup={{ x: 28, y: 94 }} />
+          <text className="flow-small" x={115} y={114} textAnchor="middle">Chunker</text>
           <text className="flow-metric" x={105} y={148} textAnchor="middle">{lanes}</text>
           <text className="flow-small flow-subtle" x={105} y={166} textAnchor="middle">{collector ? 'Collector runs at a time' : 'searches at a time'}</text>
           {[0, 1, 2, 3].map((i) => {

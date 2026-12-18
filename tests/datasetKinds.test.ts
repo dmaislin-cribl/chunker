@@ -27,3 +27,22 @@ describe('dataset kinds', () => {
     expect(kindCounts([ds('s3'), ds('api_http'), ds('s3')])).toEqual([{ kind: 'Amazon S3', count: 2 }, { kind: 'Generic HTTP API', count: 1 }]);
   });
 });
+
+describe('Cribl Edge datasets are hidden (1.3.75)', () => {
+  it('drops them from the dataset list, by type or provider', async () => {
+    const { isEdgeDataset } = await import('../shared/datasetKinds');
+    const { CriblApi } = await import('../shared/api');
+    const { FakeCribl } = await import('./fakeCribl');
+    expect(isEdgeDataset({ type: 'cribl_edge' })).toBe(true);
+    expect(isEdgeDataset({ type: 'x', provider: 'Cribl_Edge' })).toBe(true);
+    expect(isEdgeDataset({ type: 'cribl_lake', provider: 'cribl_lake' })).toBe(false);
+    const cribl = new FakeCribl();
+    cribl.searchDatasetList = [
+      { id: 'cribl_edge_logs', type: 'cribl_edge', provider: 'cribl_edge' },
+      { id: 'cribl_edge_metrics', type: 'cribl_edge', provider: 'cribl_edge' },
+      { id: 'fw', type: 'cribl_lake', provider: 'cribl_lake' },
+    ];
+    const api = new CriblApi((u, i) => cribl.fetch(u, i), '/api/v1');
+    expect((await api.searchDatasets()).map((d) => d.id)).toEqual(['fw']);
+  });
+});

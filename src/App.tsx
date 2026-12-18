@@ -1,6 +1,6 @@
 import { RouterProvider, Toast, VerticalNavigation } from '@capra/core';
 import { ClockOutlined, Cog, Database, HomeOutlined, Lightbulb, Plus, CircleInfo, QuestionCircleOutlined, Search, Copilot, Table, MonitoringOutlined } from '@capra/icons';
-import { forwardRef, useState, type AnchorHTMLAttributes } from 'react';
+import { Suspense, forwardRef, lazy, useState, type AnchorHTMLAttributes } from 'react';
 import { Link as RouterLink, Navigate, Route, Routes, useHref, useLocation, useNavigate, type NavigateOptions } from 'react-router-dom';
 import AssistantDrawer from './components/AssistantDrawer';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -11,19 +11,21 @@ import { JobViewerProvider } from './components/JobViewer';
 import { TourProvider, useTour } from './components/Tour';
 import WelcomePage, { useWelcomeOnStart } from './pages/WelcomePage';
 import { AppStateProvider } from './lib/hooks';
-import DatasetDetailPage from './pages/DatasetDetailPage';
-import CleanupPage from './pages/CleanupPage';
-import ExplorePage from './pages/ExplorePage';
-import DocsPage from './pages/DocsPage';
-import NewRunPage from './pages/NewRunPage';
-import RunDetailPage from './pages/RunDetailPage';
 import RunsPage from './pages/RunsPage';
-import HealthPage from './pages/HealthPage';
-import LogsPage from './pages/LogsPage';
-import JobsPage from './pages/JobsPage';
-import SchedulesPage from './pages/SchedulesPage';
-import TemplatesPage from './pages/TemplatesPage';
-import SettingsPage from './pages/SettingsPage';
+
+// Pages load on first visit (1.3.75), so the first load stays small (the build warned at 2.7 MB).
+const DatasetDetailPage = lazy(() => import('./pages/DatasetDetailPage'));
+const CleanupPage = lazy(() => import('./pages/CleanupPage'));
+const ExplorePage = lazy(() => import('./pages/ExplorePage'));
+const DocsPage = lazy(() => import('./pages/DocsPage'));
+const NewRunPage = lazy(() => import('./pages/NewRunPage'));
+const RunDetailPage = lazy(() => import('./pages/RunDetailPage'));
+const HealthPage = lazy(() => import('./pages/HealthPage'));
+const LogsPage = lazy(() => import('./pages/LogsPage'));
+const JobsPage = lazy(() => import('./pages/JobsPage'));
+const SchedulesPage = lazy(() => import('./pages/SchedulesPage'));
+const TemplatesPage = lazy(() => import('./pages/TemplatesPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 
 declare module '@capra/core' {
   interface RouterConfig {
@@ -96,6 +98,7 @@ export default function App() {
             <PreviewBanner />
             <ProvisioningNotice />
             {pathname !== '/welcome' && <StreamActionBanner />}
+            <Suspense fallback={<div className="page-loading" role="status" aria-label="Loading" />}>
             <Routes>
               <Route path="/" element={<RunsPage />} />
               {/* keyed by location: picking a template or "Run again" while on New run loads its settings */}
@@ -117,6 +120,7 @@ export default function App() {
               <Route path="/help" element={<DocsPage />} />
               <Route path="*" element={<RunsPage />} />
             </Routes>
+            </Suspense>
             </ErrorBoundary>
             </JobViewerProvider>
           </main>

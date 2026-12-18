@@ -118,11 +118,10 @@ export function replanUnstarted(chunks: Chunk[], size: number, prefix: string): 
 }
 
 /**
- * The chunk table's order (1.3.72): chunks running now (or starting) first, then the rest in the order
- * the run searches them, newest first or oldest first, so what is happening is always at the top.
+ * The chunk table's order: the chunks in the order the run searches them, newest first or oldest
+ * first, top to bottom. Running chunks stay in their place (1.3.75; 1.3.72 moved them to the top).
  */
 export function inTableOrder<T extends { earliest: number; status: string }>(chunks: T[], order: 'oldest' | 'newest' | undefined): T[] {
-  const active = (c: T) => c.status === 'running' || c.status === 'launching';
   const dir = order === 'newest' ? -1 : 1;
-  return [...chunks].sort((a, b) => Number(active(b)) - Number(active(a)) || dir * (a.earliest - b.earliest));
+  return [...chunks].sort((a, b) => dir * (a.earliest - b.earliest));
 }

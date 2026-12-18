@@ -3,6 +3,27 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.75
+
+- **No Cribl Edge datasets in the app.** The Datasets page, its kind filters, New run's dataset pickers, dataset
+  details and Ask Billy no longer show Cribl Edge datasets (type `cribl_edge`: an Edge fleet's own logs, metrics and
+  state, such as `cribl_edge_logs` and `cribl_edge_metrics`). They stay in Cribl Search.
+- **Exports run one chunk at a time by default, always.** Before, Run again of an older export, and exports Billy or the
+  API started without saying, ran several chunks at once and timed out. Now every export waits for each chunk (with the
+  60-second pause) unless the run turns it off, and turning it off is saved with the run.
+- **Retry works on its own.** A failed tagged export with no Event ID field now finds one in the events the failed
+  attempt wrote (`eventID`, `uuid`, `id`…) and writes only the rest; when none is there, it writes the chunk again and
+  Validation reports the duplicates. A timeout now also slows the run to one search at a time, and a chunk that times
+  out or is dropped twice is split in half by time before its next attempt.
+- **Chunks stay in order.** The chunk table lists chunks in the run's order, top to bottom; running chunks no longer
+  move to the top (use **Show running** to see just those).
+- **Chunk in every diagram.** Help's diagrams (how a chunk recovers, export and send, Stream Replay and Send to Stream)
+  draw each chunk, and the app, as Chunk.
+- **No console warnings.** Checked every page in light and dark with the browser's developer tools, in the dev server
+  and the built app: no warnings or errors.
+- **Faster first load.** Pages load on first visit and the libraries are files of their own, so the first file is
+  380 kB instead of 2.7 MB, and the build no longer warns about its size.
+
 ## 1.3.74
 
 - **Chunk is the app icon.** The app ships Chunk's Done pose as its logo (`logo.png`), so Cribl's top bar and Apps menu

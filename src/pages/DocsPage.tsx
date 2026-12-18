@@ -115,14 +115,17 @@ export default function DocsPage() {
           (<em>Error running search: Unable to connect to host</em>). By default an export runs one chunk at a time: the next starts
           only after the last search has finished, plus a 60-second pause, and recommended chunks hold at most 500,000 events.
           Settings &gt; <em>Export pacing</em> has the defaults; New run (Expert, How it runs) and <em>Pacing</em> on the run page change
-          them per run. When Cribl drops a search, the run drops to one search at a time on its own. If chunks still fail, make them
+          them per run. Every export waits for each chunk unless the run turns it off, also Run again of an older run; turning it off
+          is saved with the run. When Cribl drops a search or it times out, the run drops to one search at a time on its own, and a
+          chunk that times out twice is split in half by time before its next attempt. If chunks still fail, make them
           smaller: a view that expands every record can be heavy even at 100,000 events.</p>
         <p id="export-resume"><strong>Resume a chunk that fails part-way.</strong> Lake can't delete events. With tags on and an{' '}
           <em>Event ID field</em> (a field unique per event, such as CloudTrail&apos;s <code>eventID</code>; Test query suggests one),
           Chunker counts what the failed attempt wrote, waits until two counts 30 seconds apart agree, and the next attempt writes
           only the rest (<code>join kind=leftanti</code> on that field), so nothing is written twice. A Cribl join reads at most
           50,000 events from its right side, so a chunk whose failed attempt wrote more than 40,000 is split into parts by event ID
-          (<em>part 2 of 4</em>), each skipping its own share. Without the field, a retry writes the chunk again and the Validation tab
+          (<em>part 2 of 4</em>), each skipping its own share. Without the field, Chunker reads one event the failed attempt wrote and picks a field unique per event
+          from it (such as <code>eventID</code> or <code>uuid</code>); only when none is there does a retry write the chunk again, and the Validation tab
           reports the duplicates with a query that excludes them; without tags, the chunk waits for you.</p>
         <DeliveryExplainer method="export-lake" />
         <div className="flow-demo-card"><FlowDemo method="export-lake" fixed /></div>
@@ -240,8 +243,8 @@ export default function DocsPage() {
           goes through, in order, with only the ones it uses: Restore from DDAA, Approval, Stream Route, Search the chunks, Validate (or Fill and
           check the cache; for Stream Replay, Collector and Run the Collectors instead of the search), Wait for Deliver, Deliver, Lake arrival check, Late recount, Notify and Clean up. Each says its state, and the ones that
           need a person say so. New run&apos;s preview and Welcome&apos;s example show the same track for the settings you chose.
-         The chunk table lists the chunks that are running first, then the rest in the run&apos;s order
-          (newest or oldest first), with Chunk in each chunk&apos;s pose beside its status. Point at a segment of the timeline for a card
+         The chunk table lists the chunks top to bottom in the run&apos;s order
+          (newest or oldest first), running ones in their place, with Chunk in each chunk&apos;s pose beside its status. Point at a segment of the timeline for a card
           with Chunk, its state and window. Run status shows Chunk cheering when every chunk is done and the totals match, and sheepish
           beside <em>Retry unfinished</em> when chunks failed. Chunk also waves on empty lists, Welcome and the Tour, and is Billy&apos;s
           avatar, munching while Billy works.
@@ -1149,11 +1152,11 @@ export default function DocsPage() {
 
         <h3>Datasets, fields and summaries</h3>
         <p>
-          The Datasets page lists every Search dataset you can read, with its kind (Lakehouse, Cribl Lake, Amazon S3, Generic HTTP API, Snowflake, ClickHouse, Cribl Edge…) and a filter for each kind; Generic HTTP API datasets also name their provider, as New run&apos;s Datasets picker does. Dataset views (a dataset defined by a Cribl Search query over other datasets) are listed too, with the kind Dataset view: search, summarize or run on one like any dataset; it is read only here, never an export target, and its query shows only to people who can change it. A run on a view needs the app&apos;s read grant on the view, added in 1.3.66: without it, Cribl refuses every chunk with &quot;All the datasets addressed in this query are disallowed by permissions&quot;, and the run now fails once, saying so, instead of chunk by chunk. Open one to see its fields, inferred from a sample of recent
+          The Datasets page lists every Search dataset you can read, with its kind (Lakehouse, Cribl Lake, Amazon S3, Generic HTTP API, Snowflake, ClickHouse…) and a filter for each kind; Generic HTTP API datasets also name their provider, as New run&apos;s Datasets picker does. Dataset views (a dataset defined by a Cribl Search query over other datasets) are listed too, with the kind Dataset view: search, summarize or run on one like any dataset; it is read only here, never an export target, and its query shows only to people who can change it. A run on a view needs the app&apos;s read grant on the view, added in 1.3.66: without it, Cribl refuses every chunk with &quot;All the datasets addressed in this query are disallowed by permissions&quot;, and the run now fails once, saying so, instead of chunk by chunk. Open one to see its fields, inferred from a sample of recent
           events, with types, coverage, distinct values and top values. The Summarize tab builds a <code>summarize</code> from the
           fields you pick; preview it on the sample, or run it over a long range as a chunked run. Each chunk is summarized separately,
           so prefer count, sum, minimum and maximum, which can be added up across chunks.
-        </p>
+         Cribl Edge datasets (an Edge fleet&apos;s own logs, metrics and state) are not shown or offered anywhere in the app.</p>
 
         <h3>Searching what a run wrote</h3>
         <p>

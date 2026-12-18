@@ -365,7 +365,7 @@ export function configFromSpec(spec: RunSpec, settings: Settings, opts: { runId:
     launchGapSeconds: (spec.launchGapSeconds ?? DEFAULT_LAUNCH_GAP_SECONDS) || undefined,
     ...((spec.waitForEach ?? (!!exportKind && settings.exportWaitForEach !== false))
       ? { waitForEach: true, pauseSeconds: Math.max(0, Math.min(3600, Math.round(spec.pauseSeconds ?? settings.exportPauseSeconds ?? DEFAULT_SETTINGS.exportPauseSeconds!))) }
-      : {}),
+      : exportKind ? { waitForEach: false } : {}),
     alert,
     stageMessages: spec.stageMessages ?? true,
     verifyCounts: (!collecting && spec.verifyCounts) || undefined,

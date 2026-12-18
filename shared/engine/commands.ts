@@ -1,3 +1,4 @@
+import { waitsForEach } from '../pacing.js';
 // User commands (pause, resume, stop, retry, resize, deliver…) applied to a saved run.
 import { CONCURRENCY_LIMIT } from '../searchCapacity.js';
 import { collectApi } from './collect.js';
@@ -92,7 +93,7 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
         }
       }
       // Pacing (1.3.73): one chunk at a time with a pause after each.
-      if (cmd.waitForEach !== undefined && cmd.waitForEach !== !!run.config.waitForEach) {
+      if (cmd.waitForEach !== undefined && cmd.waitForEach !== waitsForEach(run.config)) {
         run.config.waitForEach = cmd.waitForEach;
         parts.push(cmd.waitForEach ? 'one chunk at a time, each after the last finishes' : 'chunks no longer wait for each other');
       }

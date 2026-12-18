@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.74/chunker-1.3.74.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.75/chunker-1.3.75.tgz
 ```
 
-That link installs version 1.3.74. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.75. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.74.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.75.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.74.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.75.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -209,7 +209,7 @@ Open **Settings** in the app. Every setting is optional and has a safe default.
    Processing also holds **Validate**: whether to verify counts against the source (a note says the check adds a count per chunk after the run, so the run takes longer), recount late data and the Lake arrival check, plus event tags under Advanced. Partition time (**Time for each event**) moved to step 1, Sources, under Test query, in 1.3.66.
 4. **Destinations.** Choose **Direct to Stream**, **Cribl Lake cache**, an export, or **Search only**. For Stream, check the Cribl HTTP Source status and choose **Route to Destinations** (pick them, and what happens to the Route afterwards) or **I'll set up Stream myself**. The **Stream capacity** card says whether the replay fits the group and offers fewer searches at a time when it won't. The Summary panel beside the steps shows the searches, destination and an estimate, plus anything still to fix.
 5. **Destinations, continued: alerts and review.** Choose who is told when the run ends (a preview shows the message each target gets, and for email the subject and body), check the review list (each line has **Change**), then choose **Start run** (or press Ctrl+Enter / Cmd+Enter) and confirm, or **Schedule…** to start it later or on repeat. Prefer one page? Choose **All on one page** at the top right; it has the same three sections, Sources, Processing and Destinations.
-6. Follow progress on the run page: **Run status** at the top shows the whole run on one screen: what is happening and what to do next (with the button, such as **Deliver** when the cache is ready); **NEXT**, what the run does after that and whether it will need you; **Needs you** when something does (an alert that didn't reach everyone, Lake missing events, late data, a failed DDAA restore); **You**, saying you can close the page when nothing needs you and the run is on Cribl; **Handled**, what it sorted out by itself (retries, splits, restarted searches, slow-downs when Cribl is busy, Route checks, confirmed counts and alerts); the progress, events and time, and one tile per stage (Pick the data, Plan the chunks, Run the searches, **Validate**, Deliver, Notify, plus Stream and the latest activity). Click a tile for its detail. Under it come the timeline and the tab you opened (Chunks, Results, Validation or Activity), so the run's detail is on screen without scrolling; the Stream routing card moves above them only while you need to commit and deploy. **How the data is moving**, the run's diagram, is at the bottom (its **Plan the chunks** box shows Chunk, the app's mascot, once per state with its count: waving while chunks wait, munching a data chunk while they run, arms up when done, sheepish when they fail; he stops moving when your system asks for reduced motion; when the diagram is at least 800 px wide he also replaces the status dot on each row of *Run the searches*), open (**Minimize** folds it, and the app remembers). The chunk table lists running chunks first, then the rest in the run's order (newest or oldest first), each status with Chunk in its pose beside it; point at a timeline segment for a card with Chunk, its state and window. Chunk also cheers in Run status when every chunk is done and the totals match, and looks sheepish beside **Retry unfinished** when chunks failed. Once every chunk is done and none needs a look, the chunk table folds to one line, **23 of 23 chunks done · Show chunks**. While the run goes, it folds too, to a line of counts that keeps up (**731 chunks: 12 done, 4 running, 715 waiting**) with **Show running**, **Show failed** and **Show chunks**; **Hide chunks** folds it again. **Time left** estimates when it finishes. Slow steps after the chunks show their own progress: **Checking the counts** and **Recounting late data** a bar of chunks counted and the time left at the rate so far, **Checking the Lake cache** the time so far against the usual few minutes (at most 15) and when it counts next, Lake Destinations through Stream a countdown to when Stream closes its files (5 minutes by default), and alerts a countdown to when Cribl sends them. The tiles, the diagram and the dialog all show it. You can close the browser at any time.
+6. Follow progress on the run page: **Run status** at the top shows the whole run on one screen: what is happening and what to do next (with the button, such as **Deliver** when the cache is ready); **NEXT**, what the run does after that and whether it will need you; **Needs you** when something does (an alert that didn't reach everyone, Lake missing events, late data, a failed DDAA restore); **You**, saying you can close the page when nothing needs you and the run is on Cribl; **Handled**, what it sorted out by itself (retries, splits, restarted searches, slow-downs when Cribl is busy, Route checks, confirmed counts and alerts); the progress, events and time, and one tile per stage (Pick the data, Plan the chunks, Run the searches, **Validate**, Deliver, Notify, plus Stream and the latest activity). Click a tile for its detail. Under it come the timeline and the tab you opened (Chunks, Results, Validation or Activity), so the run's detail is on screen without scrolling; the Stream routing card moves above them only while you need to commit and deploy. **How the data is moving**, the run's diagram, is at the bottom (its **Plan the chunks** box shows Chunk, the app's mascot, once per state with its count: waving while chunks wait, munching a data chunk while they run, arms up when done, sheepish when they fail; he stops moving when your system asks for reduced motion; when the diagram is at least 800 px wide he also replaces the status dot on each row of *Run the searches*), open (**Minimize** folds it, and the app remembers). The chunk table lists the chunks top to bottom in the run's order (newest or oldest first), running ones in their place, each status with Chunk in its pose beside it; point at a timeline segment for a card with Chunk, its state and window. Chunk also cheers in Run status when every chunk is done and the totals match, and looks sheepish beside **Retry unfinished** when chunks failed. Once every chunk is done and none needs a look, the chunk table folds to one line, **23 of 23 chunks done · Show chunks**. While the run goes, it folds too, to a line of counts that keeps up (**731 chunks: 12 done, 4 running, 715 waiting**) with **Show running**, **Show failed** and **Show chunks**; **Hide chunks** folds it again. **Time left** estimates when it finishes. Slow steps after the chunks show their own progress: **Checking the counts** and **Recounting late data** a bar of chunks counted and the time left at the rate so far, **Checking the Lake cache** the time so far against the usual few minutes (at most 15) and when it counts next, Lake Destinations through Stream a countdown to when Stream closes its files (5 minutes by default), and alerts a countdown to when Cribl sends them. The tiles, the diagram and the dialog all show it. You can close the browser at any time.
 7. To hold a run, choose **Pause**, then **Resume** when you're ready.
 8. To repeat a run, choose **Run again** on its page or in the Runs table menu, schedule it, or choose **Save as template** to start it again later from **Start from a template** in New run.
 9. To catch events that arrive late, set **Recount late data after (minutes)** under **Delivery and checks**. The run page's **Late data** card shows what it found.
@@ -254,14 +254,16 @@ With **Tag events** on (the default), every event gets `sc_run` and `sc_try`. Af
 **Resume a chunk that fails part-way (1.3.73).** Give **Event ID field (to resume a failed chunk)**, a field unique per event (Test query suggests one, such as CloudTrail's `eventID`). Cribl Lake can't delete events, so without it a chunk that fails after writing some events is written again in full and the failed attempt's events stay in the dataset. With it, Chunker counts what the failed attempt wrote (it waits until two counts 30 seconds apart agree, because Lake data becomes searchable gradually). It then writes only the rest: the next attempt adds `| join kind=leftanti (<what earlier attempts wrote> | project <field>) on <field>`, so events already in the dataset are left out.
 
 - **The join limit.** A Cribl join reads at most 50,000 events from its right side and ignores the rest without warning. When the failed attempt wrote more than 40,000 events, the chunk is split into parts by `hash(<field>, n)`, for example *part 2 of 4*, and each part skips only its own share.
+- **No event ID field given (1.3.75).** Chunker reads one event the failed attempt wrote and picks a field unique per event from it (such as `eventID`, `uuid` or `id`), saves it on the run and resumes as above; the Activity log says *Found eventID in the events the failed attempt wrote*. When no such field is there, the next attempt writes the chunk again in full and Validation reports the duplicates.
 - **Nothing written.** When the failed attempt wrote nothing, the next attempt is a plain one, with no join.
+- **Timed out twice.** A chunk that times out or is dropped twice is split in half by time before its next attempt, so each search reads less; both halves still write only the events not written yet.
 - **Counting.** Validation counts the parts of one chunk together.
 
 **What happens to duplicates.**
 
 - With tags and an event ID field, a resumed chunk doesn't write an event twice.
 - Two events in the source with the same ID are both kept, unless the failure hit between them.
-- With tags but no event ID field, a retry writes the chunk again: the Validation tab reports how many events the earlier attempts left and gives a query that excludes them.
+- With tags but no event ID field that can be found in the written events, a retry writes the chunk again: the Validation tab reports how many events the earlier attempts left and gives a query that excludes them.
 - Without tags, a chunk that fails part-way isn't retried on its own.
 
 **Export pacing (1.3.73).** Heavy exports can make Cribl Search drop searches (*Error running search: Unable to connect to host*). For example, an export reading a `mv-expand` view over S3 failed this way for a 10-hour window and ran in 9 seconds for 1-hour windows. Exports therefore wait for each chunk by default: one chunk runs at a time, and the next starts only after the last search has finished plus a pause (60 seconds). Recommended chunks for exports also hold at most 500,000 events.
@@ -269,7 +271,8 @@ With **Tag events** on (the default), every event gets `sc_run` and `sc_try`. Af
 - **Defaults.** Settings > **Export pacing** sets all three for new runs. New run (Expert mode, How it runs) sets them per run.
 - **While a run goes.** **Pacing** on the run page changes the size of the chunks that haven't started, parallel searches, the wait and the pause.
 - **After a failure.** When chunks fail or retry, the run page offers **Adjust remaining chunks**, which opens Pacing with smaller chunks and a longer pause filled in.
-- **Dropped searches.** When Cribl drops a search, the run drops to one search at a time on its own.
+- **Dropped searches.** When Cribl drops a search or it times out, the run drops to one search at a time on its own.
+- **One at a time by default (1.3.75).** Every export waits for each chunk unless the run turns it off, including **Run again** of an older run and runs made by Billy or the API that don't say. Turning **Wait for each chunk** off is saved with the run.
 - **Too slow?** If chunks still fail, make them smaller: a view that expands every record can be heavy even at 100,000 events.
 
 **Keep the results in Cribl Search history (tee=true)** is on by default for exports, the Lake cache and Direct to Stream. Each chunk's search job then holds the events it wrote, instead of the two-per-worker statistics events you get with tee off, so you can open them in the job viewer or in Cribl Search. Turn it off for very large chunks. With tee on, a Lakehouse export can be capped at the "max results per search" limit; keep tagging on so the app counts what each chunk really wrote.
@@ -455,7 +458,7 @@ What history can give you:
 
 ### Exploring a dataset
 
-Open **Datasets** and choose a dataset. The list names each dataset's kind from its type (Lakehouse, Cribl Lake, Amazon S3, Amazon Security Lake, Azure Blob Storage, Google Cloud Storage, Generic HTTP API, Snowflake, ClickHouse, Cribl Edge and so on), with a filter for each kind you have. Generic HTTP API datasets also name the provider they call, here and in New run's Datasets picker (`Generic HTTP API · provider NIST`). Dataset views (a dataset defined by a Cribl Search query over other datasets, under Data › Dataset Views in Cribl Search) are listed too, with the kind **Dataset view**. Their partitions show as **As its datasets**, and the description column shows the view's query when it has no description. Open one to see its fields, search it or summarize it, or start a run on it, and New run's Datasets picker offers it like any dataset (`dataset="CloudTrail_Expanded"`; each chunk runs the view's query over its own window). A view is read only here: it is never an export target, it can't be deleted, it has no Dataset Intelligence tab, and Cribl shows its query only to people who can change the view.
+Open **Datasets** and choose a dataset. The list names each dataset's kind from its type (Lakehouse, Cribl Lake, Amazon S3, Amazon Security Lake, Azure Blob Storage, Google Cloud Storage, Generic HTTP API, Snowflake, ClickHouse and so on), with a filter for each kind you have. Cribl Edge datasets (an Edge fleet's own logs, metrics and state, such as `cribl_edge_logs`) aren't shown or offered anywhere in the app (since 1.3.75). Generic HTTP API datasets also name the provider they call, here and in New run's Datasets picker (`Generic HTTP API · provider NIST`). Dataset views (a dataset defined by a Cribl Search query over other datasets, under Data › Dataset Views in Cribl Search) are listed too, with the kind **Dataset view**. Their partitions show as **As its datasets**, and the description column shows the view's query when it has no description. Open one to see its fields, search it or summarize it, or start a run on it, and New run's Datasets picker offers it like any dataset (`dataset="CloudTrail_Expanded"`; each chunk runs the view's query over its own window). A view is read only here: it is never an export target, it can't be deleted, it has no Dataset Intelligence tab, and Cribl shows its query only to people who can change the view.
 
 * **Fields:** a schema inferred from up to 10,000 recent events: type, how often each field is present, distinct values, top values, and whether it suits a measure or a group-by.
 * **Summarize:** pick calculations (count, sum, average, minimum, maximum, distinct count), group-by fields and an optional time bucket. Preview the result on the sample window, or choose **Run over a long range** to open it as a new chunked run.
@@ -723,8 +726,8 @@ The server-side engine uses only the app's approved policies, not your role. The
 ### Chunks show Stopped on a server-side run
 Only a Stop command marks chunks Stopped. Check the run's Activity tab for "Stopped by …". Older builds could apply a Stop that was sent just as a run finished when the run was later retried. Now a stop sent before the run was last started is ignored and logged.
 
-### Export chunks fail with "Unable to connect to host"
-Cribl Search dropped the search, usually because several heavy exports ran at once or one chunk read too much. Keep **Wait for each chunk** on (Settings > Export pacing), and use **Adjust remaining chunks** or **Pacing** on the run page to make the remaining chunks smaller and the pause longer. With an event ID field, the retried chunks write only the events the failed attempt didn't (see Exporting to a Lake or Search dataset).
+### Export chunks fail with "Unable to connect to host" or time out
+Cribl Search dropped the search or it timed out, usually because several heavy exports ran at once or one chunk read too much. Keep **Wait for each chunk** on (Settings > Export pacing), and use **Adjust remaining chunks** or **Pacing** on the run page to make the remaining chunks smaller and the pause longer. Retries happen on their own: with tags on, the retried chunks write only the events the failed attempt didn't (Chunker finds an event ID field when none was given), and a chunk that times out twice is split in half (see Exporting to a Lake or Search dataset).
 
 ### Export chunks show 0 events
 In older builds the count for export runs came from the job's send metrics, which are 0 for `export`. The app now adds up the `eventsOut` statistics each worker reports. Open the chunk's search job to see those statistics.
@@ -808,6 +811,8 @@ shared/       TypeScript shared by the UI, the backend and the tests
   types.ts      Run, chunk and settings shapes
   chunking.ts   Window planning, launch order, auto-split
   suggest.ts    Recommended chunk sizing, sampling and chunk options
+  pacing.ts     Whether a run waits for each chunk, and the pause after each (exports wait by default)
+  resume.ts     Resume a failed tagged export: the anti-join, partitions, event ID fields
   limits.ts     Which deliveries the row limit cuts off, the API limit per request, which re-runs are safe
   httpProvider.ts  Generic HTTP providers: endpoint arguments, missing time arguments, the window-end stamp check
   splunk.ts     Migrate from Splunk: SPL, the oneshot and job-and-pages queries, sid and status readers, the Splunk endpoints
@@ -901,7 +906,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.74 |
+| Version | 1.3.75 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |
