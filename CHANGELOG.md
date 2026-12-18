@@ -3,6 +3,18 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.88
+
+- **Keep a copy.** A new goal in New run keeps a Lake or Lakehouse dataset copied from another as new data arrives, one
+  window at a time (every hour by default; 5 minutes to a day), each once it ended 10 minutes ago. **Start copy…** chooses
+  where it starts: the first event, a date, or now. The past is copied first in one run. The copied-up-to mark moves only
+  past windows copied in full, so a failed or stopped window is copied again and nothing is skipped; after a pause or an
+  outage each run catches up 4 windows, and System Messages say when a copy falls more than 3 windows behind.
+- **Copies page.** Each copy's window, status, copied-up-to mark, windows waiting and full window history, with Pause,
+  Resume, Skip a window, Edit and Delete (the copied data always stays). Copy runs are folded away on Runs unless one
+  failed (**Show copy runs**), and a copy keeps its newest 48 runs. Copies aren't listed on Schedules.
+- **Ask Chunker** can create a copy (`create_copy`), list copies with their mark, and pause or resume them.
+
 ## 1.3.87
 
 - **New run says when it is finding the first event**, under the time range, without opening the picker: how (listing a

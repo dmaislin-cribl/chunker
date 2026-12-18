@@ -171,6 +171,7 @@ export function summarize(run: Run): RunSummary {
   return {
     id: run.id,
     name: run.config.name,
+    ...(run.config.copyId ? { copyId: run.config.copyId } : {}),
     status: run.status,
     engine: run.engine,
     delivery: run.config.delivery,

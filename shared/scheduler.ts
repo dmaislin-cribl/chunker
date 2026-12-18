@@ -3,6 +3,9 @@
 
 import { lastGoodEnd, nextAfter, runFor, validateSchedule, type Schedule } from './schedules.js';
 import { maxChunksOf } from './chunkLimit.js';
+import { behindMessage, copyRunFor, copyStep, isCopy, validateCopy, type CopySpec } from './copies.js';
+import type { SystemMessage } from './notify.js';
+import { validateConfig } from './runs.js';
 import { LATE_WAKE_PREFIX, needsEngine, type RunStore } from './store.js';
 
 export interface FireResult {
@@ -15,7 +18,7 @@ export interface FireResult {
  * run with the same deterministic id already exists), then advance or finish the schedule.
  * `canSpend` stops early when the tick's API budget runs low; anything left fires next tick.
  */
-export async function fireDueSchedules(store: RunStore, opts: { now: number; holder: string; canSpend: () => boolean; leaseMs: number }): Promise<FireResult> {
+export async function fireDueSchedules(store: RunStore, opts: { now: number; holder: string; canSpend: () => boolean; leaseMs: number; notify?: (m: SystemMessage) => Promise<void> }): Promise<FireResult> {
   const out: FireResult = { started: [], errors: [] };
   const due = await store.dueSchedules(Math.floor(opts.now / 1000));
   for (const d of due) {
@@ -43,6 +46,10 @@ export async function fireDueSchedules(store: RunStore, opts: { now: number; hol
         continue;
       }
       const prev = { nextAt: s.nextAt, enabled: s.enabled };
+      if (isCopy(s)) {
+        await fireCopy(store, s, d.at, prev, opts, out);
+        continue;
+      }
       const next: Schedule = { ...s, updatedAt: opts.now };
       const problems = validateSchedule({ ...s, mode: s.mode, startAt: d.at }, await store.settings(), -Infinity).filter((e) => !/in the past/.test(e));
       if (problems.length) {
@@ -83,4 +90,39 @@ export async function fireDueSchedules(store: RunStore, opts: { now: number; hol
     }
   }
   return out;
+}
+
+/**
+ * One check of a copy (shared/copies.ts): move its copied-up-to mark past what the last run
+ * completed, start a run over the next complete windows (one at a time), alert when it falls behind,
+ * and delete its older finished runs (the runs only; the copied data stays).
+ */
+async function fireCopy(store: RunStore, s: Schedule & { copy: CopySpec }, at: number, prev: Pick<Schedule, 'nextAt' | 'enabled'>, opts: { now: number; notify?: (m: SystemMessage) => Promise<void> }, out: FireResult): Promise<void> {
+  const settings = await store.settings();
+  const last = s.copy.runId ? await store.getRun(s.copy.runId).catch(() => undefined) : undefined;
+  const step = copyStep(s, at, last, opts.now, { maxBackfillSeconds: maxChunksOf(settings) * s.config.chunkSeconds });
+  const next: Schedule & { copy: CopySpec } = { ...s, copy: step.spec, nextAt: step.nextAt, lastError: undefined, updatedAt: opts.now };
+  if (step.range) {
+    const run = copyRunFor(s, at, step.range, opts.now);
+    const problems = [...validateCopy(next.copy, s.config), ...validateConfig(run.config, settings).filter((e) => !/end time|in the future|chunks\. The limit/.test(e))];
+    if (problems.length) {
+      next.enabled = false;
+      next.lastError = `Not started at ${new Date(at * 1000).toISOString()}: ${problems.join(' ')} The copy was paused.`;
+      next.copy = { ...s.copy };
+      await store.saveSchedule(next, prev);
+      out.errors.push(`${s.id}: ${problems.join(' ')}`);
+      return;
+    }
+    if (!(await store.getRun(run.id))) await store.saveRun(run);
+    next.lastAt = at;
+    next.lastRunId = run.id;
+    next.runIds = [run.id, ...s.runIds.filter((r) => r !== run.id && !step.prune.includes(r))].slice(0, 200);
+    out.started.push(run.id);
+  }
+  await store.saveSchedule(next, prev);
+  for (const id of step.prune) {
+    const r = await store.getRun(id).catch(() => undefined);
+    if (!r || ['completed', 'completed_with_errors', 'failed', 'canceled'].includes(r.status)) await store.deleteRun(id).catch(() => undefined);
+  }
+  if (step.alertBehind && opts.notify) await opts.notify(behindMessage(next, next.copy.behindWindows ?? step.behind, at)).catch(() => undefined);
 }

@@ -55,6 +55,7 @@ import EngineBanner from '../components/EngineBanner';
 import LakehouseTarget, { NEW_ENGINE } from '../components/LakehouseTarget';
 import FieldsDrawer from '../components/FieldsDrawer';
 import ScheduleModal from '../components/ScheduleModal';
+import CopyModal from '../components/CopyModal';
 import SaveTemplateModal from '../components/SaveTemplateModal';
 import type { RunTemplate } from '../../shared/templates';
 import ResultsLimitPanel from '../components/ResultsLimitPanel';
@@ -215,7 +216,9 @@ export default function NewRunPage() {
   });
   // A goal stays picked only while the delivery is still the one it chose. A migration stays picked
   // whatever the delivery: it chooses where the data comes from, and you choose where it goes.
-  const goal = TEMPLATES.find((t) => t.id === goalId && (t.migrate || t.delivery === choice));
+  const goal = TEMPLATES.find((t) => t.id === goalId && (t.migrate || t.delivery === choice || (t.id === 'copy' && choice.startsWith('export-'))));
+  /** Keep a copy (1.3.88): Start saves a copy (CopyModal) instead of starting one run. */
+  const keepCopy = goal?.id === 'copy';
   /** The goal tiles collapse to one line once a goal is picked; Change opens them again. */
   const goalPicked = TEMPLATES.find((t) => t.id === goalId);
   const [goalOpen, setGoalOpen] = useState(false);
@@ -348,6 +351,7 @@ export default function NewRunPage() {
   const sizeGen = useRef(0);
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [copyOpen, setCopyOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [saved, setSaved] = useState<RunTemplate[]>([]);
   const [billyOpen, setBillyOpen] = useState(false);
@@ -945,7 +949,7 @@ export default function NewRunPage() {
     applyAllTime(extentNow?.x ?? (await runFind(extentKey, true)));
   };
   // Goals that copy a whole dataset start at All time once the first event is known.
-  const [wantAllTime, setWantAllTime] = useState(!from && (initial.template === 'migrate' || initial.template === 'repartition'));
+  const [wantAllTime, setWantAllTime] = useState(!from && (initial.template === 'migrate' || initial.template === 'repartition' || initial.template === 'copy'));
   useEffect(() => {
     if (!wantAllTime || !extentNow?.x) return;
     setWantAllTime(false);
@@ -1324,6 +1328,11 @@ export default function NewRunPage() {
 
   function onStart(splitParts = false) {
     setSubmitted(true);
+    // Keep a copy (1.3.88): Start saves a copy instead of one run.
+    if (keepCopy) {
+      if (!errors.filter((e) => !TOO_MANY_CHUNKS.test(e) && !/end time|in the future/.test(e)).length) setCopyOpen(true);
+      return;
+    }
     const blocking = splitParts ? errors.filter((e) => !TOO_MANY_CHUNKS.test(e)) : errors;
     if (blocking.length) return;
     if (!splitParts && parts) return;
@@ -2443,8 +2452,8 @@ export default function NewRunPage() {
           ) : (
             <>
               <Button variant="tertiary" leadingIcon={Bookmark} onClick={() => setTemplateOpen(true)} disabled={!queryOk}>Save as template</Button>
-              <Button variant="secondary" leadingIcon={ClockOutlined} onClick={() => setScheduleOpen(true)} disabled={!queryOk}>{editing ? 'Update schedule…' : 'Schedule…'}</Button>
-              <Button id="start-run" variant="primary" leadingIcon={Play} onClick={() => onStart()} pending={starting}>Start run</Button>
+              {!keepCopy && <Button variant="secondary" leadingIcon={ClockOutlined} onClick={() => setScheduleOpen(true)} disabled={!queryOk}>{editing ? 'Update schedule…' : 'Schedule…'}</Button>}
+              <Button id="start-run" variant="primary" leadingIcon={Play} onClick={() => onStart()} pending={starting}>{keepCopy ? 'Start copy…' : 'Start run'}</Button>
             </>
           )}
         </div>
@@ -2506,7 +2515,7 @@ export default function NewRunPage() {
                 setDeliveryOpen(false);
                 setChoice(t.delivery);
                 if (t.id === 'repartition') { setExportCreate(true); setEventTimeOn(true); setLakeFormat('parquet'); }
-                if (t.id === 'repartition' || t.id === 'migrate') setWantAllTime(true);
+                if (t.id === 'repartition' || t.id === 'migrate' || t.id === 'copy') setWantAllTime(true);
                 if (t.query && !query.trim()) setQuery(t.query);
               }} />
               {goal && !goal.migrate && <DeliveryExplainer method={goal.delivery} goal={goal} />}
@@ -2618,8 +2627,8 @@ export default function NewRunPage() {
                 <div className="row-end">
                   <Button variant="secondary" onClick={() => navigate('/')}>Cancel</Button>
                   <Button variant="tertiary" leadingIcon={Bookmark} onClick={() => setTemplateOpen(true)} disabled={!queryOk}>Save as template</Button>
-              <Button variant="secondary" leadingIcon={ClockOutlined} onClick={() => setScheduleOpen(true)} disabled={!queryOk}>{editing ? 'Update schedule…' : 'Schedule…'}</Button>
-                  <Button id="start-run" variant="primary" leadingIcon={Play} onClick={() => onStart()} pending={starting}>Start run</Button>
+              {!keepCopy && <Button variant="secondary" leadingIcon={ClockOutlined} onClick={() => setScheduleOpen(true)} disabled={!queryOk}>{editing ? 'Update schedule…' : 'Schedule…'}</Button>}
+                  <Button id="start-run" variant="primary" leadingIcon={Play} onClick={() => onStart()} pending={starting}>{keepCopy ? 'Start copy…' : 'Start run'}</Button>
                 </div>
                 )}
                 {timeOk && !collecting && (
@@ -2683,6 +2692,15 @@ export default function NewRunPage() {
                     )}
                   </div>
                 </Modal>
+                <CopyModal
+                  isOpen={copyOpen}
+                  onClose={() => setCopyOpen(false)}
+                  config={config}
+                  settings={settings}
+                  blockers={engineBlockers}
+                  firstEvent={extentNow?.x && !extentNow.x.empty ? extentNow.x.first : undefined}
+                  onSaved={() => { setCopyOpen(false); navigate('/copies'); }}
+                />
                 <SaveTemplateModal isOpen={templateOpen} config={config} onClose={() => setTemplateOpen(false)} />
                 <ScheduleModal
                   isOpen={scheduleOpen}

@@ -5,7 +5,7 @@ import { defaultRange, type RunTemplate } from '../../shared/templates';
 import { DEDICATED, GENERIC } from '../../shared/vendors';
 import type { ExportKind, HistorySource, Run, RunConfig } from '../../shared/types';
 
-export type TemplateId = 'replay' | 'backfill' | 'stage' | 'migrate' | 'splunk' | 'exabeam' | 'grafana' | 'elastic' | 'datadog' | 'databricks' | 'xsiam' | 'api' | 'repartition' | 'export-lake' | 'summarize' | 'search';
+export type TemplateId = 'replay' | 'backfill' | 'stage' | 'migrate' | 'splunk' | 'exabeam' | 'grafana' | 'elastic' | 'datadog' | 'databricks' | 'xsiam' | 'api' | 'repartition' | 'export-lake' | 'summarize' | 'search' | 'copy';
 
 export interface Template {
   id: TemplateId;
@@ -28,6 +28,7 @@ export const TEMPLATES: Template[] = [
   { id: 'backfill', title: 'Send to Stream', description: 'Search a long time range, filter or reshape it, and send what matches into a Stream Worker Group and on to its Destinations. Checks the group has room first and slows down when Stream backs up, so live data keeps flowing.', delivery: 'direct' },
   { id: 'export-lake', title: 'Export to a Lake dataset', description: 'Write search results into a Cribl Lake dataset you keep.', delivery: 'export-lake' },
   { id: 'migrate', title: 'Migrate to Lakehouse', description: 'Copy a Cribl Lake or S3 dataset into a Lakehouse dataset, chunk by chunk.', delivery: 'export-search' },
+  { id: 'copy', title: 'Keep a copy', description: 'Keep a Lake or Lakehouse dataset copied from another, window by window as new data arrives: every hour by default, once each window is complete. Copies the past first if you like, and never skips a window that failed.', delivery: 'export-search' },
   { id: 'repartition', title: 'Re-partition by hour', description: 'Rewrite a source partitioned by day (such as Amazon Security Lake) into a Lake dataset partitioned by hour, with each event filed under its own time, so later searches read only the hours they ask for.', delivery: 'export-lake' },
   { id: 'splunk', migrate: true, title: 'Migrate from Splunk', description: 'Copy data out of Splunk, chunk by chunk: straight from Splunk Cloud or Splunk Enterprise through Splunk\'s search API (Splunk Cloud archives can be restored first), or from archived buckets on S3. Search head runs are checked against Splunk\'s own counts.', delivery: 'export-lake' },
   ...DEDICATED.map((v): Template => ({ id: v.id as TemplateId, migrate: true, vendor: v.id, title: `Migrate from ${v.name}`, description: v.description, delivery: 'export-lake' })),

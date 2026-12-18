@@ -578,6 +578,8 @@ export interface HistorySource {
 }
 
 export interface RunConfig {
+  /** The copy (Keep a copy, 1.3.88) that started this run: its schedule id. */
+  copyId?: string;
   /** Epoch seconds of the data's first event, when New run found it (1.3.83, shared/dataExtent.ts):
    * chunks that end before it are marked "no data" without a search. */
   dataFirst?: number;
@@ -879,6 +881,8 @@ export interface Run {
 /** Lightweight row kept in the runs index so the list page loads without reading every run. */
 export interface RunSummary {
   id: string;
+  /** Started by a copy (RunConfig.copyId). */
+  copyId?: string;
   /** Totals for the Runs page (shared/runStats.ts); missing on summaries saved before 1.3.19. */
   stats?: import('./runStats.js').RunStats;
   name: string;

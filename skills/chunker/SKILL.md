@@ -80,6 +80,7 @@ Nothing can be deleted through the endpoint: no runs, datasets, caches or schedu
 | `resize_run` | yes | Pacing of a running or paused run: new chunk size for unstarted chunks (`chunk` or `targetEvents`), parallel searches at a time (`concurrency`), `waitForEach` (one chunk at a time) and `pauseSeconds` (after each chunk). Running searches finish; the next ones use the new settings. When an export's chunks fail with "Unable to connect to host", offer smaller chunks, `waitForEach: true` and a longer pause (the run page's Adjust remaining chunks does the same). When `get_run` shows `searchQueue`, the run's searches are waiting in the Cribl Search queue: tell the user what it says and offer a lower number, pausing until other searches finish, or waiting |
 | `create_engine` | yes (billed) | Create a Lakehouse engine of a chosen size |
 | `create_schedule`, `update_schedule`, `set_schedule_enabled` | yes | Schedules |
+| `create_copy` | yes | Keep a copy: an export kept copied window by window (Copies page) |
 | `update_settings` | yes | Defaults and limits |
 | `get_chunk`, `get_run_logs`, `validate_run` | no | One chunk (window, job, counts, error, its log lines); a run's log by level, chunk or text, paged with `before`; the Validation checks and the chunks needing review |
 | `rerun_chunks` | yes | Run chosen finished, failed or stopped chunks again. The summary says when that delivers duplicates (Direct to Stream, exports); refused for a Lake cache that was already sent |
@@ -208,6 +209,8 @@ Stream Replay reads the data in Cribl Stream, not in Search: each chunk is one r
    - Cascade: `startAfterRunId` set to the previous run's id.
    - A set time: `startAt`.
 5. For schedules that fire at the same time, set `jitterMinutes` on each. It spreads their starts by a stable 0 to N minutes; the time range each run covers doesn't move.
+
+**Keep a dataset copied as new data arrives:** use `create_copy` with a `spec` that exports to Lake or Lakehouse (`delivery: "export-lake"` or `"export-search"`, `dataset`), `window` (`1h` by default), and `from`: `now` for new data only, or the spec's `earliest` (`all` = the first event) to copy the past first in one run. Each window is copied 10 minutes after it ends; a failed window is copied again, never skipped. `list_schedules` shows each copy's `copiedUntil` and `windowsWaiting`; `set_schedule_enabled` pauses and resumes it. Deleting a copy keeps the copied data.
 
 **Every day, yesterday's data:** use `create_schedule` with `mode: "repeat"`, `everyAmount: 1`, `everyUnit: "days"`, `lagMinutes: 15`, and a `spec` that includes `chunk`. Add `continueFromLastGood: true` so a run that fails part-way is made up by the next one: it starts where the completed chunks stop (at most 7 periods back). Chunks after the gap are searched again, so their events can arrive twice; say so.
 

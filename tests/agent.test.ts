@@ -293,6 +293,21 @@ describe('schedules and settings', () => {
     expect(await callTool(ctx, 'create_schedule', { ...args, spec: { ...SPEC, chunk: undefined } }, true)).toMatchObject({ status: 'error' });
   });
 
+  it('keeps a copy (1.3.88): an export copied window by window, saved only on confirm, listed with its mark', async () => {
+    const { ctx, store } = setup();
+    const args = { name: 'FW copy', window: '1h', from: 'now', spec: { query: 'dataset="lake_fw"', delivery: 'export-lake', dataset: 'fw_copy' } };
+    const ask: any = await callTool(ctx, 'create_copy', args);
+    expect(ask.summary.join(' ')).toMatch(/Every 1 hour/);
+    expect(await store.schedules()).toEqual([]);
+    const made: any = await callTool(ctx, 'create_copy', args, true);
+    const s = (await store.getSchedule(made.result.copyId))!;
+    expect(s.copy).toMatchObject({ windowSeconds: 3600, copiedUntil: NOW_S - 3600, backfill: false });
+    expect(s.config.export?.tag).toBe(true);
+    const listed: any = await callTool(ctx, 'list_schedules', {});
+    expect(JSON.stringify(listed.result)).toMatch(/"copy":true/);
+    expect(await callTool(ctx, 'create_copy', { ...args, spec: SPEC }, true)).toMatchObject({ status: 'error' });
+  });
+
   it('changes only allowed settings, within range', async () => {
     const { ctx, store } = setup();
     await store.saveSettings({ ...DEFAULT_SETTINGS, maxConcurrency: 10 });

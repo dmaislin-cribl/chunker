@@ -21,6 +21,7 @@ import { Plus, Reload, Trash } from '@capra/icons';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { describeSchedule, periodSeconds, type Schedule } from '../../shared/schedules';
+import { isCopy } from '../../shared/copies';
 import HelpTip from '../components/HelpTip';
 import ScheduleModal from '../components/ScheduleModal';
 import { useAppState } from '../lib/hooks';
@@ -78,13 +79,16 @@ export default function SchedulesPage() {
   const [loading, setLoading] = useState(false);
   const [resume, setResume] = useState<{ s: Schedule; missed: number }>();
   const [edit, setEdit] = useState<Schedule>();
+  const [copies, setCopies] = useState(0);
   const { settings } = useAppState();
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(undefined);
     try {
-      setRows((await store.schedules()).map(toRow));
+      const all = await store.schedules();
+      setCopies(all.filter(isCopy).length);
+      setRows(all.filter((s) => !isCopy(s)).map(toRow));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -177,6 +181,7 @@ export default function SchedulesPage() {
             Cribl checks for due schedules every minute and starts each as an ordinary run, so the browser can be closed. You can have as many schedules as you like, each with its own query, datasets and destination. To create one, set up the run in New run and choose Schedule….
           </Text>
         </div>
+        {copies > 0 && <div className="span-12"><Text variant="body-sm-normal" color="subtle">{`${copies} ${copies === 1 ? 'copy is' : 'copies are'} listed on `}<Link href="/copies">Copies</Link>.</Text></div>}
         {error && <div className="span-12"><Alert appearance="danger" title="Could not list schedules">{error}</Alert></div>}
         {errored.map((r) => (
           <div className="span-12" key={r.id}>

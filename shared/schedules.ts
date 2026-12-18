@@ -18,6 +18,7 @@ import { chunkLimitText, maxChunksOf } from './chunkLimit.js';
 import { createRun, validateConfig } from './runs.js';
 import { jitterOffsetMs, MAX_STAGGER_MINUTES } from './stagger.js';
 import type { Run, RunConfig, Settings } from './types.js';
+import type { CopySpec } from './copies.js';
 
 export type RepeatUnit = 'hours' | 'days' | 'weeks';
 
@@ -47,6 +48,8 @@ export interface Schedule {
   lastRunId?: string;
   /** Why the last start didn't happen; the schedule is turned off when this is set. */
   lastError?: string;
+  /** Continuous copy, "Keep a copy" (1.3.88, shared/copies.ts): fires per window instead of `every`. */
+  copy?: CopySpec;
   /** Newest first, at most 50. */
   runIds: string[];
   createdAt: number;

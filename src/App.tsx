@@ -1,5 +1,5 @@
 import { RouterProvider, Toast, VerticalNavigation } from '@capra/core';
-import { ClockOutlined, Cog, Database, HomeOutlined, Lightbulb, Plus, CircleInfo, QuestionCircleOutlined, Search, Copilot, Table, MonitoringOutlined } from '@capra/icons';
+import { ClockOutlined, Cog, Database, HomeOutlined, Lightbulb, Plus, CircleInfo, QuestionCircleOutlined, Search, Copilot, Table, MonitoringOutlined, CopyOutlined } from '@capra/icons';
 import { Suspense, forwardRef, lazy, useState, type AnchorHTMLAttributes } from 'react';
 import { Link as RouterLink, Navigate, Route, Routes, useHref, useLocation, useNavigate, type NavigateOptions } from 'react-router-dom';
 import AssistantDrawer from './components/AssistantDrawer';
@@ -24,6 +24,7 @@ const HealthPage = lazy(() => import('./pages/HealthPage'));
 const LogsPage = lazy(() => import('./pages/LogsPage'));
 const JobsPage = lazy(() => import('./pages/JobsPage'));
 const SchedulesPage = lazy(() => import('./pages/SchedulesPage'));
+const CopiesPage = lazy(() => import('./pages/CopiesPage'));
 const TemplatesPage = lazy(() => import('./pages/TemplatesPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 
@@ -78,6 +79,7 @@ export default function App() {
               <VerticalNavigation.Item as={NavLink} label="Runs" icon={<HomeOutlined />} href="/" isActive={is('/')} />
               <VerticalNavigation.Item as={NavLink} label="New run" icon={<Plus />} href="/runs/new" isActive={pathname === '/runs/new' || is('/templates')} />
               <VerticalNavigation.Item as={NavLink} label="Schedules" icon={<ClockOutlined />} href="/schedules" isActive={is('/schedules')} />
+              <VerticalNavigation.Item as={NavLink} label="Copies" icon={<CopyOutlined />} href="/copies" isActive={is('/copies')} />
               <VerticalNavigation.Item as={NavLink} label="Datasets" icon={<Table />} href="/explore" isActive={is('/explore')} />
               <VerticalNavigation.Item as={NavLink} label="Jobs and logs" icon={<Search />} href="/jobs" isActive={is('/jobs') || is('/logs')} />
               <VerticalNavigation.Item as={NavLink} label="Cleanup" icon={<Database />} href="/cleanup/stream" isActive={is('/cleanup')} />
@@ -111,6 +113,7 @@ export default function App() {
               <Route path="/explore/:id/*" element={<DatasetDetailPage />} />
               <Route path="/jobs" element={<JobsPage />} />
               <Route path="/schedules" element={<SchedulesPage />} />
+              <Route path="/copies" element={<CopiesPage />} />
               <Route path="/templates" element={<TemplatesPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/health" element={<HealthPage />} />

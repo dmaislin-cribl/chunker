@@ -194,7 +194,7 @@ export const OPS_TOOLS: AgentTool[] = [
   {
     name: 'rerun_chunks',
     title: 'Re-run chunks',
-    description: 'Run chosen finished, failed or stopped chunks of a run again (Validation\'s Re-run). For Direct to Stream and exports it delivers their events again (duplicates); the card says so. Refused for a Lake cache that was already sent.',
+    description: 'Run chosen finished, failed or stopped chunks again (Validation\'s Re-run). Direct to Stream and exports deliver their events again (duplicates). Refused for a Lake cache already sent.',
     readOnly: false,
     inputSchema: { type: 'object', required: ['runId', 'chunkIds'], properties: { runId: { type: 'string' }, chunkIds: { type: 'array', items: { type: 'string' }, maxItems: 500 } } },
     async run(ctx, args, { confirm }) {

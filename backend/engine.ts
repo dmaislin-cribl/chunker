@@ -72,7 +72,7 @@ export async function onRequest(request: Request, context: Context): Promise<Res
 
   // Scheduled runs first (one KV list call when nothing is due), so a run a schedule starts is
   // driven in this same tick.
-  const fired = await fireDueSchedules(store, { now: started, holder, leaseMs: LEASE_TTL_MS, canSpend: () => budget.remaining >= 16 }).catch((e) => ({
+  const fired = await fireDueSchedules(store, { now: started, holder, leaseMs: LEASE_TTL_MS, canSpend: () => budget.remaining >= 16, notify: (m) => api.postSystemMessage(m) }).catch((e) => ({
     started: [] as string[],
     errors: [`schedules: ${e instanceof Error ? e.message : String(e)}`],
   }));

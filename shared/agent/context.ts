@@ -39,6 +39,7 @@ export interface AppLink {
 const PAGE_LINKS: Record<string, AppLink> = {
   list_schedules: { label: 'Schedules', to: '/schedules' },
   create_schedule: { label: 'Schedules', to: '/schedules' },
+  create_copy: { label: 'Copies', to: '/copies' },
   update_schedule: { label: 'Schedules', to: '/schedules' },
   set_schedule_enabled: { label: 'Schedules', to: '/schedules' },
   list_templates: { label: 'Templates', to: '/templates' },

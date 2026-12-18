@@ -137,6 +137,8 @@ export default function RunsPage() {
   const { data, error, loading, refresh } = useRuns();
   const [filter, setFilter] = useState<Filter>('all');
   const [text, setText] = useState('');
+  // Keep a copy starts a small run per window (1.3.88): those are folded away unless they need you.
+  const [showCopies, setShowCopies] = useState(false);
   const [selected, setSelected] = useState<Selection>(new Set());
   const [tableRef, tableWidth] = useWidth<HTMLDivElement>();
   const [deleting, setDeleting] = useState<RunSummary[]>();
@@ -161,6 +163,7 @@ export default function RunsPage() {
 
   const all = useMemo(() => data ?? [], [data]);
   const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.id, all.filter(f.test).length])) as Record<Filter, number>, [all]);
+  const copyRuns = useMemo(() => all.filter((r) => r.copyId).length, [all]);
   const moved = useMemo(() => all.reduce((s, r) => s + (r.events ?? 0), 0), [all]);
   const serverSide = all.filter((s) => s.status === 'running' && s.engine === 'backend').length;
   const chunksLeft = all.filter((s) => s.status === 'running').reduce((n, s) => n + (s.total - s.done), 0);
@@ -169,7 +172,7 @@ export default function RunsPage() {
     const t = text.trim().toLowerCase();
     const test = FILTERS.find((f) => f.id === filter)!.test;
     return all
-      .filter((s) => test(s) && (!t || `${s.name} ${s.datasetId ?? ''} ${DELIVERY[s.delivery]}`.toLowerCase().includes(t)))
+      .filter((s) => (showCopies || !s.copyId || s.status === 'failed' || s.status === 'completed_with_errors') && test(s) && (!t || `${s.name} ${s.datasetId ?? ''} ${DELIVERY[s.delivery]}`.toLowerCase().includes(t)))
       .map((s) => ({
         id: s.id,
         name: s.name,
@@ -187,7 +190,7 @@ export default function RunsPage() {
         failed: s.failed,
         hold: s.streamHold?.length ? (s.streamHold.some((h) => h.awaiting === 'commit') ? 'On hold: commit and deploy in Stream' : 'On hold: deploy in Stream') : s.streamCleanup?.length ? 'Cleanup: commit and deploy in Stream' : undefined,
       }));
-  }, [all, filter, text]);
+  }, [all, filter, text, showCopies]);
 
   async function runAgain(id: string) {
     const run = await store.getRun(id);
@@ -375,6 +378,7 @@ export default function RunsPage() {
                     {FILTERS.filter((f) => f.id === 'all' || counts[f.id] > 0).map((f) => (
                       <BooleanPillter key={f.id} label={`${f.label} (${fmtNum(counts[f.id])})`} checked={filter === f.id} onPress={() => setFilter(f.id)} />
                     ))}
+                    {copyRuns > 0 && <BooleanPillter label={`Show copy runs (${fmtNum(copyRuns)})`} checked={showCopies} onPress={() => setShowCopies(!showCopies)} />}
                   </div>
                 )}
               />
@@ -408,7 +412,7 @@ export default function RunsPage() {
                   />
                 </div>
               )}
-              {!loading && !rows.length && <Text color="subtle">No runs match these filters.</Text>}
+              {!loading && !rows.length && <Text color="subtle">{!showCopies && copyRuns > 0 ? `No runs match these filters. ${fmtNum(copyRuns)} copy ${copyRuns === 1 ? 'run is' : 'runs are'} folded away: choose Show copy runs, or open Copies.` : 'No runs match these filters.'}</Text>}
             </div>
           </>
         )}

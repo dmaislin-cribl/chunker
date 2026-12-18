@@ -198,6 +198,27 @@ export default function DocsPage() {
           open that run). Turn a schedule off or on with its switch, open its settings in New run, or delete it. Deleting a schedule
           never touches the runs it already started.
         </p>
+        <h3 id="page-copies">Copies</h3>
+        <p>
+          Every <em>Keep a copy</em>: the window it copies, whether it is copying, up to date, behind or paused, how far it has copied
+          (<em>Copied up to</em>), how many complete windows wait, and its last window (select it to open that run). Select a copy&apos;s
+          name for every window it copied, skipped or copied again, with events and runs. <em>Pause</em> stops new windows (a window being
+          copied finishes); <em>Resume</em> catches up from the mark within a minute. <em>Skip a window</em> moves the mark past the next
+          window without copying it, for a window that can&apos;t be copied; it is recorded. <em>Edit</em> changes the name, catch-up,
+          the behind alert, late recount and alerts (the window stays: make a new copy for another). <em>Delete</em> stops the copy and
+          never deletes what it copied.
+        </p>
+        <p>
+          To make one, pick the goal <em>Keep a copy</em> in New run, choose the source and the Lake or Lakehouse dataset to copy into,
+          and press <em>Start copy…</em>. Choose the window (an hour by default), the wait for late data (10 minutes), and where copying
+          starts: the first event, a date, or now. More than 24 windows of the past are copied first in one run of your chunk size, which
+          you confirm. Then each check starts one small run over the windows that are complete and not copied, one search per window, at
+          most 4 per run (<em>Catch up</em>); while more wait it checks again every minute. The mark moves only as far as the run&apos;s
+          completed windows reach unbroken, so a failed window is copied again. Exports are tagged, so a window copied again writes only
+          what is missing. When more than 3 windows wait after the copy has kept up once, Cribl&apos;s System Messages say it is behind,
+          at most every 6 hours. A copy deletes its finished runs beyond the newest 48 (never the data), and Runs folds copy runs away
+          unless one failed.
+        </p>
         <h3>New run</h3>
         <p>
           New run opens <strong>step by step</strong>: three steps, <em>Sources</em> (where the data comes from: datasets or another

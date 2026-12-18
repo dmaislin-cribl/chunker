@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.87/chunker-1.3.87.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.88/chunker-1.3.88.tgz
 ```
 
-That link installs version 1.3.87. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.88. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.87.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.88.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.87.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.88.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -134,6 +134,7 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
   * Alert limit. With alert targets picked, **Alert limit** sets how many alerts a run may send in any time frame: **At most this many alerts** (1 to 500) **In any** 15 minutes, 1 hour, 4 hours, 12 hours, 1 day or 7 days; 20 in any hour by default. Progress digests, cache ready, the restore alert, Stream pauses and Send alert all count. An alert over the limit isn't sent: Activity says it was held back, the run page counts them, and the next alert that goes out says how many were held back since when. The finish alert still goes out unless you tick **The finish alert counts too**. Change it any time, also on a running run, from the run's … menu, **Alert limit…**.
   * Run report and chunk queries. Download a Markdown report of any run, and see the exact query each chunk runs, before or after starting.
   * Continue from the last good chunk (schedule option). When a repeated run ends without completing every chunk, the next run starts where its completed chunks stop, so the period it missed is searched again (at most 7 periods back).
+  * Keep a copy (continuous copy). New run's **Keep a copy** goal keeps a Lake or Lakehouse dataset copied from another, one window at a time (5 minutes, 15 minutes, 1 hour by default, 4 hours or 1 day), each once it ended 10 minutes ago, so late events are in. **Start copy…** chooses where copying starts (the first event, a date, or now: new data only); the past is copied first in one run of your chunk size. The copied-up-to mark moves only past windows that were copied in full, so a failed or stopped window is copied again by the next run and nothing is skipped. After a pause or an outage each run catches up 4 windows (you can change it), and Cribl's System Messages say when more than 3 windows wait (at most every 6 hours). The **Copies** page shows each copy, how far it has copied, what is waiting, and every window, with Pause, Resume, Skip a window, Edit and Delete (the copied data always stays). Copy runs are folded away on Runs (**Show copy runs**) unless one failed; a copy keeps its newest 48 runs.
   * Scheduled runs. From New run, choose **Schedule…** to start the run once at a set time, or repeat it every N hours, days or weeks over the period that just ended (with an optional wait for late data), so repeated runs leave no gaps or overlaps. Keep as many schedules as you need on the **Schedules** page; missed starts catch up one a minute. **Edit** changes a schedule's name, timing and alert in place; **Edit run settings** opens it in New run, where **Update schedule…** saves into the same schedule.
   * Chunk plan preview before you start. Windows never overlap and never leave a gap.
   * Events like Cribl Search's. Test query, the job viewer and the Search panels (a dataset's Search tab, a run's Results tab) show events as Cribl Search does: one line per event (#, the event's time with milliseconds, and the event as JSON); click an event to see its fields one per line, each with its type (# number, α text, b true/false, {} object, [] array), and open objects and arrays with + (or all at once), or copy the event as JSON. The Search panels have **Events** and **Table**, and open on Table for summarize-like queries.
@@ -628,7 +629,7 @@ None. The app makes no calls outside Cribl.
 ## Data And Storage
 
 * The app's KV store holds settings, run documents (query, time windows, chunk status, activity log), run summaries, queued commands, schedules, and each run's latest Diagnose slowness result (`diag/<run ID>`, removed with the run). Each run has its own keys.
-* Schedules are kept under `schedules/doc/<id>`, with a small `schedules/next/<id>/<time>` marker that the engine tick lists once a minute to find what is due.
+* Schedules are kept under `schedules/doc/<id>`, with a small `schedules/next/<id>/<time>` marker that the engine tick lists once a minute to find what is due. A copy (Keep a copy) is a schedule with its copied-up-to mark and its last 300 windows in the same document.
 * Each user's own preferences (whether they have seen the Welcome page and want it at every start, which run alerts they dismissed, which diagrams they minimized and at what size) are kept under `prefs/<Cribl user ID>`.
 * Usage Group changes made from the app are kept under `audit/<id>`, with the group before and after, for the change log and Undo.
 * The app never stores search results. With the Lake cache, results go into a temporary Lake dataset in your own environment.
@@ -925,7 +926,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.87 |
+| Version | 1.3.88 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

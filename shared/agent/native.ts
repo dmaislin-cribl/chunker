@@ -49,7 +49,7 @@ export interface TurnResult {
 export type StreamEvent = { type: 'text'; text: string } | { type: 'status'; text: string };
 
 /** Tools that take plan_run's planId instead of repeating the run spec. */
-export const PLAN_ID_TOOLS = new Set(['start_run', 'create_schedule', 'update_schedule']);
+export const PLAN_ID_TOOLS = new Set(['start_run', 'create_schedule', 'update_schedule', 'create_copy']);
 
 /** Longest tool result sent back. Cribl cuts every result but the latest to 8,000 characters. */
 export const NATIVE_RESULT_CHARS = 7500;
