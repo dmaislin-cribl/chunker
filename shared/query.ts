@@ -325,7 +325,7 @@ export function exportClause(t: ExportTarget): string {
 
 /** A dataset name as KQL reads it after `export to`: bare when it is a plain identifier, quoted otherwise. Cribl
  * rejects a bare name that starts with a digit ("extraneous input '1218'") or holds a hyphen, and reads a quoted
- * one as the name itself (checked against Cribl.Cloud in 1.3.78). */
+ * one as the name itself (checked against Cribl.Cloud in 1.3.79). */
 export const datasetName = (id: string): string => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(id) ? id : kqlString(id));
 
 export function sendClause(target: SendTarget): string {

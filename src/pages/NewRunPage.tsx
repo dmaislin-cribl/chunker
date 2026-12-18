@@ -1042,7 +1042,7 @@ export default function NewRunPage() {
     [presets, preset, sizingInput],
   );
   const options = useMemo(() => (sizingInput && suggestion && estimate ? chunkOptions(sizingInput, concurrency, suggestion) : []), [sizingInput, suggestion, estimate, concurrency]);
-  // 1.3.78: a size you set yourself that isn't one of the options gets its own row, in order, so the table always shows the current choice.
+  // 1.3.79: a size you set yourself that isn't one of the options gets its own row, in order, so the table always shows the current choice.
   const optionsShown = useMemo(() => {
     if (!sizingInput || !suggestion || !options.length || !(chunkSeconds > 0) || options.some((o) => o.seconds === chunkSeconds)) return options;
     const mine = evaluateChunkSize(sizingInput, { amount: Number(chunkAmount), unit, seconds: chunkSeconds }, concurrency, suggestion);
@@ -1789,7 +1789,7 @@ export default function NewRunPage() {
               maxResults={maxResults}
               setMaxResults={(v) => { setMaxResults(v); setRowLimitTouched(false); }}
             />
-            {/* 1.3.78: the way back to Easy, where Easy mode's "Change the chunks (Expert mode)" button is. */}
+            {/* 1.3.79: the way back to Easy, where Easy mode's "Change the chunks (Expert mode)" button is. */}
             {!easy && (
               <div className="row-tight">
                 <WithHelp label="Easy mode" help="Easy mode measures your data and picks the chunk size, how many searches run at a time and the safeguards for you, and says why. Your settings here are replaced by its choice. You can switch back to Expert at any time, here, at the top right or in Settings.">

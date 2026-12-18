@@ -421,11 +421,11 @@ export function describeStreamChanges(p: StreamChangePlan): string[] {
   ];
 }
 
-/** New runs default to the reusable Route (1.3.10), removed when the run ends unless you keep it (1.3.78; kept before). */
+/** New runs default to the reusable Route (1.3.10), removed when the run ends unless you keep it (1.3.79; kept before). */
 export const DEFAULT_ROUTING: StreamRouting = { mode: 'route', outputs: [], cleanup: 'remove', reuse: true, reuseCleanup: 'remove' };
 
 /** Routing loaded from a saved run, template or schedule: unset `reuse` meant a Route just for that run, and an
- * unset `reuseCleanup` meant keep it (the default before 1.3.78), so those keep doing what they did. */
+ * unset `reuseCleanup` meant keep it (the default before 1.3.79), so those keep doing what they did. */
 export const loadedRouting = (r: StreamRouting | undefined): StreamRouting => (r ? { ...DEFAULT_ROUTING, reuse: false, reuseCleanup: 'keep', ...r } : { ...DEFAULT_ROUTING });
 
 /**

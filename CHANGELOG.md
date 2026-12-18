@@ -3,14 +3,8 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
-## 1.3.78
+## 1.3.79
 
-- **Chunkalicious: no more drift streaks.** The faint horizontal lines that blew across the background are gone. The
-  drift still curves each toss, and the **DRIFT** box in the header and the dotted aim line still show it.
-- **Chunkalicious: the Cribl logo glows in the corner** where a small blue pond used to be.
-- **Chunkalicious looks cleaner.** The arcade-monitor scanlines that ran across the whole game screen are gone, so the
-  Goat, Chunk, the datasets and the pipelines draw as clean shapes. The faint horizontal lines on the floor and the two
-  stripes on Chunk's body are gone too.
 - **Export to a Lake dataset works with a name that starts with a digit.** A dataset such as `1218A_2026121810` made
   every chunk fail with "Cribl Search could not read the query: extraneous input '1218'". The app now quotes such names
   (and names with a hyphen) in the query, which Cribl reads as the name itself.
@@ -25,6 +19,15 @@ latest release is kept. The release workflow takes its notes from the section fo
   **Hide chunks** folds it to its counts, with **Show failed**.
 - **Smaller cards on the Runs page.** The number cards (Running now, Events moved, Runs and the rest) use a smaller
   title, number and padding, so they take about two thirds of the height they did.
+
+## 1.3.78
+
+- **Chunkalicious: no more drift streaks.** The faint horizontal lines that blew across the background are gone. The
+  drift still curves each toss, and the **DRIFT** box in the header and the dotted aim line still show it.
+- **Chunkalicious: the Cribl logo glows in the corner** where a small blue pond used to be.
+- **Chunkalicious looks cleaner.** The arcade-monitor scanlines that ran across the whole game screen are gone, so the
+  Goat, Chunk, the datasets and the pipelines draw as clean shapes. The faint horizontal lines on the floor and the two
+  stripes on Chunk's body are gone too.
 
 ## 1.3.77
 

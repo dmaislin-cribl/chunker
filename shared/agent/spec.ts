@@ -73,7 +73,7 @@ export function routingFromSpec(r: { routeTo?: string[]; routeToLake?: SpecLakeR
     if (lakeOutputs.length) out.lakeOutputs = lakeOutputs;
     // Reusable unless asked otherwise (1.3.10): later runs start without another commit and deploy.
     out.reuse = r.routeReuse !== false;
-    // 1.3.78: routeCleanup applies to a reusable Route too (remove by default, kept only when asked).
+    // 1.3.79: routeCleanup applies to a reusable Route too (remove by default, kept only when asked).
     if (out.reuse) out.reuseCleanup = r.routeCleanup ?? 'remove';
     if (r.routePipeline?.trim() && r.routePipeline.trim() !== 'passthru') out.pipeline = r.routePipeline.trim();
     return out;

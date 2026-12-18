@@ -108,7 +108,7 @@ describe('Stream Replay: an interrupted commit continues', () => {
   });
 });
 
-describe('1.3.78: export dataset names', () => {
+describe('1.3.79: export dataset names', () => {
   it('quotes a dataset name that starts with a digit or holds a hyphen, and leaves plain names bare', async () => {
     const { exportClause, datasetName } = await import('../shared/query');
     expect(exportClause({ kind: 'lake', datasetId: '1218A_2026121810' } as never)).toBe('export to lake "1218A_2026121810"');

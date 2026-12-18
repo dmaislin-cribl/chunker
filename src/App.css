@@ -668,7 +668,7 @@ body.dark .panel .panel, body.dark .panel .mono { background: token('color.backg
 .cc-feedback { fill: none; stroke: token('color.foreground.subtle'); stroke-width: 2; stroke-dasharray: 6 5; }
 .cc-feedback.is-busy { stroke: token('color.border.warning.strong'); }
 
-/* Metric cards (1.3.78): tighter than Capra's default card, so the Runs page's rows of numbers stay short. */
+/* Metric cards (1.3.79): tighter than Capra's default card, so the Runs page's rows of numbers stay short. */
 .metric-card { padding: token('spacing.md'); gap: token('spacing.sm'); }
 
 /* A card's hint wraps inside the card, even a long run name with no spaces (1.3.57). */

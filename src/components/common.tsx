@@ -61,7 +61,7 @@ export type MetricTone = 'success' | 'warning' | 'danger' | 'info';
 
 export function Metric({ label, value, hint, action, help, tone }: { label: string; value: ReactNode; hint?: string; action?: ReactNode; help?: string; tone?: MetricTone }) {
   const card = (
-    // 1.3.78: compact (smaller title, value and padding), so a row of cards doesn't fill the screen.
+    // 1.3.79: compact (smaller title, value and padding), so a row of cards doesn't fill the screen.
     <Card className="metric-card">
       <Card.Header>
         <div className="row-between">

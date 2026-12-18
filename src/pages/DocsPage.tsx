@@ -357,7 +357,7 @@ export default function DocsPage() {
           New run starts in <strong>Easy</strong> mode: in step 2 the app picks the recommended Balanced chunks, the searches at a time and the
           usual safeguards, and shows one line with what it chose (searches, chunk size, events each, at a time, about how long) and
           <em>How the app chose this</em>: each limit it checked, with <em>Set the size</em> on the one that decided. Nothing to set. Choose
-          <strong>Expert</strong> at the top right of New run or with the Easy/Expert switch at the top of step 2, <em>Change the chunks (Expert mode)</em> (Expert&apos;s chunk panel ends with <em>Back to Easy mode</em>, since 1.3.78), or Settings → <em>Easy or Expert mode</em> to
+          <strong>Expert</strong> at the top right of New run or with the Easy/Expert switch at the top of step 2, <em>Change the chunks (Expert mode)</em> (Expert&apos;s chunk panel ends with <em>Back to Easy mode</em>, since 1.3.79), or Settings → <em>Easy or Expert mode</em> to
           see every setting described below. Settings holds the mode every New run starts in (Easy unless you change it there), saved for you only; the switch at the top of New run changes that run only. A run copied with Run again, a template or a schedule keeps
           its own chunks in Easy mode too. Expert mode shows the same reasons under the estimate, in <em>How the app chose the recommended chunks</em>.
         </p>
@@ -1010,7 +1010,7 @@ export default function DocsPage() {
             (<code>chunker_shared_&lt;hash&gt;</code>), so every such run shares it. The first run adds it and waits for your commit and
             deploy; kept after a run, later runs find it in place and start at once, with nothing to commit. If someone changed or disabled it, the next run puts it
             back. New run previews the Route (position, id, name, filter, Pipeline, output, Final) and says whether it is already in Stream. <em>When the run ends</em>
-            you choose <em>Remove everything the run added</em> (recommended and the default since 1.3.78), disable it, or keep it for later runs to the same Destinations (a schedule, say; a new Lake dataset is a new Destination, so it gets a new Route anyway; runs saved before 1.3.78 keep it as they did); the app does so only when no other active
+            you choose <em>Remove everything the run added</em> (recommended and the default since 1.3.79), disable it, or keep it for later runs to the same Destinations (a schedule, say; a new Lake dataset is a new Destination, so it gets a new Route anyway; runs saved before 1.3.79 keep it as they did); the app does so only when no other active
             run uses it, and otherwise keeps it and logs why. A finished run&apos;s page also offers Remove or Disable, and the Cleanup page lists it.
           </li>
           <li>
