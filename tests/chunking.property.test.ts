@@ -25,7 +25,8 @@ function coversExactly(chunks: Chunk[], earliest: number, latest: number): void 
   for (let i = 1; i < leaves.length; i++) expect(leaves[i].earliest).toBe(leaves[i - 1].latest);
   expect(new Set(chunks.map((c) => c.id)).size).toBe(chunks.length);
 }
-
+// Generated cases can take seconds on a busy CI runner (timed out at 5 s once, 1.3.85).
+describe('chunk boundaries (property-based)', { timeout: 30_000 }, () => {
 describe('chunk boundaries (property-based)', () => {
   it('planChunks covers [earliest, latest) with no gap or overlap, in the predicted count', () => {
     fc.assert(
