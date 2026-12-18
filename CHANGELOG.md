@@ -3,6 +3,11 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.84
+
+- **Migrate from another tool is marked Under development.** The tile says so, and the tool list opens with an
+  **Under development** warning and **Send feedback** (an email to david@cribl.io). Picking the tile again closes the tool list.
+
 ## 1.3.83
 
 - **All time.** The time range's Quick selections start with **All time** for Cribl Lake, Lakehouse and bucket datasets

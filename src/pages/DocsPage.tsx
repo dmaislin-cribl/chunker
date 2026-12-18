@@ -1135,6 +1135,8 @@ export default function DocsPage() {
 
         <h3 id="vendors">Migrating from other tools</h3>
         <p>
+          <strong>Under development.</strong> Migrating from other tools is still being tested against real systems: New run marks the
+          tile and shows a warning with <em>Send feedback</em> (an email to david@cribl.io). Picking the tile again closes the tool list.
           New run → <em>Migrate from another tool</em> has a tile for <strong>Exabeam</strong> (events, alerts, cases),
           <strong> Grafana</strong> (Loki logs with LogQL, Prometheus or Mimir metrics with PromQL, Tempo traces with TraceQL),
           <strong> Elastic</strong> (documents in an index, with a Lucene query), <strong>Datadog</strong> (logs, spans, metrics, events,
