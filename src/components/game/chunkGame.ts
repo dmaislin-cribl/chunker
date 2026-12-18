@@ -16,7 +16,7 @@ export interface GameIcon {
 }
 
 /** The Capra icons the game draws (ChunkGameModal renders these and reads their paths). */
-export const GAME_ICON_NAMES = ['GoatSolid', 'Lake', 'Lakehouse', 'Metrics', 'ApiOutlined', 'Eye'] as const;
+export const GAME_ICON_NAMES = ['GoatSolid', 'Lake', 'Lakehouse', 'Metrics', 'ApiOutlined', 'Eye', 'CriblOutlined'] as const;
 
 // The two dataset kinds Capra has no icon for, in the same 20 × 20 grid.
 const OWN_ICONS: Record<string, GameIcon> = {
@@ -85,7 +85,6 @@ const MARKUP = `
   </header>
   <div data-cg="canvasContainer" class="cg-stage">
     <canvas data-cg="gameCanvas" aria-label="Chunkalicious game"></canvas>
-    <div class="crt-scanlines"></div>
     <div data-cg="startScreen" class="cg-start">
       <div class="start-card">
         <div class="start-kicker font-mono-retro">CRIBL ARCADE EASTER EGG</div>
@@ -943,14 +942,6 @@ export function mountChunkGame(root: HTMLElement, capraIcons: Record<string, Gam
     ctx.lineWidth = 5;
     ctx.strokeStyle = EDGE;
     ctx.stroke(CHUNK_BODY);
-    ctx.strokeStyle = 'rgba(217, 122, 12, 0.55)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-66, 22);
-    ctx.lineTo(66, 22);
-    ctx.moveTo(-66, 46);
-    ctx.lineTo(66, 46);
-    ctx.stroke();
     ctx.fillStyle = 'rgba(255, 107, 107, 0.45)';
     ellipse(-42, -4, 11, 7);
     ctx.fill();
@@ -1176,7 +1167,7 @@ export function mountChunkGame(root: HTMLElement, capraIcons: Record<string, Gam
       ctx.stroke();
     }
 
-    // Floor with a faint grid
+    // Floor with faint perspective lines
     var floorY = H * 0.66;
     var floorGrad = ctx.createLinearGradient(0, floorY, 0, H);
     floorGrad.addColorStop(0, '#111c33');
@@ -1191,37 +1182,28 @@ export function mountChunkGame(root: HTMLElement, capraIcons: Record<string, Gam
       ctx.lineTo(W * 0.5 + gx * W * 0.16, H);
       ctx.stroke();
     }
-    for (var gy = 1; gy < 5; gy++) {
-      var yy = floorY + (H - floorY) * (gy / 5) * (gy / 5);
-      ctx.beginPath();
-      ctx.moveTo(0, yy);
-      ctx.lineTo(W, yy);
-      ctx.stroke();
-    }
 
-    // A little lake in the corner, glowing
-    ctx.save();
-    ctx.translate(W * 0.84, floorY + (H - floorY) * 0.45);
-    var glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 70);
-    glow.addColorStop(0, 'rgba(56, 189, 248, 0.35)');
-    glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = glow;
-    ellipse(0, 0, 70, 70);
-    ctx.fill();
-    ctx.fillStyle = '#1d4ed8';
-    ellipse(0, 0, 46, 12);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(191, 219, 254, 0.7)';
-    ctx.lineWidth = 2;
-    for (var wv = -1; wv <= 1; wv++) {
-      ctx.beginPath();
-      var ox = Math.sin(state.time * 2 + wv) * 4;
-      ctx.moveTo(-26 + ox + wv * 8, wv * 3);
-      ctx.quadraticCurveTo(-13 + ox + wv * 8, wv * 3 - 4, ox + wv * 8, wv * 3);
-      ctx.quadraticCurveTo(13 + ox + wv * 8, wv * 3 + 4, 26 + ox + wv * 8, wv * 3);
-      ctx.stroke();
+    // The Cribl logo (Capra's CriblOutlined, filled) as a glowing sign in the corner
+    var logo = ICONS.CriblOutlined;
+    if (logo) {
+      var ls = Math.max(44, Math.min(70, H * 0.11));
+      var pulse = 0.75 + Math.sin(state.time * 1.6) * 0.25;
+      ctx.save();
+      ctx.translate(W * 0.86, floorY + (H - floorY) * 0.42);
+      var glow = ctx.createRadialGradient(0, 0, 4, 0, 0, ls * 1.3);
+      glow.addColorStop(0, 'rgba(45, 212, 191, ' + 0.3 * pulse + ')');
+      glow.addColorStop(1, 'rgba(45, 212, 191, 0)');
+      ctx.fillStyle = glow;
+      ellipse(0, 0, ls * 1.3, ls * 1.3);
+      ctx.fill();
+      ctx.scale(ls / logo.w, ls / logo.h);
+      ctx.translate(-logo.x - logo.w / 2, -logo.y - logo.h / 2);
+      ctx.shadowColor = 'rgba(45, 212, 191, 0.9)';
+      ctx.shadowBlur = 18 * pulse;
+      ctx.fillStyle = '#ccfbf1';
+      ctx.fill(logo.path, logo.rule);
+      ctx.restore();
     }
-    ctx.restore();
 
     // Server racks with blinking lights
     for (var r = 0; r < state.racks.length; r++) {
@@ -1242,23 +1224,6 @@ export function mountChunkGame(root: HTMLElement, capraIcons: Record<string, Gam
         ctx.fillStyle = on ? (u % 3 === 0 ? '#38bdf8' : '#4ade80') : '#14532d';
         ctx.fillRect(rx + rw / 2 - 12, uy + 3, 4, 4);
       }
-    }
-
-    // Drift: streaks of data blowing sideways
-    if (Math.abs(state.wind) > 0.6) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.24)';
-      ctx.lineWidth = 2;
-      var dir = state.wind > 0 ? 1 : -1;
-      for (var w = 0; w < 5; w++) {
-        var wy = H * (0.22 + w * 0.11);
-        var wx = (((state.time * state.wind * 26 + w * 190) % (W + 160)) + (W + 160)) % (W + 160) - 80;
-        ctx.beginPath();
-        ctx.moveTo(wx, wy);
-        ctx.lineTo(wx + dir * 48, wy);
-        ctx.stroke();
-      }
-      ctx.restore();
     }
 
     // Floating bits

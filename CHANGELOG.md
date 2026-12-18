@@ -3,6 +3,15 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.78
+
+- **Chunkalicious: no more drift streaks.** The faint horizontal lines that blew across the background are gone. The
+  drift still curves each toss, and the **DRIFT** box in the header and the dotted aim line still show it.
+- **Chunkalicious: the Cribl logo glows in the corner** where a small blue pond used to be.
+- **Chunkalicious looks cleaner.** The arcade-monitor scanlines that ran across the whole game screen are gone, so the
+  Goat, Chunk, the datasets and the pipelines draw as clean shapes. The faint horizontal lines on the floor and the two
+  stripes on Chunk's body are gone too.
+
 ## 1.3.77
 
 - **The Welcome page's Easter egg is now Chunkalicious.** Click the big Chunk to play. The Cribl Goat tosses Cribl Search
