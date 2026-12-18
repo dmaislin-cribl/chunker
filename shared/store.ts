@@ -16,6 +16,7 @@
 //   templates/<id>                   RunTemplate (shared/templates.ts)
 
 import { isPacked, packDoc, partKey, partPrefix, unpackDoc } from './runDoc.js';
+import { sharingText } from './sharing.js';
 import { datasetsWrittenBy } from './datasets.js';
 import type { Diagnosis } from './flow.js';
 import { ApiError, type CallBudget, type FetchFn } from './api.js';
@@ -198,6 +199,9 @@ export function summarize(run: Run): RunSummary {
     part: run.part,
     concurrency: run.throttle?.limit ?? run.config.concurrency,
     startAt: run.startAt,
+    ...(run.sharing && run.status === 'running' && (run.sharing.state !== 'normal' || run.sharing.ask || run.sharing.share !== undefined)
+      ? { sharing: { state: run.sharing.state, text: sharingText(run.sharing), ...(run.sharing.why ? { why: run.sharing.why } : {}), ...(run.sharing.ask ? { ask: { why: run.sharing.ask.why, deadline: run.sharing.ask.deadline, at: run.sharing.ask.at } } : {}) } }
+      : {}),
     stats: runStats(run),
     ...streamHoldOf(run),
   };

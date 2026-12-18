@@ -4,6 +4,7 @@ import { waitProgress } from '../../shared/progress';
 import { waitingToStart } from '../../shared/stagger';
 import {
   Alert,
+  Link,
   BooleanPillter,
   Breadcrumb,
   Breadcrumbs,
@@ -63,6 +64,7 @@ import HelpTip, { HelpHeading } from '../components/HelpTip';
 import ResizeModal from '../components/ResizeModal';
 import ParallelModal from '../components/ParallelModal';
 import { loadText } from '../../shared/searchLoad';
+import type { SharingAnswer } from '../../shared/sharing';
 import SaveTemplateModal from '../components/SaveTemplateModal';
 import ChunkQueriesDrawer from '../components/ChunkQueriesDrawer';
 import DiagnoseModal, { DiagnosisView } from '../components/DiagnoseModal';
@@ -617,6 +619,34 @@ export default function RunDetailPage() {
             </Alert>
           </div>
         )}
+        {run.sharing && run.status === 'running' && (run.sharing.state !== 'normal' || run.sharing.ask || run.sharing.advice || run.sharing.share !== undefined) && (() => {
+          // Search sharing (1.3.90, shared/sharing.ts).
+          const sh = run.sharing;
+          const pend = sh.ask ?? sh.advice;
+          const say = (a: SharingAnswer, done: string) => act('Search sharing', () => sendCommand(run, 'sharing', { sharing: a }), done);
+          const title = sh.state === 'paused' ? 'Paused for other searches' : sh.state === 'lowered' ? `Slowed for other searches: ${sh.limit ?? 1} at a time` : sh.ask ? 'Asking to make room for other searches' : sh.advice ? 'Other searches could use room' : `Sharing with ${sh.peers} other ${sh.peers === 1 ? 'run' : 'runs'} of this app`;
+          return (
+            <div className="span-12">
+              <Alert appearance={sh.state === 'normal' ? 'info' : 'warning'} title={title}>
+                <div className="stack-sm">
+                  <Text variant="body-sm-normal">
+                    {sh.state !== 'normal' && `${sh.why ?? ''} Not your Pause: the run is still running, and nothing is lost or searched twice. It goes back to full speed after the other searches have been quiet for a few minutes. `}
+                    {pend && `${sh.ask ? 'Asks' : 'Suggests'}: ${pend.why}${sh.ask ? ` It applies by itself at ${fmtStamp(sh.ask.deadline)} unless you choose Not now.` : ' Nothing changes unless you choose it.'} `}
+                    {sh.share !== undefined && sh.peers ? `${sh.peers} other ${sh.peers === 1 ? 'run' : 'runs'} of this app ${sh.peers === 1 ? 'is' : 'are'} searching too, so this run starts at most ${sh.share} at once: an equal part of what Cribl allows the app. ` : ''}
+                    {sh.others && `Search history last read ${fmtStamp(sh.others.at)}: ${fmtNum(sh.others.outside)} other ${sh.others.outside === 1 ? 'search' : 'searches'} from outside this app${sh.others.queued ? `, ${fmtNum(sh.others.queued)} queued` : ''}.`}
+                    {sh.declinedUntil && sh.declinedUntil > Date.now() ? ` Held at its own speed until ${fmtStamp(sh.declinedUntil)}.` : ''}
+                  </Text>
+                  <div className="row-tight">
+                    {pend && <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => void say('apply', 'Done: the run makes room from its next chunk.')}>{sh.ask ? 'Apply now' : pend.state === 'paused' ? 'Pause for them' : `Slow to ${pend.limit ?? 1} at a time`}</Button>}
+                    {pend && <Button size="sm" variant="tertiary" disabled={!!busy} onClick={() => void say('decline', 'The run keeps its speed for an hour.')}>Not now</Button>}
+                    {sh.state !== 'normal' && <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => void say('full', 'Back to full speed for an hour.')}>Keep full speed</Button>}
+                    <Link href="/settings#sharing">Search sharing settings</Link>
+                  </div>
+                </div>
+              </Alert>
+            </div>
+          );
+        })()}
         {run.load?.noticedAt && (run.status === 'running' || paused) && (
           <div className="span-12">
             <Alert appearance="warning" title={`${run.load.queued} ${run.load.queued === 1 ? 'search is' : 'searches are'} waiting in the Cribl Search queue`} action={{ label: 'Change parallel searches', onClick: () => setParallelOpen(true) }}>

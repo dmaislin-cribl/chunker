@@ -6,6 +6,8 @@
 // main-thread timers in hidden tabs to about once a minute.
 
 import { driveRun } from '../../shared/driver';
+import { isSearching } from '../../shared/engine/sharing';
+import { SHARING_JOBS, SharingPeers, sharingSettings, type SharingSettings } from '../../shared/sharing';
 import { appMemberIds } from './useSearchCapacity';
 import { api, store } from './clients';
 
@@ -62,6 +64,17 @@ class BrowserEngine {
     return () => this.listeners.delete(fn);
   }
 
+  // Search sharing (1.3.90): the settings read at most once a minute, and one Search history read.
+  private peers = new SharingPeers(() => api.listJobs({ limit: SHARING_JOBS }).then((r) => r.items), appMemberIds());
+  private sharing?: { at: number; value: SharingSettings };
+  private async sharingNow(): Promise<SharingSettings | undefined> {
+    if (!this.sharing || Date.now() - this.sharing.at > 60_000) {
+      const s = await store.settings().catch(() => undefined);
+      if (s) this.sharing = { at: Date.now(), value: sharingSettings(s) };
+    }
+    return this.sharing?.value;
+  }
+
   private async pass(): Promise<void> {
     if (this.busy) return;
     this.busy = true;
@@ -73,7 +86,8 @@ class BrowserEngine {
         const ok = await store.acquireLease(`run-${id}`, TAB_ID, this.intervalMs * 3 + 10_000);
         if (!ok) continue;
         driving.add(id);
-        await driveRun(id, { api, store, engine: 'browser', memberIds: appMemberIds() });
+        const run = await driveRun(id, { api, store, engine: 'browser', memberIds: appMemberIds(), sharing: await this.sharingNow(), otherSearches: this.peers.otherSearches, peers: this.peers.peers });
+        if (run) this.peers.seen(run.id, isSearching(run), ids);
       }
       this.driving = driving;
       if (ids.length) this.listeners.forEach((l) => l());

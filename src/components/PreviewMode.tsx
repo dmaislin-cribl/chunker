@@ -1,11 +1,11 @@
 // Preview mode's switch (menu) and banner (every page). See src/lib/preview.ts.
 import { Alert, Button, Text, VerticalNavigation } from '@capra/core';
 import { EyeOutlined } from '@capra/icons';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PREVIEW_TEXT } from '../../shared/preview';
 import { confirmWarning } from '../lib/confirm';
-import { previewOn, resetPreview, setPreview } from '../lib/preview';
+import { previewColleague, previewOn, resetPreview, setPreview, type PreviewColleague } from '../lib/preview';
 
 /** Explain preview mode and start it when the user agrees. */
 export function askStartPreview(): void {
@@ -38,6 +38,10 @@ export function PreviewNavItem() {
   );
 }
 
+// Search sharing in preview (1.3.90): a pretend search from someone else, none, running or queued.
+const COLLEAGUE_TEXT: Record<PreviewColleague, string> = { none: 'none', running: 'running', queued: 'queued' };
+const NEXT_COLLEAGUE: Record<PreviewColleague, PreviewColleague> = { none: 'running', running: 'queued', queued: 'none' };
+
 export function PreviewBanner() {
   const on = previewOn();
   // Start over wipes the pretend runs, so it lands on Runs rather than reloading a run page that is gone.
@@ -47,6 +51,7 @@ export function PreviewBanner() {
     document.body.classList.toggle('preview-on', on);
     return () => document.body.classList.remove('preview-on');
   }, [on]);
+  const [colleague, setColleague] = useState<PreviewColleague>('none');
   if (!on) return null;
   return (
     <div className="preview-banner preview-banner-sticky" role="status" aria-live="polite">
@@ -54,6 +59,8 @@ export function PreviewBanner() {
         <div className="row-between">
           <Text variant="body-sm-normal">{`${PREVIEW_TEXT} Runs, connections and results on every page are pretend; your real runs and settings are untouched.`}</Text>
           <div className="row-tight">
+            <Button size="sm" variant="tertiary" aria-label={`Pretend a colleague's search: ${COLLEAGUE_TEXT[colleague]}. Select to change.`}
+              onClick={() => setColleague(previewColleague(NEXT_COLLEAGUE[colleague]))}>{`Colleague's search: ${COLLEAGUE_TEXT[colleague]}`}</Button>
             <Button size="sm" variant="secondary" onClick={() => { navigate('/', { replace: true }); resetPreview(); }}>Start over</Button>
             <Button size="sm" variant="primary" onClick={() => setPreview(false)}>Leave preview</Button>
           </div>

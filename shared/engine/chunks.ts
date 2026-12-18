@@ -8,6 +8,7 @@ import { canResume } from '../resume.js';
 import { jobTool, readSid, readStatus, runPageSize } from '../splunk.js';
 import type { Chunk, Run, RunStatus } from '../types.js';
 import { searchCapLimit } from './searchCap.js';
+import { sharingLimit } from '../sharing.js';
 import { pauseAfterEach, waitsForEach } from '../pacing.js';
 import { type EngineDeps, LAUNCH_GRACE_MS, MAX_POLL_ERRORS, type PollErrors, backoffMs, errMessage, failAttempt, failMaybeWrote, isHeavyFailure, isDatasetDenied, datasetDeniedText, isQueryError, log, noteCanceledOutside, permissionFailure, permissionHint, queryErrorText } from './core.js';
 
@@ -518,6 +519,10 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
   if (flow.message) log(run, now0, 'info', flow.message);
   // Never more than Cribl Search allows the app now (Usage Groups, dynamic concurrency): 1.3.74.
   let limit = Math.min(run.config.concurrency, run.throttle?.limit ?? Infinity, flow.limit, run.stream?.limit ?? Infinity, run.config.delivery === 'collect' ? Infinity : searchCapLimit(run));
+  // Search sharing (1.3.90): slowed, paused (nothing new) or a fair share for other searches.
+  const shared = sharingLimit(run.sharing);
+  if (shared <= 0) return;
+  limit = Math.min(limit, shared);
   // Wait for each chunk (1.3.73): one at a time, and only once the last one finished (and its
   // resume count, if any) plus the pause.
   if (waitsForEach(run.config)) {

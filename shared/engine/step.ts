@@ -11,6 +11,7 @@ import { trackStreamPressure } from '../streamLoad.js';
 import { TERMINAL, adaptChunks, launchChunks, pollChunks, retryCancels } from './chunks.js';
 import { countResumes } from './resume.js';
 import { checkSearchCap } from './searchCap.js';
+import { shareSearches } from './sharing.js';
 import { type EngineDeps, QUERY_ERROR, clone, errMessage, isChunkTerminal, log } from './core.js';
 import { checkCounts } from './counts.js';
 import { deliverAll, requestDestinationEngines, sendAndCleanup } from './delivery.js';
@@ -106,6 +107,7 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
       if (capFirst && run.engine === deps.engine && run.status === 'running') await checkSearchCap(run, deps);
       if (run.engine === deps.engine && run.status === 'running') await countResumes(run, jobs);
       if (run.engine === deps.engine && run.status === 'running') await skipBeforeData(run, jobs);
+      if (run.engine === deps.engine && run.status === 'running') await shareSearches(run, deps);
       if (run.engine === deps.engine && run.status === 'running') await launchChunks(run, jobs);
       if (!capFirst && run.engine === deps.engine && run.status === 'running') await checkSearchCap(run, deps);
       if (progressDue(run, deps.now())) await raiseProgressAlert(run, deps);

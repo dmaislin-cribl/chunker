@@ -4,6 +4,7 @@ import { Suspense, forwardRef, lazy, useState, type AnchorHTMLAttributes } from 
 import { Link as RouterLink, Navigate, Route, Routes, useHref, useLocation, useNavigate, type NavigateOptions } from 'react-router-dom';
 import AssistantDrawer from './components/AssistantDrawer';
 import ErrorBoundary from './components/ErrorBoundary';
+import SharingPrompt from './components/SharingPrompt';
 import StreamActionBanner from './components/StreamActionBanner';
 import ProvisioningNotice from './components/ProvisioningNotice';
 import { PreviewBanner, PreviewNavItem } from './components/PreviewMode';
@@ -100,6 +101,7 @@ export default function App() {
             <PreviewBanner />
             <ProvisioningNotice />
             {pathname !== '/welcome' && <StreamActionBanner />}
+            <SharingPrompt />
             <Suspense fallback={<div className="page-loading" role="status" aria-label="Loading" />}>
             <Routes>
               <Route path="/" element={<RunsPage />} />

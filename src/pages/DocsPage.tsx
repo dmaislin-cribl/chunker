@@ -396,6 +396,28 @@ export default function DocsPage() {
           kept, runs already started keep their own settings, and the Search history job limit read from Cribl stays.</p>
 
         <h2>Features in detail</h2>
+        <h3 id="search-sharing">Search sharing</h3>
+        <p>
+          A workspace runs only so many searches at once, and a big run can hold every slot, so a colleague&apos;s search, a dashboard
+          or a scheduled search waits behind it. While a run has chunks to start, the engine reads Search history every 2 minutes and
+          counts the searches from outside this app that haven&apos;t finished. When at least one runs (<em>Slow down when this many
+          other searches run</em>), the run starts half as many at once (at least one). When one waits in Cribl&apos;s queue, the run
+          starts nothing new until it starts. Running chunks always finish, so nothing is lost or searched twice, and it is not
+          <em>Pause</em>: the run stays running. It goes back to full speed after the other searches have been quiet for 5 minutes
+          (<em>Back to full speed after quiet for</em>).
+        </p>
+        <p>
+          <em>Settings &gt; Search sharing</em> chooses how: <em>Off</em>; <em>Advise</em> (the run page offers it, nothing changes by
+          itself); <em>Ask first</em>, the default (anyone with the app open sees <em>Make room for other searches?</em> with a
+          countdown; unless someone chooses <em>Not now</em> within 30 seconds, it applies, also when no one has the app open); or
+          <em>Automatic</em>. <em>Not now</em> keeps the run at its own speed for an hour. On the run page, the banner says why,
+          when Search history was last read, and offers <em>Apply now</em>, <em>Not now</em> and <em>Keep full speed</em> (back to its
+          own speed for an hour, whatever else is searching). Runs lists the run as <em>Slowed</em> or <em>Paused for other searches</em>.
+          With <em>Share fairly between this app&apos;s runs</em>, runs of this app that search at the same time each start an equal
+          part of what Cribl allows the app. In New run, <em>Don&apos;t slow down for other searches</em> opts an urgent run out of
+          all of it; it still keeps to what Cribl allows. Stream Replay runs no searches, so sharing doesn&apos;t apply. In preview,
+          <em>Colleague&apos;s search</em> in the banner pretends someone else is searching (running or queued).
+        </p>
         <h3>Following a run</h3>
         <p>
           The timeline shows the whole time range as one strip. Each segment is a chunk (or, for big runs, a group of chunks

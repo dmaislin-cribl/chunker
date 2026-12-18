@@ -36,6 +36,10 @@ export interface DriveOptions {
   canSpend?: (calls: number) => boolean;
   /** The ids the app's searches run as (its app id), for the Usage Group limit. */
   memberIds?: string[];
+  /** Search sharing (1.3.90): settings, a shared Search history read, and other runs searching. */
+  sharing?: EngineDeps['sharing'];
+  otherSearches?: EngineDeps['otherSearches'];
+  peers?: EngineDeps['peers'];
 }
 
 export async function driveRun(runId: string, opts: DriveOptions): Promise<Run | undefined> {
@@ -57,6 +61,9 @@ export async function driveRun(runId: string, opts: DriveOptions): Promise<Run |
     engine: opts.engine,
     canSpend: opts.canSpend,
     memberIds: opts.memberIds,
+    sharing: opts.sharing,
+    otherSearches: opts.otherSearches,
+    peers: opts.peers,
     checkpoint: (r) => opts.store.putRunDoc(r),
     markAlertSearches: (ids, at) => markAlertSearches(opts.store.kv, ids, at),
     claimAlert: (rid, key, at, limit) => opts.store.claimAlert(rid, key, at, limit.max, limit.windowMs),

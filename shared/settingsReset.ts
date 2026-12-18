@@ -11,6 +11,7 @@ export const SETTINGS_PANELS = {
   maxChunks: ['maxChunksMode', 'historyMarginPct', 'maxChunks'],
   lakeCache: ['lakeId', 'cacheRetentionDays', 'exportClause'],
   approval: ['approvalBytes', 'approvalSearchHours'],
+  sharing: ['sharingMode', 'sharingBusyAt', 'sharingQuietMinutes', 'sharingAskSeconds', 'sharingFairShare'],
 } as const satisfies Record<string, ReadonlyArray<keyof Settings>>;
 
 export type SettingsPanel = keyof typeof SETTINGS_PANELS;

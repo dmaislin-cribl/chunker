@@ -1,6 +1,7 @@
 import { waitsForEach } from '../pacing.js';
 // User commands (pause, resume, stop, retry, resize, deliver…) applied to a saved run.
 import { CONCURRENCY_LIMIT } from '../searchCapacity.js';
+import { answer } from '../sharing.js';
 import { collectApi } from './collect.js';
 import { leafChunks, replanUnstarted } from '../chunking.js';
 import { needsEngine } from '../store.js';
@@ -46,6 +47,14 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
     case 'skipChunks': {
       if (run.status !== 'running' && run.status !== 'paused') break;
       await skipChunks(run, deps, now, cmd.chunkIds ?? [], cmd.by);
+      break;
+    }
+    case 'sharing': {
+      const d = cmd.sharing && answer(run.sharing, cmd.sharing, now);
+      if (d) {
+        run.sharing = d.sharing;
+        if (d.log) log(run, now, d.log.level, `${d.log.message}${cmd.by ? ` (${cmd.by})` : ''}`);
+      }
       break;
     }
     case 'pause': {

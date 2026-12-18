@@ -13,6 +13,7 @@
 // The catalog is published in MCP tool shape (name, description, inputSchema, annotations).
 
 import { collectText } from '../collect.js';
+import { sharingText } from '../sharing.js';
 import { chunkLimit, maxChunksOf, TOO_MANY_CHUNKS } from '../chunkLimit.js';
 import { fitText, fmtRate, ingestOf, sizeText, streamFit } from '../streamLoad.js';
 import { loadText } from '../searchLoad.js';
@@ -1071,6 +1072,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         startsAt: run.startAt && run.startAt > now ? new Date(run.startAt).toISOString() : undefined,
         throttled: run.throttle ? `Launching at most ${run.throttle.limit} at a time after Cribl throttled searches.` : undefined,
         searchQueue: run.load?.noticedAt ? loadText(run.load, run.config.concurrency) : undefined,
+        searchSharing: run.sharing && (run.sharing.state !== 'normal' || run.sharing.ask || run.sharing.advice || run.sharing.share !== undefined) ? [sharingText(run.sharing), run.sharing.why, (run.sharing.ask ?? run.sharing.advice)?.why].filter(Boolean).join(' ') : undefined,
         throughputTuning: run.flow ? `Running ${run.flow.limit} of up to ${run.config.concurrency} parallel searches at a time${run.flow.holdUntil ? ' (held after more chunks stopped helping)' : ''}. Events per minute measured: ${Object.entries(run.flow.rates).map(([l, r]) => `${l} at a time ${Math.round(r)}`).join(', ') || 'none yet'}.` : undefined,
         stalledChunks: run.chunks.filter((c) => c.stalls).length || undefined,
         log: run.log.slice(-10).map((l) => `${new Date(l.at).toISOString()} ${l.level}: ${l.message}`),

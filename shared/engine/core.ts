@@ -1,5 +1,6 @@
 // Shared engine plumbing: EngineDeps, the run log, error helpers, transient-error waits.
 import { ApiError, type CriblApi } from '../api.js';
+import type { OtherSearches, SharingSettings } from '../sharing.js';
 import type { Chunk, EngineKind, LakeLayout, LakeSearchVersion, LogEntry, Run } from '../types.js';
 import { retrySafe } from '../limits.js';
 import { resumable } from '../resume.js';
@@ -32,6 +33,12 @@ export interface EngineDeps {
    * the run's alert limit (shared/notify.ts alertLimit). Throws when the claim can't be recorded; then nothing is sent.
    */
   claimAlert?: (runId: string, key: string, at: number, limit: { max: number; windowMs: number }) => Promise<'new' | 'seen' | 'cap'>;
+  /** Search sharing (1.3.90, shared/sharing.ts): the settings, absent or mode off = none. */
+  sharing?: SharingSettings;
+  /** One Search history read shared by the runs of a tick; without it each run reads its own. */
+  otherSearches?: () => Promise<OtherSearches | undefined>;
+  /** Other runs of this app searching now, for fair share. */
+  peers?: (runId: string) => number;
 }
 
 /** A launch intent older than this with no job id means the engine died mid-launch. */

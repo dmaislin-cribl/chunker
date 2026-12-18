@@ -294,6 +294,8 @@ export default function NewRunPage() {
   // Coordinator safeguards (shared/flow.ts): on for new runs; Run again keeps the earlier run's choice.
   const [stallMin, setStallMin] = useState(from ? from.stallMinutes ?? 0 : DEFAULT_STALL_MINUTES);
   const [tune, setTune] = useState(from ? !!from.tuneConcurrency : true);
+  // Search sharing (1.3.90): this run never slows or pauses for other searches.
+  const [noSharing, setNoSharing] = useState(!!from?.noSharing);
   const [streamPressure, setStreamPressure] = useState(from?.streamPressure !== false);
   /** Stream Replay: the Collector and where Stream sends what it reads. */
   const [collect, setCollect] = useState<CollectConfig>(from?.collect ?? DEFAULT_COLLECT);
@@ -636,6 +638,7 @@ export default function NewRunPage() {
     // Stall detection reads Search job metrics; a Collector job has none, so it is off for Stream Replay.
     stallMinutes: !collecting && stallMin > 0 ? stallMin : undefined,
     tuneConcurrency: tune || undefined,
+    noSharing: !collecting && noSharing ? true : undefined,
     streamPressure: streamPressure ? undefined : false,
     launchGapSeconds: launchGap > 0 ? launchGap : undefined,
     // Exports store an explicit false when turned off: unset means one at a time (shared/pacing.ts).
@@ -2245,6 +2248,14 @@ export default function NewRunPage() {
                       {`Starts at ${flowStartLimit(concurrency)} of your ${concurrency} and, about every 5 minutes, adds about a quarter more while events per minute keep rising. When more stops helping (often because every export goes through the Search coordinator), it steps back to the last number that helped and tries again later. Never runs more than ${concurrency}; turn it off to run ${concurrency} from the start.`}
                     </Text>
                   </div>
+                  {!collecting && (
+                    <div className="stack-sm">
+                      <Checkbox checked={noSharing} onChange={(e) => setNoSharing(e.target.checked)}>Don&apos;t slow down for other searches</Checkbox>
+                      <Text variant="body-sm-normal" color="subtle">
+                        For an urgent run: search sharing (Settings) never slows or pauses it for people&apos;s searches, and it doesn&apos;t share with the app&apos;s other runs. It still keeps to what Cribl Search allows the app.
+                      </Text>
+                    </div>
+                  )}
                   <NumberField label="Start chunks at least (seconds) apart" min={0} max={600} value={launchGap} onChange={(v) => setLaunchGap(Number.isFinite(v) ? v : 0)}
                     helperText="So their searches, and their delivery, don't all begin together. 0 starts them together." />
                 </div>

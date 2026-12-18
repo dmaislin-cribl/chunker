@@ -3,6 +3,21 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.90
+
+- **Search sharing.** A big run no longer crowds out everyone else's searches. While a run has chunks to start, the
+  engine reads Search history every 2 minutes. When people's searches, dashboards or scheduled searches run, the run
+  starts half as many at once; when one waits in Cribl's queue, it starts nothing new until that search starts. It goes
+  back to full speed after 5 quiet minutes. Running chunks always finish, so nothing is lost or searched twice, and it is
+  not Pause: the run stays running.
+- **Settings > Search sharing:** Off, Advise, **Ask first** (the default: anyone with the app open sees **Make room for
+  other searches?** with a 30-second countdown, and it applies unless someone chooses **Not now**, which keeps the run's
+  speed for an hour) or Automatic; when to slow down, how long to wait before going back, and fair share between the
+  app's runs (each starts an equal part of what Cribl allows the app).
+- **On the run page,** a banner says why and offers **Apply now**, **Not now** and **Keep full speed**; Runs shows **Slowed**
+  or **Paused for other searches**. New run's **Don't slow down for other searches** opts an urgent run out. Ask Chunker's
+  `get_run` explains it (`searchSharing`). In preview, **Colleague's search** in the banner pretends someone is searching.
+
 ## 1.3.89
 
 - **Runs groups a copy's or a schedule's runs.** A Continuous Copy's runs, and a repeating schedule's once it has started

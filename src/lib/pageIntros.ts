@@ -80,7 +80,7 @@ export const PAGE_INTROS: Record<IntroId, PageIntro> = {
     title: 'Defaults that fit your workspace\'s limits',
     value: 'Settings holds the defaults New run starts from and the limits every run is checked against.',
     without: 'Every workspace has its own limits: how many searches a user may run at once, how many results a search keeps, how many jobs Search history holds. Getting one wrong means runs that queue for hours, or lose rows without saying so.',
-    with: 'Many limits are read from Cribl itself, so runs stay inside what your workspace allows, and New run warns before a run would cross one. Each panel can be reset to the app\'s defaults, or everything at once.',
+    with: 'Many limits are read from Cribl itself, so runs stay inside what your workspace allows, and New run warns before a run would cross one. Search sharing makes big runs give way when colleagues, dashboards or scheduled searches need room, and take it back when they are done. Each panel can be reset to the app\'s defaults, or everything at once.',
   },
   templates: {
     title: 'Do a careful job the same way every time',

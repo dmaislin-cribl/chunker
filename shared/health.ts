@@ -147,6 +147,7 @@ export function waitingReason(run: Run, now: number): string | undefined {
   if (run.throttle && run.throttle.limit < run.config.concurrency) return run.config.delivery === 'collect'
     ? `Worker Group ${run.config.collect?.group} is at its Collector job limit: running ${run.throttle.limit} of ${run.config.concurrency} at a time.`
     : `Cribl Search is throttling: running ${run.throttle.limit} of ${run.config.concurrency} parallel searches at a time.`;
+  if (run.status === 'running' && run.sharing && run.sharing.state !== 'normal' && run.sharing.why) return `Search sharing: ${run.sharing.why}`;
   if (run.status === 'running' && run.heartbeat && now - run.heartbeat.at > 10 * 60_000) return 'No engine pass for over 10 minutes.';
   return undefined;
 }

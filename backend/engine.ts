@@ -12,6 +12,8 @@
 
 import { ApiError, CallBudget, CriblApi, isTerminalJobStatus } from '../shared/api.js';
 import { driveRun } from '../shared/driver.js';
+import { isSearching } from '../shared/engine/sharing.js';
+import { SHARING_JOBS, SharingPeers, sharingSettings } from '../shared/sharing.js';
 import { ApiStats, HEALTH_KEY, nextHealth, waitingReason, type EngineHealth, type WaitingRun } from '../shared/health.js';
 import { fireDueSchedules } from '../shared/scheduler.js';
 import { cleanupAlertSearches, isAlertCleanupMinute } from '../shared/alertCleanup.js';
@@ -33,6 +35,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let callLimit: { value?: number; at: number } | undefined;
 /** Until then, ticks use CALL_BUDGET_PER_TICK: a tick was throttled outside Cribl Search. */
 let throttledUntil = 0;
+/** Search sharing (1.3.90): kept across ticks while this instance is warm. */
+let sharingPeers: SharingPeers | undefined;
 
 /** For tests: forget the cached limit and any backoff. */
 export function resetCallLimit(): void {
@@ -109,6 +113,11 @@ export async function onRequest(request: Request, context: Context): Promise<Res
   try {
     const settings = await store.settings();
     const pollMs = Math.max(5, settings.backendPollSeconds) * 1000;
+    // Search sharing (1.3.90): one Search history read a minute for every run of the tick.
+    const sharing = sharingSettings(settings);
+    const read = () => api.listJobs({ limit: SHARING_JOBS }).then((r) => r.items);
+    const peers = (sharingPeers ??= new SharingPeers(read, [context.appId]));
+    peers.setRead(read);
     for (;;) {
       // A refused list (the callback limiter's 429) ends this tick's passes; the next tick goes on.
       const ids = await store.activeRunIds('backend').catch((e: unknown) => {
@@ -124,7 +133,8 @@ export async function onRequest(request: Request, context: Context): Promise<Res
         // Keep room for the Health write at the end of the tick (it counts toward the budget too).
         if (budget.remaining < 6 + HEALTH_WRITE_CALLS) break;
         try {
-          const run = await driveRun(id, { api, store, engine: 'backend', memberIds: [context.appId], canSpend: (n) => budget.remaining - n >= 4 + HEALTH_WRITE_CALLS });
+          const run = await driveRun(id, { api, store, engine: 'backend', memberIds: [context.appId], canSpend: (n) => budget.remaining - n >= 4 + HEALTH_WRITE_CALLS, sharing, otherSearches: () => (budget.remaining >= 8 + HEALTH_WRITE_CALLS ? peers.otherSearches() : Promise.resolve(undefined)), peers: peers.peers });
+          if (run) peers.seen(run.id, isSearching(run), ids);
           driven++;
           const why = run && waitingReason(run, Date.now());
           if (why) waiting.set(run.id, { id: run.id, name: run.config.name, why });

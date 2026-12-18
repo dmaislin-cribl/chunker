@@ -6,6 +6,8 @@
 // and closing the tab forgets them; nothing is written to Cribl's KV store. The on/off flag is kept in
 // localStorage (else the tab's window.name) because it has to be read before the app starts.
 import { driveRun } from '../../shared/driver';
+import { isSearching } from '../../shared/engine/sharing';
+import { SHARING_JOBS, SharingPeers, sharingSettings } from '../../shared/sharing';
 import { FakeCribl } from '../../shared/fakeCribl';
 import { newMemory, previewRouter, restore, seedPreview, snapshot, type PreviewSnapshot, type Providers } from '../../shared/preview';
 import { fireDueSchedules } from '../../shared/scheduler';
@@ -66,6 +68,7 @@ interface Sim {
 }
 
 let sim: Sim | undefined;
+let simCribl: FakeCribl | undefined;
 
 function load(): PreviewSnapshot | undefined {
   try {
@@ -80,6 +83,7 @@ function load(): PreviewSnapshot | undefined {
 function simulator(): Sim {
   if (sim) return sim;
   const cribl = new FakeCribl();
+  simCribl = cribl;
   const providers: Providers = new Map();
   const mem = newMemory();
   seedPreview(cribl, providers, mem);
@@ -109,6 +113,7 @@ function simulator(): Sim {
   const f = (u: string, i?: RequestInit) => fetch(u, i);
   const api = new CriblApi(f, '/api/v1');
   const store = new RunStore(new KvStore(f, '/api/v1'));
+  const peers = new SharingPeers(() => api.listJobs({ limit: SHARING_JOBS }).then((r) => r.items), ['chunker']);
   let busy = false;
   const tick = async () => {
     if (busy) return;
@@ -123,7 +128,9 @@ function simulator(): Sim {
           run.restore.nextAt = now - 1;
           await store.saveRun(run);
         }
-        await driveRun(id, { api, store, engine: 'backend' }).catch((e) => console.warn('Chunker preview: engine pass failed', e));
+        const s = sharingSettings(await store.settings().catch(() => ({})));
+        const r = await driveRun(id, { api, store, engine: 'backend', sharing: s, otherSearches: peers.otherSearches, peers: peers.peers }).catch((e) => { console.warn('Chunker preview: engine pass failed', e); return undefined; });
+        if (r) peers.seen(r.id, isSearching(r));
       }
     } finally {
       busy = false;
@@ -139,4 +146,19 @@ function simulator(): Sim {
 /** Fetch through the simulator. */
 export function previewFetch(input: string, init?: RequestInit): Promise<Response> {
   return simulator().fetch(input, init);
+}
+
+const COLLEAGUE = 'preview_colleague';
+export type PreviewColleague = 'none' | 'running' | 'queued';
+
+/** Preview only (1.3.90): pretend a colleague is searching, to see search sharing at work. */
+export function previewColleague(kind?: PreviewColleague): PreviewColleague {
+  simulator();
+  const c = simCribl!;
+  if (kind !== undefined) {
+    c.otherJobs = c.otherJobs.filter((j) => j.id !== COLLEAGUE);
+    if (kind !== 'none') c.otherJobs = [{ id: COLLEAGUE, query: 'dataset="web_access" | summarize count() by host', status: kind, user: 'carol', displayUsername: 'carol', timeCreated: Date.now() }, ...c.otherJobs];
+  }
+  const j = c.otherJobs.find((x) => x.id === COLLEAGUE);
+  return j ? (j.status as PreviewColleague) : 'none';
 }

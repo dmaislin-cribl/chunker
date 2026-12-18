@@ -9,6 +9,7 @@ import { useAppState } from '../lib/hooks';
 import HelpTip, { HelpHeading } from '../components/HelpTip';
 import ChangeLog from '../components/ChangeLog';
 import { resetModeLocal, useMode, type Mode } from '../lib/mode';
+import type { SharingMode } from '../../shared/sharing';
 import { factoryPrefs, factorySettings, panelIsDefault, prefsAreFactory, resetPanel, settingsAreFactory, type SettingsPanel } from '../../shared/settingsReset';
 import { savePref } from '../lib/collapse';
 import { confirmDanger } from '../lib/confirm';
@@ -197,6 +198,23 @@ export default function SettingsPage() {
           <Button variant="secondary" disabled={!dirty} onClick={() => setS(settings)}>Cancel</Button>
           <Button variant="primary" disabled={!dirty || !!exportErr} pending={saving} onClick={save}>Save</Button>
         </div>
+        <div className="span-12 panel stack-md" id="sharing">
+          {head('sharing', 'Search sharing', <HelpHeading help="A workspace runs only so many searches at once. While a run has chunks to start, the engine reads Search history every 2 minutes and counts the searches from outside this app that haven't finished: people, dashboards, scheduled searches. When they run, the run starts half as many at once; when one waits in Cribl's queue, the run starts nothing new until it starts. Running chunks always finish, so nothing is lost or searched twice. It is not Pause: the run stays running and goes back to full speed after a quiet spell. Applies to every run on Cribl Search, from the next check; a run can opt out in New run.">Search sharing</HelpHeading>)}
+          <RadioGroup name="sharingMode" aria-label="When other searches need room" layout="horizontal" FORCE__className="tile-grid" value={s.sharingMode ?? 'ask'} onChange={(e) => set('sharingMode', e.target.value as SharingMode)}>
+            <RadioTile value="off" description="Runs never slow down or pause for other searches, and runs of this app don't share." FORCE__className="tile-even">Off</RadioTile>
+            <RadioTile value="advise" description="The run page says when other searches need room and offers to slow down or pause. Nothing changes unless someone chooses it." FORCE__className="tile-even">Advise</RadioTile>
+            <RadioTile value="ask" description="Anyone with the app open is asked first. Unless someone chooses Not now in time, it applies by itself, also when no one has the app open." FORCE__className="tile-even">Ask first (default)</RadioTile>
+            <RadioTile value="auto" description="Runs slow down or pause at once, and go back to full speed by themselves." FORCE__className="tile-even">Automatic</RadioTile>
+          </RadioGroup>
+          <div className="field-pair">
+            <NumberField label="Slow down when this many other searches run" min={1} max={100} value={s.sharingBusyAt ?? 1} onChange={num('sharingBusyAt', 1, 100)} disabled={s.sharingMode === 'off'}
+              helperText="Searches from outside this app that haven't finished. A search waiting in Cribl's queue always pauses new chunks." />
+            <NumberField label="Back to full speed after quiet for (minutes)" min={1} max={120} value={s.sharingQuietMinutes ?? 5} onChange={num('sharingQuietMinutes', 1, 120)} disabled={s.sharingMode === 'off'} />
+            <NumberField label="Ask first: applies by itself after (seconds)" min={10} max={600} value={s.sharingAskSeconds ?? 30} onChange={num('sharingAskSeconds', 10, 600)} disabled={s.sharingMode !== 'ask'} />
+          </div>
+          <Checkbox checked={s.sharingFairShare !== false} disabled={s.sharingMode === 'off'} onChange={(e) => set('sharingFairShare', e.target.checked)}>Share fairly between this app&apos;s runs: when several search at once, each starts an equal part of what Cribl allows the app (at least one)</Checkbox>
+        </div>
+
         <div className="span-12 panel stack-md">
           <div className="row-between">
             <HelpHeading help="Puts every setting on this page back to how the app ships, for everyone using the app, and your own choices (Easy mode, minimized panels and diagram sizes, Welcome at start) back for you. Runs, schedules, templates, datasets and connections are kept.">Factory defaults</HelpHeading>

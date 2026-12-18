@@ -2,6 +2,7 @@
 // so the browser and the server-side engine always agree on the shape of a run.
 
 import type { AlertConfirm } from './alertConfirm.js';
+import type { RunSharing, SharingAnswer, SharingMode } from './sharing.js';
 import type { StreamWatch } from './streamLoad.js';
 import type { SplunkChunk, SplunkConfig } from './splunk.js';
 import type { VendorConfig } from './vendors.js';
@@ -595,6 +596,8 @@ export interface RunConfig {
   chunkLabel: string;
   order: ChunkOrder;
   concurrency: number;
+  /** Search sharing (1.3.90): never slow or pause this run for other searches (fair share neither). */
+  noSharing?: boolean;
   delivery: DeliveryMode;
   send?: SendTarget;
   lake?: LakeCacheConfig;
@@ -828,6 +831,8 @@ export interface Run {
   stream?: StreamWatch;
   /** Set while some of the run's searches wait in the Cribl Search queue (shared/searchLoad.ts). */
   load?: SearchLoad;
+  /** Search sharing (1.3.90, shared/sharing.ts): slowed or paused for searches outside the app. */
+  sharing?: RunSharing;
   /** Throughput tuning (RunConfig.tuneConcurrency): the current limit and what each limit delivered. */
   flow?: FlowState;
   /** Epoch ms of the last chunk launch (RunConfig.launchGapSeconds). */
@@ -919,6 +924,8 @@ export interface RunSummary {
   concurrency?: number;
   /** Searches running right now (chunks running or launching); missing before 1.3.21. */
   running?: number;
+  /** Search sharing (1.3.90): what it does to the run, and an ask waiting for an answer. */
+  sharing?: { state: 'normal' | 'lowered' | 'paused'; text?: string; why?: string; ask?: { why: string; deadline: number; at: number } };
   startAt?: number;
   /** On hold until someone commits and deploys in Stream: the Worker Groups and what each needs. */
   streamHold?: Array<{ group: string; awaiting: 'commit' | 'deploy' }>;
@@ -927,7 +934,7 @@ export interface RunSummary {
 }
 
 /** `retryFailed` only resets chunks that already failed, so it is safe while a run is going. */
-export type CommandType = 'stop' | 'skipChunks' | 'retry' | 'retryFailed' | 'rerunChunks' | 'send' | 'deleteCache' | 'pause' | 'resume' | 'resize' | 'cleanupStream' | 'checkCleanup' | 'refreshCounts' | 'restoreReady' | 'restoreFailed' | 'clearRestore' | 'resendAlert' | 'alertLimit';
+export type CommandType = 'stop' | 'skipChunks' | 'retry' | 'retryFailed' | 'rerunChunks' | 'send' | 'deleteCache' | 'pause' | 'resume' | 'resize' | 'cleanupStream' | 'checkCleanup' | 'refreshCounts' | 'restoreReady' | 'restoreFailed' | 'clearRestore' | 'resendAlert' | 'alertLimit' | 'sharing';
 
 export interface PauseMark {
   at: number;
@@ -964,6 +971,8 @@ export interface Command {
   notify?: NotifyTarget[];
   /** alertLimit: the run's new alert limit (RunAlert.limit); null = back to the default. */
   alertLimit?: RunAlert['limit'] | null;
+  /** sharing (1.3.90): Apply now, Not now, or Keep full speed. */
+  sharing?: SharingAnswer;
 }
 
 export interface Settings {
@@ -1001,6 +1010,12 @@ export interface Settings {
   exportWaitForEach?: boolean;
   exportPauseSeconds?: number;
   exportMaxEvents?: number;
+  /** Search sharing (1.3.90, shared/sharing.ts). */
+  sharingMode?: SharingMode;
+  sharingBusyAt?: number;
+  sharingQuietMinutes?: number;
+  sharingAskSeconds?: number;
+  sharingFairShare?: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -1028,6 +1043,12 @@ export const DEFAULT_SETTINGS: Settings = {
   exportWaitForEach: true,
   exportPauseSeconds: 10, // 60 until 1.3.80
   exportMaxEvents: 500_000,
+  // Search sharing: the same as DEFAULT_SHARING in shared/sharing.ts (tests/sharing.test.ts checks).
+  sharingMode: 'ask',
+  sharingBusyAt: 1,
+  sharingQuietMinutes: 5,
+  sharingAskSeconds: 30,
+  sharingFairShare: true,
 };
 
 export { CACHE_DATASET_PREFIX } from './ids.js';

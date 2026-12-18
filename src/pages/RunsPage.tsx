@@ -295,7 +295,7 @@ export default function RunsPage() {
       done: s.done,
       total: s.total,
       failed: s.failed,
-      hold: s.streamHold?.length ? (s.streamHold.some((h) => h.awaiting === 'commit') ? 'On hold: commit and deploy in Stream' : 'On hold: deploy in Stream') : s.streamCleanup?.length ? 'Cleanup: commit and deploy in Stream' : undefined,
+      hold: s.streamHold?.length ? (s.streamHold.some((h) => h.awaiting === 'commit') ? 'On hold: commit and deploy in Stream' : 'On hold: deploy in Stream') : s.streamCleanup?.length ? 'Cleanup: commit and deploy in Stream' : s.sharing?.text,
     });
     // Inside a group: its own runs, filtered like any list.
     if (drill) return (openGroup?.runs ?? []).filter((s) => test(s) && matches(s)).map(runRow);
