@@ -812,3 +812,30 @@ body.dark .chunk { --chunk-edge: #FFE9C7; --chunk-shadow: rgb(255 255 255 / 12%)
 
 /* 1.3.87: a spinner beside its text (FirstEventStatus). */
 .row-start { display: flex; align-items: center; gap: token('spacing.sm'); min-width: 0; }
+
+/* Page intros (1.3.89, src/components/PageIntro.tsx): the page's value, without and with Chunker. */
+.page-intro {
+  display: flex; flex-direction: column; gap: token('spacing.sm');
+  padding: token('spacing.md');
+  background: token('color.background.neutral.subtle');
+  border-inline-start: 4px solid token('color.border.info.default');
+  border-radius: token('radius.md');
+}
+.page-intro-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: token('spacing.xs') token('spacing.md'); margin: 0; }
+.page-intro-list dd { margin: 0; }
+@media (max-width: 800px) { .page-intro-list { grid-template-columns: minmax(0, 1fr); } }
+
+/* Runs grouped by copy or schedule (1.3.89). */
+.run-strip { display: flex; gap: 2px; flex-wrap: wrap; max-width: 220px; }
+.run-strip-cell { inline-size: 8px; block-size: 14px; border-radius: 2px; background: token('color.border.neutral.default'); }
+.run-strip-cell.is-ok { background: token('color.foreground.success.default'); }
+.run-strip-cell.is-bad { background: token('color.foreground.danger.default'); }
+.run-strip-cell.is-run { background: token('color.foreground.info.default'); }
+.run-strip-cell.is-off { opacity: 0.45; }
+.group-counts { display: flex; gap: token('spacing.lg'); align-items: center; flex-wrap: wrap; }
+.group-count { display: flex; flex-direction: column; padding-inline-start: token('spacing.sm'); border-inline-start: 3px solid transparent; }
+.group-count.is-ok { border-color: token('color.foreground.success.default'); }
+.group-count.is-bad { border-color: token('color.foreground.danger.default'); }
+.group-count.is-run { border-color: token('color.foreground.info.default'); }
+.group-count.is-off { border-color: token('color.border.neutral.default'); }
+.mono-line { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 520px; display: block; }

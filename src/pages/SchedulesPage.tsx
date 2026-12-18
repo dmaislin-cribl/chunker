@@ -17,6 +17,7 @@ import {
   defineColumns,
 } from '@capra/core';
 import { ChunkEmpty, PageCrumbs } from '../components/ChunkMascot';
+import PageIntro from '../components/PageIntro';
 import { Plus, Reload, Trash } from '@capra/icons';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -176,12 +177,8 @@ export default function SchedulesPage() {
         }
       />
       <div className="content">
-        <div className="span-12">
-          <Text variant="body-sm-normal" color="subtle">
-            Cribl checks for due schedules every minute and starts each as an ordinary run, so the browser can be closed. You can have as many schedules as you like, each with its own query, datasets and destination. To create one, set up the run in New run and choose Schedule….
-          </Text>
-        </div>
-        {copies > 0 && <div className="span-12"><Text variant="body-sm-normal" color="subtle">{`${copies} ${copies === 1 ? 'copy is' : 'copies are'} listed on `}<Link href="/copies">Copies</Link>.</Text></div>}
+        <PageIntro id="schedules" />
+        {copies > 0 && <div className="span-12"><Text variant="body-sm-normal" color="subtle">{`${copies} ${copies === 1 ? 'copy is' : 'copies are'} listed on `}<Link href="/copies">Continuous Copy</Link>.</Text></div>}
         {error && <div className="span-12"><Alert appearance="danger" title="Could not list schedules">{error}</Alert></div>}
         {errored.map((r) => (
           <div className="span-12" key={r.id}>

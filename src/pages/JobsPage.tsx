@@ -17,6 +17,7 @@ import {
   defineColumns,
 } from '@capra/core';
 import { ChunkEmpty, PageCrumbs } from '../components/ChunkMascot';
+import PageIntro from '../components/PageIntro';
 import JobsLogsTabs from '../components/JobsLogsTabs';
 import { Download, Reload, Trash } from '@capra/icons';
 import type { Key } from '@capra/core';
@@ -285,10 +286,8 @@ export default function JobsPage() {
         actions={<div className="row-tight"><HelpTip placement="bottom" label="Search jobs" text="Searches you started in the app keep running as background jobs. Open one to see its results, or cancel or delete it. Run chunks are owned by the app and show under All History in Cribl Search." /><IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void load()} /></div>}
       />
       <div className="content">
+        <PageIntro id="jobs" />
         <div className="span-12 stack-sm">
-          <Text variant="body-sm-normal" color="subtle">
-            Searches you start in the app run as background jobs in Cribl Search: they keep running if you leave the page or close the app. Open one to see its results, rerun it, or search its results with $vt_results.
-          </Text>
           <ToggleButtonGroup
             aria-label="Which jobs"
             size="sm"

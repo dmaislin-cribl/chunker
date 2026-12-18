@@ -1,0 +1,98 @@
+// The intro at the top of each main page (1.3.89): what the page is for, what that job is like
+// without Chunker, and what Chunker does about it. Plain data, tested in tests/pageIntros.test.ts.
+// Keep it honest: every claim here must match what the page and the engine really do.
+
+export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'health' | 'settings' | 'templates' | 'help';
+
+export interface PageIntro {
+  /** One line: the value of the page. */
+  title: string;
+  /** What the page does, in a sentence or two. */
+  value: string;
+  /** What the same job is like without Chunker. */
+  without: string;
+  /** What Chunker does about it. */
+  with: string;
+  /** How it works, the practical detail (optional). */
+  how?: string;
+}
+
+export const PAGE_INTROS: Record<IntroId, PageIntro> = {
+  runs: {
+    title: 'Every long job in one place, with proof of what arrived',
+    value: 'Runs lists every job Chunker carries out: a long search, a replay into Stream, a migration, an export, a copy. It shows what each is doing now and what needs you.',
+    without: 'A search over months of data, a replay or a migration usually becomes a pile of browser tabs and hand-made time windows. A search that dies at 2 a.m. fails quietly, and the next morning nobody can say which hours made it and which did not.',
+    with: 'Each run here shows its chunks, its progress and its checks, and keeps going on Cribl when you close the browser. It tells you plainly when it needs you, for example to commit and deploy in Stream, deliver a checked cache or retry what failed. Validation then shows, chunk by chunk, that every event arrived.',
+  },
+  newrun: {
+    title: 'Plan a long job once, and let Cribl carry it out',
+    value: 'New run turns a long time range into many smaller searches that each fit Cribl\'s limits. It sends what they find where you choose: Search history, Stream, Lake, Lakehouse or a checked cache delivered once.',
+    without: 'One search over months of data runs into result limits, timeouts and the search queue. So people split the range by hand, guess at a chunk size and paste the query into window after window, hoping none overlap or leave a gap. Then they still have to prove nothing was lost.',
+    with: 'New run measures the data and recommends a chunk size and how many searches to run at once. It checks the query, and shows what will happen and roughly what it costs before anything starts. Windows are planned back to back, so nothing is missed or counted twice, and the checks you pick prove it afterwards.',
+  },
+  schedules: {
+    title: 'Jobs that start themselves, with no gaps between them',
+    value: 'A schedule starts a run on Cribl at a set time, once or on repeat. Every run is an ordinary run you can watch, pause or stop.',
+    without: 'Keeping a destination fed usually means someone remembering to run the same search every morning, working out yesterday\'s exact range by hand, and noticing when a run was missed or overlapped the one before.',
+    with: 'Each repeat covers exactly the period that just ended, back to back with the last, after a wait for late data. Starts that Cribl missed are caught up one a minute. With Continue from the last good chunk, the next run also picks up whatever a failed run left behind.',
+    how: 'Cribl checks for due schedules every minute, so the browser can be closed. To create one, set up the run in New run and choose Schedule….',
+  },
+  copies: {
+    title: 'Keep a dataset copied as new data arrives, without babysitting it',
+    value: 'Continuous Copy keeps a Lake or Lakehouse dataset filled from another source, one window at a time (an hour by default), for as long as you let it run.',
+    without: 'Keeping a copy current usually means a scheduled search that copies "the last hour", and hoping it ran. When one fails, or Cribl was busy, that hour is quietly missing. Finding which hours are missing takes a count over the whole dataset, and events that arrived late, after the search ran, are never copied at all.',
+    with: 'Chunker copies a window only once it ended 10 minutes ago, so late events are in. Its copied-up-to mark moves only past windows copied in full, so a failed window is copied again by the next run, never skipped. After a pause or an outage it catches up a few windows per run, and Cribl\'s System Messages say when a copy falls behind. Each copy below shows how far it has copied, what is waiting and every window it copied, with Pause, Resume and Skip a window.',
+    how: 'Each check starts one small run, one search per window. A copy keeps its newest 48 runs and deletes older finished ones; it never deletes the copied data. To start one, pick the goal Keep a copy in New run.',
+  },
+  datasets: {
+    title: 'Know a dataset before you move it',
+    value: 'Datasets lists every Search dataset and dataset view, with its kind, its partitions and where it lives.',
+    without: 'Before a migration or a replay you often don\'t know how big a dataset is, how it is partitioned, which fields it really has or where its data starts. Finding out means trial searches that read far more than you need.',
+    with: 'Open a dataset to see its fields, profile and summarize it, or turn on Dataset Intelligence. From there you can migrate a Lake or S3 dataset into Lakehouse, or re-partition a day-partitioned source by hour. The first event is found from Lake and Lakehouse metadata, without reading the data.',
+    how: 'Dataset views (a query over other datasets) are listed too: open one, search it or start a run on it. Lakehouse and Cribl Lake datasets you created can be deleted; the app asks you to type the name first.',
+  },
+  jobs: {
+    title: 'Every search the app started, and what became of it',
+    value: 'Jobs lists the Cribl Search jobs Chunker started, which run each belongs to and who started that run, or the whole Search history.',
+    without: 'Searches started by an app are hard to follow in Cribl\'s history. They belong to the app, not to you, and show up as "unknown". When something looks wrong, tracing which search wrote what, or stopping one that won\'t stop, is guesswork.',
+    with: 'Open any job for its results, rerun it read-only, export results as CSV or NDJSON, or send them on to a destination. Stop uses the app\'s own engine when Cribl refuses your cancel, so a stuck search does stop.',
+    how: 'These searches run as background jobs in Cribl Search, so they keep running if you leave the page or close the app. Search a job\'s results with $vt_results.',
+  },
+  logs: {
+    title: 'One timeline of what happened, and why',
+    value: 'Logs gathers the app\'s searches, errors, alerts and engine activity, together with each run\'s own log, in one list.',
+    without: 'When a run misbehaves, the evidence is spread over Cribl\'s search log, the app backend log, the notification log and the run\'s own activity, each with its own query and its own clock.',
+    with: 'Here they are merged and filterable by run, area and level. You can see what a run searched, when an alert went out and what the engine was doing, side by side. Cribl adds its lines about a minute after they happen.',
+  },
+  cleanup: {
+    title: 'Leave the workspace as you found it',
+    value: 'Cleanup lists everything Chunker created in your workspace: Stream Routes and Destinations, Lake datasets, temporary cache datasets, alert searches and Sources it turned on.',
+    without: 'Long jobs leave things behind, and finding them later means knowing exactly what to look for. Deleting the wrong Route or dataset can break someone else\'s pipeline.',
+    with: 'Each item shows the run it belongs to and whether anything still uses it. Chunker removes only its own objects (named chunker_), refuses anything still in use, and asks you to confirm before anything is deleted.',
+  },
+  health: {
+    title: 'Know the engine is doing its job',
+    value: 'Health shows the server-side engine that carries out runs on Cribl: when it last did work, the calls it made and the errors it got.',
+    without: 'A server-side job that has stopped looks just like one that is slow. Without a view of the engine, you find out hours later, from a destination that is missing data.',
+    with: 'Errors are grouped by area, with what each one means and whether it is expected. Every run that is waiting says why, so you can tell "busy" from "stuck" at a glance.',
+  },
+  settings: {
+    title: 'Defaults that fit your workspace\'s limits',
+    value: 'Settings holds the defaults New run starts from and the limits every run is checked against.',
+    without: 'Every workspace has its own limits: how many searches a user may run at once, how many results a search keeps, how many jobs Search history holds. Getting one wrong means runs that queue for hours, or lose rows without saying so.',
+    with: 'Many limits are read from Cribl itself, so runs stay inside what your workspace allows, and New run warns before a run would cross one. Each panel can be reset to the app\'s defaults, or everything at once.',
+  },
+  templates: {
+    title: 'Do a careful job the same way every time',
+    value: 'A template keeps every setting of a run you got right: the query, the chunk size, the destination, the checks and the alerts.',
+    without: 'Rebuilding a careful run by hand invites small differences: a different chunk size, a missing check, an alert that no longer goes anywhere. They are hard to spot until something goes wrong.',
+    with: 'Start from a template in New run, over the same length of time ending now. Templates are shared with everyone using the app in this organization, and can be exported to another one as JSON.',
+    how: 'Templates are kept in the app\'s KV store. When you import them elsewhere, the destinations and Worker Groups they use must exist there too.',
+  },
+  help: {
+    title: 'The whole manual, inside the app',
+    value: 'Everything Chunker does, page by page, with how each delivery works, what each check proves and what to do when something goes wrong.',
+    without: 'Long jobs in Cribl involve limits and behaviour that are documented in many places, or not at all. Most people learn them from a failed run.',
+    with: 'Here they are in one place, written for this app. Ask Chunker in the menu can also answer questions about your own runs and settings.',
+  },
+};

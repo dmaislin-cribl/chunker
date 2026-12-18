@@ -41,7 +41,7 @@ export const BACKFILL_WINDOWS = 24;
 export const backfillAfter = (spec: Pick<CopySpec, 'catchUpWindows'>) => Math.max(BACKFILL_WINDOWS, spec.catchUpWindows * 2);
 /** Finished runs a copy keeps; older ones are deleted (their data stays). */
 export const KEEP_COPY_RUNS = 48;
-/** Windows a copy remembers on its Copies page. */
+/** Windows a copy remembers on its Continuous Copy page. */
 export const COPY_HISTORY = 300;
 /** At most this many old runs deleted per check, so a check stays cheap. */
 const PRUNE_PER_FIRE = 2;
@@ -262,7 +262,7 @@ export function copyRunFor(s: Schedule & { copy: CopySpec }, at: number, range: 
   return createRun(config, 'backend', scheduledRunId(s.id, at), nowMs, `copy "${s.name}"`);
 }
 
-/** Skip the next window: the mark moves past it without copying (Copies page, Skip this window). */
+/** Skip the next window: the mark moves past it without copying (Continuous Copy page, Skip a window). */
 export function skipWindow(s: Schedule & { copy: CopySpec }, nowMs: number, by?: string): Schedule & { copy: CopySpec } {
   const w = s.copy.windowSeconds;
   const from = s.copy.copiedUntil;
@@ -280,7 +280,7 @@ export function behindMessage(s: Schedule & { copy: CopySpec }, waiting: number,
     id: `chunker-copy-${s.id}-behind-${at}`,
     severity: 'warn',
     title: `Chunker copy "${s.name}" is behind`,
-    text: `${waiting} windows of ${windowLabel(s.copy.windowSeconds)} are complete but not copied yet (copied up to ${iso(s.copy.copiedUntil)} UTC). It catches up ${s.copy.catchUpWindows} windows per run; open Copies in Chunker to see why.`,
+    text: `${waiting} windows of ${windowLabel(s.copy.windowSeconds)} are complete but not copied yet (copied up to ${iso(s.copy.copiedUntil)} UTC). It catches up ${s.copy.catchUpWindows} windows per run; open Continuous Copy in Chunker to see why.`,
     time: at * 1000,
   };
 }

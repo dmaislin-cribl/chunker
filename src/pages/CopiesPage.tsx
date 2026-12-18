@@ -16,6 +16,7 @@ import {
   defineColumns,
 } from '@capra/core';
 import { Plus, Reload, Trash } from '@capra/icons';
+import PageIntro from '../components/PageIntro';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { canSkip, copyTarget, describeCopy, isCopy, skipWindow, windowLabel, type CopySpec, type CopyWindowRecord } from '../../shared/copies';
@@ -205,21 +206,17 @@ export default function CopiesPage() {
   return (
     <>
       <PageHeader
-        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Copies</Breadcrumb></Breadcrumbs></PageCrumbs>}
+        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Continuous Copy</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
           <div className="row-tight">
-            <HelpTip placement="bottom" label="Copies" text="A copy keeps a Lake or Lakehouse dataset copied from another, one window (an hour by default) at a time, once each window is complete. The copied-up-to mark moves only past windows that were copied in full, so a failed window is copied again." />
+            <HelpTip placement="bottom" label="Continuous Copy" text="A copy keeps a Lake or Lakehouse dataset copied from another, one window (an hour by default) at a time, once each window is complete. The copied-up-to mark moves only past windows that were copied in full, so a failed window is copied again." />
             <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void load()} />
             <Button variant="primary" leadingIcon={Plus} onClick={() => navigate('/runs/new', { state: { template: 'copy' } })}>New copy</Button>
           </div>
         }
       />
       <div className="content">
-        <div className="span-12">
-          <Text variant="body-sm-normal" color="subtle">
-            Cribl checks each copy every minute while windows are waiting, and once a window is complete otherwise. Each check starts one small run, one search per window; a copy keeps its newest 48 runs and deletes older finished ones (never the copied data).
-          </Text>
-        </div>
+        <PageIntro id="copies" />
         {error && <div className="span-12"><Alert appearance="danger" title="Could not list copies">{error}</Alert></div>}
         {errored.map((r) => (
           <div className="span-12" key={r.id}>
@@ -236,7 +233,7 @@ export default function CopiesPage() {
           ) : rows ? (
             <div className="table-scroll">
               <Table
-                aria-label="Copies"
+                aria-label="Continuous copies"
                 columns={columns}
                 items={rows}
                 visibleColumns={['name', 'every', 'state', 'until', 'waiting', 'last']}

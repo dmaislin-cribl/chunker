@@ -3,6 +3,17 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.89
+
+- **Runs groups a copy's or a schedule's runs.** A Continuous Copy's runs, and a repeating schedule's once it has started
+  two, are one row on Runs, like Cribl Search's history of a scheduled search, with more to go on: the name and query, runs
+  by status, a strip of the newest 24 results, the range covered (for a copy, copied up to and windows waiting), events
+  across all its runs, and **Pause** or **Resume**. Open it for **Back to all runs**, its counts (Failed, Stopped, Running,
+  Completed, Total), the next check and its own runs, filtered and deleted like any others. **Show copy runs** is gone.
+- **Copies is now Continuous Copy** in the menu, the page, Help and Ask Chunker (the address stays `/copies`).
+- **Every main page starts with an intro:** what it is for, what the job is like without Chunker, and what Chunker does
+  about it. **Hide** folds it to one line, remembered for you.
+
 ## 1.3.88
 
 - **Keep a copy.** A new goal in New run keeps a Lake or Lakehouse dataset copied from another as new data arrives, one

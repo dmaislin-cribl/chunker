@@ -221,7 +221,7 @@ export default function CopyModal({ isOpen, onClose, config: runConfig, settings
           </div>
           {!!config.alert?.notify?.length && <Text variant="body-sm-normal" color="subtle">{`Alerts also go to ${config.alert.notify.map(describeTarget).join(', ')}, as set in New run.`}</Text>}
         </div>
-        <Text variant="body-sm-normal" color="subtle">A failed or stopped window is copied again by the next run, so nothing is skipped; Copies shows every window and lets you pause, resume or skip one. Deleting a copy never deletes what it copied.</Text>
+        <Text variant="body-sm-normal" color="subtle">A failed or stopped window is copied again by the next run, so nothing is skipped; Continuous Copy shows every window and lets you pause, resume or skip one. Deleting a copy never deletes what it copied.</Text>
         {submitted && problems.length > 0 && (
           <Alert appearance="danger" layout="inline" title="Fix these before saving">
             <ul className="tight-list">{problems.map((p) => <li key={p}>{p}</li>)}</ul>

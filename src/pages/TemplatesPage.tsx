@@ -15,6 +15,7 @@ import {
   defineColumns,
 } from '@capra/core';
 import { PageCrumbs } from '../components/ChunkMascot';
+import PageIntro from '../components/PageIntro';
 import { Copy, Download, Reload, Trash, Upload } from '@capra/icons';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -140,11 +141,7 @@ export default function TemplatesPage() {
         }
       />
       <div className="content">
-        <div className="span-12">
-          <Text variant="body-sm-normal" color="subtle">
-            Templates are kept in the app&apos;s KV store, shared by everyone who uses the app in this organization. Export moves them to another organization as JSON; destinations and Worker Groups must exist there too.
-          </Text>
-        </div>
+        <PageIntro id="templates" />
         {error && <div className="span-12"><Alert appearance="danger" title="Could not list templates">{error}</Alert></div>}
         <div className="span-12 stack-sm">
           {!rows && loading ? (

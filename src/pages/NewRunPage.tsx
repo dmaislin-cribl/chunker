@@ -1,5 +1,6 @@
 import ComputeStatusLine from '../components/ComputeStatusLine';
 import { PageCrumbs } from '../components/ChunkMascot';
+import PageIntro from '../components/PageIntro';
 import {
   Alert,
   Breadcrumb,
@@ -2484,6 +2485,7 @@ export default function NewRunPage() {
       </div>
       <div className="content">
         <div className="span-12"><EngineBanner /></div>
+        <PageIntro id="newrun" />
         <div className="span-12 panel stack-md">
           {view === 'form' && <div className="stepper-fit">{(
           <Stepper aria-label="Run setup">

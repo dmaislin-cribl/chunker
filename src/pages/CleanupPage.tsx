@@ -1,5 +1,6 @@
 import { Alert, Breadcrumb, Breadcrumbs, Card, EmptyState, IconButton, Link, PageHeader, Pill, Spinner, TabNav, Table, Text, Toast, defineColumns } from '@capra/core';
 import { PageCrumbs } from '../components/ChunkMascot';
+import PageIntro from '../components/PageIntro';
 import { Reload, Trash } from '@capra/icons';
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -191,6 +192,7 @@ export default function CleanupPage() {
         navigation={<TabNav aria-label="Cleanup sections" activeKey={tab} items={TABS.map((t) => ({ key: t.key, name: t.name, href: `/cleanup/${t.key}` }))} />}
       />
       <div className="content">
+        <PageIntro id="cleanup" />
         {error && <div className="span-12"><Alert appearance="danger" title="Could not read what the app left behind">{error}</Alert></div>}
         {needsInventory && loading && !data && <div className="span-12"><Spinner title="Reading Stream and Lake" /></div>}
 

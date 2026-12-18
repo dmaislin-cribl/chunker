@@ -25,7 +25,11 @@ import {
 import { BellOutlined, Copy, Database, Lakehouse, PartitionOutlined, Play, Plus, Search, Stream, Trash, Upload } from '@capra/icons';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Selection } from 'react-aria-components';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { groupRuns, recentStatuses, type RunGroup } from '../../shared/runGroups';
+import { isCopy, windowLabel } from '../../shared/copies';
+import type { Schedule } from '../../shared/schedules';
+import PageIntro from '../components/PageIntro';
 import type { Run, RunStatus, RunSummary } from '../../shared/types';
 import ResendAlertModal from '../components/ResendAlertModal';
 import RetryStoppedModal from '../components/RetryStoppedModal';
@@ -63,6 +67,8 @@ type Row = {
   total: number;
   failed: number;
   hold?: string;
+  /** A Continuous Copy's or a schedule's runs, as one row (1.3.89). */
+  group?: RunGroup;
 };
 
 const DELIVERY: Record<string, string> = { search: 'Search only', direct: 'Direct to Stream', lake: 'Lake cache', export: 'Export to dataset' };
@@ -88,20 +94,115 @@ const FILTERS: { id: Filter; label: string; test: (s: RunSummary) => boolean }[]
   { id: 'done', label: 'Completed', test: (s) => s.status === 'completed' || s.status === 'canceled' },
 ];
 
+const STRIP_CLASS: Partial<Record<RunStatus, string>> = { completed: 'ok', completed_with_errors: 'bad', failed: 'bad', canceled: 'off', running: 'run', paused: 'off' };
+
+/** The newest runs of a group as small squares, oldest to newest: green done, red failed, blue running. */
+function ResultStrip({ group }: { group: RunGroup }) {
+  const st = recentStatuses(group);
+  return (
+    <div className="run-strip" role="img" aria-label={`Last ${st.length} runs: ${group.counts.completed} completed, ${group.counts.failed} failed, ${group.counts.running} running`}>
+      {st.map((x, i) => <span key={i} className={`run-strip-cell is-${STRIP_CLASS[x] ?? 'off'}`} title={x.replaceAll('_', ' ')} />)}
+    </div>
+  );
+}
+
+function GroupCounts({ group }: { group: RunGroup }) {
+  const c = group.counts;
+  return (
+    <div className="row-tight">
+      {c.running > 0 && <Pill appearance="info" inline>{`${fmtNum(c.running)} running`}</Pill>}
+      {c.completed > 0 && <Pill appearance="success" inline>{`${fmtNum(c.completed)} completed`}</Pill>}
+      {c.failed > 0 && <Pill appearance="danger" inline>{`${fmtNum(c.failed)} failed`}</Pill>}
+      {c.canceled > 0 && <Pill inline>{`${fmtNum(c.canceled)} stopped`}</Pill>}
+      {c.other > 0 && <Pill appearance="warning" inline>{`${fmtNum(c.other)} other`}</Pill>}
+    </div>
+  );
+}
+
+const groupHref = (g: RunGroup) => `/?group=${encodeURIComponent(g.key)}`;
+const groupKindText = (g: RunGroup) => (g.kind === 'copy' ? 'Continuous copy' : 'Schedule');
+
+/** Pause or resume the copy or schedule behind a group, and open its runs. */
+function GroupActions({ group, onChanged }: { group: RunGroup; onChanged: () => void }) {
+  const sch = group.schedule;
+  const toggle = async () => {
+    if (!sch) return;
+    const next: Schedule = sch.enabled ? { ...sch, enabled: false } : { ...sch, enabled: true, lastError: undefined, nextAt: Math.max(sch.nextAt ?? 0, Math.floor(Date.now() / 1000)) };
+    try {
+      await store.saveSchedule({ ...next, updatedAt: Date.now() }, sch);
+      Toast.success(sch.enabled ? `"${sch.name}" is paused. A run already going finishes; nothing new starts.` : `"${sch.name}" is on again.`);
+    } catch (e) {
+      Toast.error(`Could not update "${sch.name}": ${e instanceof Error ? e.message : String(e)}`);
+    }
+    onChanged();
+  };
+  return (
+    <div className="row-tight">
+      <ButtonLink size="sm" variant="tertiary" href={groupHref(group)}>{`${fmtNum(group.counts.total)} ${group.counts.total === 1 ? 'run' : 'runs'}`}</ButtonLink>
+      {sch && <Button size="sm" variant="tertiary" onClick={() => void toggle()}>{sch.enabled ? 'Pause' : 'Resume'}</Button>}
+    </div>
+  );
+}
+
+/** The top of a group's own list: back, what it is, and its runs by status. */
+function GroupHeader({ group, onBack }: { group: RunGroup; onBack: () => void }) {
+  const c = group.counts;
+  const sch = group.schedule;
+  const copy = sch && isCopy(sch) ? sch.copy : undefined;
+  const tz = group.runs[0]?.timeZone;
+  const facts = [
+    copy ? `Copies every ${windowLabel(copy.windowSeconds)}` : undefined,
+    copy && group.copiedUntil !== undefined ? `copied up to ${fmtTime(group.copiedUntil, tz)}` : undefined,
+    copy && group.waiting ? `${fmtNum(group.waiting)} ${group.waiting === 1 ? 'window' : 'windows'} waiting` : undefined,
+    group.events !== undefined ? `${fmtNum(group.events)} events` : undefined,
+    sch ? (sch.enabled ? (sch.nextAt ? `next check ${fmtTime(sch.nextAt, tz)}` : 'on') : 'paused') : 'deleted; its runs are kept',
+  ].filter(Boolean).join(' · ');
+  return (
+    <div className="span-12 stack-sm group-head">
+      <div><Button size="sm" variant="tertiary" onClick={onBack}>← Back to all runs</Button></div>
+      <div className="row-between">
+        <div className="stack-xs">
+          <div className="row-tight"><Text variant="body-lg-semibold">{group.name}</Text><Pill variant="muted" inline>{groupKindText(group)}</Pill></div>
+          {group.query && <Text variant="body-sm-normal" color="subtle" FORCE__className="mono-line">{group.query}</Text>}
+          <Text variant="body-sm-normal" color="subtle">{facts}</Text>
+        </div>
+        {copy && <ButtonLink size="sm" variant="secondary" href="/copies">Open in Continuous Copy</ButtonLink>}
+        {sch && !copy && <ButtonLink size="sm" variant="secondary" href="/schedules">Open in Schedules</ButtonLink>}
+      </div>
+      <div className="group-counts" aria-label="Runs by status">
+        {([['Failed', c.failed, 'bad'], ['Stopped', c.canceled, 'off'], ['Running', c.running, 'run'], ['Completed', c.completed, 'ok'], ['Total', c.total, '']] as const).map(([l, n, k]) => (
+          <div key={l} className={`group-count${k ? ` is-${k}` : ''}`}><Text variant="body-lg-semibold">{fmtNum(n)}</Text><Text variant="body-sm-normal" color="subtle">{l}</Text></div>
+        ))}
+        <ResultStrip group={group} />
+      </div>
+    </div>
+  );
+}
+
 const columns = defineColumns<Row>([
-  { id: 'name', label: 'Name', allowsHiding: false, allowsSorting: true, render: (v, r) => <Link href={`/runs/${r.id}`}>{breakAfterUnderscores(String(v))}</Link> },
-  { id: 'status', label: 'Status', render: (v, r) => (
+  { id: 'name', label: 'Name', allowsHiding: false, allowsSorting: true, render: (v, r) => (r.group ? (
+    <div className="stack-xs">
+      <div className="row-tight"><Link href={groupHref(r.group)}>{breakAfterUnderscores(String(v))}</Link><Pill variant="muted" inline>{groupKindText(r.group)}</Pill></div>
+      {r.group.query && <Text variant="body-sm-normal" color="subtle" FORCE__className="mono-line">{r.group.query}</Text>}
+    </div>
+  ) : <Link href={`/runs/${r.id}`}>{breakAfterUnderscores(String(v))}</Link>) },
+  { id: 'status', label: 'Status', render: (v, r) => (r.group ? <GroupCounts group={r.group} /> : (
     <div className="stack-xs">
       <RunStatusPill status={v as RunStatus} />
       {r.hold && <Pill variant="muted" appearance="warning" inline>{r.hold}</Pill>}
     </div>
-  ) },
-  { id: 'progress', label: 'Progress', render: (_v, r) => (
+  )) },
+  { id: 'progress', label: 'Progress', render: (_v, r) => (r.group ? (
+    <div className="stack-xs progress-cell">
+      <ResultStrip group={r.group} />
+      <Text variant="body-sm-normal" color="subtle">{r.chunks}</Text>
+    </div>
+  ) : (
     <div className="stack-xs progress-cell">
       <RunProgress done={r.done} total={r.total} failed={r.failed} />
       <Text variant="body-sm-normal" color="subtle">{r.chunks}</Text>
     </div>
-  ) },
+  )) },
   { id: 'engine', label: 'Engine', render: (v) => <EnginePill engine={v as Row['engine']} /> },
   { id: 'delivery', label: 'Delivery' },
   { id: 'range', label: 'Time range' },
@@ -137,8 +238,11 @@ export default function RunsPage() {
   const { data, error, loading, refresh } = useRuns();
   const [filter, setFilter] = useState<Filter>('all');
   const [text, setText] = useState('');
-  // Keep a copy starts a small run per window (1.3.88): those are folded away unless they need you.
-  const [showCopies, setShowCopies] = useState(false);
+  // 1.3.89: a Continuous Copy's or a repeating schedule's runs are one row; ?group= opens it.
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [params, setParams] = useSearchParams();
+  const drill = params.get('group') ?? undefined;
+  useEffect(() => { void store.schedules().then(setSchedules, () => setSchedules([])); }, [data]);
   const [selected, setSelected] = useState<Selection>(new Set());
   const [tableRef, tableWidth] = useWidth<HTMLDivElement>();
   const [deleting, setDeleting] = useState<RunSummary[]>();
@@ -162,35 +266,68 @@ export default function RunsPage() {
   };
 
   const all = useMemo(() => data ?? [], [data]);
+  const grouped = useMemo(() => groupRuns(all, schedules), [all, schedules]);
+  const openGroup = drill ? grouped.groups.find((g) => g.key === drill) : undefined;
+  // Inside a group the filter pills count its runs.
+  const pillCounts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.id, (drill ? openGroup?.runs ?? [] : all).filter(f.test).length])) as Record<Filter, number>, [all, drill, openGroup]);
   const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.id, all.filter(f.test).length])) as Record<Filter, number>, [all]);
-  const copyRuns = useMemo(() => all.filter((r) => r.copyId).length, [all]);
   const moved = useMemo(() => all.reduce((s, r) => s + (r.events ?? 0), 0), [all]);
   const serverSide = all.filter((s) => s.status === 'running' && s.engine === 'backend').length;
   const chunksLeft = all.filter((s) => s.status === 'running').reduce((n, s) => n + (s.total - s.done), 0);
 
+
   const rows: Row[] = useMemo(() => {
     const t = text.trim().toLowerCase();
     const test = FILTERS.find((f) => f.id === filter)!.test;
-    return all
-      .filter((s) => (showCopies || !s.copyId || s.status === 'failed' || s.status === 'completed_with_errors') && test(s) && (!t || `${s.name} ${s.datasetId ?? ''} ${DELIVERY[s.delivery]}`.toLowerCase().includes(t)))
-      .map((s) => ({
-        id: s.id,
-        name: s.name,
-        status: s.status,
-        engine: s.engine,
-        delivery: DELIVERY[s.delivery] ?? s.delivery,
-        range: `${fmtTime(s.earliest, s.timeZone)} → ${fmtTime(s.latest, s.timeZone)}${s.timeZone === 'utc' ? ' UTC' : ''}`,
-        chunks: `${fmtNum(s.done)} of ${fmtNum(s.total)} · ${s.chunkLabel}`,
-        progress: s.total ? s.done / s.total : 0,
-        events: s.events === undefined ? EMPTY_CELL_PLACEHOLDER : fmtNum(s.events),
-        created: fmtAgo(s.updatedAt),
-        updatedAt: s.updatedAt,
-        done: s.done,
-        total: s.total,
-        failed: s.failed,
-        hold: s.streamHold?.length ? (s.streamHold.some((h) => h.awaiting === 'commit') ? 'On hold: commit and deploy in Stream' : 'On hold: deploy in Stream') : s.streamCleanup?.length ? 'Cleanup: commit and deploy in Stream' : undefined,
-      }));
-  }, [all, filter, text, showCopies]);
+    const matches = (s: RunSummary) => !t || `${s.name} ${s.datasetId ?? ''} ${DELIVERY[s.delivery]}`.toLowerCase().includes(t);
+    const runRow = (s: RunSummary): Row => ({
+      id: s.id,
+      name: s.name,
+      status: s.status,
+      engine: s.engine,
+      delivery: DELIVERY[s.delivery] ?? s.delivery,
+      range: `${fmtTime(s.earliest, s.timeZone)} → ${fmtTime(s.latest, s.timeZone)}${s.timeZone === 'utc' ? ' UTC' : ''}`,
+      chunks: `${fmtNum(s.done)} of ${fmtNum(s.total)} · ${s.chunkLabel}`,
+      progress: s.total ? s.done / s.total : 0,
+      events: s.events === undefined ? EMPTY_CELL_PLACEHOLDER : fmtNum(s.events),
+      created: fmtAgo(s.updatedAt),
+      updatedAt: s.updatedAt,
+      done: s.done,
+      total: s.total,
+      failed: s.failed,
+      hold: s.streamHold?.length ? (s.streamHold.some((h) => h.awaiting === 'commit') ? 'On hold: commit and deploy in Stream' : 'On hold: deploy in Stream') : s.streamCleanup?.length ? 'Cleanup: commit and deploy in Stream' : undefined,
+    });
+    // Inside a group: its own runs, filtered like any list.
+    if (drill) return (openGroup?.runs ?? []).filter((s) => test(s) && matches(s)).map(runRow);
+    const out: Row[] = grouped.singles.filter((s) => test(s) && matches(s)).map(runRow);
+    for (const g of grouped.groups) {
+      // Shown when any of its runs passes the filter, or its name matches the text.
+      if (!g.runs.some(test) || !(g.runs.some(matches) || !t || g.name.toLowerCase().includes(t))) continue;
+      const newest = g.runs[0]!;
+      const tz = newest.timeZone;
+      const copy = g.schedule && isCopy(g.schedule) ? g.schedule.copy : undefined;
+      out.push({
+        id: g.key,
+        name: g.name,
+        status: newest.status,
+        engine: newest.engine,
+        delivery: DELIVERY[newest.delivery] ?? newest.delivery,
+        range: copy && g.copiedUntil !== undefined
+          ? `Copied up to ${fmtTime(g.copiedUntil, tz)}${tz === 'utc' ? ' UTC' : ''}${g.waiting ? ` · ${fmtNum(g.waiting)} ${g.waiting === 1 ? 'window' : 'windows'} waiting` : ''}`
+          : `${fmtTime(g.earliest, tz)} → ${fmtTime(g.latest, tz)}${tz === 'utc' ? ' UTC' : ''}`,
+        chunks: `${fmtNum(g.counts.total)} ${g.counts.total === 1 ? 'run' : 'runs'}${copy ? ` · every ${windowLabel(copy.windowSeconds)}` : ''}${g.schedule && !g.schedule.enabled ? ' · paused' : ''}`,
+        progress: g.counts.total ? g.counts.completed / g.counts.total : 0,
+        events: g.events === undefined ? EMPTY_CELL_PLACEHOLDER : fmtNum(g.events),
+        created: fmtAgo(g.updatedAt),
+        updatedAt: g.updatedAt,
+        done: g.counts.completed,
+        total: g.counts.total,
+        failed: g.counts.failed,
+        group: g,
+      });
+    }
+    return out.sort((a, b) => b.updatedAt - a.updatedAt);
+  }, [grouped, openGroup, drill, filter, text]);
 
   async function runAgain(id: string) {
     const run = await store.getRun(id);
@@ -245,7 +382,8 @@ export default function RunsPage() {
   const canResend = (id: string) => { const r = all.find((x) => x.id === id); return !!r && FINISHED_RUN.has(r.status); };
 
   const selectedRuns = (): RunSummary[] => {
-    const ids = selected === 'all' ? new Set(rows.map((r) => r.id)) : new Set([...selected].map(String));
+    const keys = selected === 'all' ? rows.map((r) => r.id) : [...selected].map(String);
+    const ids = new Set(keys.flatMap((k) => grouped.groups.find((g) => g.key === k)?.runs.map((r) => r.id) ?? [k]));
     return all.filter((r) => ids.has(r.id));
   };
   // 1.3.82: a run that says it is running but whose engine hasn't saved it for 10 minutes (it can't
@@ -275,6 +413,7 @@ export default function RunsPage() {
       )}
       <div className="content">
         <div className="span-12"><EngineBanner /></div>
+        {!drill && <PageIntro id="runs" />}
         {error && <div className="span-12"><Alert appearance="danger" title="Could not load runs">{error}</Alert></div>}
         {(() => {
           const weekAgo = Date.now() - 7 * 86_400_000;
@@ -298,7 +437,7 @@ export default function RunsPage() {
           );
         })()}
 
-        {all.length > 0 && (
+        {all.length > 0 && !drill && (
           <>
             <div className="span-3">
               <Metric help="Runs with chunks still going. They run on Cribl, so they keep going when you close the app. Several runs can go at once." label="Running now" tone={counts.active ? 'info' : undefined} value={fmtNum(counts.active)} hint={counts.active ? `${fmtNum(chunksLeft)} chunks left · ${serverSide} server-side` : 'Nothing running'} />
@@ -347,14 +486,16 @@ export default function RunsPage() {
           </div>
         ) : (
           <>
-            <div className="span-12 goal-strip">
+            {drill && openGroup && <GroupHeader group={openGroup} onBack={() => { params.delete('group'); setParams(params); setSelected(new Set()); }} />}
+            {drill && !openGroup && <div className="span-12"><Button size="sm" variant="tertiary" onClick={() => { params.delete('group'); setParams(params); }}>← Back to all runs</Button></div>}
+            {!drill && <div className="span-12 goal-strip">
               <WithHelp label="Start from a goal" help="Each goal opens New run with the delivery already chosen. You still pick the query and time range."><Text variant="body-sm-semibold" color="subtle">Start</Text></WithHelp>
               {TEMPLATES.filter((t) => !t.migrate).map((t) => (
                 <Button key={t.id} size="sm" variant="secondary" onClick={() => start(t.id)}>{t.title}</Button>
               ))}
               {/* 1.3.81: on the same row as the goals. */}
               <WithHelp label="Migrate from another tool" help="Copy data out of Splunk, Exabeam, Grafana, Elastic, Datadog, Databricks, Cortex XSIAM or any API. New run asks which tool next; the app sets up the Cribl connection for it, and you confirm first."><Button size="sm" variant="secondary" leadingIcon={Upload} onClick={migrate}>Migrate from another tool</Button></WithHelp>
-            </div>
+            </div>}
             <div className="span-12 stack-sm">
               <FilterToolbar
                 selectedKeys={selected}
@@ -375,10 +516,9 @@ export default function RunsPage() {
                 filterInputProps={{ label: 'Filter runs', placeholder: 'Filter runs', value: text, onChange: setText }}
                 renderActions={() => (
                   <div className="row-tight">
-                    {FILTERS.filter((f) => f.id === 'all' || counts[f.id] > 0).map((f) => (
-                      <BooleanPillter key={f.id} label={`${f.label} (${fmtNum(counts[f.id])})`} checked={filter === f.id} onPress={() => setFilter(f.id)} />
+                    {FILTERS.filter((f) => f.id === 'all' || pillCounts[f.id] > 0).map((f) => (
+                      <BooleanPillter key={f.id} label={`${f.label} (${fmtNum(pillCounts[f.id])})`} checked={filter === f.id} onPress={() => setFilter(f.id)} />
                     ))}
-                    {copyRuns > 0 && <BooleanPillter label={`Show copy runs (${fmtNum(copyRuns)})`} checked={showCopies} onPress={() => setShowCopies(!showCopies)} />}
                   </div>
                 )}
               />
@@ -395,7 +535,7 @@ export default function RunsPage() {
                     selectedKeys={selected}
                     onSelectionChange={setSelected}
                     density="compact"
-                    renderActionColumn={(r) => (
+                    renderActionColumn={(r) => (r.group ? <GroupActions group={r.group} onChanged={() => void refresh()} /> : (
                       <div className="row-tight">
                         {r.status === 'paused' && <Button size="sm" variant="tertiary" leadingIcon={Play} aria-label={`Resume ${r.name}`} onClick={() => void resume(r.id, r.name)}>Resume</Button>}
                         {r.status === 'canceled' && <Button size="sm" variant="tertiary" leadingIcon={Play} aria-label={`Retry the unfinished chunks of ${r.name}`} onClick={() => void retry(r.id, r.name)}>Retry</Button>}
@@ -408,11 +548,11 @@ export default function RunsPage() {
                           <IconButton size="sm" variant="tertiary" appearance="danger" icon={Trash} aria-label={`Delete ${r.name}`} onClick={() => setDeleting(all.filter((x) => x.id === r.id))} />
                         )}
                       </div>
-                    )}
+                    ))}
                   />
                 </div>
               )}
-              {!loading && !rows.length && <Text color="subtle">{!showCopies && copyRuns > 0 ? `No runs match these filters. ${fmtNum(copyRuns)} copy ${copyRuns === 1 ? 'run is' : 'runs are'} folded away: choose Show copy runs, or open Copies.` : 'No runs match these filters.'}</Text>}
+              {!loading && !rows.length && <Text color="subtle">{drill && !openGroup ? 'This copy or schedule has no runs left.' : 'No runs match these filters.'}</Text>}
             </div>
           </>
         )}

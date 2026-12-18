@@ -79,7 +79,7 @@ export default function App() {
               <VerticalNavigation.Item as={NavLink} label="Runs" icon={<HomeOutlined />} href="/" isActive={is('/')} />
               <VerticalNavigation.Item as={NavLink} label="New run" icon={<Plus />} href="/runs/new" isActive={pathname === '/runs/new' || is('/templates')} />
               <VerticalNavigation.Item as={NavLink} label="Schedules" icon={<ClockOutlined />} href="/schedules" isActive={is('/schedules')} />
-              <VerticalNavigation.Item as={NavLink} label="Copies" icon={<CopyOutlined />} href="/copies" isActive={is('/copies')} />
+              <VerticalNavigation.Item as={NavLink} label="Continuous Copy" icon={<CopyOutlined />} href="/copies" isActive={is('/copies')} />
               <VerticalNavigation.Item as={NavLink} label="Datasets" icon={<Table />} href="/explore" isActive={is('/explore')} />
               <VerticalNavigation.Item as={NavLink} label="Jobs and logs" icon={<Search />} href="/jobs" isActive={is('/jobs') || is('/logs')} />
               <VerticalNavigation.Item as={NavLink} label="Cleanup" icon={<Database />} href="/cleanup/stream" isActive={is('/cleanup')} />

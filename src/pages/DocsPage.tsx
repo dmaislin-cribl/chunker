@@ -1,5 +1,6 @@
 import { Breadcrumb, Breadcrumbs, Button, PageHeader, Prose, TableOfContents, Toast } from '@capra/core';
 import { Lightbulb } from '@capra/icons';
+import PageIntro from '../components/PageIntro';
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ChunkLegend, useTour } from '../components/Tour';
@@ -45,6 +46,7 @@ export default function DocsPage() {
         actions={<Button size="sm" variant="secondary" leadingIcon={Lightbulb} onClick={open}>Take the tour</Button>}
       />
       <div className="content">
+        <PageIntro id="help" />
       <div className="span-9 doc">
       <Prose as="article" ref={article}>
         <div className="chunk-heading">
@@ -163,6 +165,19 @@ export default function DocsPage() {
           lists every run with status, progress, delivery, time range and events. Filter by text or status, open a run, use the row
           menu to run it again, use the trashcan on its row, or select runs and choose <em>Delete runs</em> (you can also delete their search jobs).
         </p>
+        <p>
+          A Continuous Copy&apos;s runs, and a repeating schedule&apos;s once it has started two, are one row instead of many. The row shows
+          the copy or schedule&apos;s name and query, its runs by status (completed, failed, running, stopped), a strip of its newest 24
+          results (green completed, red failed, blue running), the range covered (for a copy: copied up to, and windows waiting), events
+          across all its runs, and <em>Pause</em> or <em>Resume</em>. Select the name, or <em>N runs</em>, to open it: <em>Back to all
+          runs</em>, its counts (Failed, Stopped, Running, Completed, Total), the window, the copied-up-to mark and the next check, and
+          its own runs, which you can filter, open, run again or delete like any others. Selecting a group row for <em>Delete runs</em>
+          selects all its runs.
+        </p>
+        <p>
+          Every main page starts with a short intro: what the page is for, what the job is like without Chunker, and what Chunker does
+          about it. <em>Hide</em> folds it to one line (<em>Why this page</em> opens it again), remembered for you.
+        </p>
         <h3 id="page-templates">Templates (from New run)</h3>
         <p>
           Opened from New run: <em>Start from a template</em> lists them under the goals, and <em>Manage templates</em> opens this page. Run settings you saved with <em>Save as template</em> (in New run, or on a run&apos;s <em>…</em> menu). <em>Start a run</em> opens New
@@ -198,9 +213,9 @@ export default function DocsPage() {
           open that run). Turn a schedule off or on with its switch, open its settings in New run, or delete it. Deleting a schedule
           never touches the runs it already started.
         </p>
-        <h3 id="page-copies">Copies</h3>
+        <h3 id="page-copies">Continuous Copy</h3>
         <p>
-          Every <em>Keep a copy</em>: the window it copies, whether it is copying, up to date, behind or paused, how far it has copied
+          The menu item <em>Continuous Copy</em> (address <code>/copies</code>) lists every <em>Keep a copy</em>: the window it copies, whether it is copying, up to date, behind or paused, how far it has copied
           (<em>Copied up to</em>), how many complete windows wait, and its last window (select it to open that run). Select a copy&apos;s
           name for every window it copied, skipped or copied again, with events and runs. <em>Pause</em> stops new windows (a window being
           copied finishes); <em>Resume</em> catches up from the mark within a minute. <em>Skip a window</em> moves the mark past the next
@@ -216,8 +231,8 @@ export default function DocsPage() {
           most 4 per run (<em>Catch up</em>); while more wait it checks again every minute. The mark moves only as far as the run&apos;s
           completed windows reach unbroken, so a failed window is copied again. Exports are tagged, so a window copied again writes only
           what is missing. When more than 3 windows wait after the copy has kept up once, Cribl&apos;s System Messages say it is behind,
-          at most every 6 hours. A copy deletes its finished runs beyond the newest 48 (never the data), and Runs folds copy runs away
-          unless one failed.
+          at most every 6 hours. A copy deletes its finished runs beyond the newest 48 (never the data). On Runs, all of a copy&apos;s runs
+          are one row (see Runs).
         </p>
         <h3>New run</h3>
         <p>

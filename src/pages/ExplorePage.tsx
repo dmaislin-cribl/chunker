@@ -1,5 +1,6 @@
 import { Alert, Breadcrumb, Breadcrumbs, Button, EmptyState, IconButton, Link, PageHeader, Pill, Table, Text, defineColumns, Spinner } from '@capra/core';
 import { PageCrumbs } from '../components/ChunkMascot';
+import PageIntro from '../components/PageIntro';
 import { Lakehouse, PartitionOutlined, Reload, Trash } from '@capra/icons';
 import { partitionAdvice, partitionLabel } from '../../shared/partitions';
 import { datasetKind, kindCounts } from '../../shared/datasetKinds';
@@ -91,11 +92,7 @@ export default function ExplorePage() {
       {del.modal}
       <div className="content">
         {error && <div className="span-12"><Alert appearance="danger" title="Could not list Search datasets">{error}</Alert></div>}
-        <div className="span-12">
-          <Text variant="body-sm-normal" color="subtle">
-            Open a dataset to see its fields, build a summary, or turn on Dataset Intelligence. Lake and S3 datasets can be migrated into a Lakehouse dataset, and sources partitioned only by day re-partitioned by hour. Dataset views (a query over other datasets) are listed too, with the kind Dataset view: open one, search it or start a run on it. Lakehouse and Cribl Lake datasets you created can be deleted; the app asks you to type the name first.
-          </Text>
-        </div>
+        <PageIntro id="datasets" />
         <div className="span-12">
           {!loading && !error && rows.length === 0 ? (
             <EmptyState illustration="EmptyFolder" title="No datasets" description="You don't have read access to any Search datasets." />

@@ -17,6 +17,7 @@ import {
   defineColumns,
 } from '@capra/core';
 import { PageCrumbs } from '../components/ChunkMascot';
+import PageIntro from '../components/PageIntro';
 import JobsLogsTabs from '../components/JobsLogsTabs';
 import { Reload } from '@capra/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -172,10 +173,8 @@ export default function LogsPage() {
         }
       />
       <div className="content">
+        <PageIntro id="logs" />
         <div className="span-12 stack-sm">
-          <Text variant="body-sm-normal" color="subtle">
-            Searches, errors and notifications for this app only: every search a run started and how it ended, when Cribl sent each alert, the app&apos;s server-side engine, and each run&apos;s own log. Cribl Search adds its lines about a minute after they happen.
-          </Text>
           <div className="row">
             <ToggleButtonGroup size="sm" aria-label="Time range" disallowEmptySelection selectedKeys={new Set([range])}
               onSelectionChange={(k) => { const v = String([...k][0] ?? range); setRange(v); setParam('range', v); }} items={RANGES} />

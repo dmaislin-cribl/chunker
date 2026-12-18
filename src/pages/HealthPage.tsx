@@ -1,5 +1,6 @@
 import { Alert, Breadcrumb, Breadcrumbs, Button, Card, Drawer, EmptyState, IconButton, Link, PageHeader, Pill, Spinner, Table, Text, defineColumns } from '@capra/core';
 import { PageCrumbs } from '../components/ChunkMascot';
+import PageIntro from '../components/PageIntro';
 import { Reload } from '@capra/icons';
 import { useCallback, useEffect, useState } from 'react';
 import { explainApiError, HEALTH_KEY, type ApiError, type EndpointClass, type EndpointStats, type EngineHealth } from '../../shared/health';
@@ -97,6 +98,7 @@ export default function HealthPage() {
         }
       />
       <div className="content">
+        <PageIntro id="health" />
         <div className="span-4">
           <Card>
             <Card.Header><Text variant="body-md-semibold">Server-side engine</Text></Card.Header>
