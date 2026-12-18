@@ -353,6 +353,11 @@ export default function DocsPage() {
         </p>
         <h3 id="page-settings">Settings</h3>
         <p><em>Easy or Expert mode</em> (yours only; see Easy and Expert mode below), then defaults for new runs, shared by everyone who uses the app, the approval thresholds for big runs, and the <em>Change log</em> of Usage Group changes made from the app, each with <em>Undo</em>. See Settings reference below.</p>
+        <p id="reset-settings">Each panel has <em>Reset to defaults</em>: that panel&apos;s fields go back to the defaults in the form, and
+          <em>Save</em> keeps them (Easy or Expert mode resets at once, for you only). <em>Factory defaults</em> at the bottom resets
+          everything after you confirm: every setting for everyone using the app, including the ones the page doesn&apos;t show, and your
+          own mode, minimized panels, diagram sizes and Welcome at start. Runs, schedules, templates, datasets and connections are
+          kept, runs already started keep their own settings, and the Search history job limit read from Cribl stays.</p>
 
         <h2>Features in detail</h2>
         <h3>Following a run</h3>

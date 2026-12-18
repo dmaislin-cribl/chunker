@@ -38,3 +38,10 @@ export function setMode(next: Mode): void {
     await store.saveUserPrefs(u, { ...p, mode: next });
   }).catch(() => undefined);
 }
+
+/** After Factory defaults (1.3.86) cleared the saved mode: back to Easy here too, without saving again. */
+export function resetModeLocal(): void {
+  if (mode === 'easy') return;
+  mode = 'easy';
+  emit();
+}

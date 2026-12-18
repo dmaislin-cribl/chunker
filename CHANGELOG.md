@@ -3,6 +3,15 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.86
+
+- **Reset to defaults in Settings.** Each panel has **Reset to defaults** (press **Save** to keep it; Easy or Expert mode
+  resets at once, for you only).
+- **Reset everything to factory defaults** clears every customization after you confirm: every setting for everyone using
+  the app, including the engine and runs-kept settings the page doesn't show, and your own mode, minimized panels, diagram
+  sizes and Welcome at start. Runs, schedules, templates, datasets and connections are kept, and runs already started keep
+  their own settings.
+
 ## 1.3.85
 
 - **Fixed: the server-side engine answered HTTP 500 (1.3.82 to 1.3.84).** The compression library added in 1.3.82 pulled

@@ -7,7 +7,13 @@ import { chunkLimit, DEFAULT_HISTORY_MARGIN, MAX_CHUNKS_CAP } from '../../shared
 import { useAppState } from '../lib/hooks';
 import HelpTip, { HelpHeading } from '../components/HelpTip';
 import ChangeLog from '../components/ChangeLog';
-import { useMode, type Mode } from '../lib/mode';
+import { resetModeLocal, useMode, type Mode } from '../lib/mode';
+import { factoryPrefs, factorySettings, panelIsDefault, prefsAreFactory, resetPanel, settingsAreFactory, type SettingsPanel } from '../../shared/settingsReset';
+import { savePref } from '../lib/collapse';
+import { confirmDanger } from '../lib/confirm';
+import { currentUserKey } from '../lib/env';
+import { store } from '../lib/clients';
+import type { UserPrefs } from '../../shared/store';
 import { useSearchCapacity } from '../lib/useSearchCapacity';
 
 export default function SettingsPage() {
@@ -23,6 +29,39 @@ export default function SettingsPage() {
 
   const exportErr = s.exportClause.includes('{dataset}') ? undefined : 'Must contain {dataset}.';
   const dirty = JSON.stringify(s) !== JSON.stringify(settings);
+
+  // Reset to defaults (1.3.86): a panel's own fields go back in the form (Save keeps them); Factory
+  // defaults saves every setting and the user's own choices at once, after a confirm.
+  const [prefs, setPrefs] = useState<UserPrefs>();
+  useEffect(() => { void currentUserKey().then((u) => store.userPrefs(u)).then(setPrefs, () => undefined); }, []);
+  const panelReset = (panel: SettingsPanel, title: string) => (
+    <Button size="sm" variant="tertiary" disabled={panelIsDefault(s, panel)} aria-label={`Reset ${title} to defaults`}
+      onClick={() => { setS((p) => resetPanel(p, panel)); Toast.info(`${title}: back to the defaults. Save to keep them.`); }}>
+      Reset to defaults
+    </Button>
+  );
+  const head = (panel: SettingsPanel, title: string, heading: React.ReactNode) => (
+    <div className="row-between">{heading}{panelReset(panel, title)}</div>
+  );
+  const factory = settingsAreFactory(settings) && mode === 'easy' && (!prefs || prefsAreFactory(prefs));
+  function factoryReset() {
+    confirmDanger({
+      title: 'Reset everything to factory defaults?',
+      content: 'Every setting on this page goes back to how the app ships, for everyone using the app (parallel searches, retries, limits, export pacing, maximum chunks, Lake cache, approval thresholds, and the engine and runs-kept settings this page doesn\'t show). Your own choices go back too: Easy mode, every minimized panel and diagram size, and Welcome at start. Runs, schedules, templates, datasets and connections are not touched, and runs already started keep their own settings.',
+      confirmButtonText: 'Reset to factory defaults',
+      onConfirm: async () => {
+        try {
+          await saveSettings(factorySettings(settings));
+          await savePref(factoryPrefs);
+          resetModeLocal();
+          setPrefs(factoryPrefs(prefs ?? {}));
+          Toast.success('Back to factory defaults. Panels show at their default size the next time each page opens.');
+        } catch (e) {
+          Toast.error(`Could not reset: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      },
+    });
+  }
 
   async function save() {
     if (exportErr) return;
@@ -44,7 +83,10 @@ export default function SettingsPage() {
         {settingsError && <div className="span-12"><Alert appearance="warning" title="Using default settings">{`Saved settings could not be read: ${settingsError}`}</Alert></div>}
 
         <div className="span-12 panel stack-md">
-          <HelpHeading help="The mode every New run starts in: Easy unless you change it here. Your own choice, saved for you only (not for everyone using the app). The switch at the top of New run changes one run only.">Easy or Expert mode</HelpHeading>
+          <div className="row-between">
+            <HelpHeading help="The mode every New run starts in: Easy unless you change it here. Your own choice, saved for you only (not for everyone using the app). The switch at the top of New run changes one run only.">Easy or Expert mode</HelpHeading>
+            <Button size="sm" variant="tertiary" disabled={mode === 'easy'} aria-label="Reset Easy or Expert mode to defaults" onClick={() => { setMode('easy'); Toast.info('Back to Easy mode (saved for you).'); }}>Reset to defaults</Button>
+          </div>
           <RadioGroup name="mode" aria-label="Mode" layout="horizontal" FORCE__className="tile-grid" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
             <RadioTile value="easy" description="New run measures your data and picks the chunk size, parallel searches and safeguards, then shows what it chose and why. Chunk, retry and limit settings stay hidden." FORCE__className="tile-even">Easy (recommended)</RadioTile>
             <RadioTile value="expert" description="New run shows every chunk setting: Safer, Balanced or Faster, sizing by time or by events per search, parallel searches, when to start, retries, timeouts and limits." FORCE__className="tile-even">Expert</RadioTile>
@@ -52,7 +94,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="span-6 panel stack-md">
-          <HelpHeading help="Runs execute on Cribl with a backend function every minute. Shows whether it is available.">Engine</HelpHeading>
+          {head('engine', 'Engine', <HelpHeading help="Runs execute on Cribl with a backend function every minute. Shows whether it is available.">Engine</HelpHeading>)}
           <Text variant="body-sm-normal" color="subtle">
             Runs execute on Cribl (server-side) with the app&apos;s approved permissions, and keep going when the app is closed.
           </Text>
@@ -70,7 +112,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="span-6 panel stack-md">
-          <HelpHeading help="Starting values for New run: parallel searches at a time, retries, time limits, the row limit, the time zone and the Worker Group.">Run defaults</HelpHeading>
+          {head('runDefaults', 'Run defaults', <HelpHeading help="Starting values for New run: parallel searches at a time, retries, time limits, the row limit, the time zone and the Worker Group.">Run defaults</HelpHeading>)}
           <div className="field-pair">
             <NumberField label="Parallel searches at a time (default)" min={1} max={s.maxConcurrency} value={s.defaultConcurrency} onChange={num('defaultConcurrency', 1, s.maxConcurrency)} />
             <NumberField label="Parallel searches at a time (maximum)" min={1} max={CONCURRENCY_LIMIT} value={s.maxConcurrency} onChange={num('maxConcurrency', 1, CONCURRENCY_LIMIT)}
@@ -88,7 +130,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="span-6 panel stack-md">
-          <HelpHeading help="Starting values for New run when it exports to a Lake or Lakehouse dataset. Several heavy exports at once can make Cribl Search drop searches (Unable to connect to host). Each run can change them, also while it runs (Pacing on the run page).">Export pacing</HelpHeading>
+          {head('exportPacing', 'Export pacing', <HelpHeading help="Starting values for New run when it exports to a Lake or Lakehouse dataset. Several heavy exports at once can make Cribl Search drop searches (Unable to connect to host). Each run can change them, also while it runs (Pacing on the run page).">Export pacing</HelpHeading>)}
           <Checkbox checked={s.exportWaitForEach !== false} onChange={(e) => set('exportWaitForEach', e.target.checked)}>Wait for each chunk to finish before starting the next</Checkbox>
           <div className="field-pair">
             <NumberField label="Pause after each chunk (seconds)" min={0} max={3600} value={s.exportPauseSeconds ?? DEFAULT_SETTINGS.exportPauseSeconds!} onChange={num('exportPauseSeconds', 0, 3600)} disabled={s.exportWaitForEach === false} />
@@ -98,9 +140,9 @@ export default function SettingsPage() {
         </div>
 
         <div className="span-6 panel stack-md">
-          <HelpHeading help={'Every chunk is one Cribl Search job, and Cribl Search keeps only its newest jobs: the Search history job limit (Cribl Search > Settings > Search > Limits, 1,000 by default) and only for the Search history TTL (7 days by default). A run with more chunks than that pushes its own first jobs, and everyone else\'s, out of Search history, with their results. So a run stays a margin under Cribl\'s limit. Raise Cribl\'s limit there to allow longer runs.'}>
+          {head('maxChunks', 'Maximum chunks per run', <HelpHeading help={'Every chunk is one Cribl Search job, and Cribl Search keeps only its newest jobs: the Search history job limit (Cribl Search > Settings > Search > Limits, 1,000 by default) and only for the Search history TTL (7 days by default). A run with more chunks than that pushes its own first jobs, and everyone else\'s, out of Search history, with their results. So a run stays a margin under Cribl\'s limit. Raise Cribl\'s limit there to allow longer runs.'}>
             Maximum chunks per run
-          </HelpHeading>
+          </HelpHeading>)}
           {(() => {
             const l = chunkLimit(s);
             const mode = s.maxChunksMode ?? 'history';
@@ -130,7 +172,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="span-6 panel stack-md">
-          <HelpHeading help="Where Lake cache runs stage their events, how long Lake keeps a cache as a safety net, and the operator that writes it.">Lake cache</HelpHeading>
+          {head('lakeCache', 'Lake cache', <HelpHeading help="Where Lake cache runs stage their events, how long Lake keeps a cache as a safety net, and the operator that writes it.">Lake cache</HelpHeading>)}
           <div className="field-pair">
             <TextField label="Lake ID" value={s.lakeId} onChange={(v) => set('lakeId', v.trim() || 'default')} />
             <NumberField label="Dataset retention (days)" min={1} max={365} value={s.cacheRetentionDays} onChange={num('cacheRetentionDays', 1, 365)}
@@ -141,7 +183,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="span-6 panel stack-md">
-          <HelpHeading help="Big runs ask whoever starts them to approve by typing the run name. The run records who approved it and why. Estimates come from New run's count or samples; set a value to 0 to turn that check off.">Approval for big runs</HelpHeading>
+          {head('approval', 'Approval for big runs', <HelpHeading help="Big runs ask whoever starts them to approve by typing the run name. The run records who approved it and why. Estimates come from New run's count or samples; set a value to 0 to turn that check off.">Approval for big runs</HelpHeading>)}
           <div className="field-pair">
             <NumberField label="Data read more than (TB)" min={0} max={100_000} step={0.1} value={s.approvalBytes / 1e12}
               onChange={(v) => set('approvalBytes', Number.isFinite(v) ? Math.max(0, v) * 1e12 : DEFAULT_SETTINGS.approvalBytes)} />
@@ -152,6 +194,15 @@ export default function SettingsPage() {
         <div className="span-12 row-end">
           <Button variant="secondary" disabled={!dirty} onClick={() => setS(settings)}>Cancel</Button>
           <Button variant="primary" disabled={!dirty || !!exportErr} pending={saving} onClick={save}>Save</Button>
+        </div>
+        <div className="span-12 panel stack-md">
+          <div className="row-between">
+            <HelpHeading help="Puts every setting on this page back to how the app ships, for everyone using the app, and your own choices (Easy mode, minimized panels and diagram sizes, Welcome at start) back for you. Runs, schedules, templates, datasets and connections are kept.">Factory defaults</HelpHeading>
+            <Button variant="secondary" appearance="danger" disabled={factory} onClick={factoryReset}>Reset everything to factory defaults</Button>
+          </div>
+          <Text variant="body-sm-normal" color="subtle">
+            {factory ? 'Everything is at the factory defaults.' : 'Clears every customization: all settings on this page (for everyone using the app) and your own mode, panel and Welcome choices. Runs, schedules, templates, datasets and connections are kept. Each panel above also has its own Reset to defaults.'}
+          </Text>
         </div>
         <ChangeLog />
       </div>
