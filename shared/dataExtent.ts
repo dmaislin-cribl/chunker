@@ -168,3 +168,14 @@ export const METHOD_TEXT: Record<ExtentMethod, string> = {
   bucket: 'from the oldest object in the bucket, less a day',
   search: 'from a search over all time',
 };
+
+/** What finding the first event does for these datasets, while it runs (1.3.87). */
+export function findingText(datasets: Array<Pick<SearchDataset, 'type' | 'view'> & { minEventTime?: number }>): string {
+  const m = new Set(datasets.map((d) => extentMethod(d)));
+  const parts: string[] = [];
+  if (m.has('lake')) parts.push('listing the Lake objects and reading the hour in each path (no events are read; about a minute per 500,000 objects)');
+  if (m.has('bucket')) parts.push('listing the bucket for its oldest object (no events are read; about 2 minutes per million objects)');
+  if (m.has('lakehouse')) parts.push('reading the Lakehouse dataset\'s own statistics');
+  if (m.has('search')) parts.push('searching every event\'s time once');
+  return parts.join('; ');
+}

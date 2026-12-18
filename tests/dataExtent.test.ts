@@ -1,6 +1,6 @@
 // 1.3.83: All time and where the data starts (shared/dataExtent.ts, shared/engine/dataStart.ts).
 import { describe, expect, it } from 'vitest';
-import { allTimeBlocked, allTimeRange, extentMethod, findExtent, hourKeySeconds, lakeExtentQuery, parseLakeExtent, trimStart } from '../shared/dataExtent.ts';
+import { allTimeBlocked, allTimeRange, extentMethod, findExtent, findingText, hourKeySeconds, lakeExtentQuery, parseLakeExtent, trimStart } from '../shared/dataExtent.ts';
 import { firstStage, probeDue, probeable, skipBeforeData } from '../shared/engine/dataStart.ts';
 import type { EngineDeps } from '../shared/engine/core.ts';
 import { createRun } from '../shared/runs.ts';
@@ -49,6 +49,13 @@ describe('finding where the data starts', () => {
     expect(trimStart(x, 0, 2_000 * H)).toBe(1_000 * H);
     expect(trimStart(x, 999 * H, 2_000 * H)).toBeUndefined(); // an hour early: fine
     expect(trimStart({ method: 'lake', empty: true }, 0, 1)).toBeUndefined();
+  });
+});
+
+describe('saying how the first event is found (1.3.87)', () => {
+  it('names each method for the datasets picked', () => {
+    expect(findingText([{ type: 'cribl_lake' }])).toMatch(/^listing the Lake objects .*no events are read/);
+    expect(findingText([{ type: 'cribl_search', minEventTime: 1 }, { type: 's3' }])).toMatch(/bucket.*; reading the Lakehouse dataset's own statistics$/);
   });
 });
 

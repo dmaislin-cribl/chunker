@@ -3,6 +3,15 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.87
+
+- **New run says when it is finding the first event**, under the time range, without opening the picker: how (listing a
+  Lake dataset's objects and reading the hour in each path, a bucket's oldest object, or a Lakehouse dataset's own
+  statistics; no events are read), for how long, and that **Migrate to Lakehouse** and **Re-partition by hour** start at
+  All time as soon as it is found (**Keep my time range** stops that). Then it says where the data starts. Datasets that
+  can't say without a search offer **Find it with a search**. Before a dataset is picked, those goals say they will start
+  at its first event. The picker's All time entry no longer wraps.
+
 ## 1.3.86
 
 - **Reset to defaults in Settings.** Each panel has **Reset to defaults** (press **Save** to keep it; Easy or Expert mode

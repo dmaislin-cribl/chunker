@@ -1367,7 +1367,11 @@ export default function DocsPage() {
             <em>Undo</em>). Migrate to Lakehouse and Re-partition by hour start at All time. While a run goes, chunks before the first
             event are marked done with no data, without a search; and a newest-first run whose 3 oldest finished chunks found
             nothing runs one <code>| limit 1</code> search over everything older and, when there is nothing, marks the rest
-            <em>Not searched: no data before …</em>. Chunks with data are never skipped on a guess.</li>
+            <em>Not searched: no data before …</em>. Chunks with data are never skipped on a guess.
+            While the app looks, New run says so under the time range (how, and for how long), then where the data starts;
+            Migrate to Lakehouse and Re-partition by hour start at All time as soon as it is found (<em>Keep my time range</em>
+            stops that). A Lakehouse dataset without statistics, or Lake objects in custom folders, can&apos;t say without a search:
+            <em>Find it with a search</em> reads every event&apos;s time once.</li>
           <li id="skip-chunks"><strong>Stop or skip one chunk.</strong> While a run goes, the Chunks table has <em>Skip</em> beside each
             waiting chunk and <em>Stop</em> beside each running one; <em>Stop or skip shown</em> does it for every unfinished chunk the
             filter shows (type a date in Filter chunks to pick a stretch, such as windows with no data). The rest of the run carries

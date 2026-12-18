@@ -198,10 +198,9 @@ export function TimeRangePicker(p: TimeRangePickerProps) {
               <ListItem as="button" type="button" FORCE__className="trp-quick-item" disabled={!!p.allTime.blocked || p.allTime.busy}
                 onClick={() => { p.allTime?.onPick(); setOpen(false); }}>
                 <ListItem.Content>
-                  <ListItem.Label>{p.allTime.busy ? 'All time (finding the first event…)' : 'All time'}</ListItem.Label>
-                  {p.allTime.blocked && <ListItem.Description>{p.allTime.blocked}</ListItem.Description>}
+                  <ListItem.Label>All time</ListItem.Label>
+                  <ListItem.Description>{p.allTime.blocked ?? (p.allTime.busy ? 'Finding the first event…' : 'From the first event')}</ListItem.Description>
                 </ListItem.Content>
-                <ListItem.Trailing><Text variant="code" color="subtle">first event</Text></ListItem.Trailing>
               </ListItem>
             </ul>
           </div>

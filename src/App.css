@@ -809,3 +809,6 @@ body.dark .chunk { --chunk-edge: #FFE9C7; --chunk-shadow: rgb(255 255 255 / 12%)
 .page-crumbs { display: inline-flex; align-items: center; gap: token('spacing.sm'); }
 .chunk-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: token('spacing.md'); }
 .chunk-legend li { display: flex; gap: token('spacing.sm'); align-items: center; }
+
+/* 1.3.87: a spinner beside its text (FirstEventStatus). */
+.row-start { display: flex; align-items: center; gap: token('spacing.sm'); min-width: 0; }

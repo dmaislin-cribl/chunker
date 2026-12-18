@@ -77,7 +77,8 @@ import { approvalReasons, costPreview, fmtHours, fmtTB, streamCopies } from '../
 import { findOverlaps, splitIntoParts } from '../../shared/runs';
 import { deliveryTarget } from '../../shared/store';
 import { describeObjects, objectsQuery, parseObjects, type ObjectsSummary } from '../../shared/objects';
-import { allTimeBlocked, allTimeRange, findExtent, METHOD_TEXT, trimStart, type DataExtent } from '../../shared/dataExtent';
+import { allTimeBlocked, allTimeRange, findExtent, METHOD_TEXT, trimStart, type DataExtent, findingText } from '../../shared/dataExtent';
+import FirstEventStatus from '../components/FirstEventStatus';
 import { bucketCheckable, extentOf, objectsExtentQuery, objectsWindow, parseExtent, rangeAdvice, rangeAdviceText, type ObjectsExtent } from '../../shared/objectsRange';
 import type { RunSummary } from '../../shared/types';
 import type { Schedule } from '../../shared/schedules';
@@ -907,12 +908,12 @@ export default function NewRunPage() {
     ? 'All time is for Cribl Lake, Lakehouse and bucket datasets.'
     : !searchDatasets ? 'Loading datasets…' : extentSets.length < queryDatasets.length ? 'Some datasets in the query aren\'t in the list.' : allTimeBlocked(extentSets);
   const extentKey = !allTimeWhy ? [...queryDatasets].sort().join(',') : undefined;
-  const [extent, setExtent] = useState<{ key: string; x?: DataExtent; running?: boolean; error?: string }>();
+  const [extent, setExtent] = useState<{ key: string; x?: DataExtent; running?: boolean; error?: string; since?: number }>();
   const extentNow = extentKey && extent?.key === extentKey ? extent : undefined;
   const findGen = useRef(0);
   const runFind = async (key: string, allowSearch: boolean): Promise<DataExtent | undefined> => {
     const my = ++findGen.current;
-    setExtent({ key, running: true });
+    setExtent({ key, running: true, since: Date.now() });
     try {
       const x = await findExtent(api, extentSets, { allowSearch, timeoutMs: 300_000 });
       if (my === findGen.current) setExtent({ key, x });
@@ -1444,7 +1445,17 @@ export default function NewRunPage() {
               }}
               allTime={{ onPick: () => void pickAllTime(), blocked: allTimeWhy, busy: !!extentNow?.running }}
             />
-            {extentNow?.running && wantAllTime && <Text variant="body-sm-normal" color="subtle">Finding where the data starts, to start at All time (a listing; nothing is read)…</Text>}
+            {wantAllTime && !extentKey && (
+              <Text variant="body-sm-normal" color="subtle">{allTimeWhy === 'Pick a dataset first.' || !queryDatasets.length
+                ? 'This goal copies the whole dataset: pick it below and the time range starts at its first event (All time), found without reading the data.'
+                : `This goal usually starts at All time. ${allTimeWhy ?? ''} Set the time range yourself.`}</Text>
+            )}
+            {extentNow && (
+              <FirstEventStatus running={!!extentNow.running} since={extentNow.since} how={findingText(extentSets)} wantAllTime={wantAllTime}
+                found={extentNow.x} needsSearch={!extentNow.running && !extentNow.error && !extentNow.x} error={extentNow.error}
+                fmt={(t) => fmtTime(t, tz).slice(0, 16)} onKeepRange={() => setWantAllTime(false)}
+                onSearch={() => { if (extentKey) void runFind(extentKey, true); }} />
+            )}
             {trimmed && earliest === trimmed.to && (
               <Alert appearance="info" layout="inline" title="Starts at the data's first event"
                 action={{ label: 'Undo', onClick: () => { kept.current.add(trimmed.key); setStartText(trimmed.from); setTrimmed(undefined); } }}>
