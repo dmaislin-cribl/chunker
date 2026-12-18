@@ -222,7 +222,7 @@ export default function StreamTargetPanel({ group, routing, onChange, runId, tar
           </RadioGroup>
           <Text variant="body-sm-normal" color="subtle">
             {reuse
-              ? `The first run that needs it adds the Route (one commit and deploy). Later runs to the same Destinations in ${group || 'default'} find it in place and start without changing Stream or deploying.`
+              ? `Runs to the same Destinations in ${group || 'default'} share this Route while they run. Kept after a run (Keep it for later runs, below), later runs find it in place and start without changing Stream or deploying; removed, the next run adds it again (one commit and deploy).`
               : 'The run adds its own Route at the start and cleans it up at the end: two commits and deploys per run. Best for one-off runs.'}
           </Text>
           <Text variant="body-sm-normal" color="subtle">
@@ -280,9 +280,9 @@ export default function StreamTargetPanel({ group, routing, onChange, runId, tar
               value={reuseCleanup}
               onChange={(e) => set({ reuseCleanup: e.target.value as NonNullable<StreamRouting['reuseCleanup']> })}
             >
-              <Radio value="keep">Keep it for later runs (recommended)</Radio>
+              <Radio value="remove">Remove everything the run added (recommended)</Radio>
               <Radio value="disable">Disable the Route</Radio>
-              <Radio value="remove">Remove everything the run added</Radio>
+              <Radio value="keep">Keep it for later runs</Radio>
             </RadioGroup>
             <Text variant="body-sm-normal" color="subtle">
               {reuseCleanup === 'keep'

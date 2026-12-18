@@ -805,8 +805,9 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
   const allDone = all.length > 0 && counts.done === all.length && !counts.limit && !counts.mismatch;
   // While the run goes (1.3.66), the table folds too, to a line of counts that keeps up with it.
   const live = run.status === 'running' || run.status === 'paused';
-  const foldable = all.length > 0 && (allDone || live);
-  const [showChunks, setShowChunks] = useState(false);
+  // 1.3.78: every run's table folds (Hide chunks); a finished run with problems opens with the table shown.
+  const foldable = all.length > 0;
+  const [showChunks, setShowChunks] = useState(() => !(allDone || live));
   const folded = foldable && !showChunks && !segment && !text.trim() && filter === 'all';
   const openWith = (f: ChunkFilter) => { setFilter(f); setShowChunks(true); };
   const foldLine = allDone

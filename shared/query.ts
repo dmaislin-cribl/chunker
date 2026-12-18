@@ -320,8 +320,13 @@ export function validateExportTarget(t: ExportTarget): string | undefined {
 export function exportClause(t: ExportTarget): string {
   const err = validateExportTarget(t);
   if (err) throw new Error(err);
-  return `export to ${t.kind} ${t.datasetId}${t.tee ? ' tee=true' : ''}`;
+  return `export to ${t.kind} ${datasetName(t.datasetId)}${t.tee ? ' tee=true' : ''}`;
 }
+
+/** A dataset name as KQL reads it after `export to`: bare when it is a plain identifier, quoted otherwise. Cribl
+ * rejects a bare name that starts with a digit ("extraneous input '1218'") or holds a hyphen, and reads a quoted
+ * one as the name itself (checked against Cribl.Cloud in 1.3.78). */
+export const datasetName = (id: string): string => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(id) ? id : kqlString(id));
 
 export function sendClause(target: SendTarget): string {
   const tee = target.tee ? ' tee=true' : '';
@@ -432,7 +437,7 @@ function chunkStages(config: RunConfig, runId: string, cacheTag?: string, chunk?
       return `${trimTrailingPipe(base)}${markerStage(config.send, runId, 'send')} | ${sendClause(config.send)}`;
     case 'lake': {
       if (!config.lake || !cacheTag) throw new Error('Lake cache runs need a dataset and a cache tag.');
-      let exportStage = trimLeadingPipe(config.lake.exportClause).replaceAll('{dataset}', config.lake.datasetId);
+      let exportStage = trimLeadingPipe(config.lake.exportClause).replaceAll('{dataset}', datasetName(config.lake.datasetId));
       if (config.lake.tee && !/\btee\s*=/i.test(exportStage)) exportStage = `${trimTrailingPipe(exportStage)} tee=true`;
       return `${trimTrailingPipe(base)} | extend sc_run=${kqlString(runId)}, sc_try=${kqlString(cacheTag)} | ${exportStage}`;
     }

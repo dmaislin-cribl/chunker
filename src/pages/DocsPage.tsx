@@ -274,7 +274,7 @@ export default function DocsPage() {
           countdown. Time left in Run status uses it too. Tabs:
         </p>
         <ul>
-          <li><strong>Chunks.</strong> Each chunk&apos;s window, status, attempts, events, sent and dropped, duration and search job. Filter by running, failed or waiting. While the run goes the table folds to a line of counts (<em>Show running</em>, <em>Show failed</em>, <em>Show chunks</em>), and once every chunk is done to one line.</li>
+          <li><strong>Chunks.</strong> Each chunk&apos;s window, status, attempts, events, sent and dropped, duration and search job. Filter by running, failed or waiting. While the run goes the table folds to a line of counts (<em>Show running</em>, <em>Show failed</em>, <em>Show chunks</em>), and once every chunk is done to one line. <em>Hide chunks</em> folds it on any run; one that ended with failed chunks opens with the table shown.</li>
           <li><strong>Results.</strong> Search what the run wrote, with example searches made for it.</li>
           <li><strong>Validation.</strong> One verdict for the run, the run-wide checks, and every chunk&apos;s own verdict with its evidence, <em>Details</em>, <em>Re-run</em>, <em>First and last events</em>, <em>Refresh counts from Cribl</em> and log download.</li>
           <li><strong>Activity.</strong> The run&apos;s log: launches, retries, splits, commands and errors.</li>
@@ -357,7 +357,7 @@ export default function DocsPage() {
           New run starts in <strong>Easy</strong> mode: in step 2 the app picks the recommended Balanced chunks, the searches at a time and the
           usual safeguards, and shows one line with what it chose (searches, chunk size, events each, at a time, about how long) and
           <em>How the app chose this</em>: each limit it checked, with <em>Set the size</em> on the one that decided. Nothing to set. Choose
-          <strong>Expert</strong> at the top right of New run or with the Easy/Expert switch at the top of step 2, <em>Change the chunks (Expert mode)</em>, or Settings → <em>Easy or Expert mode</em> to
+          <strong>Expert</strong> at the top right of New run or with the Easy/Expert switch at the top of step 2, <em>Change the chunks (Expert mode)</em> (Expert&apos;s chunk panel ends with <em>Back to Easy mode</em>, since 1.3.78), or Settings → <em>Easy or Expert mode</em> to
           see every setting described below. Settings holds the mode every New run starts in (Easy unless you change it there), saved for you only; the switch at the top of New run changes that run only. A run copied with Run again, a template or a schedule keeps
           its own chunks in Easy mode too. Expert mode shows the same reasons under the estimate, in <em>How the app chose the recommended chunks</em>.
         </p>
@@ -1008,9 +1008,9 @@ export default function DocsPage() {
             unless you choose <em>A Route just for this run</em> (two commits and deploys, nothing left in Stream; runs, templates and
             schedules saved before 1.3.10 keep the Route they had). Its id and marker come from the Worker Group, the set of Destinations and the Pipeline
             (<code>chunker_shared_&lt;hash&gt;</code>), so every such run shares it. The first run adds it and waits for your commit and
-            deploy; later runs find it in place and start at once, with nothing to commit. If someone changed or disabled it, the next run puts it
+            deploy; kept after a run, later runs find it in place and start at once, with nothing to commit. If someone changed or disabled it, the next run puts it
             back. New run previews the Route (position, id, name, filter, Pipeline, output, Final) and says whether it is already in Stream. <em>When the run ends</em>
-            you choose to keep it (recommended, other runs and schedules use it), disable it or remove it; the app does so only when no other active
+            you choose <em>Remove everything the run added</em> (recommended and the default since 1.3.78), disable it, or keep it for later runs to the same Destinations (a schedule, say; a new Lake dataset is a new Destination, so it gets a new Route anyway; runs saved before 1.3.78 keep it as they did); the app does so only when no other active
             run uses it, and otherwise keeps it and logs why. A finished run&apos;s page also offers Remove or Disable, and the Cleanup page lists it.
           </li>
           <li>

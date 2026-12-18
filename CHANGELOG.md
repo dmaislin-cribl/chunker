@@ -11,6 +11,20 @@ latest release is kept. The release workflow takes its notes from the section fo
 - **Chunkalicious looks cleaner.** The arcade-monitor scanlines that ran across the whole game screen are gone, so the
   Goat, Chunk, the datasets and the pipelines draw as clean shapes. The faint horizontal lines on the floor and the two
   stripes on Chunk's body are gone too.
+- **Export to a Lake dataset works with a name that starts with a digit.** A dataset such as `1218A_2026121810` made
+  every chunk fail with "Cribl Search could not read the query: extraneous input '1218'". The app now quotes such names
+  (and names with a hyphen) in the query, which Cribl reads as the name itself.
+- **A reusable Route is removed when the run ends, by default.** **Remove everything the run added** is now the
+  recommended choice; choose **Keep it for later runs** when later runs go to the same Destinations (a schedule, say).
+  A Lake dataset the run creates is a new Destination, so a run to a new dataset gets a new Route anyway. Runs,
+  templates and schedules saved earlier keep the Route as they did. Ask Billy follows the same default.
+- **Back to Easy mode** at the end of Expert's chunk panel, where Easy mode has **Change the chunks (Expert mode)**.
+- **Chunk size options shows your own size.** A size you set yourself (say 7 minutes) gets its own row, marked
+  **(selected)**, with its searches, events per chunk, times and outcome.
+- **The run page's chunk table folds on every run.** A run that ended with failed chunks opens with the table shown;
+  **Hide chunks** folds it to its counts, with **Show failed**.
+- **Smaller cards on the Runs page.** The number cards (Running now, Events moved, Runs and the rest) use a smaller
+  title, number and padding, so they take about two thirds of the height they did.
 
 ## 1.3.77
 

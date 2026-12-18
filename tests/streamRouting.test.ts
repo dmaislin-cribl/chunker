@@ -385,7 +385,7 @@ describe('stream routing: engine', () => {
 describe('stream routing: AI tool spec', () => {
   it('routeTo becomes route mode with cleanup; manualRouting marks only; nothing set changes nothing', async () => {
     const { routingFromSpec, destinationsFromSpec } = await import('../shared/agent/spec.ts');
-    expect(routingFromSpec({ routeTo: ['a', 'b'], routeCleanup: 'disable' })).toEqual({ mode: 'route', outputs: ['a', 'b'], cleanup: 'disable', enableSource: undefined, reuse: true });
+    expect(routingFromSpec({ routeTo: ['a', 'b'], routeCleanup: 'disable' })).toEqual({ mode: 'route', outputs: ['a', 'b'], cleanup: 'disable', enableSource: undefined, reuse: true, reuseCleanup: 'disable' });
     expect(routingFromSpec({ manualRouting: true })).toMatchObject({ mode: 'manual' });
     expect(routingFromSpec({})).toBeUndefined();
     const [d] = destinationsFromSpec([{ kind: 'stream', group: 'prod', routeTo: ['hec'] }], 'default');

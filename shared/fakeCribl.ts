@@ -795,7 +795,7 @@ export class FakeCribl {
     const exp = job.query.match(/sc_try="([^"]+)" \| export to (?:lake|search) (\S+)/);
     const written = job.status === 'completed' ? (job.plan.count ?? 0) : (job.plan.partial ?? 0);
     if (exp && written) {
-      const ds = this.datasets.get(exp[2]);
+      const ds = this.datasets.get(exp[2].replace(/^"(.*)"$/, '$1'));
       if (ds) ds.rows.set(exp[1], (ds.rows.get(exp[1]) ?? 0) + written);
     }
     if (job.status !== 'completed') return;

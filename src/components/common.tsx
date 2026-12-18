@@ -61,16 +61,17 @@ export type MetricTone = 'success' | 'warning' | 'danger' | 'info';
 
 export function Metric({ label, value, hint, action, help, tone }: { label: string; value: ReactNode; hint?: string; action?: ReactNode; help?: string; tone?: MetricTone }) {
   const card = (
-    <Card>
+    // 1.3.78: compact (smaller title, value and padding), so a row of cards doesn't fill the screen.
+    <Card className="metric-card">
       <Card.Header>
         <div className="row-between">
-          {help ? <WithHelp help={help} label={label}><Card.Title>{label}</Card.Title></WithHelp> : <Card.Title>{label}</Card.Title>}
+          {help ? <WithHelp help={help} label={label}><Card.Title variant="body-sm-semibold">{label}</Card.Title></WithHelp> : <Card.Title variant="body-sm-semibold">{label}</Card.Title>}
           {action}
         </div>
       </Card.Header>
       <Card.Content>
-        <div className="stack-sm">
-          <Text variant="metric-lg">{value}</Text>
+        <div className="stack-xs">
+          <Text variant="metric-md">{value}</Text>
           {hint && <div className="metric-hint"><Text variant="body-sm-normal" color="subtle">{hint}</Text></div>}
         </div>
       </Card.Content>

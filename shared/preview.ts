@@ -153,7 +153,8 @@ export function previewPlan(job: Pick<FakeJob, 'query' | 'earliest' | 'latest'>,
   }
   // An export into a dataset the preview doesn't hold yet: hold it now, so the written events count.
   const exp = q.match(/\| export to (?:lake|search) (\S+)/);
-  if (exp && cribl && !cribl.datasets.has(exp[1])) cribl.datasets.set(exp[1], { id: exp[1], rows: new Map() });
+  const expId = exp?.[1].replace(/^"(.*)"$/, '$1');
+  if (expId && cribl && !cribl.datasets.has(expId)) cribl.datasets.set(expId, { id: expId, rows: new Map() });
 
   const writes = /\| (send|export to)\b/.test(q);
   const limit = q.match(/\| (?:limit|head|take) (\d+)\s*$/) ?? (!writes ? q.match(/\| (?:limit|head|take) (\d+)/) : null);

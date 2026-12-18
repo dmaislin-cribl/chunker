@@ -38,7 +38,7 @@ import { chunkLabel, countChunks, planChunks, toSeconds, type ChunkUnit } from '
 import { chunkLimit, TOO_MANY_CHUNKS } from '../../shared/chunkLimit';
 import { writeClipboard } from '../lib/clipboard';
 import { CUSTOM_URL_GROUP, checkQuery, fillTimeTokens, hasTimeTokens, httpTimeAdvice, HTTP_DATASET_TYPE, previewQuery, trimTrailingPipe, validateExportTarget, validateSendTarget, withDatasets, datasetsInQuery } from '../../shared/query';
-import { DEFAULT_WRITE_FACTOR, FULL_COUNT_MAX_SECONDS, chunkOptions, chunkPresets, estimateFromSamples, fmtBytes, fromWindowSamples, looksSparse, NO_OBJECTS_NOTE, objectsWindowNote, sizeForEvents, fmtEstimate, sampleWindows, sizeAdjective, stepChunkSize, suggestChunking, type Estimate, type PresetId, type Sample, type SuggestInput } from '../../shared/suggest';
+import { DEFAULT_WRITE_FACTOR, FULL_COUNT_MAX_SECONDS, chunkOptions, chunkPresets, evaluateChunkSize, estimateFromSamples, fmtBytes, fromWindowSamples, looksSparse, NO_OBJECTS_NOTE, objectsWindowNote, sizeForEvents, fmtEstimate, sampleWindows, sizeAdjective, stepChunkSize, suggestChunking, type Estimate, type PresetId, type Sample, type SuggestInput } from '../../shared/suggest';
 import { measureWindow, recheckSparse } from '../lib/measure';
 import StreamChangesList from '../components/newrun/StreamChangesList';
 import StreamSteps from '../components/StreamSteps';
@@ -1042,6 +1042,12 @@ export default function NewRunPage() {
     [presets, preset, sizingInput],
   );
   const options = useMemo(() => (sizingInput && suggestion && estimate ? chunkOptions(sizingInput, concurrency, suggestion) : []), [sizingInput, suggestion, estimate, concurrency]);
+  // 1.3.78: a size you set yourself that isn't one of the options gets its own row, in order, so the table always shows the current choice.
+  const optionsShown = useMemo(() => {
+    if (!sizingInput || !suggestion || !options.length || !(chunkSeconds > 0) || options.some((o) => o.seconds === chunkSeconds)) return options;
+    const mine = evaluateChunkSize(sizingInput, { amount: Number(chunkAmount), unit, seconds: chunkSeconds }, concurrency, suggestion);
+    return [...options, mine].sort((a, b) => a.seconds - b.seconds);
+  }, [options, sizingInput, suggestion, chunkSeconds, chunkAmount, unit, concurrency]);
 
   // How the chunks were chosen, in plain words (Easy shows it; Expert has it under the estimate).
   const explainSource: ExplainSource = splunkCfg?.mode === 'paged'
@@ -1770,8 +1776,8 @@ export default function NewRunPage() {
               <Button size="sm" variant="secondary" onClick={() => { const x = stepChunkSize(chunkSeconds, 1); applySize(x.amount, x.unit); }}>Larger chunks</Button>
               <Text variant="body-sm-normal" color="subtle">{`${fmtNum(n)} ${n === 1 ? 'search' : 'searches'}${perChunkNow !== undefined ? `, about ${fmtNum(perChunkNow)} events each` : ''}${estimate?.est?.cost ? `, about ${fmtEstimate(chunkSeconds * estimate.est.cost * (writes ? DEFAULT_WRITE_FACTOR : 1))} per search` : ''}.`}</Text>
             </div>
-            {options.length > 1 && (
-              <ChunkOptionsTable options={options} selected={chunkSeconds} onUse={(o) => applySize(o.amount, o.unit)} />
+            {optionsShown.length > 1 && (
+              <ChunkOptionsTable options={optionsShown} selected={chunkSeconds} onUse={(o) => applySize(o.amount, o.unit)} />
             )}
             <ResultsLimitPanel
               groups={usageGroups}
@@ -1783,6 +1789,14 @@ export default function NewRunPage() {
               maxResults={maxResults}
               setMaxResults={(v) => { setMaxResults(v); setRowLimitTouched(false); }}
             />
+            {/* 1.3.78: the way back to Easy, where Easy mode's "Change the chunks (Expert mode)" button is. */}
+            {!easy && (
+              <div className="row-tight">
+                <WithHelp label="Easy mode" help="Easy mode measures your data and picks the chunk size, how many searches run at a time and the safeguards for you, and says why. Your settings here are replaced by its choice. You can switch back to Expert at any time, here, at the top right or in Settings.">
+                  <Button size="sm" variant="secondary" onClick={() => setMode('easy')}>Back to Easy mode</Button>
+                </WithHelp>
+              </div>
+            )}
     </>
   );
   const deliveryPanel = (
