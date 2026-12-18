@@ -3,6 +3,14 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.85
+
+- **Fixed: the server-side engine answered HTTP 500 (1.3.82 to 1.3.84).** The compression library added in 1.3.82 pulled
+  in Node's `module` package, which Cribl's backend doesn't have, so every engine call failed ("cannot resolve module:
+  module") and New run said **The server-side engine is not available**. The backend now uses the library's plain
+  JavaScript build, and the package check refuses any backend that needs Node built-ins. Install 1.3.85; runs pick up
+  where they were (nothing ran while the engine was down).
+
 ## 1.3.84
 
 - **Migrate from another tool is marked Under development.** The tile says so, and the tool list opens with an

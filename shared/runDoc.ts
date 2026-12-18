@@ -7,7 +7,7 @@
 //    parts sit at `runs/part/<id>/<gen>/<n>`. Each save writes a new generation's parts first, then
 //    the envelope, then deletes the previous generation's parts, so a reader never mixes two saves.
 // Pure apart from fflate (pure JS, works in the browser and in backend functions).
-import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate';
+import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate/browser';
 
 /** Bytes a stored value may take: Cribl's 100 KiB less room for the envelope and escaping. */
 export const DOC_LIMIT_BYTES = 90_000;

@@ -1368,6 +1368,9 @@ export default function DocsPage() {
             filter shows (type a date in Filter chunks to pick a stretch, such as windows with no data). The rest of the run carries
             on. Those chunks end stopped, Validation shows them as not completed, and <em>Retry unfinished</em> runs them later. To
             stop everything, use the run&apos;s Stop.</li>
+          <li id="engine-500"><strong>The server-side engine answered HTTP 500.</strong> In 1.3.82 to 1.3.84 the backend needed a Node
+            package Cribl&apos;s backend runtime doesn&apos;t have, so every engine call failed (Cribl&apos;s internal logs say
+            <code>handler threw: cannot resolve module: module</code>). Install 1.3.85 or later; runs carry on where they were.</li>
           <li id="run-too-big"><strong>Runs with many chunks.</strong> Cribl keeps each app-store value under 100 KB. Since 1.3.82 a bigger
             run is stored compressed, and split over a few keys when still too big; before that, a run with hundreds of chunks failed
             every save (HTTP 413) and the engine stopped driving it. Such a run shows <em>Drive it again</em>: it saves the run again and

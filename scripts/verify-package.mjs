@@ -47,6 +47,13 @@ if (pkg.name !== 'chunker') problems.push(`name is ${pkg.name}`);
 if (pkg.version !== expected) problems.push(`version is ${pkg.version}, expected ${expected}`);
 if (pkg.cribl?.type !== 'app') problems.push('cribl.type is not "app"');
 if (pkg.cribl?.appAuthMode !== 'legacy') problems.push(`cribl.appAuthMode is ${JSON.stringify(pkg.cribl?.appAuthMode)}, must be "legacy"`);
+// Cribl's backend runtime has no Node built-ins: one require of them fails every call with HTTP 500
+// ("cannot resolve module: module", 1.3.82-1.3.84, from fflate's Node build).
+for (const p of ['default/backend/engine.js', 'default/backend/agent.js']) {
+  const js = entries.get(p)?.toString('utf8') ?? '';
+  const node = [...js.matchAll(/require\(["'](?:node:)?(module|worker_threads|fs|path|os|child_process|zlib|crypto|net|http|https)["']\)/g)].map((m) => m[1]);
+  if (node.length) problems.push(`${p} requires Node built-ins Cribl's backend lacks: ${[...new Set(node)].join(', ')}`);
+}
 for (const p of list) {
   if (/\.map$|(^|\/)\.env|(^|\/)\._|(^|\/)tests?\/|node_modules\//.test(p)) problems.push(`should not ship ${p}`);
 }

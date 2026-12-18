@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.84/chunker-1.3.84.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.85/chunker-1.3.85.tgz
 ```
 
-That link installs version 1.3.84. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.85. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.84.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.85.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.84.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.85.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -718,6 +718,8 @@ Cribl Search starts compute only when a search needs it, so the first search on 
 You can see it coming: when you pick a v2 dataset (`searchVersion` v2), New run and the Fields drawer read Cribl's `.show compute` (read-only, under a second) and say **Search v2 compute is running in us-east-2** (with when Cribl stops it if nothing uses it), or **Search v2 compute is asleep**: the first search starts it, about 15 seconds when Cribl restarts a stopped machine and a few minutes for a new one. Nothing is wrong either way; the app waits for it. A v2 dataset in another region starts its own compute. If Cribl couldn't provision compute at all, Test query and the app's other small searches try once more by themselves, and a chunk retries as usual.
 
 ### A run shows running but won't stop
+**The server-side engine answered HTTP 500 (1.3.82 to 1.3.84, fixed in 1.3.85).** Those versions' backend needed a Node package Cribl's backend runtime doesn't have, so every engine call failed (Cribl's logs: `handler threw: cannot resolve module: module`) and New run said **The server-side engine is not available**. Install 1.3.85 or later; runs carry on where they were.
+
 **Runs with many chunks (fixed in 1.3.82).** Cribl keeps each app-store value under 100 KB. Before 1.3.82, a run with hundreds of chunks (about 700 and more) outgrew that, every save was refused with HTTP 413, and the engine stopped driving it, so Stop and Force stop couldn't take effect either. Large runs are now stored compressed (and split over a few keys when still too big). A run that stopped this way shows **The engine stopped driving this run** with **Drive it again**, which saves it again and hands it back to the engine; nothing started while it couldn't be saved, and a Stop you asked for applies then. The Runs list's trash also works for a run whose engine hasn't saved it for 10 minutes.
 
 **Stop** asks Cribl to cancel each search. When Cribl refuses (a search the app started on the server-side engine, or one stuck in Cribl), the app now:
@@ -919,7 +921,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.84 |
+| Version | 1.3.85 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |
