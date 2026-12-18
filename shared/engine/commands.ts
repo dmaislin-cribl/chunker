@@ -11,6 +11,7 @@ import { type EngineDeps, clone, log, resetChunk } from './core.js';
 import { reactivateRouting, routingRetryDone, watchCleanup } from './stream.js';
 import { refreshCounts } from './refresh.js';
 import { stopRun } from './stop.js';
+import { pickUpPoint, stopPickUp } from '../pickUp.js';
 import { clearRestore, markRestoreReady, restoreConfig } from './restore.js';
 
 /** A retried run counts again from scratch, including its late recount and its Lake arrival check
@@ -46,6 +47,7 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       if (run.status !== 'running') break;
       run.status = 'paused';
       run.pausedAt = now;
+      run.pauses = [...(run.pauses ?? []), { at: now }].slice(-20);
       const inFlight = run.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length;
       log(run, now, 'info', `Paused by ${cmd.by ?? 'user'}. No new chunks start${inFlight ? `; ${inFlight} running ${inFlight === 1 ? 'chunk finishes' : 'chunks finish'} first` : ''}.`);
       break;
@@ -55,7 +57,11 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       run.status = 'running';
       delete run.pausedAt;
       const left = leafChunks(run.chunks).filter((c) => c.status === 'pending').length;
-      log(run, now, 'info', `Resumed by ${cmd.by ?? 'user'}. ${left} ${left === 1 ? 'chunk' : 'chunks'} to go.`);
+      // 1.3.80: where it carries on, recorded for the run page and Validation (shared/pickUp.ts).
+      const at = pickUpPoint(run);
+      const mark = run.pauses?.[run.pauses.length - 1];
+      if (mark && mark.resumedAt === undefined) Object.assign(mark, { resumedAt: now, nextChunk: at.next?.id, nextEarliest: at.next?.earliest, doneBefore: at.done });
+      log(run, now, 'info', `Resumed by ${cmd.by ?? 'user'}. ${left} ${left === 1 ? 'chunk' : 'chunks'} to go${at.next ? `, picking up at ${at.next.id} (from ${new Date(at.next.earliest * 1000).toISOString()}); the ${at.done} finished ${at.done === 1 ? 'chunk is' : 'chunks are'} kept and nothing runs twice` : ''}.`);
       break;
     }
     case 'resize': {
@@ -113,12 +119,20 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       if (run.collect?.state === 'failed') run.collect = { state: 'pending' };
       if (run.restore) delete run.restore.clearReminded;
       let n = 0;
+      // 1.3.80: chunks Stop cut off part-way stay canceled when the user chose so (they'd deliver twice).
+      const leaveStopped = cmd.skipStopped && stopPickUp(run) === 'duplicates';
+      let left = 0;
       for (const c of run.chunks) {
+        if (leaveStopped && c.status === 'canceled' && c.stoppedMidway !== undefined) {
+          left++;
+          continue;
+        }
         if (c.status === 'failed' || c.status === 'canceled' || c.status === 'pending' || c.status === 'launching') {
           resetChunk(c);
           n++;
         }
       }
+      if (left) log(run, now, 'info', `Left ${left} ${left === 1 ? 'chunk' : 'chunks'} that Stop cut off part-way as stopped, so nothing ${left === 1 ? 'it' : 'they'} already delivered arrives twice. Re-run ${left === 1 ? 'it' : 'them'} from Validation when you're ready.`);
       if (run.cache) {
         // 'skipped' steps (an untagged export has nothing to verify) stay skipped.
         for (const k of ['create', 'verify'] as const) if (run.cache[k] !== 'completed' && run.cache[k] !== 'skipped') run.cache[k] = 'pending';

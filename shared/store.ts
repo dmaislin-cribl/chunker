@@ -15,6 +15,7 @@
 //   schedules/next/<id>/<epoch s>    marker: the schedule's next start (listed by every engine tick)
 //   templates/<id>                   RunTemplate (shared/templates.ts)
 
+import { datasetsWrittenBy } from './datasets.js';
 import type { Diagnosis } from './flow.js';
 import { ApiError, type CallBudget, type FetchFn } from './api.js';
 import { leafChunks } from './chunking.js';
@@ -174,6 +175,7 @@ export function summarize(run: Run): RunSummary {
     createdAt: run.createdAt,
     updatedAt: run.updatedAt,
     datasetId: run.config.lake?.datasetId ?? run.config.export?.datasetId,
+    writesTo: datasetsWrittenBy(run.config),
     target: deliveryTarget(run.config),
     ...(run.config.splunk?.restore ? { restore: { indexes: run.config.splunk.restore.indexes, requestedAt: run.config.splunk.restore.requestedAt, ...(run.restore ? { state: run.restore.state } : {}) } } : {}),
     query: run.config.query.slice(0, 2000),

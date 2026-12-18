@@ -202,7 +202,7 @@ describe('wait for each chunk, then pause', () => {
     const deps = { api: undefined as never, store: t.store, engine: 'backend', now: t.now } as never;
     // 1.3.75: an export with no setting already waits for each chunk (shared/pacing.ts).
     expect(waitsForEach(r.config)).toBe(true);
-    expect(pauseAfterEach(r.config)).toBe(60);
+    expect(pauseAfterEach(r.config)).toBe(10);
     r = await applyCommand(r, { id: 'p0', runId: 'r1', type: 'resize', at: t.now(), waitForEach: false }, deps);
     expect(r.config.waitForEach).toBe(false);
     expect(waitsForEach(r.config)).toBe(false);
@@ -222,7 +222,7 @@ describe('the most events per export chunk (Settings)', () => {
 });
 
 describe('1.3.75: exports run one at a time and retry on their own', () => {
-  it('an export with no pacing setting (Run again of an older run) runs one chunk at a time, 60 s apart', async () => {
+  it('an export with no pacing setting (Run again of an older run) runs one chunk at a time, 10 s apart (60 s before 1.3.80)', async () => {
     const t = setup({ latest: 1_000 + 3 * DAY, concurrency: 3 });
     const starts: number[] = [];
     t.cribl.planner = (j) => {
@@ -237,7 +237,7 @@ describe('1.3.75: exports run one at a time and retry on their own', () => {
     });
     expect(done.status).toBe('completed');
     expect(most).toBe(1);
-    for (let i = 1; i < starts.length; i++) expect(starts[i] - starts[i - 1]).toBeGreaterThanOrEqual(60_000);
+    for (let i = 1; i < starts.length; i++) expect(starts[i] - starts[i - 1]).toBeGreaterThanOrEqual(10_000);
   });
 
   it('without an event ID field, finds one in what the failed attempt wrote and writes only the rest', async () => {

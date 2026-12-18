@@ -48,7 +48,8 @@ import { rowLimitApplies } from '../../shared/limits';
 import { suggestKeyField, validateKeyField } from '../../shared/resume';
 import { lakeNameConflict } from '../../shared/datasets';
 import { cacheDatasetId, newRunId, validateSetup, withDatasetSuffix, type SetupIssue } from '../../shared/runs';
-import { CACHE_DATASET_PREFIX, DEFAULT_SETTINGS, ENGINE_SIZE_INFO, type AlertEvent, type CacheDestination, type CollectConfig, type ChunkOrder, type EngineSize, type DeliveryMode, type EngineKind, type ExportKind, type EventTimeUnit, type ExtraField, type LakeFormat, type LakeSearchVersion, type HistorySource, type NotifyTarget, type RunAlert, type RunConfig, type StreamRouting, type TimeZoneMode } from '../../shared/types';
+import { DEFAULT_SETTINGS, ENGINE_SIZE_INFO, type AlertEvent, type CacheDestination, type CollectConfig, type ChunkOrder, type EngineSize, type DeliveryMode, type EngineKind, type ExportKind, type EventTimeUnit, type ExtraField, type LakeFormat, type LakeSearchVersion, type HistorySource, type NotifyTarget, type RunAlert, type RunConfig, type StreamRouting, type TimeZoneMode } from '../../shared/types';
+import { listedDataset } from '../../shared/ids';
 import EngineBanner from '../components/EngineBanner';
 import LakehouseTarget, { NEW_ENGINE } from '../components/LakehouseTarget';
 import FieldsDrawer from '../components/FieldsDrawer';
@@ -115,7 +116,7 @@ import { useMode } from '../lib/mode';
 import { defaultRunBase, defaultRunName } from '../../shared/runName';
 import SplunkPanel, { draftFromConfig, draftQuery, draftSpl, draftToConfig, type SplunkDraft } from '../components/SplunkPanel';
 import { SPLUNK_ONESHOT_LIMIT, jobTool, oneshotQuery, splunkSizeQuery, testPaged } from '../../shared/splunk';
-import { TEST_MAX_EVENTS, TEST_OVER_ITEMS, TEST_SHOWN, testEventsOf, allTimeAllowed, allTimeQuery, effectiveTestOver, eventSpan, rangeForSpan, testOverItems, testWindow, type TestOver } from '../../shared/testWindow';
+import { TEST_MAX_EVENTS, TEST_MIN_EVENTS, TEST_OVER_ITEMS, TEST_SHOWN, testEventsOf, allTimeAllowed, allTimeQuery, effectiveTestOver, eventSpan, rangeForSpan, testOverItems, testWindow, type TestOver } from '../../shared/testWindow';
 import GoalTiles from '../components/GoalTiles';
 import VendorPanel, { vendorDraftFrom, vendorDraftParts, type VendorDraft } from '../components/VendorPanel';
 import { CUSTOM_ID, resolve as resolveVendor, vendorById } from '../../shared/vendors';
@@ -397,7 +398,7 @@ export default function NewRunPage() {
   const sourceItems = useMemo(
     () =>
       (searchDatasets ?? [])
-        .filter((d) => !d.id.startsWith(CACHE_DATASET_PREFIX) && shownInPreview(d.id))
+        .filter((d) => listedDataset(d.id) && shownInPreview(d.id))
         .map((d) => ({ id: d.id, label: d.id, description: [datasetSource(d), d.description].filter(Boolean).join(' · ') })),
     [searchDatasets],
   );
@@ -529,7 +530,7 @@ export default function NewRunPage() {
   const simpleQuery = !!builtBy && !!sourceQuery && queryView === 'simple';
   // Test query's window (Step 1): the first chunk's by default, or a recent span, or one you type.
   const [testOver, setTestOver] = useState<TestOver>('all');
-  /** Events Test query reads (1.3.76), 1,000 by default. */
+  /** Events Test query reads (1.3.76), 20 by default since 1.3.80. */
   const [testEventsIn, setTestEvents] = useState<number | undefined>(undefined);
   const testN = testEventsOf(testEventsIn);
   const [testShowAll, setTestShowAll] = useState(false);
@@ -778,7 +779,7 @@ export default function NewRunPage() {
 
   const exportItems =
     exportKind === 'lake'
-      ? (lakeDatasets ?? []).filter((d) => !d.id.startsWith(CACHE_DATASET_PREFIX) && !d.deletionStartedAt).map((d) => ({ id: d.id, label: d.id, description: d.description }))
+      ? (lakeDatasets ?? []).filter((d) => listedDataset(d.id) && !d.deletionStartedAt).map((d) => ({ id: d.id, label: d.id, description: d.description }))
       : (searchDatasets ?? []).filter((d) => d.lakehouse).map((d) => ({ id: d.id, label: d.id, description: d.description }));
   if (exportDataset && !exportItems.some((i) => i.id === exportDataset)) exportItems.unshift({ id: exportDataset, label: exportDataset, description: undefined });
 
@@ -824,7 +825,7 @@ export default function NewRunPage() {
         setTest({ state: 'done', rows: r.rows, total: r.expected ?? r.rows.length, ms: Date.now() - t0, window: `${window}; ${jobTool(splunkCfg)} ${splunkCfg.api === 'xsiam' ? 'query' : 'job'} ${r.sid}${r.expected !== undefined ? `, ${r.expected.toLocaleString()} events in this window` : ''}` });
         return;
       }
-      // All time: the first 1,000 events Cribl finds, unsorted, so it stops early instead of sorting everything.
+      // All time: the first events Cribl finds (Events to read), unsorted, so it stops early instead of sorting everything.
       const all = testOn === 'all';
       const q = all ? allTimeQuery(query, trimTrailingPipe, testN) : previewQuery(query, 'first', testN);
       const filled = hasTimeTokens(q) ? fillTimeTokens(q, first.earliest, first.latest) : undefined;
@@ -1508,8 +1509,8 @@ export default function NewRunPage() {
             <div className="row">
               <SelectField label="Test over" items={testOverItems(allTimeOk)} value={testOn} onChange={(k: Key | null) => setTestOver((k ?? 'range') as TestOver)} />
               {!splunkPaged && (
-                <NumberField label="Events to read" min={100} max={TEST_MAX_EVENTS} step={100} value={testN}
-                  helperText={`100 to ${TEST_MAX_EVENTS.toLocaleString()}.`} onChange={(n: number) => setTestEvents(Number.isFinite(n) ? n : undefined)} />
+                <NumberField label="Events to read" min={TEST_MIN_EVENTS} max={TEST_MAX_EVENTS} step={10} value={testN}
+                  helperText={`${TEST_MIN_EVENTS} to ${TEST_MAX_EVENTS.toLocaleString()}; 20 by default.`} onChange={(n: number) => setTestEvents(Number.isFinite(n) ? n : undefined)} />
               )}
             </div>
             <Text variant="body-sm-normal" color="subtle">{testOn === 'all' ? `Test query runs it over all time with | limit ${testN.toLocaleString()} and no sort, so Cribl stops at the first ${testN.toLocaleString()} events it finds, and says when they start and end: use that to set the time range. Nothing is sent or copied.` : `Test query runs it with | limit ${testN.toLocaleString()} over ${testLabel}${builtBy ? `, asking ${builtBy} for that window` : ", with {{earliest}} and {{latest}} filled from it"}. Nothing is sent or copied. ${testOver === 'range' ? (view === 'wizard' ? 'That is the Time range above, which the run covers too.' : 'The time range is set below.') : 'The run itself covers the Time range above.'}${builtBy && !splunkPaged ? ' Fields samples the same window.' : ''}`}</Text>

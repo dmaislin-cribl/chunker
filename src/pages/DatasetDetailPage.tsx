@@ -26,7 +26,7 @@ import { partitionAdvice } from '../../shared/partitions';
 import { repartitionState } from '../lib/templates';
 import { ADDITIVE, profileFields, sampleQuery, withSummarize, type AggFn, type Aggregation, type FieldProfile } from '../../shared/schema';
 import { Metric } from '../components/common';
-import { useDatasetDelete } from '../components/DeleteDatasetModal';
+import { DatasetInUse, useDatasetDelete } from '../components/DeleteDatasetModal';
 import QueryPanel, { type QueryRange } from '../components/QueryPanel';
 import { exampleSearches } from '../../shared/examples';
 import { api } from '../lib/clients';
@@ -134,7 +134,10 @@ export default function DatasetDetailPage() {
               New run on this dataset
             </Button>
             {ds && deletable?.ok && (
-              <Button appearance="danger" variant="secondary" leadingIcon={Trash} onClick={() => del.ask(ds)}>Delete dataset</Button>
+              <Button appearance="danger" variant="secondary" leadingIcon={Trash} onClick={() => void del.ask(ds)}>Delete dataset</Button>
+            )}
+            {ds && deletable && !deletable.ok && deletable.inUse && (
+              <Button appearance="danger" variant="secondary" leadingIcon={Trash} disabled>Delete dataset</Button>
             )}
             {parts?.coarse && (
               <Button variant="primary" leadingIcon={PartitionOutlined} onClick={() => navigate('/runs/new', { state: repartitionState(id) })}>
@@ -152,6 +155,7 @@ export default function DatasetDetailPage() {
       />
       {del.modal}
       <div className="content">
+        {deletable && !deletable.ok && deletable.inUse && <div className="span-12"><DatasetInUse d={deletable} /></div>}
         <div className="span-3"><Metric help="Where the dataset lives or what it calls: Lakehouse, Cribl Lake, Amazon S3, a Generic HTTP API, Snowflake and so on. Generic HTTP API datasets also name the provider they call." label="Kind" value={ds ? kindOf(ds) : '—'} hint={ds && !ds.view ? [ds.type, ds.type === 'api_http' && ds.provider ? `provider ${ds.provider}` : ''].filter(Boolean).join(' · ') : undefined} /></div>
         <div className="span-3"><Metric help="Fields seen in the sampled events. Change the sample window or size below." label="Fields found" value={sample ? fmtNum(sample.fields.length) : '—'} hint={sample ? `In ${fmtNum(sample.events)} sampled events` : undefined} /></div>
         {ds?.view ? (

@@ -763,6 +763,11 @@ body.dark .chunk { --chunk-edge: #FFE9C7; --chunk-shadow: rgb(255 255 255 / 12%)
 .chunk-motion { animation: chunk-motion .5s ease-in-out infinite alternate; }
 .chunk-wobble { transform-origin: 50% 100%; animation: chunk-wobble 1.8s ease-in-out infinite; }
 .chunk-sweat { transform-origin: 50% 0; animation: chunk-sweat 1.8s ease-in infinite; }
+.chunk-tick { transform-box: fill-box; transform-origin: 50% 60%; animation: chunk-tick 1s steps(1) infinite; }
+.chunk-breathe { transform-origin: 50% 100%; animation: chunk-breathe 3.2s ease-in-out infinite; }
+.chunk-z { opacity: .85; animation: chunk-z 2.4s ease-out infinite; }
+.chunk .chunk-delay-2 { animation-delay: calc(var(--chunk-delay, 0s) + .9s); }
+.chunk-wait.is-soon .chunk-tick { animation: chunk-soon .5s ease-in-out infinite; }
 @keyframes chunk-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @keyframes chunk-wave { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-22deg); } }
 @keyframes chunk-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
@@ -772,12 +777,17 @@ body.dark .chunk { --chunk-edge: #FFE9C7; --chunk-shadow: rgb(255 255 255 / 12%)
 @keyframes chunk-snack { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-3px) rotate(-4deg); } }
 @keyframes chunk-motion { from { opacity: .25; } to { opacity: 1; } }
 @keyframes chunk-wobble { 0%, 100% { transform: rotate(0deg); } 20% { transform: rotate(-3deg); } 40% { transform: rotate(3deg); } 60% { transform: rotate(-2deg); } 80% { transform: rotate(0deg); } }
+@keyframes chunk-tick { 0% { transform: rotate(0deg); } 50% { transform: rotate(-3deg); } }
+@keyframes chunk-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.03, .96); } }
+@keyframes chunk-z { 0% { opacity: 0; transform: translate(0, 6px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -10px); } }
+@keyframes chunk-soon { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 @keyframes chunk-sweat { 0% { transform: translateY(-4px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(14px); opacity: 0; } }
 .chunk.is-still *, .chunk.is-still { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .chunk, .chunk * { animation: none !important; } }
 .chunk-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: token('spacing.md'); padding-block: token('spacing.xl'); }
 .chunk-empty-desc { margin: 0; max-inline-size: 52ch; }
 .chunk-empty-actions { justify-content: center; }
+.tabular { font-variant-numeric: tabular-nums; }
 .chunk-inline { display: inline-flex; align-items: center; gap: token('spacing.xs'); }
 .chunk-heading { display: flex; align-items: center; gap: token('spacing.md'); }
 .chunk-heading h1 { margin: 0; }

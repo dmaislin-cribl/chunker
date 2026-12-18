@@ -1,12 +1,13 @@
 // Chunk, the app's mascot (1.3.71): a rounded block of data with a bite out of its corner. Four poses,
 // one per chunk state: hello (waiting / welcome), done, running (munching a data chunk) and failed.
+// 1.3.80 adds wait (a stopwatch counting down the pause before the next chunk) and sleep (paused).
 // Transparent background. The outline and the shadow follow the theme (App.css .chunk-*: a dark outline
 // on light pages, a light one on dark pages) and each pose has a small loop animation that stops with
 // prefers-reduced-motion or `still`. Usable inside another SVG (`asGroup`) or on its own.
 import { Text } from '@capra/core';
 import { useId, type CSSProperties, type ReactNode } from 'react';
 
-export type ChunkPose = 'hello' | 'done' | 'running' | 'failed';
+export type ChunkPose = 'hello' | 'done' | 'running' | 'failed' | 'wait' | 'sleep';
 
 interface Props {
   pose: ChunkPose;
@@ -21,6 +22,8 @@ interface Props {
   className?: string;
   /** Starts the loop later, so several Chunks side by side don't move in step. */
   delay?: number;
+  /** wait pose (1.3.80): the stopwatch's digits, e.g. "0:07". */
+  clock?: string;
 }
 
 const VB = { x: -130, y: -110, w: 260, h: 230 };
@@ -59,8 +62,49 @@ function Body({ grad }: { grad: string }) {
 
 const INK = '#2B1A0E'; // face details sit on the orange body, so they stay dark in both themes
 
-function Pose({ pose, grad }: { pose: ChunkPose; grad: string }) {
+function Pose({ pose, grad, clock }: { pose: ChunkPose; grad: string; clock?: string }) {
   switch (pose) {
+    case 'wait':
+      // 1.3.80: holding a digital stopwatch that counts down the pause before the next chunk.
+      return (
+        <>
+          <Arm d="M -66 10 Q -88 30 -70 52" hand={[-68, 54]} />
+          <Body grad={grad} />
+          <ellipse cx={-24} cy={-26} rx={14} ry={16} fill="#fff" stroke={INK} strokeWidth={4} />
+          <ellipse cx={24} cy={-26} rx={14} ry={16} fill="#fff" stroke={INK} strokeWidth={4} />
+          <circle cx={-17} cy={-22} r={7} fill={INK} /><circle cx={31} cy={-22} r={7} fill={INK} />
+          <ellipse cx={0} cy={14} rx={8} ry={9} fill="#7A1F1F" stroke={INK} strokeWidth={4} />
+          <g className="chunk-tick">
+            <rect x={72} y={-26} width={14} height={12} rx={3} fill="#9AA4B2" stroke={INK} strokeWidth={4} />
+            <rect x={98} y={-16} width={10} height={9} rx={2} fill="#9AA4B2" stroke={INK} strokeWidth={3.5} transform="rotate(40 103 -12)" />
+            <circle cx={79} cy={22} r={36} fill="#E8ECF2" stroke={INK} strokeWidth={5} />
+            <rect x={53} y={8} width={52} height={28} rx={6} fill="#1E2A3A" stroke={INK} strokeWidth={3} />
+            <text x={79} y={30} textAnchor="middle" fontSize={20} fontWeight={700} fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#5CF2A6">{clock ?? '0:10'}</text>
+          </g>
+          <Arm d="M 66 26 Q 56 50 56 44" hand={[50, 46]} />
+        </>
+      );
+    case 'sleep':
+      // 1.3.80: asleep while the run is paused, until Resume.
+      return (
+        <>
+          <g className="chunk-breathe">
+            <Arm d="M -66 14 Q -84 40 -62 58" hand={[-58, 60]} />
+            <Arm d="M 66 14 Q 84 40 62 58" hand={[58, 60]} />
+            <Body grad={grad} />
+            <path d="M -36 -24 Q -24 -14 -12 -24" fill="none" stroke={INK} strokeWidth={5} strokeLinecap="round" />
+            <path d="M 12 -24 Q 24 -14 36 -24" fill="none" stroke={INK} strokeWidth={5} strokeLinecap="round" />
+            <ellipse cx={0} cy={14} rx={7} ry={5} fill="#7A1F1F" stroke={INK} strokeWidth={3.5} />
+            <path d="M -60 -66 L -14 -108 L 10 -70 Z" fill="#4C6FFF" className="chunk-edge" strokeWidth={4.5} strokeLinejoin="round" />
+            <circle cx={-14} cy={-108} r={8} fill="#FFFFFF" className="chunk-edge" strokeWidth={3.5} />
+          </g>
+          <g fill="none" stroke="#4C9BFF" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round">
+            <path className="chunk-z" d="M 70 -60 h 16 l -16 16 h 16" />
+            <path className="chunk-z chunk-delay" d="M 94 -86 h 12 l -12 12 h 12" />
+            <path className="chunk-z chunk-delay-2" d="M 112 -106 h 9 l -9 9 h 9" />
+          </g>
+        </>
+      );
     case 'hello':
       return (
         <g className="chunk-bob">
@@ -140,9 +184,11 @@ export const CHUNK_POSE_LABEL: Record<ChunkPose, string> = {
   done: 'Chunk, done: arms up',
   running: 'Chunk, running: munching a chunk of data',
   failed: 'Chunk, failed: a sheepish look',
+  wait: 'Chunk, holding a stopwatch: the next chunk starts soon',
+  sleep: 'Chunk, asleep: the run is paused until you resume it',
 };
 
-export default function ChunkMascot({ pose, size = 64, still, label, asGroup, className, delay }: Props) {
+export default function ChunkMascot({ pose, size = 64, still, label, asGroup, className, delay, clock }: Props) {
   const id = useId().replace(/:/g, '');
   const grad = `chunk-body-${id}`;
   const h = (size * VB.h) / VB.w;
@@ -163,7 +209,7 @@ export default function ChunkMascot({ pose, size = 64, still, label, asGroup, cl
       <g className={cls} transform={`translate(${asGroup.x} ${asGroup.y}) scale(${k}) translate(${-VB.x} ${-VB.y})`} style={style} {...a11y}>
         {label && <title>{label}</title>}
         {defs}
-        <Pose pose={pose} grad={grad} />
+        <Pose pose={pose} grad={grad} clock={clock} />
       </g>
     );
   }
@@ -171,7 +217,7 @@ export default function ChunkMascot({ pose, size = 64, still, label, asGroup, cl
     <svg className={cls} width={size} height={h} viewBox={`${VB.x} ${VB.y} ${VB.w} ${VB.h}`} style={style} {...a11y}>
       {label && <title>{label}</title>}
       {defs}
-      <Pose pose={pose} grad={grad} />
+      <Pose pose={pose} grad={grad} clock={clock} />
     </svg>
   );
 }

@@ -1,4 +1,5 @@
 // Stopping a run: the user's Stop command, and a run whose search was canceled outside the app.
+import { resumable } from '../resume.js';
 import type { Run } from '../types.js';
 import { rememberCancel } from './chunks.js';
 import { type EngineDeps, isChunkTerminal, log } from './core.js';
@@ -14,7 +15,17 @@ export async function stopRun(run: Run, deps: EngineDeps, now: number, message: 
     else if (!(await deps.api.cancelJob(id))) rememberCancel(run, id, now);
   };
   for (const c of run.chunks) {
-    if (c.jobId && (c.status === 'running' || c.status === 'launching')) await cancel(c.jobId);
+    if (c.status === 'running' || c.status === 'launching') {
+      if (c.jobId) await cancel(c.jobId);
+      // 1.3.80: cut off part-way. A tagged export keeps the attempt's tag, as a failure does, so Retry
+      // counts what it wrote and writes only the rest; other deliveries ask before running it again.
+      c.stoppedMidway = now;
+      if (resumable(run.config) && c.cacheTag) {
+        c.skipTags = [...new Set([...(c.skipTags ?? []), c.cacheTag])];
+        c.keptTags = [...new Set([...(c.keptTags ?? []), c.cacheTag])];
+        delete c.cacheTag;
+      }
+    }
     if (!isChunkTerminal(c)) {
       c.status = 'canceled';
       c.completedAt = now;

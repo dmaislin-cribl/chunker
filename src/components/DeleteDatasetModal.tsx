@@ -1,7 +1,9 @@
-import { Alert, Button, Modal, Text, TextField, Toast } from '@capra/core';
+import { Alert, Button, IconButton, Link, Modal, Text, TextField, Toast, Tooltip } from '@capra/core';
+import { CopyOutlined } from '@capra/icons';
+import { writeClipboard } from '../lib/clipboard';
 import { useCallback, useEffect, useState } from 'react';
 import type { SearchDataset } from '../../shared/api';
-import { deletability, type Deletability } from '../../shared/datasets';
+import { deletability, WRITING_STATUSES, type Deletability } from '../../shared/datasets';
 import { api, store } from '../lib/clients';
 import { useAppState } from '../lib/hooks';
 
@@ -12,7 +14,7 @@ import { useAppState } from '../lib/hooks';
 export function useDatasetDelete(onDeleted: (id: string) => void) {
   const { settings } = useAppState();
   const [lakeIds, setLakeIds] = useState<Set<string>>();
-  const [inUse, setInUse] = useState<Map<string, string>>(new Map());
+  const [inUse, setInUse] = useState<Map<string, { runId: string; name: string }>>(new Map());
   const [target, setTarget] = useState<{ ds: SearchDataset; d: Extract<Deletability, { ok: true }> }>();
 
   const reload = useCallback(async () => {
@@ -21,22 +23,32 @@ export function useDatasetDelete(onDeleted: (id: string) => void) {
       store.summaries().catch(() => []),
     ]);
     setLakeIds(lake);
-    const m = new Map<string, string>();
-    // Running runs write to their dataset; a Lake run waiting to send still reads its cache.
-    for (const r of runs) if (r.datasetId && (r.status === 'running' || r.status === 'waiting_to_send')) m.set(r.datasetId, r.name);
+    const m = new Map<string, { runId: string; name: string }>();
+    // 1.3.80: a run that is going (paused ones resume) writes to every dataset it sends to; a Lake run
+    // waiting to send still reads its cache. Summaries saved before 1.3.80 have only datasetId.
+    for (const r of runs) {
+      if (!WRITING_STATUSES.has(r.status)) continue;
+      for (const id of r.writesTo ?? (r.datasetId ? [r.datasetId] : [])) if (!m.has(id)) m.set(id, { runId: r.id, name: r.name });
+    }
     setInUse(m);
+    return m;
   }, [settings.lakeId]);
 
   useEffect(() => {
     void reload();
+    // A run can start sending to the dataset while the page is open.
+    const t = window.setInterval(() => void reload(), 30_000);
+    return () => window.clearInterval(t);
   }, [reload]);
 
   const check = (ds: SearchDataset) => deletability(ds, { lakeDatasetIds: lakeIds, inUseBy: inUse.get(ds.id) });
 
-  const ask = (ds: SearchDataset) => {
-    const d = check(ds);
+  const ask = async (ds: SearchDataset) => {
+    // Checked again now: a run may have started sending to it since the page loaded.
+    const fresh = await reload();
+    const d = deletability(ds, { lakeDatasetIds: lakeIds, inUseBy: fresh.get(ds.id) });
     if (d.ok) setTarget({ ds, d });
-    else Toast.info(d.reason);
+    else Toast.warning(d.reason);
   };
 
   const modal = target ? (
@@ -100,8 +112,16 @@ function DeleteDatasetModal({ ds, what, lakeId, onClose, onDelete }: { ds: Searc
             {'Cribl Search\'s own Datasets page never deletes Lake datasets (it labels them "system"), because they belong to Cribl Lake. This deletes it in Cribl Lake, which also removes it from Search. Cribl refuses if a Stream destination still writes to it, and says which.'}
           </Text>
         )}
+        <div className="row-tight">
+          <Text variant="body-md-semibold">{`Type ${ds.id} or DELETE to confirm`}</Text>
+          {/* 1.3.80: copy the name, then paste it below (the same button as the run approval's). */}
+          <Tooltip title="Copy the dataset name">
+            <IconButton icon={CopyOutlined} aria-label="Copy the dataset name" size="sm" variant="tertiary"
+              onClick={() => void writeClipboard(ds.id).then(() => Toast.success('Dataset name copied. Paste it below to confirm.'), (e) => Toast.error(`Could not copy: ${e instanceof Error ? e.message : String(e)}`))} />
+          </Tooltip>
+        </div>
         <TextField
-          label={`Type ${ds.id} or DELETE to confirm`}
+          label="Dataset name or DELETE"
           value={typed}
           onChange={setTyped}
           autoFocus
@@ -112,5 +132,16 @@ function DeleteDatasetModal({ ds, what, lakeId, onClose, onDelete }: { ds: Searc
         {error && <Alert appearance="danger" title="Could not delete the dataset">{error}</Alert>}
       </div>
     </Modal>
+  );
+}
+
+/** 1.3.80: the notice on a dataset a running run is sending to; Delete waits until the run is stopped. */
+export function DatasetInUse({ d }: { d?: Deletability }) {
+  if (!d || d.ok || !d.inUse) return null;
+  return (
+    <Alert appearance="warning" title="This dataset is in use">
+      {`Run "${d.inUse.name}" is sending to it right now, so it can't be deleted. Stop the run (or let it finish) and Delete dataset comes back.`}
+      {d.inUse.runId && <> <Link href={`/runs/${d.inUse.runId}`}>Open the run</Link></>}
+    </Alert>
   );
 }

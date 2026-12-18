@@ -5,7 +5,8 @@ import type { LakeDataset, LakehouseEngine, SearchDataset } from '../../../share
 import LakehouseTarget, { NEW_ENGINE } from '../LakehouseTarget';
 import { CUSTOM_URL_GROUP } from '../../../shared/query';
 import { BATCH_MAX_CHUNKS, BATCH_MAX_EVENTS, DEST_KIND_LABEL, MAX_DESTINATIONS } from '../../../shared/deliver';
-import { CACHE_DATASET_PREFIX, type CacheDestKind, type CacheDestination, type ExportCreate, type LakeSearchVersion } from '../../../shared/types';
+import { type CacheDestKind, type CacheDestination, type ExportCreate, type LakeSearchVersion } from '../../../shared/types';
+import { listedDataset } from '../../../shared/ids';
 import { LakeVersionField } from './parts';
 import LakeLayoutFields from './LakeLayoutFields';
 import StreamTargetPanel, { DEFAULT_ROUTING, loadedRouting } from './StreamTargetPanel';
@@ -75,7 +76,7 @@ export function newDestination(kind: CacheDestKind, taken: CacheDestination[], l
 export default function DestinationsPanel({ value, onChange, groupItems, runId, lakeId, lakeDatasets, searchDatasets, datasetsError, engines, enginesError, onReloadLakehouse, sizing, showErr }: Props) {
   const set = (i: number, d: CacheDestination) => onChange(value.map((x, j) => (j === i ? d : x)));
   const [engineFilter, setEngineFilter] = useState<Record<string, string>>({});
-  const lakeItems = (lakeDatasets ?? []).filter((d) => !d.id.startsWith(CACHE_DATASET_PREFIX)).map((d) => ({ id: d.id, label: d.id }));
+  const lakeItems = (lakeDatasets ?? []).filter((d) => listedDataset(d.id)).map((d) => ({ id: d.id, label: d.id }));
 
   return (
     <div className="stack-md">

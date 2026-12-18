@@ -4,7 +4,7 @@
 import type { RunConfig } from './types.js';
 
 /** The pause after each chunk when a run waits for each but sets none. */
-export const DEFAULT_EXPORT_PAUSE_SECONDS = 60;
+export const DEFAULT_EXPORT_PAUSE_SECONDS = 10; // 60 until 1.3.80
 
 /** Whether the run starts each chunk only after the last one finished. */
 export function waitsForEach(config: Pick<RunConfig, 'waitForEach' | 'delivery'>): boolean {

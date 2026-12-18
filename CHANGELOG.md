@@ -3,6 +3,32 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.80
+
+- **Test query reads 20 events by default and shows 5.** **Events to read** starts at 20 (10 to 10,000; it was 1,000),
+  and the first 5 events show, with **Show all** for the rest.
+- **Search the destination.** A search job that exported to a Lake or Lakehouse dataset has **Search the destination
+  (dataset)** in the job viewer, beside **Search these results**. It opens the search box with `dataset="…"` and runs
+  it over the job's time range, so it finds what the job wrote.
+- **Export pacing pauses 10 seconds after each chunk by default** (it was 60). If you saved Settings before, the number
+  saved there still applies: change it in **Settings > Export pacing**.
+- **Pause picks up exactly where it stopped, and shows it.** Pause lets running searches finish, so Resume always starts the
+  next waiting chunk. The Paused notice names that chunk and the finished chunks it keeps, Activity logs where Resume picked
+  up, and Validation's coverage check says the run was paused and resumed with nothing searched twice or skipped. Chunk falls
+  asleep in the notice, the status line and the chunk's Status cell (**Paused here**) until you resume.
+- **Stop, then Retry, no longer duplicates without asking.** A tagged export that Stop cut off part-way picks up exactly on
+  Retry (it counts what the stopped search wrote and writes only the rest), like a failure does. For Direct to Stream,
+  untagged exports and Stream Replay, Retry asks whether to run the stopped chunks again from the start (may deliver some
+  events twice) or leave them stopped and re-run them from Validation later. Billy's `retry_run` takes `skipStopped`.
+- **Chunk's stopwatch.** While a run that waits for each chunk is in its pause, the next chunk's Status cell shows Chunk holding
+  a stopwatch counting down to its start (**Starts in 0:07**), also beside the status line and on the folded chunk table.
+- **A dataset a run is sending to can't be deleted.** The Datasets list marks it **In use**, its page says **This dataset is in
+  use** with a link to the run, and Delete dataset stays off until the run is stopped or finishes. Every dataset a run writes
+  to counts (export, Lake cache, each destination), and paused runs too.
+- **Copy button on Delete dataset.** It copies the dataset name so you can paste it into the confirm box.
+- **Dataset lists leave out `cribl_internal_logs` and `cribl_lookups`.**
+- **Welcome: Show at startup.** After **Don't show again**, the same spot at the top of Welcome shows **Show at startup**.
+
 ## 1.3.79
 
 - **Export to a Lake dataset works with a name that starts with a digit.** A dataset such as `1218A_2026121810` made

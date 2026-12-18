@@ -1,20 +1,22 @@
 // The window Test query (and the Fields sample of a built query) runs over: the run's own time range
 // by default (picked in step 1, the same range step 2 shows), its first chunk, or a recent span.
-// Since 1.3.61, Cribl datasets test over all time by default: `| limit 1000`, no sort, so Cribl stops
-// at the first 1,000 events and nobody has to guess a range that holds data.
+// Since 1.3.61, Cribl datasets test over all time by default: `| limit N` (Events to read, 20 by default since 1.3.80), no sort, so Cribl stops
+// at the first N events and nobody has to guess a range that holds data.
 // Pure, so New run and the tests share it.
 
 export type TestOver = 'all' | 'range' | 'first' | '15m' | '1h' | '24h' | '7d';
 
-/** Events a test reads by default (1.3.76: New run's Events to read changes it). */
-export const ALL_TIME_LIMIT = 1000;
+/** Events a test reads by default (1.3.76: New run's Events to read changes it; 1,000 until 1.3.80). */
+export const ALL_TIME_LIMIT = 20;
+/** The fewest Events to read takes (New run's field). */
+export const TEST_MIN_EVENTS = 10;
 /** The most events a test reads. */
 export const TEST_MAX_EVENTS = 10_000;
 
 /** Events to read, kept between 1 and TEST_MAX_EVENTS (the default when not a number). */
 export const testEventsOf = (n: number | undefined): number => (n === undefined || !Number.isFinite(n) ? ALL_TIME_LIMIT : Math.min(TEST_MAX_EVENTS, Math.max(1, Math.floor(n))));
-/** Events shown at first; the rest behind Show all. */
-export const TEST_SHOWN = 50;
+/** Events shown at first; the rest behind Show all (50 until 1.3.80). */
+export const TEST_SHOWN = 5;
 
 export const TEST_OVER_ITEMS: Array<{ id: TestOver; label: string }> = [
   { id: 'all', label: 'All time (the first events found)' },
@@ -60,7 +62,7 @@ export const effectiveTestOver = (over: TestOver, allowed: boolean): TestOver =>
 /** The Test over choices where All time isn't allowed leave it out. */
 export const testOverItems = (allowed: boolean) => (allowed ? TEST_OVER_ITEMS : TEST_OVER_ITEMS.filter((i) => i.id !== 'all'));
 
-/** The all-time test query: the first `n` events Cribl finds (1,000 by default), unsorted so it stops early. */
+/** The all-time test query: the first `n` events Cribl finds (20 by default), unsorted so it stops early. */
 export const allTimeQuery = (query: string, trim: (q: string) => string, n = ALL_TIME_LIMIT) => `${trim(query)} | limit ${testEventsOf(n)}`;
 
 /** The oldest and newest _time (epoch seconds) among sample events, when they have one. */

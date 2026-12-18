@@ -1,6 +1,7 @@
 // Run reconciliation: does the set of completed chunks cover exactly the requested range, and did
 // anything get truncated or dropped on the way out?
 
+import { pausesNote } from './pickUp.js';
 import { chunkTags } from './resume.js';
 import { ARRIVAL_SETTLE_MS, LAKE_ARRIVAL_MIN_SECONDS, arrivalApplies, arrivalState, arrivalWaitSeconds, describeArrival, stagedLakeOutputs, waitText } from './arrival.js';
 import { describeCheck, describeLate } from './countCheck.js';
@@ -56,7 +57,7 @@ export function validateRun(run: Run): Check[] {
     detail:
       gaps.length || overlaps.length
         ? `${gaps.length} ${gaps.length === 1 ? 'gap' : 'gaps'} and ${overlaps.length} ${overlaps.length === 1 ? 'overlap' : 'overlaps'} found.`
-        : `${n(leaves.length)} back-to-back windows, no gaps or overlaps.`,
+        : `${n(leaves.length)} back-to-back windows, no gaps or overlaps.${pausesNote(run) ? ` ${pausesNote(run)}` : ''}`,
   });
 
   const notDone = leaves.filter((c) => c.status !== 'completed');

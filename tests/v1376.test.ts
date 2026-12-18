@@ -8,14 +8,14 @@ import { ALL_TIME_LIMIT, TEST_MAX_EVENTS, allTimeQuery, testEventsOf } from '../
 import type { StreamSetup } from '../shared/types.ts';
 
 describe('Test query: events to read', () => {
-  it('defaults to 1,000 and stays between 1 and 10,000', () => {
+  it('defaults to 20 (1.3.80) and stays between 1 and 10,000', () => {
     expect(testEventsOf(undefined)).toBe(ALL_TIME_LIMIT);
     expect(testEventsOf(Number.NaN)).toBe(ALL_TIME_LIMIT);
     expect(testEventsOf(250.7)).toBe(250);
     expect(testEventsOf(0)).toBe(1);
     expect(testEventsOf(1e9)).toBe(TEST_MAX_EVENTS);
     expect(allTimeQuery('dataset="a" |', (q) => q.replace(/\s*\|\s*$/, ''), 5000)).toBe('dataset="a" | limit 5000');
-    expect(allTimeQuery('dataset="a"', (q) => q)).toBe('dataset="a" | limit 1000');
+    expect(allTimeQuery('dataset="a"', (q) => q)).toBe('dataset="a" | limit 20');
   });
 });
 
@@ -115,5 +115,15 @@ describe('1.3.79: export dataset names', () => {
     expect(exportClause({ kind: 'lake', datasetId: 'fw-replay', tee: true } as never)).toBe('export to lake "fw-replay" tee=true');
     expect(exportClause({ kind: 'search', datasetId: 'palo_alto' } as never)).toBe('export to search palo_alto');
     expect(datasetName('_x1')).toBe('_x1');
+  });
+});
+
+describe('1.3.80: the dataset an export job wrote to', () => {
+  it('reads the export target, quoted or bare, and builds a search of it', async () => {
+    const { exportedDataset, destinationQuery } = await import('../shared/jobs');
+    expect(exportedDataset('dataset="aws" | project _time | export to lake "1218_A_2026121811"')).toEqual({ kind: 'lake', dataset: '1218_A_2026121811' });
+    expect(exportedDataset('dataset="aws" | export to search palo_alto tee=true')).toEqual({ kind: 'search', dataset: 'palo_alto' });
+    expect(exportedDataset('dataset="aws" | send group="default"')).toBeUndefined();
+    expect(destinationQuery('1218_A')).toBe('dataset="1218_A" | limit 1000');
   });
 });

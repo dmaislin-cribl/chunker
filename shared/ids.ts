@@ -18,6 +18,10 @@ export const ALERTS_DATASET = `${APP_PREFIX}alerts`;
 export const ALERT_SEARCH_PREFIX = `${APP_PREFIX}alert_`;
 /** Temporary Lake cache datasets (the name predates the app's rename; kept so old caches are found). */
 export const CACHE_DATASET_PREFIX = 'SearchChunker2_Cache_';
+/** Cribl's own datasets that dataset lists leave out (1.3.80). The app still searches cribl_internal_logs itself. */
+export const UNLISTED_DATASETS: ReadonlySet<string> = new Set(['cribl_internal_logs', 'cribl_lookups']);
+/** Whether a dataset belongs in a list the user picks from: not a temporary cache and not one of Cribl's own. */
+export const listedDataset = (id: string): boolean => !id.startsWith(CACHE_DATASET_PREFIX) && !UNLISTED_DATASETS.has(id);
 /** The only Source the app may change (turn on), and only when asked. */
 export const CRIBL_HTTP_ID = 'in_cribl_http';
 

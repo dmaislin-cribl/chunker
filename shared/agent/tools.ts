@@ -23,6 +23,8 @@ import { describeDestination, runDestinations } from '../deliver.js';
 import { alertEvents, alertLimit, alertLimitText, NOTIFY_TYPES, pickableTargets } from '../notify.js';
 import { describeTargetForm, TARGET_TYPE_INFO, targetBody, validateTargetForm, type TargetForm } from '../notifyTargets.js';
 import type { CriblApi } from '../api.js';
+import { stopPickUp, stoppedChunks } from '../pickUp.js';
+import { UNLISTED_DATASETS } from '../ids.js';
 import { countChunks, isUnstarted, leafChunks, chunkLabel } from '../chunking.js';
 import { issueCommand, saveNewPartRuns, saveNewRun } from '../commands.js';
 import { approvalReasons, costPreview, fmtHours, fmtTB, streamCopies } from '../cost.js';
@@ -269,7 +271,7 @@ const SPEC_SCHEMA: Json = {
     streamPressure: { type: 'boolean', description: 'Runs that send to Stream: read the Worker Group\'s metrics every 2 minutes and run one fewer search at a time while a Destination it sends to, or the Cribl HTTP Source, backs up; add one back after 6 minutes clear. Default true. Check room first with stream_capacity.' },
     launchGapSeconds: { type: 'number', description: 'Start chunks at least this many seconds apart. Default 10.' },
     waitForEach: { type: 'boolean', description: 'One chunk at a time. Default on for exports.' },
-    pauseSeconds: { type: 'number', description: 'Seconds between chunks. Default 60.' },
+    pauseSeconds: { type: 'number', description: 'Seconds between chunks. Default 10.' },
     keyField: { type: 'string', description: 'Exports: unique event field (eventID), to resume failed chunks.' },
     extraFields: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, value: { type: 'string' } } } },
     tags: { type: 'array', items: { type: 'string' }, description: 'Tags written to ss_tags; tokens {YYmmddHH} {YYYYmmdd} {run}.' },
@@ -825,20 +827,31 @@ const COMMAND_TOOLS: CommandToolDef[] = [
   },
 ];
 
+/** retry_run (1.3.80): what happens to the chunks Stop cut off part-way. */
+function stoppedLine(run: Run, skip: boolean): string[] {
+  const n = stoppedChunks(run).length;
+  if (!n) return [];
+  const how = stopPickUp(run);
+  if (how === 'exact') return [`${n} chunks Stop cut off pick up exactly: only their missing events are written.`];
+  if (how === 'clean') return [];
+  return [skip ? `${n} chunks Stop cut off stay stopped, so nothing arrives twice.` : `${n} chunks Stop cut off run again from the start and may deliver some events twice.`];
+}
+
 function commandTool(d: CommandToolDef): AgentTool {
   return {
     name: d.name,
     title: d.title,
     description: d.description,
     readOnly: false,
-    inputSchema: { type: 'object', required: ['runId'], properties: { runId: { type: 'string' } } },
+    inputSchema: { type: 'object', required: ['runId'], properties: { runId: { type: 'string' }, ...(d.type === 'retry' ? { skipStopped: { type: 'boolean', description: 'Leave chunks Stop cut off part-way stopped (they could deliver twice). Ask the user.' } } : {}) } },
     async run(ctx, args, { confirm }) {
       const run = await loadRun(ctx, args);
       if (isOutcome(run)) return run;
       const why = d.allowed(run);
       if (why) return fail(why);
-      if (!confirm) return confirmFirst([d.line(run)], { runId: run.id });
-      const next = await issueCommand(deps(ctx), run, d.type);
+      const skipStopped = d.type === 'retry' && args.skipStopped === true;
+      if (!confirm) return confirmFirst([d.line(run), ...(d.type === 'retry' ? stoppedLine(run, skipStopped) : [])], { runId: run.id, ...(skipStopped ? { skipStopped } : {}) });
+      const next = await issueCommand(deps(ctx), run, d.type, skipStopped ? { skipStopped } : {});
       return ok({ runId: run.id, applied: next ? 'now' : 'queued', status: next?.status }, next ? `Done. "${run.config.name}" is now ${next.status}.` : `Sent to the engine; it applies on its next pass (within a minute).`);
     },
   };
@@ -1057,7 +1070,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     readOnly: true,
     inputSchema: { type: 'object', properties: {} },
     async run(ctx) {
-      const ds = await ctx.api.searchDatasets();
+      const ds = (await ctx.api.searchDatasets()).filter((d) => !UNLISTED_DATASETS.has(d.id));
       return ok(ds.map((d) => { const p = partitionAdvice(d); return { id: d.id, kind: datasetKind(d), type: d.type, provider: d.provider, ...(d.type === HTTP_DATASET_TYPE ? { http: 'Generic HTTP API: call check_http_dataset with the query before answering or planning (its provider may take no time range, so every chunk would return the same events). Pass the time range as arguments ({{earliest}}/{{latest}} or earliestTime()), and set spec.sourceLimit if the API caps events per call.' } : {}), ...(d.view ? { view: 'Dataset view: a saved query over other datasets. Search it as dataset="<id>" like any dataset (a run on it runs the view\'s query per chunk). Read only: never an export target, and not deletable here.', ...(d.query ? { viewQuery: d.query } : {}) } : {}), lakehouse: d.lakehouse, migratable: d.migratable, description: d.description, partitions: p.summary, ...(p.coarse ? { repartition: `Coarser than an hour: suggest the Re-partition by hour goal (Export to Lake with eventTime ${p.eventTime ? `${p.eventTime.field}/${p.eventTime.unit}` : '<event time field>'}, Parquet) and 1-day chunks.` } : {}) }; }));
     },
   },

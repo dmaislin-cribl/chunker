@@ -20,7 +20,7 @@ import { aggregated } from '../lib/events';
 import { ArrowLeft, Copy, Download, Play, Reload, Search, Trash } from '@capra/icons';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isTerminalJobStatus, type SearchJobInfo } from '../../shared/api';
-import { readOnlyQuery, vtResultsQuery, writesData } from '../../shared/jobs';
+import { destinationQuery, exportedDataset, readOnlyQuery, vtResultsQuery, writesData } from '../../shared/jobs';
 import { profileFields } from '../../shared/schema';
 import { api, store } from '../lib/clients';
 import { removeJob, stopJob } from '../lib/jobControl';
@@ -120,6 +120,8 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
   const running = info ? !isTerminalJobStatus(info.status) : false;
   const completed = info?.status === 'completed';
   const writes = info ? writesData(info.query) : false;
+  // 1.3.80: the dataset an export job wrote to, searched over the job's own time range.
+  const target = info ? exportedDataset(info.query) : undefined;
 
   const loadInfo = useCallback(async () => {
     try {
@@ -310,6 +312,12 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
                   onClick={() => setEditor(vtResultsQuery(jobId, 'limit 1000'))}>
                   Search these results
                 </Button>
+                {target && (
+                  <Button size="sm" variant="secondary" leadingIcon={Search} disabled={!completed}
+                    onClick={() => setEditor(destinationQuery(target.dataset))}>
+                    {`Search the destination (${target.dataset})`}
+                  </Button>
+                )}
                 {running && <Button size="sm" variant="secondary" appearance="danger" onClick={cancel}>Cancel job</Button>}
                 <Button size="sm" variant="tertiary" appearance="danger" leadingIcon={Trash} onClick={remove}>Delete job</Button>
               </div>
@@ -366,7 +374,9 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
                       runEditor();
                     }
                   }}
-                  helperText={'$vt_results reads this job\'s stored results without rerunning it. Add stages after the pipe, for example | summarize count() by host. Ctrl+Enter runs it.'}
+                  helperText={editor.includes('$vt_results')
+                    ? '$vt_results reads this job\'s stored results without rerunning it. Add stages after the pipe, for example | summarize count() by host. Ctrl+Enter runs it.'
+                    : `Searches the dataset over this job's time range, so it finds what this job wrote (and anything else in that range). Ctrl+Enter runs it.`}
                 />
                 <div className="row-end">
                   <Button size="sm" variant="tertiary" onClick={() => setEditor(undefined)}>Cancel</Button>

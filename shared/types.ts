@@ -156,6 +156,9 @@ export interface Chunk {
   partOf?: string;
   /** Resume: counting what the earlier attempts wrote before the next attempt starts. */
   resume?: ResumeState;
+  /** 1.3.80: Stop canceled this chunk's search part-way (epoch ms). Retry asks whether to run it again
+   * when that could deliver events twice (shared/pickUp.ts stopPickUp). */
+  stoppedMidway?: number;
   /** History runs (RunConfig.source): the Search history job whose stored results this chunk delivers. */
   sourceJobId?: string;
   error?: string;
@@ -781,6 +784,9 @@ export interface Run {
   status: RunStatus;
   /** When the run was paused (status 'paused'). */
   pausedAt?: number;
+  /** Pause and Resume (1.3.80, shared/pickUp.ts): each pause, the chunk it picks up at and the
+   * finished chunks before it, so the run page and Validation show it carried on where it stopped. */
+  pauses?: PauseMark[];
   chunks: Chunk[];
   cache?: CacheState;
   createdAt: number;
@@ -881,6 +887,8 @@ export interface RunSummary {
   createdAt: number;
   updatedAt: number;
   datasetId?: string;
+  /** 1.3.80: every Lake or Lakehouse dataset the run writes to (shared/datasets.ts datasetsWrittenBy). */
+  writesTo?: string[];
   /** shared/store.ts deliveryTarget. */
   target?: string;
   /** The query, first 2,000 characters (duplicate checks). */
@@ -908,6 +916,16 @@ export interface RunSummary {
 /** `retryFailed` only resets chunks that already failed, so it is safe while a run is going. */
 export type CommandType = 'stop' | 'retry' | 'retryFailed' | 'rerunChunks' | 'send' | 'deleteCache' | 'pause' | 'resume' | 'resize' | 'cleanupStream' | 'checkCleanup' | 'refreshCounts' | 'restoreReady' | 'restoreFailed' | 'clearRestore' | 'resendAlert' | 'alertLimit';
 
+export interface PauseMark {
+  at: number;
+  resumedAt?: number;
+  /** The first chunk that was waiting when the pause took effect (its id and window start). */
+  nextChunk?: string;
+  nextEarliest?: number;
+  /** Chunks finished when the run resumed. */
+  doneBefore?: number;
+}
+
 export interface Command {
   id: string;
   runId: string;
@@ -927,6 +945,8 @@ export interface Command {
   cleanupMode?: 'remove' | 'disable';
   /** rerunChunks: the chunks to run again (finished or failed leaf chunks). */
   chunkIds?: string[];
+  /** retry (1.3.80): leave the chunks Stop cut off mid-search canceled, so nothing they sent arrives twice. */
+  skipStopped?: boolean;
   /** resendAlert: send to these targets (and keep them as the run's targets). Missing = the run's own. */
   notify?: NotifyTarget[];
   /** alertLimit: the run's new alert limit (RunAlert.limit); null = back to the default. */
@@ -993,7 +1013,7 @@ export const DEFAULT_SETTINGS: Settings = {
   approvalBytes: 1e12,
   approvalSearchHours: 24,
   exportWaitForEach: true,
-  exportPauseSeconds: 60,
+  exportPauseSeconds: 10, // 60 until 1.3.80
   exportMaxEvents: 500_000,
 };
 

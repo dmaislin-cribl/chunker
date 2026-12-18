@@ -1,13 +1,22 @@
 // Which datasets the app lets the user delete, and how. Pure, so the rules are tested.
 
 import type { LakeDataset, SearchDataset } from './api.js';
-import { CACHE_DATASET_PREFIX } from './types.js';
+import { CACHE_DATASET_PREFIX, type RunConfig, type RunStatus } from './types.js';
+
+/** Every Lake or Lakehouse dataset a run writes to (1.3.80): its export, its Lake cache and each destination's. */
+export function datasetsWrittenBy(config: Pick<RunConfig, 'lake' | 'export'>): string[] {
+  const ids = [config.export?.datasetId, config.lake?.datasetId, ...(config.lake?.destinations ?? []).map((d) => d.export?.datasetId)];
+  return [...new Set(ids.filter((x): x is string => !!x))];
+}
+
+/** Run states in which a run may still write to (or read its cache from) its datasets: paused ones resume. */
+export const WRITING_STATUSES: ReadonlySet<RunStatus> = new Set(['running', 'paused', 'waiting_to_send']);
 
 export type DeleteVia = 'search' | 'lake';
 
 export type Deletability =
   | { ok: true; via: DeleteVia; what: string }
-  | { ok: false; reason: string };
+  | { ok: false; reason: string; inUse?: { runId?: string; name: string } };
 
 /** Built-in Lake datasets (default_logs, cribl_metrics, …) that Cribl manages. */
 const BUILT_IN_LAKE = /^(default_|cribl_)/i;
@@ -19,9 +28,12 @@ const BUILT_IN_LAKE = /^(default_|cribl_)/i;
  */
 export function deletability(
   ds: SearchDataset,
-  ctx: { lakeDatasetIds?: ReadonlySet<string>; inUseBy?: string },
+  ctx: { lakeDatasetIds?: ReadonlySet<string>; inUseBy?: string | { runId?: string; name: string } },
 ): Deletability {
-  if (ctx.inUseBy) return { ok: false, reason: `Run "${ctx.inUseBy}" is still writing to it. Stop the run first.` };
+  if (ctx.inUseBy) {
+    const by = typeof ctx.inUseBy === 'string' ? { name: ctx.inUseBy } : ctx.inUseBy;
+    return { ok: false, inUse: by, reason: `This dataset is in use: run "${by.name}" is sending to it. Stop the run (or let it finish) before deleting the dataset.` };
+  }
   if (ds.view) return { ok: false, reason: 'A Dataset view. Change or delete it in Cribl Search, under Data › Dataset Views.' };
   if (ds.id.startsWith(CACHE_DATASET_PREFIX)) return { ok: false, reason: 'A cache dataset. Delete it from Cache datasets.' };
   if (ds.lakehouse) {

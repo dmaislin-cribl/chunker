@@ -3,7 +3,8 @@
 import { Alert, Button, Radio, RadioGroup, SelectField, Text, TextField, type Key } from '@capra/core';
 import { Reload } from '@capra/icons';
 import { useEffect, useState } from 'react';
-import { CACHE_DATASET_PREFIX } from '../../../shared/ids';
+
+import { listedDataset } from '../../../shared/ids';
 import { collectorId } from '../../../shared/collect';
 import { rulesetNote, s3SourceFrom, type SearchS3Source } from '../../../shared/collectSetup';
 import { PASSTHRU, pickableOutputs } from '../../../shared/streamRouting';
@@ -120,7 +121,7 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
   };
   useEffect(() => {
     if (s.kind !== 'lake' || lake) return;
-    api.listDatasets(lakeId).then((ds) => setLake(ds.filter((d) => !d.id.startsWith(CACHE_DATASET_PREFIX) && !d.deletionStartedAt))).catch((e: unknown) => setLakeError(e instanceof Error ? e.message : String(e)));
+    api.listDatasets(lakeId).then((ds) => setLake(ds.filter((d) => listedDataset(d.id) && !d.deletionStartedAt))).catch((e: unknown) => setLakeError(e instanceof Error ? e.message : String(e)));
   }, [s.kind, lake, lakeId]);
   const pick = (kind: SourceChoice) => {
     if (kind === choice) return;

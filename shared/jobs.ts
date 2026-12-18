@@ -21,6 +21,18 @@ export function readOnlyQuery(query: string): { query: string; removed: string[]
   return { query: kept.join(' | '), removed };
 }
 
+/** The dataset a job's `| export to lake|search <name>` wrote to (the name bare or quoted), if it has one (1.3.80). */
+export function exportedDataset(query: string): { kind: 'lake' | 'search'; dataset: string } | undefined {
+  for (const s of splitStages(query).slice(1)) {
+    const m = s.trim().match(/^export\s+to\s+(lake|search)\s+(?:"((?:[^"\\]|\\.)*)"|([A-Za-z0-9_-]+))/i);
+    if (m) return { kind: m[1].toLowerCase() as 'lake' | 'search', dataset: m[2] !== undefined ? m[2].replace(/\\(.)/g, '$1') : m[3] };
+  }
+  return undefined;
+}
+
+/** Searches the dataset an export job wrote to (1.3.80). */
+export const destinationQuery = (dataset: string, rest = 'limit 1000'): string => `dataset=${JSON.stringify(dataset)}${rest ? ` | ${rest}` : ''}`;
+
 /** Reads a finished job's stored results without rerunning it. */
 export function vtResultsQuery(jobId: string, rest = 'limit 1000'): string {
   return `dataset="$vt_results" jobId="${jobId.replace(/"/g, '')}"${rest ? ` | ${rest}` : ''}`;

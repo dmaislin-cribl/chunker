@@ -8,7 +8,8 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { SearchDataset } from '../../shared/api';
 import { kqlString } from '../../shared/query';
-import { CACHE_DATASET_PREFIX } from '../../shared/types';
+
+import { listedDataset } from '../../shared/ids';
 import { api } from '../lib/clients';
 import { usePolled } from '../lib/hooks';
 import type { NewRunState } from './NewRunPage';
@@ -57,7 +58,7 @@ export default function ExplorePage() {
   const rows: Row[] = useMemo(
     () =>
       (data ?? [])
-        .filter((d) => !d.id.startsWith(CACHE_DATASET_PREFIX) && shownInPreview(d.id))
+        .filter((d) => listedDataset(d.id) && shownInPreview(d.id))
         .map((d) => ({
           id: d.id,
           kind: kindOf(d),
@@ -133,7 +134,10 @@ export default function ExplorePage() {
                         </span>
                         <span className="table-actions-icon">
                           {ds && can?.ok && (
-                            <IconButton icon={Trash} size="sm" variant="tertiary" aria-label={`Delete dataset ${r.id}`} onClick={() => del.ask(ds)} />
+                            <IconButton icon={Trash} size="sm" variant="tertiary" aria-label={`Delete dataset ${r.id}`} onClick={() => void del.ask(ds)} />
+                          )}
+                          {can && !can.ok && can.inUse && (
+                            <span title={can.reason}><Pill variant="muted" appearance="warning" inline>In use</Pill></span>
                           )}
                         </span>
                       </div>

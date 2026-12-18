@@ -101,11 +101,24 @@ export default function WelcomePage({ onAsk }: { onAsk: () => void }) {
     navigate('/runs/new');
   };
 
+  /** Show at startup (1.3.80): the same spot as Don't show again, once that was chosen. */
+  const show = async () => {
+    setAtStart(true);
+    if (!(await save(true))) {
+      setAtStart(false);
+      Toast.error('Could not save that choice. Try again in a moment.');
+      return;
+    }
+    Toast.success('Chunker now opens on Welcome when it starts.');
+  };
+
   return (
     <>
       <PageHeader
         breadcrumbs={<Breadcrumbs><Breadcrumb>Welcome</Breadcrumb></Breadcrumbs>}
-        actions={atStart ? <Button variant="secondary" onClick={() => void hide()}>Don&apos;t show again</Button> : undefined}
+        actions={atStart === undefined ? undefined : atStart
+          ? <Button variant="secondary" onClick={() => void hide()}>Don&apos;t show again</Button>
+          : <Button variant="secondary" onClick={() => void show()}>Show at startup</Button>}
       />
       <div className="content">
         <section className="span-12 welcome-hero" aria-labelledby="welcome-title">

@@ -76,7 +76,7 @@ export function resetChunk(c: Chunk): void {
   c.attempts = 0;
   for (const k of [
     'notBefore', 'jobId', 'jobStatus', 'cacheTag', 'eventCount', 'sentCount', 'droppedCount',
-    'maybeTruncated', 'sourceCapped', 'splunk', 'countIsMinimum', 'error', 'startedAt', 'completedAt', 'launchedAt', 'pollErrors', 'throttles', 'check', 'writtenCount', 'progress', 'bytesRead', 'eventsScanned', 'provisioning', 'provisionedMs', 'provisionCheckedAt',
+    'maybeTruncated', 'sourceCapped', 'splunk', 'countIsMinimum', 'error', 'startedAt', 'completedAt', 'launchedAt', 'pollErrors', 'throttles', 'check', 'writtenCount', 'progress', 'bytesRead', 'eventsScanned', 'provisioning', 'provisionedMs', 'provisionCheckedAt', 'stoppedMidway',
   ] as const) {
     delete (c as PollErrors)[k];
   }

@@ -55,8 +55,8 @@ describe('All time Test query (1.3.61)', () => {
     expect(testOverItems(false).some((i) => i.id === 'all')).toBe(false);
     expect(testOverItems(true)[0].id).toBe('all');
   });
-  it('limits to 1,000 without sorting', () => {
-    expect(allTimeQuery('dataset="x" | ', (q) => q.replace(/\s*\|\s*$/, ''))).toBe('dataset="x" | limit 1000');
+  it('limits to the default 20 without sorting (1.3.80)', () => {
+    expect(allTimeQuery('dataset="x" | ', (q) => q.replace(/\s*\|\s*$/, ''))).toBe('dataset="x" | limit 20');
   });
   it('finds the span of the events and a whole-hour range around it', () => {
     const span = eventSpan([{ _time: 7300 }, { _time: '3700' }, { _time: 'x' }, {}]);

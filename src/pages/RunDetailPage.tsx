@@ -28,6 +28,9 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { inTableOrder, leafChunks } from '../../shared/chunking';
 import { partLabel } from '../../shared/resume';
 import ChunkMascot, { poseOf } from '../components/ChunkMascot';
+import { ChunkAsleep, ChunkStopwatch } from '../components/ChunkCountdown';
+import RetryStoppedModal from '../components/RetryStoppedModal';
+import { nextStartAt, pickUpPoint, stopPickUp, stoppedChunks, waitingChunks } from '../../shared/pickUp';
 import { deliveryProgress, describeDestination, destinationCleanQuery, runDestinations } from '../../shared/deliver';
 import { needsEngine } from '../../shared/store';
 import type { Chunk, ChunkStatus, CommandType, Run } from '../../shared/types';
@@ -93,6 +96,10 @@ type ChunkRow = {
   /** Verify counts: the source count, and whether it matches what was delivered. */
   source: string;
   sourceMismatch: boolean;
+  /** 1.3.80: the next chunk to start, while its pause runs (Chunk's stopwatch) or the run is paused (asleep). */
+  nextAt?: number;
+  pausedHere?: boolean;
+  finishing?: number;
 };
 
 type DestRow = {
@@ -139,7 +146,7 @@ function destRows(run: Run): DestRow[] {
 const chunkColumns = defineColumns<ChunkRow>([
   { id: 'id', label: 'Chunk', allowsHiding: false },
   { id: 'window', label: 'Window' },
-  { id: 'status', label: 'Status', render: (v, r) => <span className="chunk-inline"><ChunkMascot pose={poseOf(String(v))} size={22} still={v !== 'running' && v !== 'launching'} /><ChunkStatusPill status={v as ChunkStatus} throttled={r.throttled} provisioning={r.provisioning} /></span> },
+  { id: 'status', label: 'Status', render: (v, r) => r.pausedHere ? <ChunkAsleep finishing={r.finishing} /> : r.nextAt ? <StatusClock at={r.nextAt} status={v as ChunkStatus} /> : <span className="chunk-inline"><ChunkMascot pose={poseOf(String(v))} size={22} still={v !== 'running' && v !== 'launching'} /><ChunkStatusPill status={v as ChunkStatus} throttled={r.throttled} provisioning={r.provisioning} /></span> },
   { id: 'attempts', label: 'Attempts' },
   { id: 'events', label: 'Events', render: (v, r) => (r.truncated ? <span className="warning-text">{String(v)} (limit)</span> : r.minimum ? `≥ ${String(v)}` : String(v)) },
   { id: 'sent', label: 'Sent / dropped' },
@@ -163,6 +170,7 @@ export default function RunDetailPage() {
   const [stopAskedAt, setStopAskedAt] = useState<number>();
   const [segment, setSegment] = useState<Segment>();
   const [resizeOpen, setResizeOpen] = useState(false);
+  const [retryStoppedOpen, setRetryStoppedOpen] = useState(false);
   const [suggestPacing, setSuggestPacing] = useState(false);
   /** The engine couldn't save this run (shared/driver.ts saveOrHalt). */
   const [saveErr, setSaveErr] = useState<SaveError>();
@@ -303,6 +311,8 @@ export default function RunDetailPage() {
   const paused = run.status === 'paused';
   const brokenRoute = run.streamSetup?.find((x) => x.broken)?.broken;
   const inFlight = run.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length;
+  const pickUp = pickUpPoint(run);
+  const stopped = stoppedChunks(run);
   const canRetry = !active && !paused && (unfinished > 0 || run.cache?.verify === 'failed');
   // 1.3.73: chunks whose last attempt failed and that are waiting to retry (or resuming an export).
   const retrying = leafChunks(run.chunks).filter((c) => c.status === 'pending' && (c.resume || /^Attempt \d+ failed/.test(c.error ?? ''))).length;
@@ -344,13 +354,14 @@ export default function RunDetailPage() {
       onConfirm: () => command('pause', 'Pause', 'Pausing: no new chunks will start.'),
     });
 
-  const confirmRetry = () =>
+  const confirmRetry = () => (stopped.length && stopPickUp(run) === 'duplicates' ? setRetryStoppedOpen(true) : confirmRetryAll());
+  const confirmRetryAll = () =>
     Modal.confirm({
       title: `Retry ${unfinished || ''} unfinished ${unfinished === 1 ? 'chunk' : 'chunks'}?`.replace('  ', ' '),
       content:
-        run.config.delivery === 'direct'
+        `${stopped.length && stopPickUp(run) === 'exact' ? `${stopped.length === 1 ? `${stopped[0].id}, which Stop cut off part-way, picks` : `The ${stopped.length} chunks Stop cut off part-way pick`} up exactly: Chunker counts what ${stopped.length === 1 ? 'it' : 'they'} wrote and writes only the rest. ` : ''}${run.config.delivery === 'direct'
           ? 'Chunks that failed part-way may have sent some events already, so retrying can deliver those events twice.'
-          : 'Completed chunks are kept. In Lake mode only the newest attempt of each chunk is counted and sent.',
+          : 'Completed chunks are kept. In Lake mode only the newest attempt of each chunk is counted and sent.'}`,
       confirmButtonText: 'Retry',
       onConfirm: () => command('retry', 'Retry', 'Retrying unfinished chunks.'),
     });
@@ -510,6 +521,10 @@ export default function RunDetailPage() {
         }
         navigation={<TabNav aria-label="Run sections" activeKey={tab} items={tabs} />}
       />
+      {retryStoppedOpen && (
+        <RetryStoppedModal run={run} unfinished={unfinished} onClose={() => setRetryStoppedOpen(false)}
+          onRetry={(skip) => { setRetryStoppedOpen(false); void act('Retry', () => sendCommand(run, 'retry', { skipStopped: skip }), skip ? 'Retrying the other unfinished chunks; the stopped ones stay stopped.' : 'Retrying unfinished chunks.'); }} />
+      )}
       {resendOpen && <ResendAlertModal run={run} onClose={() => setResendOpen(false)} onSent={() => void refresh()} />}
       {limitOpen && <AlertLimitModal run={run} onClose={() => setLimitOpen(false)} onSaved={() => void refresh()} />}
       <SaveTemplateModal isOpen={templateOpen} config={run.config} onClose={() => setTemplateOpen(false)} />
@@ -589,11 +604,16 @@ export default function RunDetailPage() {
         )}
         {paused && (
           <div className="span-12">
-            <Alert appearance="warning" title="Paused" action={{ label: 'Resume', onClick: () => command('resume', 'Resume', 'Resuming. The next chunks start within a minute.') }}>
+            <Alert appearance="warning" title={inFlight ? 'Pausing' : 'Paused'} action={{ label: 'Resume', onClick: () => command('resume', 'Resume', 'Resuming. The next chunks start within a minute.') }}>
+              <div className="chunk-alert-row">
+              <ChunkMascot pose={inFlight ? 'hello' : 'sleep'} size={56} still={!!inFlight} label={inFlight ? 'Chunk is getting ready to sleep' : 'Chunk is asleep until you resume the run'} />
+              <div>
               {inFlight
                 ? `No new chunks start. ${inFlight} running ${inFlight === 1 ? 'chunk is' : 'chunks are'} finishing.`
-                : `Paused${run.pausedAt ? ` since ${fmtStamp(run.pausedAt)}` : ''}. ${unfinished} ${unfinished === 1 ? 'chunk is' : 'chunks are'} waiting. Resume carries on where it stopped.`}
+                : `Paused${run.pausedAt ? ` since ${fmtStamp(run.pausedAt)}` : ''}. ${unfinished} ${unfinished === 1 ? 'chunk is' : 'chunks are'} waiting. ${pickUp.next ? `Resume picks up at ${pickUp.next.id} (${fmtTime(pickUp.next.earliest, run.config.timeZone)} → ${fmtTime(pickUp.next.latest, run.config.timeZone)}). The ${fmtNum(pickUp.done)} finished ${pickUp.done === 1 ? 'chunk' : 'chunks'}${pickUp.events ? ` (${fmtNum(pickUp.events)} events)` : ''} ${pickUp.done === 1 ? 'is' : 'are'} kept and nothing runs twice: Pause let every running search finish, so no chunk was cut off.` : 'Resume carries on where it stopped.'}`}
               {brokenRoute && ` Paused because ${brokenRoute}. Resume checks Stream and sets the Route up again, then waits for you to commit and deploy.`}
+              </div>
+              </div>
             </Alert>
           </div>
         )}
@@ -751,8 +771,23 @@ export default function RunDetailPage() {
   );
 }
 
+/** The stopwatch while the pause runs, then the plain Waiting cell (the engine starts it next). */
+function StatusClock({ at, status }: { at: number; status: ChunkStatus }) {
+  const [, setDone] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setDone(true), Math.max(0, at - Date.now()) + 50);
+    return () => window.clearTimeout(t);
+  }, [at]);
+  if (at <= Date.now()) return <span className="chunk-inline"><ChunkMascot pose={poseOf(status)} size={22} still /><ChunkStatusPill status={status} /></span>;
+  return <ChunkStopwatch at={at} />;
+}
+
 function rowsFor(run: Run): ChunkRow[] {
   const tz = run.config.timeZone;
+  const now = Date.now();
+  const next = waitingChunks(run)[0];
+  const nextAt = nextStartAt(run, now);
+  const finishing = run.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length;
   return inTableOrder(leafChunks(run.chunks), run.config.order)
     .map((c: Chunk) => ({
       id: c.id,
@@ -766,12 +801,15 @@ function rowsFor(run: Run): ChunkRow[] {
       duration: c.criblMs !== undefined && c.completedAt ? fmtDuration(c.criblMs) : c.startedAt ? fmtDuration((c.completedAt ?? Date.now()) - c.startedAt) : EMPTY_CELL_PLACEHOLDER,
       detail: c.resume
         ? `Counting what the failed attempt wrote${c.resume.count !== undefined ? ` (${fmtNum(c.resume.count)} so far, checking it has settled)` : ''}; the next attempt writes only the rest.`
-        : c.error ?? (c.part ? `Resumed from ${c.partOf ?? c.splitFrom}: writes only the events of ${partLabel(c)} that are missing` : c.splitFrom ? `Split from ${c.splitFrom}` : ''),
+        : c.stoppedMidway !== undefined && c.status === 'canceled'
+          ? `Stop cut this chunk off part-way (${fmtStamp(c.stoppedMidway)}).${c.skipTags?.length ? ' Retry counts what it wrote and writes only the rest.' : ''}`
+          : c.error ?? (c.part ? `Resumed from ${c.partOf ?? c.splitFrom}: writes only the events of ${partLabel(c)} that are missing` : c.splitFrom ? `Split from ${c.splitFrom}` : ''),
       jobId: c.jobId ?? c.lastJobId ?? '',
       truncated: !!c.maybeTruncated,
       minimum: !!c.countIsMinimum,
       source: c.check?.source !== undefined ? fmtNum(c.check.source) : c.check?.jobId ? 'Counting…' : c.check?.error ? 'Count failed' : EMPTY_CELL_PLACEHOLDER,
       sourceMismatch: !!run.countCheck?.mismatched?.includes(c.id),
+      ...(next && c.id === next.id ? { nextAt, pausedHere: run.status === 'paused', finishing } : {}),
     }));
 }
 
@@ -810,6 +848,7 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
   const [showChunks, setShowChunks] = useState(() => !(allDone || live));
   const folded = foldable && !showChunks && !segment && !text.trim() && filter === 'all';
   const openWith = (f: ChunkFilter) => { setFilter(f); setShowChunks(true); };
+  const foldNextAt = all.find((r) => r.nextAt)?.nextAt;
   const foldLine = allDone
     ? `${fmtNum(counts.done)} of ${fmtNum(all.length)} ${all.length === 1 ? 'chunk' : 'chunks'} done${counts.retried ? `, ${fmtNum(counts.retried)} retried` : ''}`
     : `${fmtNum(all.length)} ${all.length === 1 ? 'chunk' : 'chunks'}: ${[
@@ -871,7 +910,10 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
       )}
       {folded ? (
         <div className="span-12 panel row-between">
-          <Text variant="body-sm-semibold">{foldLine}</Text>
+          <span className="row-tight">
+            {foldNextAt ? <ChunkStopwatch at={foldNextAt} text="line" /> : run.status === 'paused' ? <ChunkAsleep text={false} finishing={inFlight} /> : null}
+            <Text variant="body-sm-semibold">{foldLine}</Text>
+          </span>
           <div className="row-tight">
             {!allDone && counts.active > 0 && <Button size="sm" variant="tertiary" onClick={() => openWith('active')}>{`Show running (${fmtNum(counts.active)})`}</Button>}
             {!allDone && counts.failed > 0 && <Button size="sm" variant="tertiary" onClick={() => openWith('failed')}>{`Show failed (${fmtNum(counts.failed)})`}</Button>}

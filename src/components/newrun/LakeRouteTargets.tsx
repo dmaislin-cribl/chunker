@@ -3,7 +3,8 @@ import { Plus, Trash } from '@capra/icons';
 import { useEffect, useState } from 'react';
 
 import { DATASET_ID, lakeOutputId, MAX_ROUTED_OUTPUTS } from '../../../shared/query';
-import { CACHE_DATASET_PREFIX, type LakeFormat, type LakeOutputPlan, type StreamRouting } from '../../../shared/types';
+import { type LakeFormat, type LakeOutputPlan, type StreamRouting } from '../../../shared/types';
+import { listedDataset } from '../../../shared/ids';
 import LakeLayoutFields from './LakeLayoutFields';
 import { usePendingEntry } from './pending';
 import { api } from '../../lib/clients';
@@ -14,7 +15,7 @@ let lakeList: Promise<string[] | string> | undefined;
 function loadLake(): Promise<string[] | string> {
   lakeList ??= api
     .listDatasets('default')
-    .then((ds) => ds.filter((d) => !d.deletionStartedAt && !d.id.startsWith(CACHE_DATASET_PREFIX)).map((d) => d.id).sort())
+    .then((ds) => ds.filter((d) => !d.deletionStartedAt && listedDataset(d.id)).map((d) => d.id).sort())
     .catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
   return lakeList;
 }
