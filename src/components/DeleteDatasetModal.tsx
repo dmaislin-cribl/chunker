@@ -55,6 +55,7 @@ export function useDatasetDelete(onDeleted: (id: string) => void) {
     <DeleteDatasetModal
       ds={target.ds}
       what={target.d.what}
+      definitionOnly={target.d.definitionOnly}
       lakeId={target.d.via === 'lake' ? settings.lakeId : undefined}
       onClose={() => setTarget(undefined)}
       onDelete={async () => {
@@ -68,7 +69,7 @@ export function useDatasetDelete(onDeleted: (id: string) => void) {
   return { check, ask, modal, reload };
 }
 
-function DeleteDatasetModal({ ds, what, lakeId, onClose, onDelete }: { ds: SearchDataset; what: string; lakeId?: string; onClose: () => void; onDelete: () => Promise<void> }) {
+function DeleteDatasetModal({ ds, what, lakeId, definitionOnly, onClose, onDelete }: { ds: SearchDataset; what: string; lakeId?: string; definitionOnly?: boolean; onClose: () => void; onDelete: () => Promise<void> }) {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -105,7 +106,9 @@ function DeleteDatasetModal({ ds, what, lakeId, onClose, onDelete }: { ds: Searc
     >
       <div className="stack-md">
         <Text>
-          {`${ds.id} is a ${what}${lakeId ? ` in Lake "${lakeId}"` : ''}. Deleting it removes the dataset and every event stored in it. Searches, dashboards and Stream destinations that use it will stop working. This can't be undone.`}
+          {definitionOnly
+            ? `${ds.id} is a ${what}. Deleting it removes only its definition in Cribl Search: it stores no events, and nothing in Splunk changes. Searches that name it stop working. The app uses chunker_splunk_ datasets now, so it doesn't need this one.`
+            : `${ds.id} is a ${what}${lakeId ? ` in Lake "${lakeId}"` : ''}. Deleting it removes the dataset and every event stored in it. Searches, dashboards and Stream destinations that use it will stop working. This can't be undone.`}
         </Text>
         {lakeId && (
           <Text variant="body-sm-normal" color="subtle">

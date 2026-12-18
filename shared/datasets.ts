@@ -2,6 +2,7 @@
 
 import type { LakeDataset, SearchDataset } from './api.js';
 import { CACHE_DATASET_PREFIX, type RunConfig, type RunStatus } from './types.js';
+import { LEGACY_APP_PREFIXES } from './ids.js';
 
 /** Every Lake or Lakehouse dataset a run writes to (1.3.80): its export, its Lake cache and each destination's. */
 export function datasetsWrittenBy(config: Pick<RunConfig, 'lake' | 'export'>): string[] {
@@ -15,7 +16,7 @@ export const WRITING_STATUSES: ReadonlySet<RunStatus> = new Set(['running', 'pau
 export type DeleteVia = 'search' | 'lake';
 
 export type Deletability =
-  | { ok: true; via: DeleteVia; what: string }
+  | { ok: true; via: DeleteVia; what: string; definitionOnly?: boolean }
   | { ok: false; reason: string; inUse?: { runId?: string; name: string } };
 
 /** Built-in Lake datasets (default_logs, cribl_metrics, …) that Cribl manages. */
@@ -45,6 +46,11 @@ export function deletability(
     if (BUILT_IN_LAKE.test(ds.id)) return { ok: false, reason: 'A built-in Cribl Lake dataset.' };
     if (ctx.lakeDatasetIds && !ctx.lakeDatasetIds.has(ds.id)) return { ok: false, reason: 'Not found in the Lake set in Settings.' };
     return { ok: true, via: 'lake', what: 'Cribl Lake dataset' };
+  }
+  // 1.3.81: Generic HTTP API datasets the app made under its old name (Search Splitter, Migrate from Splunk).
+  // Deleting one removes only its definition in Cribl Search; nothing in Splunk changes.
+  if (ds.type === 'api_http' && LEGACY_APP_PREFIXES.some((p) => ds.id.startsWith(p))) {
+    return { ok: true, via: 'search', what: 'Generic HTTP API dataset left by Search Splitter (the app\'s old name)', definitionOnly: true };
   }
   return { ok: false, reason: 'A federated dataset over storage the app does not manage. Remove it in Cribl Search.' };
 }

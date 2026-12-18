@@ -935,7 +935,7 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
             </div>
           )}
         />
-        <div className="table-scroll">
+        <div className="table-scroll rows-window" tabIndex={0} aria-label="Chunks, scrollable">
           <Table aria-label="Chunks" columns={run.config.delivery === 'collect' ? collectColumns : chunkColumns} items={rows} density="compact"
             visibleColumns={['id', 'window', 'status', 'attempts', 'events', 'sent', ...(run.config.verifyCounts ? ['source' as const] : []), 'duration', 'jobId', 'detail']} />
         </div>

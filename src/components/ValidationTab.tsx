@@ -227,7 +227,7 @@ export default function ValidationTab({ run }: { run: Run }) {
             {`A re-run searches the chunk's window again and ${d === 'export' ? 'writes' : 'sends'} its events again, so the destination gets the ones it already has twice. The app asks before every re-run.`}
           </Alert>
         )}
-        <div className="table-scroll">
+        <div className="table-scroll rows-window" tabIndex={0} aria-label="Chunk validation, scrollable">
           <Table
             aria-label="Chunk validation"
             columns={columns}

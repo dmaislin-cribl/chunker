@@ -326,7 +326,7 @@ export default function JobsPage() {
             {view.items.length === 0 ? (
               <EmptyState illustration="EmptyFolder" title="No jobs match" description="Change the filter or choose All." />
             ) : (
-            <div className="table-scroll">
+            <div className="table-scroll rows-window" tabIndex={0} aria-label="Search jobs, scrollable">
             <Table
               aria-label="Search jobs"
               columns={columns}

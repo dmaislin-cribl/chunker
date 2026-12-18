@@ -1203,7 +1203,7 @@ export default function DocsPage() {
           On the Datasets page you can delete Lakehouse datasets and Cribl Lake datasets you created. The app asks you to type the
           dataset name or DELETE first; the copy button beside the prompt copies the name so you can paste it. Cribl Search&apos;s own Datasets page never deletes Lake datasets (it calls them system
           datasets); the app deletes them in Cribl Lake. The dataset and all its events are removed. <code>main</code>, engine metrics datasets, built-in Lake
-          datasets, federated datasets and datasets a run is still writing to can&apos;t be deleted: a dataset a running or paused run is sending to shows <em>In use</em> in the list and <em>This dataset is in use</em> on its page, and Delete dataset stays off until the run is stopped or finishes. Dataset lists leave out Cribl&apos;s own <code>cribl_internal_logs</code> and <code>cribl_lookups</code>. On the Runs page, select runs
+          datasets, federated datasets and datasets a run is still writing to can&apos;t be deleted (the Generic HTTP API datasets left by Search Splitter, the app&apos;s old name, can: that removes only their definition, 1.3.81): a dataset a running or paused run is sending to shows <em>In use</em> in the list and <em>This dataset is in use</em> on its page, and Delete dataset stays off until the run is stopped or finishes. Dataset lists leave out Cribl&apos;s own <code>cribl_internal_logs</code> and <code>cribl_lookups</code>. On the Runs page, select runs
           and choose Delete runs. You can also delete their search jobs from Cribl Search history. Data the runs wrote is not touched.
         </p>
 
@@ -1306,6 +1306,11 @@ export default function DocsPage() {
           tags (it counts what each stopped search wrote and writes only the rest) and re-runs them cleanly for a Lake cache. For
           Direct to Stream, untagged exports and Stream Replay it asks first: run them again from the start, which may deliver
           some events twice, or leave them stopped and re-run them from Validation once you have checked the destination.
+        </p>
+        <p>
+          On the Runs page, a paused run has <em>Resume</em> and a stopped run <em>Retry</em> in its Actions, so you don&apos;t have to
+          open it (1.3.81). Chunk tables (the Chunks tab, Validation, Search jobs and Export results) scroll inside a window of about
+          20 rows with the header kept in view.
         </p>
         <p>
           A run that waits for each chunk pauses a few seconds after each one (10 by default). Meanwhile the next chunk&apos;s

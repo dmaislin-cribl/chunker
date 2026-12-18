@@ -3,6 +3,17 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.81
+
+- **Chunk tables scroll in a window of about 20 rows.** The Chunks tab, Validation's chunk table, **Jobs and logs > Search
+  jobs** and the searches list in **Export results** scroll inside a window with the header kept in view, like search
+  results, instead of making the page endlessly long.
+- **Resume and Retry on the Runs list.** A paused run has **Resume** and a stopped run **Retry** in the Actions column, so you
+  don't have to open the run. Retry asks first when chunks Stop cut off could deliver twice.
+- **Runs page: the Start goals and Migrate from another tool are on one line**, which scrolls sideways in a narrow window.
+- **Delete the old Search Splitter datasets.** The Generic HTTP API datasets the app made under its old name
+  (`search_splitter_splunk_job` and the like) have **Delete dataset**; it removes only their definition in Cribl Search.
+
 ## 1.3.80
 
 - **Test query reads 20 events by default and shows 5.** **Events to read** starts at 20 (10 to 10,000; it was 1,000),

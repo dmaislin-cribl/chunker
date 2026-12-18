@@ -249,7 +249,7 @@ export default function ExportResultsModal({ title, fileBase, candidates, timeZo
         {!history && !historyError ? (
           <Spinner title="Looking up the searches in Search history" />
         ) : (
-          <div className="table-scroll">
+          <div className="table-scroll rows-window" tabIndex={0} aria-label="Searches to export, scrollable">
             <Table
               aria-label="Searches to export"
               columns={columns}

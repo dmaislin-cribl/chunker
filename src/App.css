@@ -18,6 +18,10 @@ body { background: token('color.background.application'); }
 /* min-width 0: a wide child (a table) scrolls inside its column instead of widening it under the next one. */
 .span-3, .span-4, .span-6, .span-8, .span-9, .span-12 { min-width: 0; }
 .table-scroll { overflow-x: auto; max-inline-size: 100%; }
+/* 1.3.81: chunk and job tables scroll inside a window about 20 rows tall, like search results (.ev-scroll),
+   with the header row kept in view. */
+.rows-window { max-block-size: 46rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-color: token('color.border.neutral.strong') token('color.background.neutral.subtle'); }
+.rows-window thead th, .rows-window thead [role=columnheader] { position: sticky; inset-block-start: 0; z-index: 1; background: token('color.background.panel.solid'); }
 .span-3 { grid-column: span 3; }
 .span-4 { grid-column: span 4; }
 .span-6 { grid-column: span 6; }
@@ -788,6 +792,9 @@ body.dark .chunk { --chunk-edge: #FFE9C7; --chunk-shadow: rgb(255 255 255 / 12%)
 .chunk-empty-desc { margin: 0; max-inline-size: 52ch; }
 .chunk-empty-actions { justify-content: center; }
 .tabular { font-variant-numeric: tabular-nums; }
+/* 1.3.81: the Runs page's Start goals on one line; a narrow window scrolls it sideways instead of wrapping. */
+.goal-strip { display: flex; flex-wrap: nowrap; align-items: center; gap: token('spacing.sm'); overflow-x: auto; padding-block-end: token('spacing.xs'); }
+.goal-strip > * { flex: none; }
 .chunk-inline { display: inline-flex; align-items: center; gap: token('spacing.xs'); }
 .chunk-heading { display: flex; align-items: center; gap: token('spacing.md'); }
 .chunk-heading h1 { margin: 0; }

@@ -22,12 +22,15 @@ import {
   Spinner,
   IconButton,
 } from '@capra/core';
-import { BellOutlined, Copy, Database, Lakehouse, PartitionOutlined, Plus, Search, Stream, Trash, Upload } from '@capra/icons';
+import { BellOutlined, Copy, Database, Lakehouse, PartitionOutlined, Play, Plus, Search, Stream, Trash, Upload } from '@capra/icons';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Selection } from 'react-aria-components';
 import { useNavigate } from 'react-router-dom';
 import type { Run, RunStatus, RunSummary } from '../../shared/types';
 import ResendAlertModal from '../components/ResendAlertModal';
+import RetryStoppedModal from '../components/RetryStoppedModal';
+import { stopPickUp, stoppedChunks } from '../../shared/pickUp';
+import { leafChunks } from '../../shared/chunking';
 import { EnginePill, Metric, RunProgress, RunStatusPill } from '../components/common';
 import EngineBanner from '../components/EngineBanner';
 import RunTotals from '../components/RunTotals';
@@ -132,6 +135,7 @@ export default function RunsPage() {
   const [selected, setSelected] = useState<Selection>(new Set());
   const [tableRef, tableWidth] = useWidth<HTMLDivElement>();
   const [deleting, setDeleting] = useState<RunSummary[]>();
+  const [retrying, setRetrying] = useState<Run>();
   const [resending, setResending] = useState<Run>();
   const [dismissed, setDismissed] = useState<string[]>();
   useEffect(() => {
@@ -184,6 +188,31 @@ export default function RunsPage() {
     if (run) navigate('/runs/new', { state: runAgainState(run) });
   }
 
+  /** 1.3.81: Resume a paused run from the list. Pause let its searches finish, so it carries on at the next chunk. */
+  async function resume(id: string, name: string) {
+    const run = await store.getRun(id);
+    if (!run) return;
+    await sendCommand(run, 'resume').then(() => Toast.success(`Resuming "${name}". The next chunks start within a minute.`), (e) => Toast.error(`Could not resume: ${e instanceof Error ? e.message : String(e)}`));
+    await refresh();
+  }
+
+  /** 1.3.81: Retry a stopped run from the list, asking first when chunks Stop cut off could deliver twice. */
+  async function retry(id: string, name: string) {
+    const run = await store.getRun(id);
+    if (!run) return;
+    if (stoppedChunks(run).length && stopPickUp(run) === 'duplicates') return setRetrying(run);
+    const left = leafChunks(run.chunks).filter((c) => c.status !== 'completed').length;
+    confirmWarning({
+      title: `Retry "${name}"?`,
+      content: `${left} unfinished ${left === 1 ? 'chunk runs' : 'chunks run'} again; completed chunks are kept.${stoppedChunks(run).length && stopPickUp(run) === 'exact' ? ' Chunks Stop cut off part-way pick up exactly: only their missing events are written.' : ''}`,
+      confirmButtonText: 'Retry',
+      onConfirm: async () => {
+        await sendCommand(run, 'retry').then(() => Toast.success('Retrying unfinished chunks.'), (e) => Toast.error(`Could not retry: ${e instanceof Error ? e.message : String(e)}`));
+        await refresh();
+      },
+    });
+  }
+
   async function stop(id: string, name: string) {
     confirmWarning({
       title: `Stop "${name}"?`,
@@ -221,6 +250,10 @@ export default function RunsPage() {
         breadcrumbs={<Breadcrumbs><Breadcrumb>Runs</Breadcrumb></Breadcrumbs>}
         actions={<div className="row-tight"><HelpTip placement="bottom" label="Runs" text="Every run the app has started. A run splits one query over a long time range into chunks and runs them on Cribl. Open one to follow it, or start a new one." /><ButtonLink href="/runs/new" variant="primary" leadingIcon={Plus}>New run</ButtonLink></div>}
       />
+      {retrying && (
+        <RetryStoppedModal run={retrying} unfinished={leafChunks(retrying.chunks).filter((c) => c.status !== 'completed').length} onClose={() => setRetrying(undefined)}
+          onRetry={(skip) => { const r = retrying; setRetrying(undefined); void sendCommand(r, 'retry', { skipStopped: skip }).then(() => Toast.success(skip ? 'Retrying the other unfinished chunks; the stopped ones stay stopped.' : 'Retrying unfinished chunks.'), (e) => Toast.error(`Could not retry: ${e instanceof Error ? e.message : String(e)}`)).then(() => refresh()); }} />
+      )}
       {resending && <ResendAlertModal key={resending.id} run={resending} onClose={() => setResending(undefined)} onSent={() => void refresh()} />}
       {deleting && (
         <DeleteRunsModal
@@ -303,13 +336,12 @@ export default function RunsPage() {
           </div>
         ) : (
           <>
-            <div className="span-12 row">
+            <div className="span-12 goal-strip">
               <WithHelp label="Start from a goal" help="Each goal opens New run with the delivery already chosen. You still pick the query and time range."><Text variant="body-sm-semibold" color="subtle">Start</Text></WithHelp>
               {TEMPLATES.filter((t) => !t.migrate).map((t) => (
                 <Button key={t.id} size="sm" variant="secondary" onClick={() => start(t.id)}>{t.title}</Button>
               ))}
-            </div>
-            <div className="span-12 row">
+              {/* 1.3.81: on the same row as the goals. */}
               <WithHelp label="Migrate from another tool" help="Copy data out of Splunk, Exabeam, Grafana, Elastic, Datadog, Databricks, Cortex XSIAM or any API. New run asks which tool next; the app sets up the Cribl connection for it, and you confirm first."><Button size="sm" variant="secondary" leadingIcon={Upload} onClick={migrate}>Migrate from another tool</Button></WithHelp>
             </div>
             <div className="span-12 stack-sm">
@@ -353,6 +385,8 @@ export default function RunsPage() {
                     density="compact"
                     renderActionColumn={(r) => (
                       <div className="row-tight">
+                        {r.status === 'paused' && <Button size="sm" variant="tertiary" leadingIcon={Play} aria-label={`Resume ${r.name}`} onClick={() => void resume(r.id, r.name)}>Resume</Button>}
+                        {r.status === 'canceled' && <Button size="sm" variant="tertiary" leadingIcon={Play} aria-label={`Retry the unfinished chunks of ${r.name}`} onClick={() => void retry(r.id, r.name)}>Retry</Button>}
                         <Button size="sm" variant="tertiary" leadingIcon={Copy} onClick={() => void runAgain(r.id)}>Run again</Button>
                         {r.status === 'running' && <Button size="sm" variant="tertiary" onClick={() => void stop(r.id, r.name)}>Stop</Button>}
                         {canResend(r.id) && <Button size="sm" variant="tertiary" leadingIcon={BellOutlined} aria-label={`Send the alert for ${r.name}`} onClick={() => void resend(r.id, r.name)}>Send alert</Button>}

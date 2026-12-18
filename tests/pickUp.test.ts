@@ -125,3 +125,12 @@ describe('a dataset a run is sending to can\'t be deleted (1.3.80)', () => {
     expect(d).toMatchObject({ ok: false, inUse: { runId: 'r9', name: 'Nightly' }, reason: expect.stringMatching(/in use: run "Nightly" is sending to it/) });
   });
 });
+
+describe('old Search Splitter datasets (1.3.81)', () => {
+  it('a search_splitter_ Generic HTTP API dataset can be deleted (definition only); other HTTP datasets still can\'t', async () => {
+    const { deletability } = await import('../shared/datasets.ts');
+    expect(deletability({ id: 'search_splitter_splunk_job', type: 'api_http', provider: 'search_splitter_splunk' } as never, {})).toMatchObject({ ok: true, via: 'search', definitionOnly: true });
+    expect(deletability({ id: 'my_api', type: 'api_http' } as never, {}).ok).toBe(false);
+    expect(deletability({ id: 'search_splitter_x', type: 's3' } as never, {}).ok).toBe(false);
+  });
+});
