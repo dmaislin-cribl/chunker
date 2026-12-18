@@ -120,7 +120,7 @@ export default function WelcomePage({ onAsk }: { onAsk: () => void }) {
               {!previewOn() && <Button variant="tertiary" leadingIcon={EyeOutlined} onClick={askStartPreview}>Try it in preview mode</Button>}
             </div>
           </div>
-          <button type="button" className="welcome-chunk-button welcome-chunk" aria-label="Chunk waves hello. Click to play Baby Ruth Toss" title="Psst… click me" onClick={() => setGame(true)}>
+          <button type="button" className="welcome-chunk-button welcome-chunk" aria-label="Chunk waves hello. Click to play Chunkalicious" title="Psst… click me" onClick={() => setGame(true)}>
             <ChunkMascot pose="hello" size={150} label="Chunk waves hello" />
           </button>
           {game && <Suspense fallback={null}><ChunkGameModal onClose={() => setGame(false)} /></Suspense>}

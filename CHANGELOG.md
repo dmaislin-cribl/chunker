@@ -3,6 +3,14 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.77
+
+- **The Welcome page's Easter egg is now Chunkalicious.** Click the big Chunk to play. The Cribl Goat tosses Cribl Search
+  datasets (Lake, Lakehouse, S3 bucket, Azure Blob, Generic HTTP API, cribl_metrics and dataset views) up to Chunk, who
+  catches them with an open mouth, chews, and makes a face when a toss bonks off. Three in a row brings golden datasets
+  worth 150 points, and every 2,000 points Chunk does a happy dance for a 200-point bonus. The Goat and the dataset
+  icons come from the app's design system; the game no longer refers to any film or candy brand.
+
 ## 1.3.76
 
 - **Cleanup comes first for Stream Replay and Send to Stream.** Every commit and deploy covers only the app's own files.

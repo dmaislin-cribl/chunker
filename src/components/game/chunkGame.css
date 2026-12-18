@@ -1,5 +1,5 @@
-/* Baby Ruth Toss (1.3.76), the Welcome page's Easter egg: click the big Chunk. Every rule is scoped to
-   .cg-root so nothing leaks into the app. Ported from the standalone chunker.html. */
+/* Chunkalicious (1.3.77), the Welcome page's Easter egg: click the big Chunk. Every rule is scoped to
+   .cg-root so nothing leaks into the app. */
 .cg-root, .cg-root * {
   box-sizing: border-box;
   user-select: none;
@@ -39,7 +39,7 @@
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
 }
 .cg-root .header-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.cg-root .tag-1985 {
+.cg-root .tag-level {
   padding: 4px 8px; border-radius: 6px; background: rgba(245, 158, 11, 0.18);
   border: 1px solid rgba(251, 191, 36, 0.5); color: #fcd34d; font-size: 11px; white-space: nowrap;
 }
@@ -65,11 +65,11 @@
 }
 .cg-root .wind-box { border-color: rgba(56, 189, 248, 0.4); }
 .cg-root .wind-label { font-size: 9px; color: #7dd3fc; margin-bottom: 2px; }
-.cg-root .doubloon-badge {
+.cg-root .bonus-badge {
   background: #18181b; border: 1px solid #3f3f46; border-radius: 10px; padding: 6px 12px;
   display: flex; align-items: center; gap: 8px; color: #71717a; font-size: 11px; transition: all 0.3s ease;
 }
-.cg-root .doubloon-badge.unlocked {
+.cg-root .bonus-badge.unlocked {
   background: rgba(245, 158, 11, 0.2); border-color: #fbbf24; color: #fde68a; box-shadow: 0 0 14px rgba(251, 191, 36, 0.55);
 }
 .cg-root .header-right { display: flex; align-items: center; gap: 8px; }
@@ -144,7 +144,7 @@
 }
 
 .cg-root .cg-ready {
-  position: absolute; bottom: 22%; left: 50%; transform: translateX(-50%); z-index: 20; pointer-events: none;
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 20; pointer-events: none;
   background: rgba(9, 9, 11, 0.9); border: 1px solid rgba(251, 191, 36, 0.65); color: #fcd34d; padding: 8px 18px;
   border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
   transition: opacity 0.4s ease;
@@ -162,6 +162,6 @@
 .cg-root .cg-ticker { color: #34d399; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 900px) {
-  .cg-root .doubloon-badge, .cg-root .controls-hint { display: none; }
+  .cg-root .bonus-badge, .cg-root .controls-hint { display: none; }
   .cg-root .game-title { font-size: 18px; }
 }

@@ -1,14 +1,53 @@
-// @ts-nocheck -- ported as it is from the standalone chunker.html (plain browser JavaScript).
-// Baby Ruth Toss (1.3.76), the Welcome page's Easter egg: click the big Chunk. mountChunkGame builds the
-// game inside `root` (styles in chunkGame.css, all scoped to .cg-root) and returns a function that
-// stops it: the animation loop, sound, and every listener it added. Nothing is sent anywhere and
-// nothing is stored, not even the best score.
+// @ts-nocheck -- plain browser JavaScript on a canvas, kept close to its first version.
+// Chunkalicious (1.3.77), the Welcome page's Easter egg: click the big Chunk.
+// The Cribl Goat (Capra's GoatSolid icon) headbutts datasets up to Chunk, the app's mascot, who has to catch
+// them with an open mouth. The food is Capra's dataset icons (Lake, Lakehouse, Metrics for cribl_metrics,
+// ApiOutlined for Generic HTTP API, Eye for a dataset view) plus an S3 bucket and an Azure Blob drawn here.
+// ChunkGameModal reads the icons' paths from the rendered Capra components and passes them in, so they
+// follow Capra. mountChunkGame builds the game inside `root` (styles in chunkGame.css, all scoped to .cg-root)
+// and returns a function that stops it: the animation loop, sound, and every listener it added. Nothing is
+// sent anywhere and nothing is stored, not even the best score.
+
+/** An icon's outline: its SVG path and viewBox, as the Capra icon renders it. */
+export interface GameIcon {
+  d: string;
+  viewBox: string;
+  rule?: 'nonzero' | 'evenodd';
+}
+
+/** The Capra icons the game draws (ChunkGameModal renders these and reads their paths). */
+export const GAME_ICON_NAMES = ['GoatSolid', 'Lake', 'Lakehouse', 'Metrics', 'ApiOutlined', 'Eye'] as const;
+
+// The two dataset kinds Capra has no icon for, in the same 20 × 20 grid.
+const OWN_ICONS: Record<string, GameIcon> = {
+  bucket: {
+    viewBox: '0 0 20 20',
+    rule: 'evenodd',
+    d: 'M2.5 4.25A1.75 1.75 0 0 1 4.25 2.5h11.5a1.75 1.75 0 0 1 1.75 1.75v.75h-15zM3.1 6.5h13.8l-1.6 9.9A2 2 0 0 1 13.33 18H6.67a2 2 0 0 1-1.97-1.6zM4.35 10.25h11.3l-.24 1.5H4.6z',
+  },
+  blob: {
+    viewBox: '0 0 20 20',
+    rule: 'evenodd',
+    d: 'M5.75 17a4.25 4.25 0 0 1-.6-8.46 5.25 5.25 0 0 1 10.15-1.3A4.5 4.5 0 0 1 14.75 17zM6.9 12.9a1.15 1.15 0 1 0 2.3 0 1.15 1.15 0 1 0-2.3 0zM10.8 12.9a1.15 1.15 0 1 0 2.3 0 1.15 1.15 0 1 0-2.3 0z',
+  },
+};
+
+// What Chunk is fed: each Cribl Search dataset kind, with the label shown when it lands.
+const FOODS = [
+  { id: 'lake', label: 'LAKE', icon: 'Lake', color: '#2563eb' },
+  { id: 'lakehouse', label: 'LAKEHOUSE', icon: 'Lakehouse', color: '#0d9488' },
+  { id: 's3', label: 'S3 BUCKET', icon: 'bucket', color: '#ea580c' },
+  { id: 'blob', label: 'AZURE BLOB', icon: 'blob', color: '#0284c7' },
+  { id: 'http', label: 'HTTP API', icon: 'ApiOutlined', color: '#7c3aed' },
+  { id: 'metrics', label: 'CRIBL_METRICS', icon: 'Metrics', color: '#16a34a' },
+  { id: 'view', label: 'DATASET VIEW', icon: 'Eye', color: '#db2777' },
+];
 
 const MARKUP = `
   <header>
     <div class="header-left">
-      <span data-cg="levelBadge" class="tag-1985 font-mono-retro">LVL 1 &bull; NEXT: 2000</span>
-      <h1 class="game-title font-comic">BABY RUTH TOSS</h1>
+      <span data-cg="levelBadge" class="tag-level font-mono-retro">LVL 1 &bull; NEXT: 2000</span>
+      <h1 class="game-title font-comic">CHUNKALICIOUS</h1>
     </div>
     <div class="header-center">
       <div class="hud-box">
@@ -24,19 +63,19 @@ const MARKUP = `
       <div class="hud-box streak-box">
         <div class="hud-label font-mono-retro">STREAK (<span data-cg="streakLabel">0/3</span>)</div>
         <div class="streak-pips">
-          <span class="streak-pip">🍫</span><span class="streak-pip">🍫</span><span class="streak-pip">🍫</span>
+          <span class="streak-pip">◆</span><span class="streak-pip">◆</span><span class="streak-pip">◆</span>
         </div>
       </div>
       <div class="hud-box wind-box">
-        <span data-cg="windIcon" style="font-size: 16px;">💨</span>
+        <span data-cg="windIcon" class="wind-icon" aria-hidden="true">≋</span>
         <div>
-          <div class="wind-label font-mono-retro">CAVE BREEZE</div>
-          <div data-cg="windText" class="hud-value font-mono-retro" style="font-size: 13px;">0 MPH</div>
+          <div class="wind-label font-mono-retro">DRIFT</div>
+          <div data-cg="windText" class="hud-value font-mono-retro" style="font-size: 13px;">CALM</div>
         </div>
       </div>
-      <div data-cg="doubloonBadge" class="doubloon-badge font-mono-retro" title="Land 3 in a row to break Sloth's chains &amp; unlock Golden Baby Ruths!">
-        <span data-cg="doubloonEmoji" style="font-size: 15px;">🔒</span>
-        <span data-cg="doubloonTitle">DOUBLOON</span>
+      <div data-cg="bonusBadge" class="bonus-badge font-mono-retro" title="Land 3 in a row for golden datasets worth 150 points each!">
+        <span data-cg="bonusIcon" aria-hidden="true">☆</span>
+        <span data-cg="bonusTitle">BONUS</span>
       </div>
     </div>
     <div class="header-right">
@@ -45,15 +84,15 @@ const MARKUP = `
     </div>
   </header>
   <div data-cg="canvasContainer" class="cg-stage">
-    <canvas data-cg="gameCanvas" aria-label="Baby Ruth Toss game"></canvas>
+    <canvas data-cg="gameCanvas" aria-label="Chunkalicious game"></canvas>
     <div class="crt-scanlines"></div>
     <div data-cg="startScreen" class="cg-start">
       <div class="start-card">
-        <div class="start-kicker font-mono-retro">1985 ASTORIA ARCADE EASTER EGG</div>
-        <h2 class="start-logo font-comic">BABY RUTH TOSS</h2>
-        <div class="start-subtitle font-mono-retro">CHUNK &amp; SLOTH'S CAVERN CHALLENGE</div>
+        <div class="start-kicker font-mono-retro">CRIBL ARCADE EASTER EGG</div>
+        <h2 class="start-logo font-comic">CHUNKALICIOUS</h2>
+        <div class="start-subtitle font-mono-retro">THE GOAT TOSSES, CHUNK EATS THE DATASETS</div>
         <p class="start-instructions">
-          Move Mouse or <kbd>◀</kbd> <kbd>▶</kbd> to aim with the wind &bull; Click or <kbd>SPACE</kbd> when Sloth's mouth is <strong>OPEN!</strong>
+          Move the mouse or <kbd>◀</kbd> <kbd>▶</kbd> to aim with the drift &bull; Click or <kbd>SPACE</kbd> when Chunk's mouth is <strong>OPEN!</strong>
         </p>
         <button type="button" data-cg="startGameBtn" class="btn-start-game font-comic">▶ START GAME</button>
         <div class="start-press-hint font-mono-retro">OR PRESS ENTER / SPACE TO PLAY</div>
@@ -61,11 +100,11 @@ const MARKUP = `
     </div>
     <div data-cg="celebrationBanner" class="cg-banner">
       <div class="banner-card">
-        <div class="banner-headline font-comic">HEY YOU GUYS!!</div>
-        <div class="banner-sub font-mono-retro">SLOTH'S CHAINS BROKEN! GOONIE DOUBLOON AWARDED!</div>
+        <div class="banner-headline font-comic">CHUNK-TASTIC!!</div>
+        <div class="banner-sub font-mono-retro">3 IN A ROW! GOLDEN DATASETS INCOMING!</div>
       </div>
     </div>
-    <div data-cg="readyBanner" class="cg-ready">🖱️ Move mouse to aim the reticle &amp; click to toss — or ⌨️ ◀ ▶ + SPACE!</div>
+    <div data-cg="readyBanner" class="cg-ready">Move the mouse to aim the reticle &amp; click to toss, or use ◀ ▶ and SPACE</div>
   </div>
   <footer>
     <div class="controls-hint">
@@ -73,12 +112,15 @@ const MARKUP = `
       &nbsp;|&nbsp;
       <strong>KEYBOARD:</strong> <kbd>◀</kbd> <kbd>▶</kbd> or <kbd>A</kbd> <kbd>D</kbd> Aim &bull; <kbd>SPACE</kbd> / <kbd>ENTER</kbd> Throw
     </div>
-    <div data-cg="statusTicker" class="cg-ticker">Line up the yellow reticle with Sloth &amp; toss when his mouth is OPEN!</div>
+    <div data-cg="statusTicker" class="cg-ticker">Line up the yellow reticle with Chunk &amp; toss when Chunk's mouth is OPEN!</div>
   </footer>
 `;
 
+const EDGE = '#FFE9C7'; // Chunk's outline on dark pages (App.css body.dark .chunk)
+const INK = '#2B1A0E'; // face details on the orange body
+
 /** Builds the game in `root` and starts it. Returns the function that stops it and removes it. */
-export function mountChunkGame(root: HTMLElement): () => void {
+export function mountChunkGame(root: HTMLElement, capraIcons: Record<string, GameIcon> = {}): () => void {
   root.classList.add('cg-root');
   root.innerHTML = MARKUP;
   root.tabIndex = 0;
@@ -90,6 +132,19 @@ export function mountChunkGame(root: HTMLElement): () => void {
     target.addEventListener(type, fn, opts);
     cleanups.push(() => target.removeEventListener(type, fn, opts));
   };
+
+  // Icons as Path2D, scaled from their viewBox when drawn.
+  const ICONS = {};
+  for (const [name, ic] of Object.entries({ ...capraIcons, ...OWN_ICONS })) {
+    try {
+      const vb = String(ic.viewBox || '0 0 20 20').split(/[\s,]+/).map(Number);
+      ICONS[name] = { path: new Path2D(ic.d), x: vb[0] || 0, y: vb[1] || 0, w: vb[2] || 20, h: vb[3] || 20, rule: ic.rule === 'evenodd' ? 'evenodd' : 'nonzero' };
+    } catch {
+      // A path the browser can't read: that food falls back to its label.
+    }
+  }
+  // Chunk's block, with the bite out of its corner (src/components/ChunkMascot.tsx).
+  const CHUNK_BODY = new Path2D('M -62 -70 H 22 A 22 22 0 0 0 44 -48 A 20 20 0 0 0 70 -30 V 52 A 18 18 0 0 1 52 70 H -52 A 18 18 0 0 1 -70 52 V -52 A 18 18 0 0 1 -62 -70 Z');
 
   // =========================================================
   // 1. SAFE WEB AUDIO RETRO SYNTHESIZER
@@ -108,7 +163,7 @@ export function mountChunkGame(root: HTMLElement): () => void {
       }
       if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
     } catch {
-      // Ignore audio context restrictions in sandboxed environments
+      // Ignore audio context restrictions in sandboxed frames
     }
   };
 
@@ -132,67 +187,42 @@ export function mountChunkGame(root: HTMLElement): () => void {
     osc.stop(now + t0 + dur);
   };
 
-  ArcadeSynth.prototype.playThrow = function () {
+  ArcadeSynth.prototype.play = function (fn) {
     if (this.muted) return;
     try {
       this.wake();
-      if (!this.ctx) return;
-      this.tone('triangle', 190, 520, 0, 0.18, 0.16);
+      if (this.ctx) fn(this);
     } catch {}
+  };
+
+  ArcadeSynth.prototype.playThrow = function () {
+    this.play((a) => a.tone('triangle', 190, 520, 0, 0.18, 0.16));
   };
 
   ArcadeSynth.prototype.playChompAndCoin = function () {
-    if (this.muted) return;
-    try {
-      this.wake();
-      if (!this.ctx) return;
-      this.tone('square', 150, 60, 0, 0.09, 0.13);
-      this.tone('square', 195, 60, 0.1, 0.09, 0.13);
-      var now = this.ctx.currentTime;
-      var coin = this.ctx.createOscillator();
-      var cGain = this.ctx.createGain();
-      coin.type = 'square';
-      coin.frequency.setValueAtTime(987.77, now + 0.18);
-      coin.frequency.setValueAtTime(1318.51, now + 0.25);
-      cGain.gain.setValueAtTime(0.12, now + 0.18);
-      cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-      coin.connect(cGain);
-      cGain.connect(this.ctx.destination);
-      coin.start(now + 0.18);
-      coin.stop(now + 0.45);
-    } catch {}
+    this.play((a) => {
+      a.tone('square', 150, 60, 0, 0.09, 0.13);
+      a.tone('square', 195, 60, 0.1, 0.09, 0.13);
+      a.tone('square', 987.77, 0, 0.18, 0.07, 0.12);
+      a.tone('square', 1318.51, 0, 0.25, 0.2, 0.12);
+    });
   };
 
   ArcadeSynth.prototype.playBonk = function () {
-    if (this.muted) return;
-    try {
-      this.wake();
-      if (!this.ctx) return;
-      this.tone('sawtooth', 165, 48, 0, 0.25, 0.18);
-    } catch {}
+    this.play((a) => a.tone('sawtooth', 165, 48, 0, 0.25, 0.18));
   };
 
   ArcadeSynth.prototype.playFanfare = function () {
-    if (this.muted) return;
-    try {
-      this.wake();
-      if (!this.ctx) return;
-      var notes = [
-        { f: 392.0, t: 0.0, d: 0.11 },
-        { f: 523.25, t: 0.12, d: 0.11 },
-        { f: 659.25, t: 0.24, d: 0.11 },
-        { f: 783.99, t: 0.36, d: 0.22 },
-        { f: 659.25, t: 0.6, d: 0.11 },
-        { f: 783.99, t: 0.72, d: 0.4 },
-      ];
-      for (var i = 0; i < notes.length; i++) this.tone('square', notes[i].f, 0, notes[i].t, notes[i].d, 0.13);
-    } catch {}
+    this.play((a) => {
+      var notes = [[392.0, 0, 0.11], [523.25, 0.12, 0.11], [659.25, 0.24, 0.11], [783.99, 0.36, 0.22], [659.25, 0.6, 0.11], [783.99, 0.72, 0.4]];
+      for (var i = 0; i < notes.length; i++) a.tone('square', notes[i][0], 0, notes[i][1], notes[i][2], 0.13);
+    });
   };
 
   var audio = new ArcadeSynth();
 
   // =========================================================
-  // 2. DOM & ROBUST CANVAS SIZING
+  // 2. DOM & CANVAS SIZING
   // =========================================================
   var container = $('canvasContainer');
   var canvas = $('gameCanvas');
@@ -203,11 +233,10 @@ export function mountChunkGame(root: HTMLElement): () => void {
   var levelBadge = $('levelBadge');
   var streakLabel = $('streakLabel');
   var streakPips = root.querySelectorAll('.streak-pip');
-  var windIcon = $('windIcon');
   var windText = $('windText');
-  var doubloonBadge = $('doubloonBadge');
-  var doubloonEmoji = $('doubloonEmoji');
-  var doubloonTitle = $('doubloonTitle');
+  var bonusBadge = $('bonusBadge');
+  var bonusIcon = $('bonusIcon');
+  var bonusTitle = $('bonusTitle');
   var celebrationBanner = $('celebrationBanner');
   var readyBanner = $('readyBanner');
   var startScreen = $('startScreen');
@@ -257,8 +286,8 @@ export function mountChunkGame(root: HTMLElement): () => void {
     best: 0,
     level: 1,
     streak: 0,
-    doubloonAwarded: false,
-    chainsBrokenTimer: 0,
+    bonusAwarded: false,
+    bonusIntroTimer: 0,
     goldenTimer: 0,
     levelBannerTimer: 0,
     time: 0,
@@ -267,40 +296,56 @@ export function mountChunkGame(root: HTMLElement): () => void {
     windPhase: 0.4,
     windAmplitude: 8.5,
     intermission: { active: false, timer: 0, duration: 5.5, fromLevel: 1, toLevel: 2, bonusAwarded: false, musicTimer: 0, noteIndex: 0 },
-    sloth: {
+    // Chunk, who catches: moves along the pipeline at the top.
+    chunk: {
       xNorm: 0.5, yNorm: 0.29, swayPhase: 0, targetXNorm: 0.65, moveDir: 1, patternTimer: 1.2, hesitateTimer: 0, driftPhase: 0,
-      mouthTimer: 0, mouthCycleDuration: 2.75, mouthOpenRatio: 1, isMouthOpen: true, chompTimer: 0, bonkTimer: 0,
+      mouthTimer: 0, mouthCycleDuration: 2.75, mouthOpenRatio: 1, mouthAnim: 1, isMouthOpen: true, chompTimer: 0, bonkTimer: 0,
     },
-    chunk: { throwTimer: 0, cheerTimer: 0, winceTimer: 0 },
-    candy: { active: false, bouncing: false, bounceTimer: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rot: 0, vRot: 0 },
+    // The Cribl Goat, who throws.
+    goat: { throwTimer: 0, cheerTimer: 0, winceTimer: 0 },
+    food: { active: false, bouncing: false, bounceTimer: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rot: 0, vRot: 0, item: FOODS[0] },
     aim: { normX: 0.5, keys: {} },
     popups: [],
     particles: [],
-    stalactites: [],
-    torches: [],
-    dust: [],
+    cables: [],
+    racks: [],
+    bits: [],
   };
 
-  function buildCavernDetails() {
-    state.stalactites = [];
-    var count = 16;
-    for (var i = 0; i < count; i++) {
-      state.stalactites.push({ xNorm: (i + 0.5) / count, len: 28 + ((i * 37) % 52), width: 14 + ((i * 19) % 16) });
-    }
-    state.torches = [{ xNorm: 0.14, yNorm: 0.36 }, { xNorm: 0.86, yNorm: 0.36 }];
-    state.dust = [];
+  function buildScenery() {
+    state.cables = [];
+    for (var i = 0; i < 7; i++) state.cables.push({ x1: (i * 0.17) % 1, x2: ((i * 0.17) % 1) + 0.12 + (i % 3) * 0.05, sag: 26 + ((i * 23) % 40), hue: ['#1e3a5f', '#26406b', '#1f2f4d'][i % 3] });
+    state.racks = [{ xNorm: 0.05 }, { xNorm: 0.95 }];
+    state.bits = [];
     for (var d = 0; d < 24; d++) {
-      state.dust.push({ xNorm: Math.random(), yNorm: Math.random() * 0.78, size: 1.5 + Math.random() * 2, speed: 0.015 + Math.random() * 0.025, phase: Math.random() * Math.PI * 2 });
+      state.bits.push({ xNorm: Math.random(), yNorm: Math.random() * 0.78, size: 1.5 + Math.random() * 2.5, speed: 0.015 + Math.random() * 0.025 });
     }
   }
 
-  function getChunkHandPos() {
-    return { x: W * 0.5 + 34, y: H * 0.81 };
+  function goatScale() {
+    return Math.max(4, Math.min(6.5, H / 95));
   }
 
-  function getSlothScale() {
+  function goatBase() {
+    return { x: W * 0.5 - 4 * goatScale(), y: H * 0.985 };
+  }
+
+  /** Where the food sits before a toss: on the goat's horns. */
+  function getGoatHandPos() {
+    var g = goatBase();
+    var s = goatScale();
+    return { x: g.x + 6 * s, y: g.y - 17.5 * s - 18 };
+  }
+
+  function getChunkScale() {
     if (H < 430) return Math.max(0.88, (H / 430) * 1.15);
     return 1.2;
+  }
+
+  function getChunkHopOffset() {
+    if (state.level < 4) return 0;
+    var driftAmp = Math.min(16, 11 + (state.level - 4) * 2);
+    return Math.sin(state.chunk.driftPhase) * driftAmp;
   }
 
   // =========================================================
@@ -308,10 +353,8 @@ export function mountChunkGame(root: HTMLElement): () => void {
   // =========================================================
   function calculateIdealThrow(aimNormX) {
     var clampedNorm = Math.max(0.14, Math.min(0.86, aimNormX));
-    var hand = getChunkHandPos();
-    var hopOffsetY = getSlothHopOffset();
-    var slothScale = getSlothScale();
-    var targetMouthY = state.sloth.yNorm * H + hopOffsetY + 12 * slothScale;
+    var hand = getGoatHandPos();
+    var targetMouthY = state.chunk.yNorm * H + getChunkHopOffset() + 12 * getChunkScale();
     var initialTargetX = clampedNorm * W;
     var deltaY = targetMouthY - hand.y;
     var vy = (deltaY - 0.5 * GRAVITY * FLIGHT_TIME * FLIGHT_TIME) / FLIGHT_TIME;
@@ -322,17 +365,11 @@ export function mountChunkGame(root: HTMLElement): () => void {
     return { vx: vx, vy: vy, vz: vz, landingX: landingX, landingY: targetMouthY };
   }
 
-  function getSlothHopOffset() {
-    if (state.level < 4) return 0;
-    var driftAmp = Math.min(16, 11 + (state.level - 4) * 2);
-    return Math.sin(state.sloth.driftPhase) * driftAmp;
-  }
-
-  function fireBabyRuth() {
-    if (!state.started || state.intermission.active || state.candy.active) return;
-    var hand = getChunkHandPos();
+  function fireFood() {
+    if (!state.started || state.intermission.active || state.food.active) return;
+    var hand = getGoatHandPos();
     var shot = calculateIdealThrow(state.aim.normX);
-    var c = state.candy;
+    var c = state.food;
     c.active = true;
     c.bouncing = false;
     c.x = hand.x;
@@ -342,8 +379,8 @@ export function mountChunkGame(root: HTMLElement): () => void {
     c.vy = shot.vy;
     c.vz = shot.vz;
     c.rot = 0;
-    c.vRot = (shot.vx >= 0 ? 1 : -1) * 10;
-    state.chunk.throwTimer = 0.35;
+    c.vRot = (shot.vx >= 0 ? 1 : -1) * 8;
+    state.goat.throwTimer = 0.35;
     audio.playThrow();
     if (!state.hasThrown) {
       state.hasThrown = true;
@@ -351,14 +388,22 @@ export function mountChunkGame(root: HTMLElement): () => void {
     }
   }
 
-  function resetCandy() {
-    var hand = getChunkHandPos();
-    state.candy.active = false;
-    state.candy.bouncing = false;
-    state.candy.z = 0;
-    state.candy.x = hand.x;
-    state.candy.y = hand.y;
-    state.candy.rot = -0.25;
+  function nextFood(prev) {
+    var pick = FOODS[Math.floor(Math.random() * FOODS.length)];
+    if (pick === prev) pick = FOODS[(FOODS.indexOf(pick) + 1) % FOODS.length];
+    return pick;
+  }
+
+  function resetFood() {
+    var hand = getGoatHandPos();
+    var c = state.food;
+    c.active = false;
+    c.bouncing = false;
+    c.z = 0;
+    c.x = hand.x;
+    c.y = hand.y;
+    c.rot = 0;
+    c.item = nextFood(c.item);
   }
 
   function startGame() {
@@ -366,7 +411,7 @@ export function mountChunkGame(root: HTMLElement): () => void {
     state.started = true;
     startScreen.classList.add('hidden');
     readyBanner.style.opacity = state.hasThrown ? '0' : '1';
-    statusTicker.textContent = 'Line up the reticle with Sloth & toss when his mouth is OPEN!';
+    statusTicker.textContent = "Line up the reticle with Chunk & toss when Chunk's mouth is OPEN!";
     root.focus({ preventScroll: true });
   }
 
@@ -396,7 +441,7 @@ export function mountChunkGame(root: HTMLElement): () => void {
       return;
     }
     updateAimFromClientX(e.clientX);
-    if (!state.candy.active) fireBabyRuth();
+    if (!state.food.active) fireFood();
   });
 
   // Keys only while the game has focus (it takes it when it opens), so the panel's own buttons keep theirs.
@@ -413,7 +458,7 @@ export function mountChunkGame(root: HTMLElement): () => void {
       if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && state.intermission.timer >= 1.5) finishIntermission();
       return;
     }
-    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && !state.candy.active) fireBabyRuth();
+    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && !state.food.active) fireFood();
     if (e.code === 'KeyM' && !e.repeat) {
       var muted = audio.toggleMute();
       muteIcon.textContent = muted ? '🔇' : '🔊';
@@ -460,28 +505,19 @@ export function mountChunkGame(root: HTMLElement): () => void {
     streakLabel.textContent = cappedStreak + '/3';
     for (var i = 0; i < streakPips.length; i++) streakPips[i].classList.toggle('active', i < cappedStreak);
     var absWind = Math.abs(Math.round(state.wind));
-    if (absWind === 0) {
-      windText.textContent = '0 MPH';
-      windIcon.textContent = '🍃';
-    } else if (state.wind > 0) {
-      windText.textContent = absWind + ' MPH →';
-      windIcon.textContent = '💨';
-    } else {
-      windText.textContent = '← ' + absWind + ' MPH';
-      windIcon.textContent = '💨';
-    }
+    windText.textContent = absWind === 0 ? 'CALM' : state.wind > 0 ? absWind + ' →' : '← ' + absWind;
     if (state.goldenTimer > 0) {
-      doubloonBadge.classList.add('unlocked');
-      doubloonEmoji.textContent = '✨';
-      doubloonTitle.textContent = 'GOLD RUTH: ' + Math.ceil(state.goldenTimer) + 's (150 PTS)';
-    } else if (state.doubloonAwarded) {
-      doubloonBadge.classList.add('unlocked');
-      doubloonEmoji.textContent = '🪙';
-      doubloonTitle.textContent = 'DOUBLOON UNLOCKED!';
+      bonusBadge.classList.add('unlocked');
+      bonusIcon.textContent = '★';
+      bonusTitle.textContent = 'GOLDEN: ' + Math.ceil(state.goldenTimer) + 's (150 PTS)';
+    } else if (state.bonusAwarded) {
+      bonusBadge.classList.add('unlocked');
+      bonusIcon.textContent = '★';
+      bonusTitle.textContent = 'BONUS UNLOCKED!';
     } else {
-      doubloonBadge.classList.remove('unlocked');
-      doubloonEmoji.textContent = '🔒';
-      doubloonTitle.textContent = 'DOUBLOON';
+      bonusBadge.classList.remove('unlocked');
+      bonusIcon.textContent = '☆';
+      bonusTitle.textContent = 'BONUS';
     }
   }
 
@@ -504,8 +540,8 @@ export function mountChunkGame(root: HTMLElement): () => void {
     state.score = 0;
     state.level = 1;
     state.streak = 0;
-    state.doubloonAwarded = false;
-    state.chainsBrokenTimer = 0;
+    state.bonusAwarded = false;
+    state.bonusIntroTimer = 0;
     state.goldenTimer = 0;
     state.levelBannerTimer = 0;
     state.windAmplitude = 8.5;
@@ -513,7 +549,7 @@ export function mountChunkGame(root: HTMLElement): () => void {
     state.aim.normX = 0.5;
     state.intermission.active = false;
     state.intermission.timer = 0;
-    var s = state.sloth;
+    var s = state.chunk;
     s.xNorm = 0.5;
     s.yNorm = 0.29;
     s.swayPhase = 0;
@@ -526,23 +562,18 @@ export function mountChunkGame(root: HTMLElement): () => void {
     state.popups = [];
     state.particles = [];
     celebrationBanner.classList.remove('visible');
-    resetCandy();
+    resetFood();
     syncHUD();
-    statusTicker.textContent = 'New game started! Reach 2,000 pts for the Truffle Shuffle & Level 2!';
+    statusTicker.textContent = "New game! Reach 2,000 points for Chunk's happy dance and Level 2!";
   }
 
   // =========================================================
-  // 7. INTERMISSION & ERRATIC LEVEL PROGRESSION
+  // 7. INTERMISSION & LEVEL PROGRESSION
   // =========================================================
   var MELODY = [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.0, 698.46, 523.25, 659.25, 783.99, 1046.5, 987.77, 880.0, 783.99, 659.25];
 
   function playIntermissionNote(idx) {
-    if (audio.muted) return;
-    try {
-      audio.wake();
-      if (!audio.ctx) return;
-      audio.tone('square', MELODY[idx % MELODY.length], 0, 0, 0.15, 0.09);
-    } catch {}
+    audio.play((a) => a.tone('square', MELODY[idx % MELODY.length], 0, 0, 0.15, 0.09));
   }
 
   function startIntermission(nextLvl) {
@@ -555,7 +586,7 @@ export function mountChunkGame(root: HTMLElement): () => void {
     im.musicTimer = 0;
     im.noteIndex = 0;
     celebrationBanner.classList.remove('visible');
-    statusTicker.textContent = 'INTERMISSION! Chunk performs the Truffle Shuffle!';
+    statusTicker.textContent = "INTERMISSION! Chunk's happy dance, with the Goat on backing vocals!";
     playIntermissionNote(0);
   }
 
@@ -568,7 +599,7 @@ export function mountChunkGame(root: HTMLElement): () => void {
       im.noteIndex += 1;
       playIntermissionNote(im.noteIndex);
     }
-    // +200 Truffle Shuffle bonus mid-cutscene (keeps the next 2,000-point milestone fair)
+    // +200 dance bonus mid-intermission (keeps the next 2,000-point milestone fair)
     if (!im.bonusAwarded && im.timer >= 2.2) {
       im.bonusAwarded = true;
       state.score += 200;
@@ -583,28 +614,29 @@ export function mountChunkGame(root: HTMLElement): () => void {
     state.intermission.active = false;
     state.level = nextLvl;
     state.levelBannerTimer = 2.6;
-    // Wind stays moderate (-12 to +12 MPH) and Sloth's pace calm and readable
+    // Drift stays moderate (-12 to +12) and Chunk's pace calm and readable
     state.windAmplitude = Math.min(12, 8.5 + (nextLvl - 1) * 1.1);
-    state.sloth.mouthCycleDuration = Math.max(2.25, 2.75 - (nextLvl - 1) * 0.1);
-    state.sloth.patternTimer = 0.9;
-    state.sloth.hesitateTimer = 0;
-    state.sloth.targetXNorm = 0.24 + Math.random() * 0.52;
-    state.sloth.moveDir = state.sloth.targetXNorm >= state.sloth.xNorm ? 1 : -1;
+    state.chunk.mouthCycleDuration = Math.max(2.25, 2.75 - (nextLvl - 1) * 0.1);
+    state.chunk.patternTimer = 0.9;
+    state.chunk.hesitateTimer = 0;
+    state.chunk.targetXNorm = 0.24 + Math.random() * 0.52;
+    state.chunk.moveDir = state.chunk.targetXNorm >= state.chunk.xNorm ? 1 : -1;
     syncHUD();
-    if (nextLvl === 2) statusTicker.textContent = 'LEVEL 2: Unpredictable pauses & direction reversals along the ledge!';
-    else if (nextLvl === 3) statusTicker.textContent = 'LEVEL 3: Random waypoint wandering & fake-out steps!';
-    else statusTicker.textContent = 'LEVEL ' + nextLvl + ': Waypoint wandering + gentle vertical figure-8 drift!';
+    if (nextLvl === 2) statusTicker.textContent = 'LEVEL 2: Chunk pauses and changes direction without warning!';
+    else if (nextLvl === 3) statusTicker.textContent = 'LEVEL 3: Chunk wanders to random spots, with fake-out steps!';
+    else statusTicker.textContent = 'LEVEL ' + nextLvl + ': Random wandering plus a gentle figure-8 bob!';
   }
 
-  function updateSlothMovement(dt) {
-    var s = state.sloth;
+  function updateChunkMovement(dt) {
+    var s = state.chunk;
     if (state.level === 1 || !state.started) {
-      // Level 1 and the title screen: a smooth, predictable back-and-forth sway
+      // Level 1 and the title screen: a smooth, predictable back-and-forth
       s.swayPhase += dt * 1.15;
       s.xNorm = Math.max(0.2, Math.min(0.8, 0.5 + Math.sin(s.swayPhase) * 0.24));
       s.driftPhase = 0;
       return;
     }
+    s.swayPhase += dt * 1.15;
     var calmSpeed = 0.22 + Math.min(0.04, (state.level - 2) * 0.015);
     if (s.hesitateTimer > 0) {
       s.hesitateTimer = Math.max(0, s.hesitateTimer - dt);
@@ -662,48 +694,49 @@ export function mountChunkGame(root: HTMLElement): () => void {
     if (keys['ArrowLeft'] || keys['KeyA']) state.aim.normX = Math.max(0.14, state.aim.normX - 0.85 * dt);
     if (keys['ArrowRight'] || keys['KeyD']) state.aim.normX = Math.min(0.86, state.aim.normX + 0.85 * dt);
 
-    // Cave Breeze (gentle-to-moderate gusts)
+    // Drift (gentle-to-moderate gusts)
     state.windPhase += dt * (0.45 + Math.min(0.35, (state.level - 1) * 0.08));
     state.wind = Math.sin(state.windPhase) * state.windAmplitude;
     syncHUD();
 
-    updateSlothMovement(dt);
+    updateChunkMovement(dt);
 
-    // Sloth's mouth rhythm
-    var s = state.sloth;
+    // Chunk's mouth rhythm; the drawn mouth eases open and shut
+    var s = state.chunk;
     s.mouthTimer = (s.mouthTimer + dt) % s.mouthCycleDuration;
     var open = s.mouthTimer / s.mouthCycleDuration < 0.63;
     s.mouthOpenRatio = open ? 1 : 0;
     s.isMouthOpen = open;
+    s.mouthAnim += ((open && s.chompTimer <= 0 ? 1 : 0) - s.mouthAnim) * Math.min(1, dt * 14);
 
     if (s.chompTimer > 0) s.chompTimer = Math.max(0, s.chompTimer - dt);
     if (s.bonkTimer > 0) s.bonkTimer = Math.max(0, s.bonkTimer - dt);
-    if (state.chunk.throwTimer > 0) state.chunk.throwTimer = Math.max(0, state.chunk.throwTimer - dt);
-    if (state.chunk.cheerTimer > 0) state.chunk.cheerTimer = Math.max(0, state.chunk.cheerTimer - dt);
-    if (state.chunk.winceTimer > 0) state.chunk.winceTimer = Math.max(0, state.chunk.winceTimer - dt);
+    if (state.goat.throwTimer > 0) state.goat.throwTimer = Math.max(0, state.goat.throwTimer - dt);
+    if (state.goat.cheerTimer > 0) state.goat.cheerTimer = Math.max(0, state.goat.cheerTimer - dt);
+    if (state.goat.winceTimer > 0) state.goat.winceTimer = Math.max(0, state.goat.winceTimer - dt);
     if (state.levelBannerTimer > 0) state.levelBannerTimer = Math.max(0, state.levelBannerTimer - dt);
 
-    if (state.chainsBrokenTimer > 0) {
-      state.chainsBrokenTimer = Math.max(0, state.chainsBrokenTimer - dt);
-      if (state.chainsBrokenTimer === 0) {
+    if (state.bonusIntroTimer > 0) {
+      state.bonusIntroTimer = Math.max(0, state.bonusIntroTimer - dt);
+      if (state.bonusIntroTimer === 0) {
         celebrationBanner.classList.remove('visible');
         state.goldenTimer = 15.0;
-        addPopup('GOLDEN RUTH MODE! 15s (150 PTS)', W * 0.5, H * 0.44, '#fbbf24', 32);
-        statusTicker.textContent = 'GOLDEN BABY RUTHS ACTIVE (15s)! Each catch is worth 150 points!';
+        addPopup('GOLDEN DATASETS! 15s (150 PTS)', W * 0.5, H * 0.44, '#fbbf24', 32);
+        statusTicker.textContent = 'GOLDEN DATASETS (15s)! Every catch is worth 150 points!';
       }
     } else if (state.goldenTimer > 0) {
       state.goldenTimer = Math.max(0, state.goldenTimer - dt);
-      if (state.goldenTimer === 0) statusTicker.textContent = 'Golden Baby Ruth bonus ended! Land 3 in a row to trigger it again!';
+      if (state.goldenTimer === 0) statusTicker.textContent = 'Golden bonus over! Land 3 in a row to earn it again!';
     }
 
-    for (var d = 0; d < state.dust.length; d++) {
-      var mote = state.dust[d];
-      mote.xNorm += (state.wind * 0.002 + mote.speed * 0.25) * dt;
-      if (mote.xNorm > 1) mote.xNorm -= 1;
-      if (mote.xNorm < 0) mote.xNorm += 1;
+    for (var d = 0; d < state.bits.length; d++) {
+      var bit = state.bits[d];
+      bit.xNorm += (state.wind * 0.002 + bit.speed * 0.25) * dt;
+      if (bit.xNorm > 1) bit.xNorm -= 1;
+      if (bit.xNorm < 0) bit.xNorm += 1;
     }
 
-    var c = state.candy;
+    var c = state.food;
     if (c.active) {
       if (c.bouncing) {
         c.bounceTimer -= dt;
@@ -711,7 +744,7 @@ export function mountChunkGame(root: HTMLElement): () => void {
         c.y += c.vy * dt;
         c.vy += GRAVITY * dt;
         c.rot += c.vRot * dt;
-        if (c.bounceTimer <= 0 || c.y > H + 40) resetCandy();
+        if (c.bounceTimer <= 0 || c.y > H + 40) resetFood();
       } else {
         c.vx += state.wind * WIND_FORCE * dt;
         c.vy += GRAVITY * dt;
@@ -719,7 +752,7 @@ export function mountChunkGame(root: HTMLElement): () => void {
         c.y += c.vy * dt;
         c.z += c.vz * dt;
         c.rot += c.vRot * dt;
-        // Golden sparkle trail during Golden Baby Ruth mode
+        // Golden sparkle trail during the golden bonus
         if (state.goldenTimer > 0 && Math.random() < 0.65) {
           state.particles.push({
             x: c.x + (Math.random() - 0.5) * 14, y: c.y + (Math.random() - 0.5) * 10, vx: (Math.random() - 0.5) * 35, vy: -20 - Math.random() * 30,
@@ -728,11 +761,11 @@ export function mountChunkGame(root: HTMLElement): () => void {
         }
         if (c.z >= 1) {
           c.z = 1;
-          checkSlothHit();
+          checkChunkHit();
         }
       }
     } else {
-      var hand = getChunkHandPos();
+      var hand = getGoatHandPos();
       c.x = hand.x;
       c.y = hand.y;
     }
@@ -753,166 +786,465 @@ export function mountChunkGame(root: HTMLElement): () => void {
     }
   }
 
-  function checkSlothHit() {
-    var c = state.candy;
-    var slothScale = getSlothScale();
-    var slothX = Math.max(0.2, Math.min(0.8, state.sloth.xNorm)) * W;
-    var slothY = state.sloth.yNorm * H + getSlothHopOffset();
-    var mouthX = slothX;
-    var mouthY = slothY + 12 * slothScale;
+  function checkChunkHit() {
+    var c = state.food;
+    var scale = getChunkScale();
+    var chunkX = Math.max(0.2, Math.min(0.8, state.chunk.xNorm)) * W;
+    var chunkY = state.chunk.yNorm * H + getChunkHopOffset();
+    var mouthX = chunkX;
+    var mouthY = chunkY + 12 * scale;
     var dx = c.x - mouthX;
     var dy = c.y - mouthY;
     var dist = Math.hypot(dx, dy);
-    var mouthHitRadius = 58 * (slothScale / 1.15);
-    var bodyHitRadius = 84 * (slothScale / 1.15);
+    var mouthHitRadius = 58 * (scale / 1.15);
+    var bodyHitRadius = 84 * (scale / 1.15);
+    var item = c.item;
 
-    if (dist <= mouthHitRadius && state.sloth.mouthOpenRatio > 0.35) {
+    if (dist <= mouthHitRadius && state.chunk.mouthOpenRatio > 0.35) {
       audio.playChompAndCoin();
       state.streak += 1;
       var isGolden = state.goldenTimer > 0;
       state.score += isGolden ? 150 : 100;
       if (state.score > state.best) state.best = state.score;
-      state.sloth.chompTimer = 0.55;
-      state.chunk.cheerTimer = 0.85;
-      var cheers = isGolden ? ['GOLDEN CHOMP!! +150!', '150 PTS!! ROCKY ROAD!', 'TREASURE RUTH!! +150!'] : ['YUM!! +100!', 'ROCKY ROAD!! +100!', 'SLOTH LOVE CHUNK!! +100!'];
-      addPopup(cheers[(state.streak - 1) % cheers.length], mouthX, mouthY - 46, isGolden ? '#fde047' : '#4ade80', 34);
-      spawnBurst(mouthX, mouthY, isGolden ? ['#fef08a', '#fbbf24', '#f59e0b', '#ffffff'] : ['#fbbf24', '#4ade80', '#f87171', '#38bdf8'], isGolden ? 24 : 18);
+      state.chunk.chompTimer = 0.55;
+      state.goat.cheerTimer = 0.85;
+      var cheers = isGolden ? ['GOLDEN', 'GOLD RUSH', 'CHUNKALICIOUS'] : ['YUM', 'OM NOM NOM', 'DELICIOUS'];
+      addPopup(cheers[(state.streak - 1) % cheers.length] + '! ' + item.label + ' +' + (isGolden ? 150 : 100), mouthX, mouthY + 135 * scale, isGolden ? '#fde047' : '#4ade80', 28);
+      spawnBurst(mouthX, mouthY, isGolden ? ['#fef08a', '#fbbf24', '#f59e0b', '#ffffff'] : [item.color, '#fbbf24', '#4ade80', '#ffffff'], isGolden ? 24 : 18);
       if (state.streak >= 3) {
-        triggerThreeStreakPayoff(slothX, slothY);
+        triggerThreeStreakPayoff(chunkX, chunkY);
       } else {
-        statusTicker.textContent = (isGolden ? 'GOLDEN CHOMP! +150 pts' : 'CHOMP! +100 pts') + ' (' + state.streak + '/3 streak • Next level at ' + state.level * POINTS_PER_LEVEL + ')';
+        statusTicker.textContent = 'Chunk ate the ' + item.label.toLowerCase() + '! +' + (isGolden ? 150 : 100) + ' (' + state.streak + '/3 streak • Next level at ' + state.level * POINTS_PER_LEVEL + ')';
       }
       syncHUD();
-      resetCandy();
+      resetFood();
       var targetLevel = Math.floor(state.score / POINTS_PER_LEVEL) + 1;
       if (targetLevel > state.level) startIntermission(targetLevel);
     } else if (dist <= bodyHitRadius) {
       audio.playBonk();
       state.streak = 0;
-      state.sloth.bonkTimer = 0.45;
-      state.chunk.winceTimer = 0.55;
+      state.chunk.bonkTimer = 0.55;
+      state.goat.winceTimer = 0.55;
       c.bouncing = true;
       c.bounceTimer = 0.55;
       c.vx = (dx >= 0 ? 1 : -1) * 160;
       c.vy = -240;
       c.vRot = 14;
-      addPopup('BONK! MOUTH CLOSED!', mouthX, mouthY - 40, '#f87171', 30);
+      addPopup('BONK! MOUTH CLOSED!', mouthX, mouthY + 135 * scale, '#f87171', 30);
       spawnBurst(c.x, c.y, ['#f87171', '#fb923c', '#ffffff'], 10);
-      statusTicker.textContent = 'BONK! Wait until the reticle turns GREEN ("TOSS!") when his mouth opens!';
+      statusTicker.textContent = 'BONK! Wait for the reticle to turn GREEN ("TOSS!") when Chunk opens up!';
       syncHUD();
     } else {
       state.streak = 0;
-      state.chunk.winceTimer = 0.45;
+      state.goat.winceTimer = 0.45;
       addPopup('WHOOSH!', c.x, c.y - 16, '#94a3b8', 26);
-      statusTicker.textContent = 'Missed! Lead Sloth slightly and watch the Cave Breeze wind curve.';
+      statusTicker.textContent = 'Missed! Lead Chunk slightly and watch the drift curve the toss.';
       syncHUD();
-      resetCandy();
+      resetFood();
     }
   }
 
-  function triggerThreeStreakPayoff(slothX, slothY) {
+  function triggerThreeStreakPayoff(chunkX, chunkY) {
     audio.playFanfare();
-    state.doubloonAwarded = true;
-    state.chainsBrokenTimer = 3.6;
+    state.bonusAwarded = true;
+    state.bonusIntroTimer = 3.6;
     celebrationBanner.classList.add('visible');
-    spawnBurst(slothX - 95, slothY + 25, ['#e2e8f0', '#fbbf24', '#38bdf8', '#f43f5e'], 26);
-    spawnBurst(slothX + 95, slothY + 25, ['#e2e8f0', '#fbbf24', '#38bdf8', '#f43f5e'], 26);
-    statusTicker.textContent = "HEY YOU GUYS!! 3-in-a-row! Sloth broke his chains & awarded the Goonie Doubloon!";
+    spawnBurst(chunkX - 95, chunkY + 25, ['#e2e8f0', '#fbbf24', '#38bdf8', '#f43f5e'], 26);
+    spawnBurst(chunkX + 95, chunkY + 25, ['#e2e8f0', '#fbbf24', '#38bdf8', '#f43f5e'], 26);
+    statusTicker.textContent = 'CHUNK-TASTIC!! 3 in a row! Golden datasets are on the way!';
     state.streak = 0;
   }
 
   // =========================================================
-  // 9. CANVAS RENDERING (CAVERN, SLOTH, RETICLE, CHUNK)
+  // 9. DRAWING: THE CHARACTERS AND THE FOOD
   // =========================================================
-  function drawCavern() {
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+  }
+
+  function ellipse(x, y, rx, ry) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, Math.PI * 2);
+  }
+
+  /** One of Chunk's arms: an outline stroke under an orange one, with a round hand. */
+  function chunkArm(d, hand) {
+    var p = new Path2D(d);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = EDGE;
+    ctx.lineWidth = 16;
+    ctx.stroke(p);
+    ctx.strokeStyle = '#F59A1B';
+    ctx.lineWidth = 9;
+    ctx.stroke(p);
+    ellipse(hand[0], hand[1], 11, 11);
+    ctx.fillStyle = '#FFC24D';
+    ctx.fill();
+    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = EDGE;
+    ctx.stroke();
+  }
+
+  /**
+   * Chunk, the app's mascot (the same shapes as ChunkMascot.tsx, on a 260 × 230 grid). `x`, `mouthY` is where
+   * the middle of the mouth lands; `k` is the scale. `mouth` 0..1 opens it; `mood` is idle, chew, cheer or oops.
+   */
+  function drawChunkFigure(x, mouthY, k, mouth, mood, t) {
+    ctx.save();
+    ctx.translate(x, mouthY);
+    ctx.scale(k, k);
+    ctx.translate(0, -16);
+    ctx.lineJoin = 'round';
+
+    ellipse(0, 104, 70, 10);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fill();
+
+    // Arms behind the block: ready to catch (out wide when the mouth is open), up for a cheer, a sheepish one for a bonk.
+    if (mood === 'cheer') {
+      chunkArm('M -66 0 Q -92 -30 -86 -62', [-85, -66]);
+      chunkArm('M 66 0 Q 92 -30 86 -62', [85, -66]);
+    } else if (mood === 'oops') {
+      chunkArm('M 66 -6 Q 96 -30 74 -64', [70, -68]);
+      chunkArm('M -66 12 Q -88 30 -86 54', [-86, 58]);
+    } else if (mood !== 'chew') {
+      var wave = Math.sin(t * 6) * 6 * (1 - mouth);
+      var lift = mouth * 18;
+      chunkArm('M -66 4 Q -' + (96 + lift) + ' ' + (-14 + wave) + ' -' + (100 + lift) + ' ' + (-44 + wave + lift * 0.6), [-(101 + lift), -48 + wave + lift * 0.6]);
+      chunkArm('M 66 4 Q ' + (96 + lift) + ' ' + (-14 - wave) + ' ' + (100 + lift) + ' ' + (-44 - wave + lift * 0.6), [101 + lift, -48 - wave + lift * 0.6]);
+    }
+
+    // Legs, shoes and the block with the bite out of its corner
+    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = EDGE;
+    var step = mood === 'cheer' ? Math.sin(t * 18) * 4 : 0;
+    roundRect(-40, 66 + step, 22, 24, 10);
+    ctx.fillStyle = '#4C6FFF';
+    ctx.fill();
+    ctx.stroke();
+    roundRect(18, 66 - step, 22, 24, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.lineWidth = 4;
+    roundRect(-46, 84 + step, 32, 12, 6);
+    ctx.fill();
+    ctx.stroke();
+    roundRect(14, 84 - step, 32, 12, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    var grad = ctx.createLinearGradient(0, -70, 0, 70);
+    grad.addColorStop(0, '#FFC24D');
+    grad.addColorStop(1, '#F59A1B');
+    ctx.fillStyle = grad;
+    ctx.fill(CHUNK_BODY);
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = EDGE;
+    ctx.stroke(CHUNK_BODY);
+    ctx.strokeStyle = 'rgba(217, 122, 12, 0.55)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-66, 22);
+    ctx.lineTo(66, 22);
+    ctx.moveTo(-66, 46);
+    ctx.lineTo(66, 46);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 107, 107, 0.45)';
+    ellipse(-42, -4, 11, 7);
+    ctx.fill();
+    ellipse(42, -4, 11, 7);
+    ctx.fill();
+
+    // Eyes
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = INK;
+    if (mood === 'cheer') {
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-36, -24);
+      ctx.quadraticCurveTo(-24, -38, -12, -24);
+      ctx.moveTo(12, -24);
+      ctx.quadraticCurveTo(24, -38, 36, -24);
+      ctx.stroke();
+    } else {
+      var blink = mood === 'idle' && t % 4 < 0.12 ? 0.15 : 1;
+      var look = mood === 'oops' ? -6 : 3;
+      ctx.fillStyle = '#fff';
+      ellipse(-24, -26, 14, 17 * blink);
+      ctx.fill();
+      ctx.stroke();
+      ellipse(24, -26, 14, 17 * blink);
+      ctx.fill();
+      ctx.stroke();
+      if (blink === 1) {
+        ctx.fillStyle = INK;
+        ellipse(-24 + look, -22, 7, 7);
+        ctx.fill();
+        ellipse(24 + look, -22, 7, 7);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ellipse(-21 + look, -26, 2.5, 2.5);
+        ctx.fill();
+        ellipse(27 + look, -26, 2.5, 2.5);
+        ctx.fill();
+      }
+      if (mood === 'oops') {
+        ctx.lineWidth = 4.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-38, -46);
+        ctx.lineTo(-12, -54);
+        ctx.moveTo(38, -46);
+        ctx.lineTo(12, -54);
+        ctx.stroke();
+      }
+    }
+
+    // Mouth: opens wide to catch, chews, or wobbles after a bonk
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = INK;
+    if (mood === 'chew') {
+      var chew = Math.sin(t * 30) * 3;
+      ctx.fillStyle = '#FFB347';
+      ellipse(-44, 2, 13 + chew * 0.4, 11 + chew * 0.4);
+      ctx.fill();
+      ellipse(44, 2, 13 + chew * 0.4, 11 + chew * 0.4);
+      ctx.fill();
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-14, 12 + chew);
+      ctx.quadraticCurveTo(-7, 6 + chew, 0, 12 + chew);
+      ctx.quadraticCurveTo(7, 6 + chew, 14, 12 + chew);
+      ctx.stroke();
+    } else if (mood === 'oops') {
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-18, 16);
+      ctx.quadraticCurveTo(-12, 10, -6, 16);
+      ctx.quadraticCurveTo(0, 22, 6, 16);
+      ctx.quadraticCurveTo(12, 10, 18, 16);
+      ctx.stroke();
+    } else if (mouth > 0.08 || mood === 'cheer') {
+      var m = mood === 'cheer' ? 0.8 : mouth;
+      var ry = 4 + 18 * m;
+      ctx.fillStyle = '#7A1F1F';
+      ellipse(0, 12 + ry * 0.5, 16 + 10 * m, ry);
+      ctx.fill();
+      ctx.stroke();
+      if (m > 0.35) {
+        ctx.fillStyle = '#FF7A8A';
+        ellipse(0, 12 + ry * 1.05, 10 + 4 * m, 4 + 3 * m);
+        ctx.fill();
+      }
+    } else {
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-16, 12);
+      ctx.quadraticCurveTo(0, 20, 16, 12);
+      ctx.stroke();
+    }
+
+    // Arms in front while chewing: hands on the belly
+    if (mood === 'chew') {
+      chunkArm('M -70 18 Q -60 44 -24 38', [-22, 38]);
+      chunkArm('M 70 18 Q 60 44 24 38', [22, 38]);
+    }
+    ctx.restore();
+  }
+
+  /** The Cribl Goat (Capra's GoatSolid icon), standing at `x`, `baseY` (its hooves), `s` pixels per icon unit. */
+  function drawGoatFigure(x, baseY, s, lean, hop) {
+    var g = ICONS.GoatSolid;
+    ctx.save();
+    ctx.translate(x, baseY - hop);
+    ctx.rotate(lean);
+    ellipse(0, 0, 9 * s, 1.2 * s);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fill();
+    if (g) {
+      ctx.scale(s, s);
+      ctx.translate(-g.x - g.w / 2, -g.y - g.h * 0.9);
+      ctx.shadowColor = 'rgba(56, 189, 248, 0.45)';
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = '#eef2f7';
+      ctx.fill(g.path, g.rule);
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 0.45;
+      ctx.strokeStyle = '#0b0814';
+      ctx.stroke(g.path);
+    } else {
+      ctx.fillStyle = '#eef2f7';
+      ellipse(0, -8 * s, 8 * s, 5 * s);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawGoat() {
+    var g = goatBase();
+    var s = goatScale();
+    var lean = state.goat.throwTimer > 0 ? -0.22 * Math.sin((state.goat.throwTimer / 0.35) * Math.PI) : 0;
+    var hop = state.goat.cheerTimer > 0 ? Math.abs(Math.sin(state.time * 16)) * 12 : Math.abs(Math.sin(state.time * 3.2)) * 2;
+    var shake = state.goat.winceTimer > 0 ? Math.sin(state.time * 50) * 4 : 0;
+    drawGoatFigure(g.x + shake, g.y, s, lean, hop);
+  }
+
+  /** A dataset as food: its icon on a coloured tile (gold during the bonus). */
+  function drawFoodTile(item, golden, size) {
+    var half = size / 2;
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#09090b';
+    roundRect(-half, -half, size, size, size * 0.24);
+    if (golden) {
+      var gg = ctx.createLinearGradient(0, -half, 0, half);
+      gg.addColorStop(0, '#fef08a');
+      gg.addColorStop(1, '#f59e0b');
+      ctx.fillStyle = gg;
+      ctx.shadowColor = '#fbbf24';
+      ctx.shadowBlur = 18;
+    } else {
+      ctx.fillStyle = item.color;
+    }
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.stroke();
+    roundRect(-half + 3, -half + 3, size - 6, size * 0.32, size * 0.18);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.fill();
+    var ic = ICONS[item.icon];
+    var px = size * 0.62;
+    ctx.fillStyle = golden ? '#78350f' : '#ffffff';
+    if (ic) {
+      ctx.save();
+      ctx.translate(-px / 2, -px / 2);
+      ctx.scale(px / ic.w, px / ic.h);
+      ctx.translate(-ic.x, -ic.y);
+      ctx.fill(ic.path, ic.rule);
+      ctx.restore();
+    } else {
+      ctx.font = '900 ' + Math.round(size * 0.3) + 'px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(item.label.slice(0, 2), 0, 1);
+    }
+  }
+
+  function drawFood() {
+    var c = state.food;
+    var scale = Math.max(0.4, 1 - c.z * 0.55);
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(c.rot * 0.35);
+    ctx.scale(scale, scale);
+    drawFoodTile(c.item, state.goldenTimer > 0, 46);
+    ctx.restore();
+    // Name the dataset while it sits on the goat's horns
+    if (!c.active && state.started) {
+      ctx.font = '800 11px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText(c.item.label, c.x, c.y - 32);
+    }
+  }
+
+  // =========================================================
+  // 10. DRAWING: THE DATA CENTER, CHUNK'S PIPELINE, THE RETICLE
+  // =========================================================
+  function drawBackdrop() {
     var bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-    bgGrad.addColorStop(0, '#090612');
-    bgGrad.addColorStop(0.5, '#19112b');
-    bgGrad.addColorStop(1, '#261a3b');
+    bgGrad.addColorStop(0, '#060912');
+    bgGrad.addColorStop(0.5, '#0d1628');
+    bgGrad.addColorStop(1, '#14203a');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Distant stone arch
-    ctx.fillStyle = '#120c21';
-    ctx.beginPath();
-    ctx.arc(W * 0.5, H * 0.56, Math.min(W * 0.44, H * 0.48), Math.PI, 0);
-    ctx.lineTo(W * 0.94, H);
-    ctx.lineTo(W * 0.06, H);
-    ctx.closePath();
-    ctx.fill();
-
-    // Stalactites
-    ctx.fillStyle = '#1e1633';
-    for (var i = 0; i < state.stalactites.length; i++) {
-      var st = state.stalactites[i];
-      var sx = st.xNorm * W;
+    // Cable bundles along the ceiling
+    ctx.lineWidth = 5;
+    for (var i = 0; i < state.cables.length; i++) {
+      var cb = state.cables[i];
+      ctx.strokeStyle = cb.hue;
       ctx.beginPath();
-      ctx.moveTo(sx - st.width * 0.5, 0);
-      ctx.lineTo(sx + st.width * 0.5, 0);
-      ctx.lineTo(sx, st.len);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(cb.x1 * W, 0);
+      ctx.quadraticCurveTo(((cb.x1 + cb.x2) / 2) * W, cb.sag * 2, cb.x2 * W, 0);
+      ctx.stroke();
     }
 
-    // Floor
+    // Floor with a faint grid
     var floorY = H * 0.66;
     var floorGrad = ctx.createLinearGradient(0, floorY, 0, H);
-    floorGrad.addColorStop(0, '#231936');
-    floorGrad.addColorStop(1, '#110c1c');
+    floorGrad.addColorStop(0, '#111c33');
+    floorGrad.addColorStop(1, '#070b16');
     ctx.fillStyle = floorGrad;
     ctx.fillRect(0, floorY, W, H - floorY);
-
-    // Treasure chest
-    ctx.save();
-    ctx.translate(W * 0.83, floorY - 8);
-    var glow = ctx.createRadialGradient(0, -10, 4, 0, -10, 56);
-    glow.addColorStop(0, 'rgba(251, 191, 36, 0.42)');
-    glow.addColorStop(1, 'rgba(251, 191, 36, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, -10, 56, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#78350f';
-    ctx.strokeStyle = '#09090b';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.rect(-24, -14, 48, 22);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#fbbf24';
-    ctx.beginPath();
-    ctx.arc(-8, -15, 7, 0, Math.PI * 2);
-    ctx.arc(4, -16, 8, 0, Math.PI * 2);
-    ctx.arc(14, -14, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Torches
-    for (var t = 0; t < state.torches.length; t++) {
-      var torch = state.torches[t];
-      var tx = torch.xNorm * W;
-      var ty = torch.yNorm * H;
-      var flicker = Math.sin(state.time * 18 + t * 3) * 3;
-      var tGlow = ctx.createRadialGradient(tx, ty - 16, 4, tx, ty - 16, 72);
-      tGlow.addColorStop(0, 'rgba(251, 146, 60, 0.35)');
-      tGlow.addColorStop(1, 'rgba(251, 146, 60, 0)');
-      ctx.fillStyle = tGlow;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+    ctx.lineWidth = 1;
+    for (var gx = -6; gx <= 6; gx++) {
       ctx.beginPath();
-      ctx.arc(tx, ty - 16, 72, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(tx - 4, ty - 8, 8, 28);
-      ctx.fillStyle = '#f97316';
+      ctx.moveTo(W * 0.5 + gx * W * 0.03, floorY);
+      ctx.lineTo(W * 0.5 + gx * W * 0.16, H);
+      ctx.stroke();
+    }
+    for (var gy = 1; gy < 5; gy++) {
+      var yy = floorY + (H - floorY) * (gy / 5) * (gy / 5);
       ctx.beginPath();
-      ctx.ellipse(tx, ty - 18, 9, 14 + flicker * 0.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.ellipse(tx, ty - 15, 5, 8 + flicker * 0.3, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(0, yy);
+      ctx.lineTo(W, yy);
+      ctx.stroke();
     }
 
-    // Cave Breeze wisps
+    // A little lake in the corner, glowing
+    ctx.save();
+    ctx.translate(W * 0.84, floorY + (H - floorY) * 0.45);
+    var glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 70);
+    glow.addColorStop(0, 'rgba(56, 189, 248, 0.35)');
+    glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = glow;
+    ellipse(0, 0, 70, 70);
+    ctx.fill();
+    ctx.fillStyle = '#1d4ed8';
+    ellipse(0, 0, 46, 12);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(191, 219, 254, 0.7)';
+    ctx.lineWidth = 2;
+    for (var wv = -1; wv <= 1; wv++) {
+      ctx.beginPath();
+      var ox = Math.sin(state.time * 2 + wv) * 4;
+      ctx.moveTo(-26 + ox + wv * 8, wv * 3);
+      ctx.quadraticCurveTo(-13 + ox + wv * 8, wv * 3 - 4, ox + wv * 8, wv * 3);
+      ctx.quadraticCurveTo(13 + ox + wv * 8, wv * 3 + 4, 26 + ox + wv * 8, wv * 3);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Server racks with blinking lights
+    for (var r = 0; r < state.racks.length; r++) {
+      var rx = state.racks[r].xNorm * W;
+      var rw = Math.max(40, W * 0.07);
+      var top = H * 0.16;
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2;
+      roundRect(rx - rw / 2, top, rw, floorY - top + 10, 4);
+      ctx.fill();
+      ctx.stroke();
+      for (var u = 0; u < 10; u++) {
+        var uy = top + 8 + u * ((floorY - top) / 10);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(rx - rw / 2 + 5, uy, rw - 10, (floorY - top) / 10 - 5);
+        var on = Math.sin(state.time * (2 + ((u * 7 + r * 3) % 5)) + u) > 0;
+        ctx.fillStyle = on ? (u % 3 === 0 ? '#38bdf8' : '#4ade80') : '#14532d';
+        ctx.fillRect(rx + rw / 2 - 12, uy + 3, 4, 4);
+      }
+    }
+
+    // Drift: streaks of data blowing sideways
     if (Math.abs(state.wind) > 0.6) {
       ctx.save();
       ctx.strokeStyle = 'rgba(125, 211, 252, 0.24)';
@@ -929,218 +1261,110 @@ export function mountChunkGame(root: HTMLElement): () => void {
       ctx.restore();
     }
 
-    var leftPillarX = W * 0.2;
-    var rightPillarX = W * 0.8;
-    drawPillar(leftPillarX, floorY);
-    drawPillar(rightPillarX, floorY);
-    return { leftPillarX: leftPillarX, rightPillarX: rightPillarX };
+    // Floating bits
+    ctx.fillStyle = 'rgba(148, 197, 255, 0.35)';
+    for (var b = 0; b < state.bits.length; b++) {
+      var bit = state.bits[b];
+      ctx.fillRect(bit.xNorm * W, bit.yNorm * H, bit.size, bit.size);
+    }
+
+    drawPipe(W * 0.2, floorY);
+    drawPipe(W * 0.8, floorY);
   }
 
-  function drawPillar(px, floorY) {
+  /** A pipeline column with data flowing up it. */
+  function drawPipe(px, floorY) {
+    var top = H * 0.12;
     ctx.save();
-    ctx.fillStyle = '#29203d';
-    ctx.strokeStyle = '#09090b';
+    var pg = ctx.createLinearGradient(px - 18, 0, px + 18, 0);
+    pg.addColorStop(0, '#1e293b');
+    pg.addColorStop(0.5, '#334155');
+    pg.addColorStop(1, '#1e293b');
+    ctx.fillStyle = pg;
+    ctx.strokeStyle = '#0b0814';
     ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.rect(px - 22, H * 0.12, 44, floorY - H * 0.12 + 12);
+    roundRect(px - 18, top, 36, floorY - top + 12, 8);
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(px, H * 0.36, 10, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawChainLine(x1, y1, x2, y2) {
-    var links = 7;
-    ctx.save();
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 3;
-    for (var i = 0; i <= links; i++) {
-      var t = i / links;
-      ctx.beginPath();
-      ctx.ellipse(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t + Math.sin(t * Math.PI) * 14, 7, 4.5, 0.2, 0, Math.PI * 2);
-      ctx.stroke();
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
+    var span = floorY - top;
+    for (var i = 0; i < 6; i++) {
+      var fy = floorY - ((state.time * 60 + i * (span / 6)) % span);
+      ctx.fillRect(px - 4, fy, 8, 8);
     }
     ctx.restore();
   }
 
-  function drawSloth(pillars) {
-    var slothScale = getSlothScale();
-    var sx = Math.max(0.2, Math.min(0.8, state.sloth.xNorm)) * W;
-    var sy = state.sloth.yNorm * H + getSlothHopOffset();
-    var bob = Math.sin(state.sloth.swayPhase * 2) * 3.5;
-    var shakeX = state.sloth.bonkTimer > 0 ? Math.sin(state.time * 55) * 7 : 0;
-    var ledgeY = sy + 92 * slothScale;
+  function drawChunkOnPipeline() {
+    var scale = getChunkScale();
+    var sx = Math.max(0.2, Math.min(0.8, state.chunk.xNorm)) * W;
+    var sy = state.chunk.yNorm * H + getChunkHopOffset();
+    var shakeX = state.chunk.bonkTimer > 0 ? Math.sin(state.time * 55) * 7 : 0;
+    var walk = state.level > 1 && state.chunk.hesitateTimer <= 0 ? Math.abs(Math.sin(state.time * 9)) * -3 : Math.sin(state.chunk.swayPhase * 2) * 2;
+    var ledgeY = sy + 92 * scale;
 
-    // Spotlight behind Sloth
+    // Spotlight behind Chunk
     ctx.save();
-    var spotRadius = Math.max(135, 165 * slothScale);
+    var spotRadius = Math.max(135, 165 * scale);
     var spotGrad = ctx.createRadialGradient(sx, sy + 16, 14, sx, sy + 16, spotRadius);
-    spotGrad.addColorStop(0, 'rgba(254, 240, 138, 0.34)');
-    spotGrad.addColorStop(0.55, 'rgba(251, 191, 36, 0.14)');
+    spotGrad.addColorStop(0, 'rgba(254, 240, 138, 0.30)');
+    spotGrad.addColorStop(0.55, 'rgba(251, 191, 36, 0.12)');
     spotGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
     ctx.fillStyle = spotGrad;
-    ctx.beginPath();
-    ctx.arc(sx, sy + 16, spotRadius, 0, Math.PI * 2);
+    ellipse(sx, sy + 16, spotRadius, spotRadius);
     ctx.fill();
 
-    // Stone ledge
+    // The pipeline Chunk walks along
     var ledgeW = W * 0.68;
     var ledgeX = (W - ledgeW) * 0.5;
-    var ledgeGrad = ctx.createLinearGradient(0, ledgeY, 0, ledgeY + 28);
-    ledgeGrad.addColorStop(0, '#57467b');
-    ledgeGrad.addColorStop(0.35, '#3b2e58');
-    ledgeGrad.addColorStop(1, '#1e1633');
+    var ledgeGrad = ctx.createLinearGradient(0, ledgeY, 0, ledgeY + 24);
+    ledgeGrad.addColorStop(0, '#475569');
+    ledgeGrad.addColorStop(0.35, '#334155');
+    ledgeGrad.addColorStop(1, '#1e293b');
     ctx.fillStyle = ledgeGrad;
     ctx.strokeStyle = '#09090b';
     ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(ledgeX, ledgeY, ledgeW, 24, 8);
+    roundRect(ledgeX, ledgeY, ledgeW, 24, 12);
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(ledgeX + 8, ledgeY + 2);
-    ctx.lineTo(ledgeX + ledgeW - 8, ledgeY + 2);
-    ctx.stroke();
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.8)';
+    for (var i = 0; i < 12; i++) {
+      var fx = ledgeX + 14 + ((state.time * 80 + i * (ledgeW / 12)) % (ledgeW - 28));
+      ctx.fillRect(fx, ledgeY + 9, 6, 6);
+    }
     ctx.restore();
 
-    if (state.chainsBrokenTimer <= 0 && pillars) {
-      drawChainLine(pillars.leftPillarX, H * 0.36, sx - 44 * slothScale, sy + 36 * slothScale);
-      drawChainLine(pillars.rightPillarX, H * 0.36, sx + 44 * slothScale, sy + 36 * slothScale);
-    }
+    var s = state.chunk;
+    var mood = s.chompTimer > 0 ? 'chew' : s.bonkTimer > 0 ? 'oops' : state.bonusIntroTimer > 0 ? 'cheer' : 'idle';
+    drawChunkFigure(sx + shakeX, sy + 12 * scale + walk, scale, s.mouthAnim, mood, state.time);
 
-    ctx.save();
-    ctx.translate(sx + shakeX, sy + bob);
-    ctx.scale(slothScale, slothScale);
-
-    // Tee and chest emblem
-    ctx.fillStyle = '#4f46e5';
-    ctx.strokeStyle = '#09090b';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(-48, 22, 96, 66, 20);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(-34, 23, 8, 64);
-    ctx.fillRect(26, 23, 8, 64);
-    ctx.fillStyle = '#fbbf24';
-    ctx.fillRect(-35, 52, 10, 6);
-    ctx.fillRect(25, 52, 10, 6);
-    ctx.fillStyle = '#facc15';
-    ctx.beginPath();
-    ctx.moveTo(0, 32);
-    ctx.lineTo(18, 44);
-    ctx.lineTo(0, 62);
-    ctx.lineTo(-18, 44);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#dc2626';
-    ctx.font = '900 14px Impact, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('S', 0, 47);
-
-    // Head and ears
-    ctx.fillStyle = '#f6c8a8';
-    ctx.strokeStyle = '#09090b';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.ellipse(0, -4, 34, 38, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(-36, -12, 8, 12, -0.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(36, 4, 8, 12, 0.25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Hair
-    ctx.fillStyle = '#451a03';
-    ctx.beginPath();
-    ctx.arc(-6, -40, 8, 0, Math.PI * 2);
-    ctx.arc(5, -42, 9, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Eyes
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(-12, -16, 7, 0, Math.PI * 2);
-    ctx.arc(13, -8, 7.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#09090b';
-    ctx.beginPath();
-    ctx.arc(-11, -16, 3.2, 0, Math.PI * 2);
-    ctx.arc(13, -8, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Mouth
-    if (state.sloth.chompTimer > 0) {
-      ctx.fillStyle = '#7f1d1d';
-      ctx.beginPath();
-      ctx.arc(0, 12, 16, 0, Math.PI);
-      ctx.fill();
-      ctx.stroke();
-    } else if (state.sloth.isMouthOpen) {
-      ctx.fillStyle = '#450a0a';
-      ctx.beginPath();
-      ctx.ellipse(0, 12, 20, 16, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#f43f5e';
-      ctx.beginPath();
-      ctx.ellipse(0, 20, 11, 6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-4, -3, 8, 6);
-    } else {
-      ctx.strokeStyle = '#09090b';
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.moveTo(-16, 14);
-      ctx.quadraticCurveTo(0, 10, 16, 14);
-      ctx.stroke();
-    }
-
-    // Mouth rhythm bar
-    var barW = 74;
+    // Mouth rhythm bar above Chunk
+    var barW = 74 * scale;
     var barH = 8;
-    var barX = -barW * 0.5;
-    var barY = -62;
+    var barX = sx - barW * 0.5;
+    var barY = sy + 12 * scale - 108 * scale;
     ctx.fillStyle = 'rgba(9, 9, 11, 0.85)';
-    ctx.beginPath();
-    ctx.roundRect(barX - 2, barY - 2, barW + 4, barH + 4, 5);
+    roundRect(barX - 2, barY - 2, barW + 4, barH + 4, 5);
     ctx.fill();
-    var cycleFrac = state.sloth.mouthTimer / state.sloth.mouthCycleDuration;
-    var remainingRatio = state.sloth.isMouthOpen ? Math.max(0, (0.65 - cycleFrac) / 0.65) : Math.max(0, (1.0 - cycleFrac) / 0.35);
-    ctx.fillStyle = state.sloth.isMouthOpen ? '#4ade80' : '#f87171';
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barW * remainingRatio, barH, 3);
+    var cycleFrac = s.mouthTimer / s.mouthCycleDuration;
+    var remainingRatio = s.isMouthOpen ? Math.max(0, (0.63 - cycleFrac) / 0.63) : Math.max(0, (1.0 - cycleFrac) / 0.37);
+    ctx.fillStyle = s.isMouthOpen ? '#4ade80' : '#f87171';
+    roundRect(barX, barY, barW * remainingRatio, barH, 3);
     ctx.fill();
-    ctx.font = '700 9px "Courier New", monospace';
+    ctx.font = '700 10px "Courier New", monospace';
     ctx.textAlign = 'center';
-    ctx.fillStyle = state.sloth.isMouthOpen ? '#4ade80' : '#fca5a5';
-    ctx.fillText(state.sloth.isMouthOpen ? 'OPEN!' : 'CLOSED', 0, barY - 7);
-    ctx.restore();
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = s.isMouthOpen ? '#4ade80' : '#fca5a5';
+    ctx.fillText(s.isMouthOpen ? 'OPEN!' : 'CLOSED', sx, barY - 7);
   }
 
   function drawTrajectoryAndReticle() {
-    if (!state.started || state.candy.active) return;
-    var hand = getChunkHandPos();
+    if (!state.started || state.food.active) return;
+    var hand = getGoatHandPos();
     var windAccelX = state.wind * WIND_FORCE;
     var shot = calculateIdealThrow(state.aim.normX);
-    var slothX = Math.max(0.2, Math.min(0.8, state.sloth.xNorm)) * W;
-    var readyToChomp = Math.abs(shot.landingX - slothX) <= 48 && state.sloth.isMouthOpen;
+    var chunkX = Math.max(0.2, Math.min(0.8, state.chunk.xNorm)) * W;
+    var readyToChomp = Math.abs(shot.landingX - chunkX) <= 48 && state.chunk.isMouthOpen;
     var reticleColor = readyToChomp ? '#4ade80' : '#fbbf24';
 
     var dots = 13;
@@ -1150,8 +1374,7 @@ export function mountChunkGame(root: HTMLElement): () => void {
       var py = hand.y + shot.vy * t + 0.5 * GRAVITY * t * t;
       var r = Math.max(2.5, 6.5 * (1 - (i / dots) * 0.52));
       ctx.fillStyle = readyToChomp ? 'rgba(74, 222, 128, ' + (0.88 - i * 0.04) + ')' : 'rgba(251, 191, 36, ' + (0.82 - i * 0.04) + ')';
-      ctx.beginPath();
-      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ellipse(px, py, r, r);
       ctx.fill();
     }
 
@@ -1162,8 +1385,7 @@ export function mountChunkGame(root: HTMLElement): () => void {
     ctx.lineWidth = 3;
     ctx.shadowColor = reticleColor;
     ctx.shadowBlur = readyToChomp ? 16 : 8;
-    ctx.beginPath();
-    ctx.arc(rx, ry, readyToChomp ? 19 : 15, 0, Math.PI * 2);
+    ellipse(rx, ry, readyToChomp ? 19 : 15, readyToChomp ? 19 : 15);
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(rx - 25, ry);
@@ -1178,145 +1400,15 @@ export function mountChunkGame(root: HTMLElement): () => void {
     if (readyToChomp) {
       ctx.font = '800 11px "Courier New", monospace';
       ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = '#4ade80';
       ctx.fillText('TOSS!', rx, ry + 36);
     }
     ctx.restore();
   }
 
-  function drawChunk() {
-    var cx = W * 0.5;
-    var cy = H * 0.94;
-    var bounce = state.chunk.cheerTimer > 0 ? Math.abs(Math.sin(state.time * 16)) * -15 : Math.sin(state.time * 3.2) * 2;
-    ctx.save();
-    ctx.translate(cx, cy + bounce);
-
-    // Hawaiian shirt
-    ctx.fillStyle = '#ef4444';
-    ctx.strokeStyle = '#09090b';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.roundRect(-80, -58, 160, 98, 34);
-    ctx.fill();
-    ctx.stroke();
-    var flowers = [
-      { x: -46, y: -26, c: '#facc15' }, { x: 40, y: -22, c: '#38bdf8' }, { x: -18, y: -4, c: '#4ade80' },
-      { x: 24, y: 2, c: '#facc15' }, { x: -54, y: 6, c: '#38bdf8' },
-    ];
-    for (var fIdx = 0; fIdx < flowers.length; fIdx++) {
-      var f = flowers[fIdx];
-      ctx.fillStyle = f.c;
-      for (var p = 0; p < 5; p++) {
-        var a = (p * Math.PI * 2) / 5;
-        ctx.beginPath();
-        ctx.arc(f.x + Math.cos(a) * 6, f.y + Math.sin(a) * 6, 4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Collar
-    ctx.fillStyle = '#f8fafc';
-    ctx.beginPath();
-    ctx.moveTo(-22, -57);
-    ctx.lineTo(0, -35);
-    ctx.lineTo(22, -57);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Head
-    ctx.fillStyle = '#fbd3b0';
-    ctx.strokeStyle = '#09090b';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, -86, 35, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Curly hair
-    ctx.fillStyle = '#5c2d16';
-    ctx.beginPath();
-    var curls = [[-26, -98, 13], [-14, -111, 15], [2, -114, 16], [18, -109, 15], [28, -96, 13], [-31, -84, 11], [31, -84, 11]];
-    for (var cIdx = 0; cIdx < curls.length; cIdx++) {
-      ctx.moveTo(curls[cIdx][0] + curls[cIdx][2], curls[cIdx][1]);
-      ctx.arc(curls[cIdx][0], curls[cIdx][1], curls[cIdx][2], 0, Math.PI * 2);
-    }
-    ctx.fill();
-    ctx.stroke();
-
-    // Eye, cheek, expression
-    ctx.fillStyle = '#09090b';
-    ctx.beginPath();
-    ctx.arc(14, -88, 3.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(244, 63, 94, 0.35)';
-    ctx.beginPath();
-    ctx.arc(19, -78, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#09090b';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    if (state.chunk.winceTimer > 0) ctx.arc(12, -70, 7, Math.PI, 0);
-    else ctx.arc(12, -75, 9, 0.1 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
-
-    // Throwing arm
-    ctx.save();
-    ctx.translate(42, -46);
-    ctx.rotate(state.chunk.throwTimer > 0 ? -1.1 : 0.12);
-    ctx.fillStyle = '#fbd3b0';
-    ctx.strokeStyle = '#09090b';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(-10, -28, 20, 34, 10);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.restore();
-  }
-
-  function drawBabyRuth() {
-    var c = state.candy;
-    var scale = Math.max(0.38, 1 - c.z * 0.58);
-    var isGolden = state.goldenTimer > 0;
-    ctx.save();
-    ctx.translate(c.x, c.y);
-    ctx.rotate(c.rot);
-    ctx.scale(scale, scale);
-    var w = 64;
-    var h = 24;
-    if (isGolden) {
-      ctx.shadowColor = '#fbbf24';
-      ctx.shadowBlur = 18;
-    }
-    ctx.fillStyle = isGolden ? '#fde047' : '#e2e8f0';
-    ctx.strokeStyle = '#09090b';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.roundRect(-w * 0.5 - 7, -h * 0.44, w + 14, h * 0.88, 4);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = isGolden ? '#facc15' : '#f8fafc';
-    ctx.beginPath();
-    ctx.roundRect(-w * 0.5, -h * 0.5, w, h, 4);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = isGolden ? '#991b1b' : '#dc2626';
-    ctx.fillRect(-w * 0.5 + 2, -h * 0.5 + 3, w - 4, h - 6);
-    ctx.fillStyle = isGolden ? '#fef08a' : '#ffffff';
-    ctx.font = '900 11px Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(isGolden ? 'GOLD' : 'RUTH', 0, 1);
-    ctx.restore();
-  }
-
   function drawEffects() {
+    ctx.textBaseline = 'alphabetic';
     for (var i = 0; i < state.particles.length; i++) {
       var pt = state.particles[i];
       ctx.save();
@@ -1348,24 +1440,23 @@ export function mountChunkGame(root: HTMLElement): () => void {
       ctx.fillStyle = 'rgba(9, 9, 11, 0.92)';
       ctx.strokeStyle = '#fbbf24';
       ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(bx, by, boxW, boxH, 14);
+      roundRect(bx, by, boxW, boxH, 14);
       ctx.fill();
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.font = '900 30px Impact, "Arial Black", sans-serif';
       ctx.fillStyle = '#fbbf24';
-      ctx.fillText('LEVEL ' + state.level + ' — GO!!', W * 0.5, by + 35);
+      ctx.fillText('LEVEL ' + state.level + ': GO!!', W * 0.5, by + 35);
       ctx.font = '700 12px "Courier New", monospace';
       ctx.fillStyle = '#38bdf8';
-      var sub = state.level === 2 ? 'UNPREDICTABLE PAUSES & DIRECTION REVERSALS!' : state.level === 3 ? 'ERRATIC WAYPOINT WANDERING & FAKE-OUT STEPS!' : 'WAYPOINT WANDERING + GENTLE FIGURE-8 DRIFT!';
+      var sub = state.level === 2 ? 'SURPRISE PAUSES & DIRECTION CHANGES!' : state.level === 3 ? 'RANDOM WANDERING & FAKE-OUT STEPS!' : 'WANDERING + A GENTLE FIGURE-8 BOB!';
       ctx.fillText(sub, W * 0.5, by + 57);
       ctx.restore();
     }
   }
 
   // =========================================================
-  // 10. "TRUFFLE SHUFFLE" INTERMISSION RENDERER
+  // 11. INTERMISSION: CHUNK'S HAPPY DANCE
   // =========================================================
   function drawIntermission() {
     var im = state.intermission;
@@ -1373,9 +1464,10 @@ export function mountChunkGame(root: HTMLElement): () => void {
     var dur = im.duration;
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, W, H);
+    ctx.textBaseline = 'alphabetic';
 
     var trackTop = H * 0.25;
-    var trackBottom = H * 0.77;
+    var trackBottom = H * 0.8;
     ctx.strokeStyle = '#2563eb';
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -1391,61 +1483,47 @@ export function mountChunkGame(root: HTMLElement): () => void {
     ctx.fillText('★ LEVEL ' + im.fromLevel + ' CLEAR! ★', W * 0.5, trackTop - 44);
     ctx.font = '900 34px Impact, "Arial Black", sans-serif';
     ctx.fillStyle = '#fbbf24';
-    ctx.fillText('INTERMISSION: THE TRUFFLE SHUFFLE', W * 0.5, trackTop - 12);
+    ctx.fillText("INTERMISSION: CHUNK'S HAPPY DANCE", W * 0.5, trackTop - 12);
 
-    // Three phases over 5.5 s: Chunk runs in, shuffles under the spotlight, then Sloth chases him off.
+    // Three phases over 5.5 s: Chunk bounces in with the Goat behind, dances under the spotlight, then they hop off.
     var centerX = W * 0.5;
-    var stageY = H * 0.55;
+    var floor = trackBottom - 14;
+    var k = Math.max(0.5, Math.min(0.8, H / 900));
+    var gs = Math.max(3.2, Math.min(4.6, H / 140));
     var chunkX = centerX;
-    var slothX = centerX - 155;
-    var isShuffling = false;
-    var runCycle = Math.sin(t * 20);
-    if (t < 1.35) {
-      chunkX = -70 + (centerX + 70) * (t / 1.35);
-      slothX = chunkX - 165;
-    } else if (t < 4.15) {
-      isShuffling = true;
-      chunkX = centerX;
-      slothX = centerX - 175 + Math.sin(t * 8) * 8;
-    } else {
-      chunkX = centerX + (W + 140 - centerX) * ((t - 4.15) / (dur - 4.15));
-      slothX = chunkX - 155;
-    }
+    var dancing = false;
+    if (t < 1.35) chunkX = -90 + (centerX + 90) * (t / 1.35);
+    else if (t < 4.15) dancing = true;
+    else chunkX = centerX + (W + 200 - centerX) * ((t - 4.15) / (dur - 4.15));
+    var goatX = chunkX - 200 * k - 6 * gs + (dancing ? Math.sin(t * 6) * 10 : 0);
 
-    // Pellets Chunk eats on the way in
-    var pelletCount = 14;
-    if (t < 1.35) {
-      ctx.fillStyle = '#fde68a';
-      for (var i = 0; i < pelletCount; i++) {
-        var px = W * 0.12 + W * 0.76 * (i / (pelletCount - 1));
-        if (px > chunkX + 24) ctx.fillRect(px - 4, stageY + 34, 8, 8);
-      }
-    }
-
-    if (isShuffling) {
-      var spotGrad = ctx.createRadialGradient(centerX, stageY - 10, 12, centerX, stageY + 10, 165);
+    if (dancing) {
+      var spotGrad = ctx.createRadialGradient(centerX, floor - 90 * k, 12, centerX, floor - 60 * k, 190);
       spotGrad.addColorStop(0, 'rgba(250, 204, 21, 0.30)');
       spotGrad.addColorStop(0.65, 'rgba(56, 189, 248, 0.10)');
       spotGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = spotGrad;
-      ctx.beginPath();
-      ctx.arc(centerX, stageY + 10, 165, 0, Math.PI * 2);
+      ellipse(centerX, floor - 60 * k, 190, 190);
       ctx.fill();
     }
 
-    drawIntermissionSloth(slothX, stageY, isShuffling, runCycle);
-    drawIntermissionChunk(chunkX, stageY, isShuffling, t, runCycle);
+    var bounce = dancing ? Math.abs(Math.sin(t * 9)) * 22 * k : Math.abs(Math.sin(t * 14)) * 10 * k;
+    var sway = dancing ? Math.sin(t * 9) * 12 * k : 0;
+    // Chunk's feet sit 80 units below the mouth, so the mouth goes at floor - 80k.
+    drawChunkFigure(chunkX + sway, floor - 80 * k - bounce, k, dancing ? 0.8 : 0.3, dancing ? 'cheer' : 'idle', t);
+    drawGoatFigure(goatX, floor, gs, dancing ? Math.sin(t * 9) * 0.08 : 0, Math.abs(Math.sin(t * 9 + 1)) * (dancing ? 14 : 8));
 
-    if (isShuffling) {
+    ctx.textAlign = 'center';
+    if (dancing) {
       var flash = Math.floor(t * 8) % 2 === 0;
       ctx.font = '900 32px Impact, "Arial Black", sans-serif';
       ctx.fillStyle = flash ? '#f43f5e' : '#facc15';
-      ctx.fillText('TRUFFLE SHUFFLE!!  +200 BONUS!', W * 0.5, trackBottom + 36);
-      ctx.font = '900 22px Arial, sans-serif';
+      ctx.fillText('HAPPY DANCE!!  +200 BONUS!', W * 0.5, trackBottom + 36);
+      ctx.font = '900 24px Arial, sans-serif';
       ctx.fillStyle = '#38bdf8';
-      ctx.fillText('♪', chunkX - 75 - Math.sin(t * 7) * 14, stageY - 45 - ((t * 35) % 25));
+      ctx.fillText('♪', chunkX - 110 * k - Math.sin(t * 7) * 14, floor - 190 * k - ((t * 35) % 25));
       ctx.fillStyle = '#4ade80';
-      ctx.fillText('♫', chunkX + 75 + Math.cos(t * 7) * 14, stageY - 52 - ((t * 42) % 25));
+      ctx.fillText('♫', chunkX + 110 * k + Math.cos(t * 7) * 14, floor - 200 * k - ((t * 42) % 25));
     } else if (t >= 4.15) {
       ctx.font = '900 28px Impact, "Arial Black", sans-serif';
       ctx.fillStyle = '#4ade80';
@@ -1459,147 +1537,8 @@ export function mountChunkGame(root: HTMLElement): () => void {
     }
   }
 
-  function drawIntermissionSloth(x, y, isCheering, runCycle) {
-    var bob = isCheering ? -Math.abs(Math.sin(state.time * 12)) * 12 : Math.abs(runCycle) * -6;
-    ctx.save();
-    ctx.translate(x, y + bob);
-    ctx.fillStyle = '#1e3a8a';
-    var legSwing = isCheering ? 0 : runCycle * 10;
-    ctx.fillRect(-16 + legSwing, 24, 12, 26);
-    ctx.fillRect(4 - legSwing, 24, 12, 26);
-    ctx.fillStyle = '#4f46e5';
-    ctx.beginPath();
-    ctx.roundRect(-24, -14, 48, 42, 10);
-    ctx.fill();
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(-16, -13, 5, 40);
-    ctx.fillRect(11, -13, 5, 40);
-    // Raised arm with a Baby Ruth
-    ctx.save();
-    ctx.translate(22, -8);
-    ctx.rotate(isCheering ? -0.9 + Math.sin(state.time * 14) * 0.25 : -0.4);
-    ctx.fillStyle = '#f6c8a8';
-    ctx.fillRect(-4, -22, 9, 24);
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(-10, -30, 22, 10);
-    ctx.restore();
-    // Head, eyes, grin
-    ctx.fillStyle = '#f6c8a8';
-    ctx.beginPath();
-    ctx.ellipse(0, -32, 19, 21, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(-6, -37, 4.5, 0, Math.PI * 2);
-    ctx.arc(8, -33, 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#000000';
-    ctx.beginPath();
-    ctx.arc(-5, -37, 2, 0, Math.PI * 2);
-    ctx.arc(8, -33, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#7f1d1d';
-    ctx.beginPath();
-    ctx.arc(1, -22, 10, 0, Math.PI);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function drawIntermissionChunk(x, y, isShuffling, t, runCycle) {
-    var bounceY = isShuffling ? Math.abs(Math.sin(t * 22)) * -10 : Math.abs(runCycle) * -7;
-    var jx = isShuffling ? Math.sin(t * 36) * 11 : 0;
-    var jy = isShuffling ? Math.cos(t * 36) * 4 : 0;
-    ctx.save();
-    ctx.translate(x, y + bounceY);
-
-    // Legs and sneakers
-    ctx.fillStyle = '#334155';
-    if (isShuffling) {
-      var kneeShake = Math.sin(t * 28) * 4;
-      ctx.fillRect(-24 + kneeShake, 24, 15, 26);
-      ctx.fillRect(9 - kneeShake, 24, 15, 26);
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(-27 + kneeShake, 46, 20, 7);
-      ctx.fillRect(9 - kneeShake, 46, 20, 7);
-    } else {
-      var stride = runCycle * 12;
-      ctx.fillRect(-16 + stride, 24, 14, 26);
-      ctx.fillRect(4 - stride, 24, 14, 26);
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(-16 + stride, 46, 18, 7);
-      ctx.fillRect(4 - stride, 46, 18, 7);
-    }
-
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.roundRect(-34, -18, 68, 46, 14);
-    ctx.fill();
-
-    if (isShuffling) {
-      // Shirt up, belly jiggling
-      ctx.fillStyle = '#fbd3b0';
-      ctx.beginPath();
-      ctx.ellipse(jx, 10 + jy, 27, 21, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#d97706';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(jx, 13 + jy, 3, 0, Math.PI * 2);
-      ctx.moveTo(jx - 14, 21 + jy);
-      ctx.quadraticCurveTo(jx, 26 + jy, jx + 14, 21 + jy);
-      ctx.stroke();
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(jx - 33, 10 + jy, 8, Math.PI * 0.7, Math.PI * 1.3);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(jx + 33, 10 + jy, 8, -Math.PI * 0.3, Math.PI * 0.3);
-      ctx.stroke();
-      ctx.fillStyle = '#ef4444';
-      ctx.beginPath();
-      ctx.roundRect(-34, -18, 68, 17, 8);
-      ctx.fill();
-      ctx.fillStyle = '#fbd3b0';
-      ctx.beginPath();
-      ctx.arc(-26, -3, 7, 0, Math.PI * 2);
-      ctx.arc(26, -3, 7, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = '#facc15';
-      ctx.beginPath();
-      ctx.arc(-14, -4, 4, 0, Math.PI * 2);
-      ctx.arc(14, 6, 4, 0, Math.PI * 2);
-      ctx.arc(-6, 14, 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Head, hair, face
-    ctx.fillStyle = '#fbd3b0';
-    ctx.beginPath();
-    ctx.arc(0, -36, 21, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#5c2d16';
-    ctx.beginPath();
-    ctx.arc(-15, -45, 9, 0, Math.PI * 2);
-    ctx.arc(-5, -53, 10, 0, Math.PI * 2);
-    ctx.arc(7, -53, 10, 0, Math.PI * 2);
-    ctx.arc(16, -44, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#000000';
-    ctx.beginPath();
-    ctx.arc(-6, -38, 2.5, 0, Math.PI * 2);
-    ctx.arc(8, -38, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#dc2626';
-    ctx.beginPath();
-    ctx.arc(1, -29, 8, 0, Math.PI);
-    ctx.fill();
-    ctx.restore();
-  }
-
   // =========================================================
-  // 11. MAIN LOOP
+  // 12. MAIN LOOP
   // =========================================================
   var lastTime = 0;
 
@@ -1613,24 +1552,19 @@ export function mountChunkGame(root: HTMLElement): () => void {
     if (state.intermission.active) {
       drawIntermission();
     } else {
-      var pillars = drawCavern();
-      drawSloth(pillars);
+      drawBackdrop();
+      drawChunkOnPipeline();
       drawTrajectoryAndReticle();
-      if (state.candy.active && state.candy.z > 0.16) {
-        drawBabyRuth();
-        drawChunk();
-      } else {
-        drawChunk();
-        drawBabyRuth();
-      }
+      drawGoat();
+      drawFood();
       drawEffects();
     }
     rafId = requestAnimationFrame(loop);
   }
 
   resizeCanvas();
-  buildCavernDetails();
-  resetCandy();
+  buildScenery();
+  resetFood();
   syncHUD();
   readyBanner.style.opacity = '0';
   rafId = requestAnimationFrame(loop);
