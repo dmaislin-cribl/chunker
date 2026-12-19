@@ -454,6 +454,17 @@ body:not(.dark) .wizard-bar { background: token('color.background.neutral.defaul
 /* Run status (run page): everything about the run on one screen, Overview-template style. */
 .status-board-wrap { display: flex; flex-direction: column; gap: token('spacing.md'); }
 .status-next { display: flex; flex-wrap: wrap; align-items: center; gap: token('spacing.sm') token('spacing.md'); }
+/* 1.3.97: Source → Time range → Destination under the run's status (RunSummaryStrip). */
+.run-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.2fr) auto minmax(0, 1fr); gap: token('spacing.md'); align-items: start; padding: token('spacing.lg'); border: token('border.default'); border-radius: token('radius.lg'); background: token('color.background.neutral.subtle'); }
+.run-summary-part { display: flex; flex-direction: column; gap: token('spacing.xs'); min-width: 0; }
+.run-summary-head { display: inline-flex; align-items: center; gap: token('spacing.xs'); color: token('color.foreground.subtle'); }
+.run-summary-icon { display: inline-flex; }
+.run-summary-arrow { display: inline-flex; align-self: center; color: token('color.foreground.subtle'); }
+.run-summary-values { display: flex; flex-direction: column; gap: token('spacing.xs'); min-width: 0; }
+.run-summary-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-summary-range, .run-summary-dest { display: inline-flex; align-items: center; gap: token('spacing.sm'); flex-wrap: wrap; min-width: 0; }
+.run-summary-query { font-size: 12px; color: token('color.foreground.subtle'); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 900px) { .run-summary { grid-template-columns: minmax(0, 1fr); } .run-summary-arrow { transform: rotate(90deg); justify-self: start; } }
 .status-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: token('spacing.lg'); }
 @media (max-width: 900px) { .status-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .status-kpi { display: flex; flex-direction: column; gap: token('spacing.xs'); min-width: 0; }

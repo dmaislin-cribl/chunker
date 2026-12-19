@@ -1,5 +1,6 @@
 import { latestActivity } from '../lib/activity';
 import ChunkMascot from './ChunkMascot';
+import RunSummaryStrip from './RunSummaryStrip';
 import { ChunkStopwatch } from './ChunkCountdown';
 import { nextStartAt } from '../../shared/pickUp';
 import { Alert, Button, Card, Pill, Progress, Text } from '@capra/core';
@@ -164,6 +165,7 @@ export default function RunOverview({ run, next, onOpen }: { run: Run; next: Nex
             </div>
             <RunOutlookLines next={unattended ? outlook.next?.replace(' Nothing needs you before it finishes.', '') : outlook.next} need={extraNeed} unattended={unattended} alerts={!!run.config.alert?.notify?.length} handled={outlook.handled.map((h) => h.text)} />
           </div>
+          <RunSummaryStrip run={run} />
           <div className="status-kpis">
             <Kpi label="Progress" value={`${Math.round(stats.fraction * 100)}%`} hint={`${fmtNum(stats.completed)} of ${fmtNum(leaves.length)} chunks${stats.failed ? ` · ${fmtNum(stats.failed)} failed` : ''}${stats.running ? ` · ${stats.running} running` : ''}`}>
               <Progress size="sm" aria-label="Run progress" value={Math.round(stats.fraction * 100)} appearance={stats.failed ? 'error' : stats.fraction >= 1 ? 'success' : 'default'} />

@@ -3,6 +3,16 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.97
+
+- **Run summary.** Under a run's status, its page shows **Source → Time range → Destination** in full: the datasets (or
+  the tool, Collector or bucket) and the query when it does more than name them; the exact range with its time zone
+  (Local or UTC), how long it is and the chunks it was split into; and every destination with its kind (Cribl Lake,
+  Lakehouse, Stream, Search history) and how the events get there. Names are no longer cut short as they are in the diagram.
+- **Docs: adjust a run while it goes.** The README, Help, the Welcome page and Chunker's guide now say in one place what
+  can be changed on a running or paused run (Pause and Resume, Parallel searches, Pacing, Stop run) and that nothing is
+  searched twice or skipped when you do.
+
 ## 1.3.96
 
 - **Stop finding the first event.** While New run finds where the data starts (for All time, or a goal that starts there),

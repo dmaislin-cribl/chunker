@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.96/chunker-1.3.96.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.97/chunker-1.3.97.tgz
 ```
 
-That link installs version 1.3.96. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.97. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.96.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.97.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.96.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.97.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -103,6 +103,8 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
   * Chunk, the mascot, shows each chunk's and run's state (waving, munching, stopwatch, asleep, arms up, sheepish) and waves beside every page title; Help's **Chunk's poses** and the Tour's **Meet Chunk** explain each pose (1.3.82).
   * Ask Chunker. A conversation with the Cribl AI Copilot in New run. Chunker is briefed on the app's delivery options, the current settings, the size estimate and the query tips. Describe the goal ("replay last month of denies to our SIEM") and Chunker recommends the delivery, chunk size and tee, shown as a card you apply in one click. `/query` writes KQL from plain English with Chunker's KQL assistant, `/optimize` rewrites the query, `/explain` explains it, `/plan` recommends an approach. Needs Cribl AI turned on with its terms accepted. The app tries Cribl's `cribl_copilot` agent, then `open_investigator` and `search_agent`; if none answers, the message names each agent with its HTTP status and error.
   * Several datasets in one run. Pick more than one dataset and every chunk reads them together with `(dataset="a" or dataset="b")`, so all their events go to the same destination in one run.
+  * Adjust a run while it goes. Everything about a running or paused run can be changed from the top of its page, without stopping it or losing a chunk: **Pause** and **Resume**, **Parallel searches: N** (how many searches run at once), **Pacing** (the size of the chunks that haven't started, waiting for each chunk and the pause after each) and **Stop run**. Running searches always finish first; the chunks still to come are re-planned to cover exactly the same time, so nothing is searched twice or skipped. Throughput tuning, when on, measures again from whatever you set. When the run slows down by itself (Cribl throttling new searches, searches queued behind others, Stream backing up), the page says why. Each control is described below.
+  * Run summary (1.3.97). Under its status, a run's page shows **Source → Time range → Destination** in full: the datasets (or the tool, Collector or bucket) and the query when it does more than name them; the exact range with its time zone (**Local** or **UTC**), how long it is and the chunks it was split into; and every destination with its kind (Cribl Lake, Lakehouse, Stream, Search history) and how the events get there.
   * Change parallel searches while a run goes. On a running or paused run, **Parallel searches: N** at the top of the run page sets a new number. Running searches are never interrupted: lower it from 3 to 2 and the 3 running finish, then only 2 run at a time; raise it and more start within about a minute. With throughput tuning on, the run goes to your new number and measures again from there.
   * Queued searches and searches outside the app. Cribl Search queues searches past your Usage Group's concurrent-search limit, and searches from people, dashboards and scheduled searches count against the same limits. When the run's searches wait in that queue for more than a minute, the run page shows **N searches are waiting in the Cribl Search queue**, with how many other searches are running outside the app and who ran them (from Search history), and the log says so. Lower parallel searches, pause until the others finish, or wait. On New run, **Room to start now** also counts searches running outside the app.
   * Pause and resume. **Pause** lets running chunks finish and starts no new ones; **Resume** carries on from where it stopped. Because Pause never cuts a search off, the pick-up point is always the next waiting chunk: the Paused notice names it (chunk, window and the finished chunks kept), Chunk falls asleep in it and in that chunk's Status cell (**Paused here**) until you resume, Activity logs **picking up at …** on Resume, and Validation's coverage check says the run was paused and resumed with nothing searched twice or skipped (1.3.80). **Stop** does cut running searches off: Retry then picks them up exactly for a tagged export (it counts what each stopped search wrote and writes only the rest), runs them again cleanly for a Lake cache, and otherwise (Direct to Stream, untagged exports, Stream Replay) asks whether to run them again from the start, which may deliver some events twice, or leave them stopped and re-run them later from Validation. While a run that waits for each chunk is in its pause, the next chunk's Status cell shows Chunk holding a stopwatch counting down to its start (**Starts in 0:07**), also beside the run's status line and on the folded chunk table. While paused, **Change chunk size** re-plans only the chunks that have not started (same time covered, nothing redone), and can change how many run at a time.
@@ -950,7 +952,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.96 |
+| Version | 1.3.97 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

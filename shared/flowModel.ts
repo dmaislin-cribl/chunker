@@ -70,6 +70,9 @@ export interface FlowModel {
   check: { kind: 'cache' | 'verify' | 'tags' | 'chunk'; title: string; source?: number; delivered?: number; matched?: boolean; progress?: number; issues?: number };
   destinations: FlowDest[];
   moreDestinations: number;
+  /** 1.3.97: every source and destination, untruncated (the run page's summary). */
+  allSources?: string[];
+  allDestinations?: Array<Pick<FlowDest, 'label' | 'kind'>>;
   notify: string[];
   /** The Notify box: when, and what each target gets ("email a@co.com via system_email"). */
   notifyLine: string;
@@ -430,6 +433,8 @@ export function modelFromRun(run: Run, opts: ModelOptions): FlowModel {
     check,
     destinations: destinations.slice(0, MAX_DESTS).map((d) => ({ ...d, label: short(d.label, 24) })),
     moreDestinations: Math.max(0, destinations.length - MAX_DESTS),
+    allSources: shown,
+    allDestinations: destinations.map(({ label, kind }) => ({ label, kind })),
     notify,
     notifyLine,
     notifyAll,

@@ -1445,6 +1445,18 @@ export default function DocsPage() {
           sits beside the run&apos;s status line and on the folded chunk table.
         </p>
         <p>
+          <strong>Adjust a run while it goes.</strong> Everything about a running or paused run is changed from the top of its page,
+          without stopping it or losing a chunk: <em>Pause</em> and <em>Resume</em>, <em>Parallel searches: N</em>, <em>Pacing</em>
+          and <em>Stop run</em>. Running searches always finish first, and the chunks still to come are re-planned to cover exactly the
+          same time, so nothing is searched twice or skipped. When the run slows down by itself (Cribl throttling new searches,
+          searches queued behind others, Stream backing up), the page says why.
+        </p>
+        <p>
+          Under the run&apos;s status, the summary shows <em>Source → Time range → Destination</em> in full (1.3.97): the datasets (or
+          the tool, Collector or bucket) and the query when it does more than name them, the exact range with its time zone, how long
+          it is and its chunks, and every destination with its kind and how the events get there.
+        </p>
+        <p>
           <em>Parallel searches: N</em> at the top of a running or paused run changes how many searches run at a time. Running
           searches are never interrupted: lower it from 3 to 2 and the three running finish, then two run at a time; raise it and more
           start within about a minute. When the run's searches wait in the Cribl Search queue for more than a minute (searches past
