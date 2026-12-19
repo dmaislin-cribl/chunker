@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.98/chunker-1.3.98.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.99/chunker-1.3.99.tgz
 ```
 
-That link installs version 1.3.98. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.99. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.98.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.99.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.98.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.99.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -814,6 +814,14 @@ The run checks every 30 seconds and starts by itself. **Stop** ends the wait. A 
 ### Chunks stay Throttled
 Cribl Search is limiting new searches. Lower **Parallel searches at a time** to at most what New run says is free now (it reads your Usage Groups and dynamic concurrency and warns above that).
 
+### Chunks failed with "Forbidden (HTTP 403)" in the middle of a run
+
+Cribl Search sometimes refuses to start a search with a bare *Forbidden*, or *All the datasets addressed in this query are disallowed by permissions*, even for an owner. Those chunks have no search job to open, because Cribl never created one. Seen on Cribl.Cloud (December 2026): an export's chunks were refused this way right after another search ran out of memory, or while Cribl Search was throttling new searches. The chunks before and after them, on the same dataset, ran fine.
+
+- **Since 1.3.99** the app treats a 403 like throttling once Cribl has accepted the run's searches: the chunk waits and tries again, and the run log says *Cribl Search refused to start … though it accepted this run's searches before*. Only six refusals in a row fail a chunk, with a message saying it never started. A 403 on a run's very first search still fails at once, because that one is almost always a real permission problem.
+- **Chunks that failed this way before 1.3.99:** press **Re-run failed (N)** at the top of the run page. It works while the run is still going or paused. Chunks Cribl refused never wrote anything, so re-running them adds no duplicates, and the confirmation says so.
+- **To make it rarer**, use smaller chunks (**Pacing**). Out-of-memory failures (*Last few GCs …* in the chunk's error) mean a window holds too much for one search.
+
 ### Fewer searches run at once than Parallel searches at a time
 
 On 1.3.20 and earlier the server-side engine could start only about one search a minute, so a run set to 3 at a time whose searches took about a minute ran one at a time. Upgrade to 1.3.21. With **Tune parallel searches at a time to throughput** on (the default), a run starts at about half your number and adds about a quarter more every few minutes while events per minute keep rising: the run page's settings line shows where it is (**2 of up to 3 at a time**). Turn tuning off on New run to run your number from the start. Cribl throttling (the run says so in its log) also lowers it for a while. If the run page says searches are **waiting in the Cribl Search queue**, other searches (or this run's own number) are past what Cribl Search allows now (Usage Groups and dynamic concurrency; **Change parallel searches** shows how many are free): those searches hold slots without running. Lower **Parallel searches** or pause until the others finish.
@@ -954,7 +962,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.98 |
+| Version | 1.3.99 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

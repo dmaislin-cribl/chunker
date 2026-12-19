@@ -843,6 +843,12 @@ export interface Run {
   estimate?: { totalSeconds?: number; events?: number; bytes?: number; searchSeconds?: number; searches?: number; streamBytes?: number };
   /** Launch limit lowered after Cribl throttled new searches; raised again as launches succeed. */
   throttle?: { limit: number; at: number };
+  /**
+   * 1.3.99: Cribl Search refusing to start this run's searches (HTTP 403) after it had accepted them,
+   * in a row. Seen live right after a search ran out of memory or while Search throttled: retried like
+   * throttling, and only a long streak fails the chunk. Cleared by the next search Cribl accepts.
+   */
+  refusals?: { streak: number; since: number };
   /** 1.3.74: Cribl Search's current limit on the app's searches at once (shared/engine/searchCap.ts), read every few minutes. */
   searchCap?: { at: number; limit?: number; setBy?: string };
   /** Stream pressure check for runs that send to Stream (shared/streamLoad.ts). */

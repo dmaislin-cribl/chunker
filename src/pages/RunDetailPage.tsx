@@ -72,6 +72,7 @@ import RunOverview, { type NextAction, type OverviewTarget } from '../components
 import { slowestChunk, type Diagnosis } from '../../shared/flow';
 import { runReport } from '../../shared/report';
 import { confirmWarning, confirmDanger } from '../lib/confirm';
+import { rerunAdvice } from '../../shared/validate';
 import ResendAlertModal from '../components/ResendAlertModal';
 import AlertLimitModal from '../components/AlertLimitModal';
 import { alertLimit, alertLimitText } from '../../shared/notify';
@@ -309,6 +310,18 @@ export default function RunDetailPage() {
   const failed = stats.failed;
   const unfinished = leaves.filter((c) => c.status !== 'completed').length;
   const active = needsEngine(run);
+  // 1.3.99: failed chunks can be re-run while the run goes (before, only from Validation, chunk by chunk).
+  const failedNow = leaves.filter((c) => c.status === 'failed').map((c) => c.id);
+  const rerunFailed = () => {
+    const a = rerunAdvice(run, failedNow);
+    if (!a.allowed) { confirmWarning({ title: a.title, content: a.text, confirmButtonText: 'Close', onConfirm: () => undefined }); return; }
+    confirmWarning({
+      title: a.title,
+      content: a.text,
+      confirmButtonText: a.duplicates ? 'Re-run and send duplicates' : a.ids.length === 1 ? 'Re-run chunk' : `Re-run ${a.ids.length} chunks`,
+      onConfirm: () => act('Re-run failed', () => sendCommand(run, 'rerunChunks', { chunkIds: a.ids }), `Re-running ${a.ids.join(', ')}. ${a.ids.length === 1 ? 'It starts' : 'They start'} with the next chunks.`),
+    });
+  };
   // Stop asked here over a minute ago and the run still runs, or a stopped run still waits on cancels Cribl refused.
   const stuckStop = (active && !TERMINAL_RUN.has(run.status) && stopAskedAt !== undefined && Date.now() - stopAskedAt > 60_000)
     || (TERMINAL_RUN.has(run.status) && !!run.pendingCancels?.length && !!run.finishedAt && Date.now() - run.finishedAt > 60_000);
@@ -507,6 +520,7 @@ export default function RunDetailPage() {
             {(run.status === 'running' || paused) && <Button variant="secondary" onClick={() => setParallelOpen(true)}>{`Parallel searches: ${run.config.concurrency}`}</Button>}
             {canPace && <Button variant="secondary" onClick={() => { setSuggestPacing(false); setResizeOpen(true); }}>Pacing</Button>}
             {paused && <Button variant="primary" leadingIcon={Play} onClick={() => command('resume', 'Resume', 'Resuming. The next chunks start within a minute.')} pending={busy === 'Resume'}>Resume</Button>}
+            {(active || paused) && failedNow.length > 0 && <Button variant="secondary" leadingIcon={Reload} onClick={rerunFailed} pending={busy === 'Re-run failed'}>{`Re-run failed (${failedNow.length})`}</Button>}
             {(run.status === 'running' || paused) && <Button appearance="danger" onClick={confirmStop} pending={busy === 'Stop'}>Stop run</Button>}
             {canRetry && <Button leadingIcon={Reload} onClick={confirmRetry} pending={busy === 'Retry'}>Retry unfinished</Button>}
             {run.config.delivery === 'search' && run.chunks.some((c) => c.jobId) && <Button variant="secondary" leadingIcon={Download} onClick={openExport}>Export results</Button>}

@@ -19,6 +19,15 @@ function finished(delivery: RunConfig['delivery'], extra: Partial<RunConfig> = {
 }
 
 describe('rerunAdvice', () => {
+  it('says a chunk Cribl refused to start wrote nothing, so re-running it adds no duplicates (1.3.99)', () => {
+    const r = finished('export', { export: { kind: 'lake', datasetId: 'ct', lakeId: 'default', tag: true } } as Partial<RunConfig>);
+    r.status = 'running';
+    Object.assign(r.chunks[1]!, { status: 'failed', attempts: 1, jobId: undefined, eventCount: undefined, sentCount: undefined, error: 'Forbidden (HTTP 403)' });
+    const a = rerunAdvice(r, [r.chunks[1]!.id]);
+    expect(a).toMatchObject({ allowed: true, duplicates: false });
+    expect(a.text).toMatch(/never started a search in Cribl.*nothing was written to the dataset ct/);
+  });
+
   it('says Search only has no duplicates', () => {
     const a = (() => { const r = finished('search'); return rerunAdvice(r, [r.chunks[0]!.id]); })();
     expect(a).toMatchObject({ allowed: true, duplicates: false });

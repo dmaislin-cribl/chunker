@@ -208,6 +208,27 @@ export function queryErrorText(msg: string): string {
   return `Cribl Search could not read the query: ${msg} Every chunk runs the same query, so the other chunks were not started. Fix the query (Test query on New run shows the error) and start the run again.`;
 }
 
+/** Refusals in a row (1.3.99) before a 403 on a search that Cribl accepted before counts as a real permission problem. */
+export const REFUSAL_RETRIES = 6;
+
+/**
+ * A 403 when starting a search, on a run whose searches Cribl Search already accepted (1.3.99). Seen
+ * live on demo (2026-12-19): 14 chunks of one export were refused as bare "Forbidden", each right after
+ * a search ran out of memory or while Search throttled new searches, between accepted searches on the
+ * same dataset; the user's own search was refused the same way ("All the datasets addressed in this
+ * query are disallowed by permissions"). Worth retrying a few times before calling it a permission problem.
+ */
+export function refusedUnderStrain(e: unknown, run: Run): boolean {
+  if (!(e instanceof ApiError) || e.status !== 403) return false;
+  if ((run.refusals?.streak ?? 0) >= REFUSAL_RETRIES) return false;
+  return run.chunks.some((c) => c.status === 'completed' || !!c.jobId || !!c.lastJobId);
+}
+
+/** The words for a chunk that Cribl refused to start too many times in a row. */
+export function refusedText(msg: string, streak: number): string {
+  return `${msg.replace(/\s*\(HTTP \d+\)\s*$/, '')}: Cribl Search refused to start this chunk's search ${streak} times in a row, so there is no search job to open. It accepted this run's searches before, so check whether the app's or your access to the dataset changed; if not, Cribl Search was probably overloaded. Re-run the chunk when it is quieter.`;
+}
+
 export function permissionFailure(run: Run, c: Chunk, now: number, hint: string): void {
   failAttempt(run, c, now, hint, false);
 }

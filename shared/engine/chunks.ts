@@ -10,7 +10,7 @@ import type { Chunk, Run, RunStatus } from '../types.js';
 import { searchCapLimit } from './searchCap.js';
 import { sharingLimit } from '../sharing.js';
 import { pauseAfterEach, waitsForEach } from '../pacing.js';
-import { type EngineDeps, LAUNCH_GRACE_MS, MAX_POLL_ERRORS, type PollErrors, backoffMs, errMessage, failAttempt, failMaybeWrote, isHeavyFailure, isDatasetDenied, datasetDeniedText, isQueryError, log, noteCanceledOutside, permissionFailure, permissionHint, queryErrorText } from './core.js';
+import { type EngineDeps, LAUNCH_GRACE_MS, MAX_POLL_ERRORS, type PollErrors, backoffMs, errMessage, failAttempt, failMaybeWrote, isHeavyFailure, isDatasetDenied, datasetDeniedText, isQueryError, log, noteCanceledOutside, permissionFailure, permissionHint, queryErrorText, REFUSAL_RETRIES, refusedText, refusedUnderStrain } from './core.js';
 
 /** Job ids per batched status read (one call each); keeps the URL short. */
 export const STATUS_BATCH = 50;
@@ -609,6 +609,7 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
       delete c.progress;
       delete c.notBefore;
       delete c.throttles;
+      delete run.refusals;
     } catch (e) {
       if (e instanceof ApiError && (e.status === 429 || e.status === 503)) {
         // Cribl Search is limiting new searches. Not the chunk's fault: give the attempt back.
@@ -619,6 +620,24 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
       }
       const msg = errMessage(e);
       const hint = permissionHint(msg);
+      if (refusedUnderStrain(e, run)) {
+        // 1.3.99: Cribl accepted this run's searches before, so a 403 now is far more likely Search under
+        // strain than a lost permission (seen live): give the attempt back and back off like throttling.
+        const streak = (run.refusals?.streak ?? 0) + 1;
+        run.refusals = { streak, since: run.refusals?.since ?? now };
+        giveBack(i + 1);
+        if (continuing.has(c)) { c.attempts += 1; c.tries = (c.tries ?? 0) + 1; }
+        throttle(run, c, now, inFlight);
+        log(run, now, 'warn', `Cribl Search refused to start ${c.id}'s search (${msg.replace(/\s*The call was not allowed.*$/, '')}), though it accepted this run's searches before. This happens while Cribl Search is under strain (a search ran out of memory, or it was throttling), so the chunk waits and tries again (refusal ${streak} of ${REFUSAL_RETRIES} in a row before it counts as a permission problem).`, c.id);
+        return;
+      }
+      if ((run.refusals?.streak ?? 0) >= REFUSAL_RETRIES && e instanceof ApiError && e.status === 403) {
+        // Refused too many times in a row: fail this chunk only, and let the others try (one each).
+        giveBack(i + 1);
+        failAttempt(run, c, now, refusedText(msg, run.refusals!.streak), false);
+        run.refusals = { streak: REFUSAL_RETRIES - 1, since: run.refusals!.since };
+        return;
+      }
       if (isQueryError(e) || isDatasetDenied(e)) {
         // Same query and datasets in every chunk: fail them all once instead of retrying each one.
         const denied = isDatasetDenied(e);

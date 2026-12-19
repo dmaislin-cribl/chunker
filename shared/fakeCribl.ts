@@ -213,6 +213,10 @@ export class FakeCribl {
   calls: string[] = [];
   /** Respond 429 to the next N job creations. */
   throttleNext = 0;
+  /** 1.3.99: the next N job creates are refused with 403, as Cribl Search did live while under strain. */
+  forbidNext = 0;
+  /** Body of that 403 (live: a bare Forbidden, or the dataset-permission error). */
+  forbidMessage = 'Forbidden';
   /** Stream Replay: 429 to the next N Collector runs; how each Collector run goes. */
   collectThrottleNext = 0;
   collectSeq = 0;
@@ -439,6 +443,10 @@ export class FakeCribl {
       if (this.throttleNext > 0) {
         this.throttleNext--;
         return json({ message: 'Too many searches' }, 429);
+      }
+      if (this.forbidNext > 0) {
+        this.forbidNext--;
+        return json({ message: this.forbidMessage }, 403);
       }
       const req = JSON.parse(body ?? '{}');
       if (this.refuseQuery?.test(req.query ?? '')) {

@@ -76,6 +76,50 @@ describe('engine: search-only runs', () => {
     expect(done.chunks[0].attempts).toBe(1);
   });
 
+  // 1.3.99, seen live: Cribl Search refused new searches with a bare 403 right after another search ran
+  // out of memory, between accepted searches on the same dataset.
+  it('retries a 403 on a run whose searches Cribl accepted before, without failing the chunk', async () => {
+    const t = setup({ retries: 0, latest: 1_000 + 4 * 3600, chunkSeconds: 3600, chunkLabel: '1 hour', concurrency: 1 });
+    t.cribl.planner = () => ({ final: 'completed', count: 2 });
+    await t.store.saveRun(t.run);
+    await t.until((r) => r.chunks.some((c) => c.status === 'completed'));
+    t.cribl.forbidNext = 3;
+    const done = await t.until((r) => r.status !== 'running', 30_000);
+    expect(done.status).toBe('completed');
+    expect(done.chunks.every((c) => c.status === 'completed' && c.attempts === 1)).toBe(true);
+    expect(done.log.filter((l) => /refused to start .* though it accepted this run's searches before/.test(l.message))).toHaveLength(3);
+    expect(done.refusals).toBeUndefined();
+  });
+
+  it('a dataset-permission 403 after accepted searches waits too, instead of failing every chunk', async () => {
+    const t = setup({ retries: 0, latest: 1_000 + 4 * 3600, chunkSeconds: 3600, chunkLabel: '1 hour', concurrency: 1 });
+    t.cribl.planner = () => ({ final: 'completed', count: 2 });
+    await t.store.saveRun(t.run);
+    await t.until((r) => r.chunks.some((c) => c.status === 'completed'));
+    t.cribl.forbidMessage = 'All the datasets addressed in this query are disallowed by permissions';
+    t.cribl.forbidNext = 1;
+    const done = await t.until((r) => r.status !== 'running', 30_000);
+    expect(done.status).toBe('completed');
+  });
+
+  it('still fails at once when Cribl refuses the very first search, and after six refusals in a row', async () => {
+    const first = setup({ retries: 0 });
+    first.cribl.forbidNext = 1;
+    await first.store.saveRun(first.run);
+    const f = await first.until((r) => r.status !== 'running');
+    expect(f.chunks[0]).toMatchObject({ status: 'failed', error: expect.stringMatching(/The call was not allowed/) });
+
+    const t = setup({ retries: 0, latest: 1_000 + 3 * 3600, chunkSeconds: 3600, chunkLabel: '1 hour', concurrency: 1 });
+    t.cribl.planner = () => ({ final: 'completed', count: 2 });
+    await t.store.saveRun(t.run);
+    await t.until((r) => r.chunks.some((c) => c.status === 'completed'));
+    t.cribl.forbidNext = 100;
+    const done = await t.until((r) => r.status !== 'running', 30_000);
+    const failed = done.chunks.filter((c) => c.status === 'failed');
+    expect(failed.length).toBeGreaterThan(0);
+    expect(failed[0].error).toMatch(/refused to start this chunk's search 6 times in a row, so there is no search job/);
+  });
+
   it('auto-splits a chunk that hits the row limit until it fits', async () => {
     const t = setup({ latest: 1_000 + 86_400, rowLimit: 100, autoSplit: true, minChunkSeconds: 3600 });
     // Pretend each second holds 0.004 events: a full day = 345 events, a quarter day = 86.

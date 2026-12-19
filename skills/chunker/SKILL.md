@@ -83,7 +83,7 @@ Nothing can be deleted through the endpoint: no runs, datasets, caches or schedu
 | `create_copy` | yes | Keep a copy: an export kept copied window by window (Continuous Copy page) |
 | `update_settings` | yes | Defaults and limits |
 | `get_chunk`, `get_run_logs`, `validate_run` | no | One chunk (window, job, counts, error, its log lines); a run's log by level, chunk or text, paged with `before`; the Validation checks and the chunks needing review |
-| `rerun_chunks` | yes | Run chosen finished, failed or stopped chunks again. The summary says when that delivers duplicates (Direct to Stream, exports); refused for a Lake cache that was already sent |
+| `rerun_chunks` | yes | Run chosen finished, failed or stopped chunks again. The summary says when that delivers duplicates (Direct to Stream, exports); refused for a Lake cache that was already sent. Works while the run goes. Chunks that failed with *Forbidden (HTTP 403)* and no job never started a search (Cribl refused them while under strain), so re-running them adds no duplicates |
 | `refresh_counts` | yes | Read finished chunks' event counts again from their jobs (no data changes) |
 | `stream_cleanup` | yes | A finished run's Stream Routes: `action: "cleanup"` (with `mode` `remove` or `disable`) or `action: "check"` for the commit and deploy. The user still commits and deploys |
 | `run_again` | yes | A new run with an earlier run's settings, over the same range unless `earliest`/`latest` are given; the same range again needs `acknowledgeOverlap` |

@@ -3,6 +3,19 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.99
+
+- **Fix: chunks failed with "Forbidden (HTTP 403)" while Cribl Search was under strain.** Cribl sometimes refuses to
+  start a search with a bare *Forbidden* right after another search ran out of memory, or while it is throttling new
+  searches. Seen live: 14 chunks of one export were refused between accepted searches on the same dataset. The app
+  counted each one as a missing permission and failed the chunk. Now, once Cribl has accepted a run's searches, a 403 is
+  handled like throttling: the chunk waits and tries again, and the log says why. Only six refusals in a row fail a
+  chunk, with a message saying it never started. A dataset-permission refusal at that point no longer fails every chunk
+  left in the run. A 403 on a run's first search still fails at once.
+- **Re-run failed chunks while a run goes.** **Re-run failed (N)** at the top of a running or paused run's page re-runs
+  them. Before, it took the Validation tab, one chunk at a time, or waiting for the run to end. Chunks Cribl never
+  started wrote nothing, and the confirmation says re-running them adds no duplicates.
+
 ## 1.3.98
 
 - **Run controls panel.** **Controls** at the top of a running or paused run opens a panel beside the page (the page stays
