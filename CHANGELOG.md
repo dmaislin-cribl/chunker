@@ -3,6 +3,15 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.106
+
+- **Events longer than the datatype allows are flagged even when they came back whole.** 1.3.104 called these fine,
+  because test datasets on 64 KB datatypes returned whole multi-MB CloudTrail files. Real CloudTrail runs still failed
+  until the datatype's Max Event Bytes was raised, and then ran with no errors. New run now warns and offers
+  **Raise the limit** whenever the longest event is over the limit.
+- The docs and Chunker now say the same: when very large events, JSON above all, look cut or chunks fail, check the
+  dataset's datatype first, and raise it in the app or in Cribl Search (Data > Datatypes).
+
 ## 1.3.105
 
 - **Running chunks count up with tee off too.** An export, Lake cache or Direct to Stream run with tee off keeps no

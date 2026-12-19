@@ -95,7 +95,7 @@ export function proposedLimit(s: SampleSizes): number {
 }
 
 export interface SizeAdvice {
-  state: 'broken' | 'near' | 'ok' | 'unknown';
+  state: 'broken' | 'over' | 'near' | 'ok' | 'unknown';
   title: string;
   text: string;
   /** What Raise the limit would do; absent when the app can't (v1 rulesets) or there is nothing to do. */
@@ -132,8 +132,15 @@ export function sizeAdvice(datasetId: string, limits: LimitSource[], s: SampleSi
     };
   }
   if (s.largest > src.bytes) {
-    // Whole events longer than the limit and no pieces: the limit isn't applied to this dataset's reads.
-    return { state: 'ok', title: 'Event size is fine', text: `The longest test event is ${longest}, whole, though the ${what} says ${limitText}: no event was cut into pieces, so the limit doesn't apply where these events are read from.` };
+    // 1.3.106: whole events longer than the limit still need it raised. 1.3.104 called this fine because
+    // a sample came back whole; the user's CloudTrail runs then failed until the datatype's Max Event
+    // Bytes was raised, and ran with no errors after (2026-12-19). Some reads cut, some don't.
+    return {
+      state: 'over',
+      title: `Events are longer than ${datasetId}'s ${what} allows`,
+      text: `The longest test event is ${longest}, but the ${what} allows ${limitText}. These came back whole, but Cribl Search can still cut events at the limit, and large JSON events (CloudTrail files) failed in real runs until the limit was raised.${how || ' Raise Max Event Bytes on it in Cribl Search (Data > Datatypes).'} Do this before starting the run.`,
+      ...(fix ? { fix } : {}),
+    };
   }
   if (s.largest >= src.bytes * NEAR) {
     return {
@@ -149,9 +156,8 @@ export function sizeAdvice(datasetId: string, limits: LimitSource[], s: SampleSi
 /** Every event in a window, not just the test sample: how long the longest is and how many are pieces
  * cut at the limit (proven live: strlen(_raw) works in summarize on S3 and Lake datasets). */
 export function sizeCheckQuery(datasetId: string, limit: number): string {
-  // A piece is exactly the limit long or marked __isBroken (queryable, live). Longer events are whole:
-  // the limit isn't applied where they come from (live: a Lake dataset on generic_ndjson, 64 KB, held
-  // whole 6.3 MB events and no pieces).
+  // A piece is exactly the limit long or marked __isBroken (queryable, live). Longer whole events still
+  // count against the limit: largest > limit is the 'over' warning (1.3.106).
   return `dataset=${JSON.stringify(datasetId)} | extend n=strlen(_raw) | summarize events=count(), largest=max(n), broken=countif(n == ${Math.floor(limit)} or __isBroken == true)`;
 }
 

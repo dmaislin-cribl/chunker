@@ -55,12 +55,12 @@ describe('event size against the datatype', () => {
     expect(readSizeCheck({ events: 9198, largest: 7517583, broken: 0 })).toEqual({ checked: 9198, largest: 7517583, broken: 0 });
     expect(readSizeCheck({})).toBeUndefined();
   });
-  it('whole events longer than the limit and no pieces are fine (live: the Lake copy on generic_ndjson)', () => {
+  it('whole events longer than the limit still need it raised (1.3.106: real runs failed until it was)', () => {
     const lake = { id: 'L1', type: 'cribl_lake', searchVersion: 'v2', paths: [{ filters: [{ dataTypeId: 'generic_ndjson' }] }] };
     const a = sizeAdvice('L1', eventLimits(lake, [{ id: 'generic_ndjson', lib: 'cribl' }], []), { checked: 3_378, broken: 0, largest: 6_311_605 });
-    expect(a.state).toBe('ok');
-    expect(a.fix).toBeUndefined();
-    expect(a.text).toMatch(/whole, though the datatype generic_ndjson says 64 KB .*no event was cut into pieces/);
+    expect(a.state).toBe('over');
+    expect(a.fix).toEqual({ source: expect.objectContaining({ id: 'generic_ndjson' }), to: 33_554_432, copy: 'chunker_generic_ndjson_large' });
+    expect(a.text).toMatch(/^The longest test event is 6\.0 MB, but the datatype generic_ndjson allows 64 KB .*can still cut events at the limit.*makes a copy, chunker_generic_ndjson_large, allowing 32 MB/);
   });
   it('a sample event cut at the 2 MB results cap reads as at least 2 MB (live)', () => {
     const s = sampleSizes([{ _raw: 'x'.repeat(2_097_152) }, raw(900)], 134_217_728);

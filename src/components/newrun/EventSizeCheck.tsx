@@ -95,7 +95,7 @@ export default function EventSizeCheck({ datasetId, rows, earliest, latest }: Pr
 
   const actions = (
     <div className="row-tight">
-      {advice.fix && <Button size="sm" variant={advice.state === 'broken' ? 'primary' : 'secondary'} onClick={raise} pending={busy}>{`Raise the limit to ${kb(advice.fix.to)}`}</Button>}
+      {advice.fix && <Button size="sm" variant={advice.state === 'broken' || advice.state === 'over' ? 'primary' : 'secondary'} onClick={raise} pending={busy}>{`Raise the limit to ${kb(advice.fix.to)}`}</Button>}
       {whole !== 'done' && <Button size="sm" variant="tertiary" onClick={() => void checkAll()} pending={whole === 'running'}>Check every event in the test window</Button>}
     </div>
   );
