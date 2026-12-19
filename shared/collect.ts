@@ -74,7 +74,7 @@ export function sameCollector(have: Record<string, unknown> | undefined, want: R
  * The body that runs a saved Collector over one chunk: the job as saved, collecting (mode 'run')
  * over [earliest, latest), and, when the run names a Destination, straight to it instead of Routes.
  */
-export function runBody(job: Record<string, unknown>, cfg: Pick<CollectConfig, 'output' | 'pipeline'>, earliest: number, latest: number, mode: 'run' | 'list' = 'run'): Record<string, unknown> {
+export function runBody(job: Record<string, unknown>, cfg: Pick<CollectConfig, 'output' | 'pipeline'>, earliest: number, latest: number, mode: 'run' | 'list' | 'preview' = 'run'): Record<string, unknown> {
   const { history: _h, savedState: _s, ...rest } = job;
   const input = { ...(job.input as Record<string, unknown> | undefined) };
   if (cfg.output) {

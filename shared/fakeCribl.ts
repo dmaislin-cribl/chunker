@@ -84,6 +84,28 @@ export interface FakeCollectRun {
   plan: { polls: number; final: 'finished' | 'failed'; failedTasks?: number; events: number; bytes: number; discovered?: number; error?: string };
 }
 
+/**
+ * What a preview Collector run captures by default: CloudTrail-shaped files (path or dataset with
+ * "cloudtrail") come back one record per event when a picked ruleset has a JSON Array rule on Records
+ * whose condition matches the path, else as one event per file holding the Records array; anything
+ * else comes back as short JSON lines.
+ */
+export function sampleEvents(body: Record<string, any>, rulesets: FakeCribl['breakerRulesets']): Array<Record<string, unknown>> {
+  const conf = body.collector?.conf ?? {};
+  const source = `s3://${conf.bucket ?? 'bucket'}${conf.path ?? '/'}`;
+  const picked: string[] = Array.isArray(body.input?.breakerRulesets) ? body.input.breakerRulesets : [];
+  const records = Array.from({ length: 6 }, (_, i) => ({ eventVersion: '1.08', eventTime: `2026-12-18T10:0${i}:00Z`, eventSource: 's3.amazonaws.com', eventName: i % 2 ? 'GetObject' : 'PutObject', awsRegion: 'us-east-1', sourceIPAddress: `10.0.0.${i + 1}` }));
+  if (!/cloudtrail/i.test(`${source} ${conf.dataset ?? ''} ${body.id ?? ''}`)) return Array.from({ length: 5 }, (_, i) => ({ _raw: JSON.stringify({ n: i, msg: `line ${i}` }), _time: 1_766_052_000 + i, source, __isBroken: false }));
+  const splits = picked.some((id) => {
+    const r = rulesets.find((x) => (typeof x === 'string' ? x : x.id) === id);
+    const rules = typeof r === 'string' || !r ? [] : r.rules ?? [];
+    return rules.some((x) => x.type === 'json_array' && x.jsonArrayField === 'Records' && (!x.condition || x.condition === 'true' || (/^\/(.+)\/\.test\(source\)$/.exec(String(x.condition)) && new RegExp(/^\/(.+)\//.exec(String(x.condition))![1]).test(`${source}CloudTrail/`))));
+  });
+  if (splits) return records.map((r) => ({ _raw: JSON.stringify(r), _time: Date.parse(r.eventTime) / 1000, source: `${source}AWSLogs/1/CloudTrail/f.json.gz`, __isBroken: false }));
+  const whole = JSON.stringify({ Records: records });
+  return [{ _raw: whole, _time: 1_766_052_000, source, __isBroken: false }];
+}
+
 export function newStreamGroup(): FakeStreamGroup {
   return {
     inputs: new Map([['in_cribl_http', { id: 'in_cribl_http', type: 'cribl_http', disabled: false, host: '0.0.0.0', port: 10200, sendToRoutes: true, tls: { disabled: false } }]]),
@@ -197,7 +219,21 @@ export class FakeCribl {
   /** Files a list-only Collector run finds. */
   collectListFound = 12;
   /** Event Breaker rulesets in every Worker Group (live default has these among others). */
-  breakerRulesets = ['Cribl Search', 'AWS Ruleset', 'CSV Ruleset'];
+  breakerRulesets: Array<string | { id: string; description?: string; rules?: Array<Record<string, unknown>> }> = [
+    { id: 'Cribl Search', rules: [{ name: 'Cribl Search', type: 'json', condition: 'true' }] },
+    // As the live AWS Ruleset (Cribl.Cloud, 2026-12-18): CloudTrail is a JSON Array on Records for sources with CloudTrail in them.
+    { id: 'AWS Ruleset', description: 'AWS', rules: [
+      { name: 'AWS CloudTrail', type: 'json_array', condition: '/CloudTrail/.test(source)', jsonArrayField: 'Records' },
+      { name: 'AWS VPC Flow', type: 'regex', condition: "sourcetype=='aws:vpcflow'" },
+      { name: 'AWS ALB', type: 'regex', condition: "sourcetype=='aws:alb'" },
+      { name: 'AWS Cloudfront Web', type: 'header', condition: "sourcetype=='aws:cloudfront:web'" },
+    ] },
+    { id: 'CSV Ruleset', rules: [{ name: 'CSV', type: 'csv', condition: 'true' }] },
+  ];
+  /** The sample check: the events a capture returns for a preview Collector run (default: from the path and rulesets, see `sampleEvents`). */
+  captureFor?: (body: Record<string, any>) => Array<Record<string, unknown>>;
+  /** Capture requests seen, for tests. */
+  captures: Array<Record<string, unknown>> = [];
   /** Stream Replay: each group's Workers and load (shared/streamLoad.ts). `pressure` lists Destination
    * ids that report backpressure; `metricsStatus` answers the metrics query with that status instead. */
   /** Each group's cloud (`cloud.provider` in /products/stream/groups); aws unless set. */
@@ -621,7 +657,16 @@ export class FakeCribl {
         }
       }
       // Stream Replay: saved Collectors and Collector job runs.
-      if (rest === '/lib/breakers' && method === 'GET') return json({ count: this.breakerRulesets.length, items: this.breakerRulesets.map((id) => ({ id, rules: [] })) });
+      if (rest === '/lib/breakers' && method === 'GET') return json({ count: this.breakerRulesets.length, items: this.breakerRulesets.map((r) => (typeof r === 'string' ? { id: r, rules: [] } : { rules: [], ...r })) });
+      if (rest === '/system/capture' && method === 'POST') {
+        const c = JSON.parse(body ?? '{}');
+        this.captures.push(c);
+        if (typeof c.maxEvents !== 'number' || c.maxEvents > 10000) return new Response(JSON.stringify({ status: 'error', message: 'should be <= 10000' }) + '\n', { status: 200 });
+        const jobId = String(c.filter ?? '').match(/^__inputId=='collection:([^']+)'$/)?.[1];
+        const r = jobId ? g.collectRuns.get(jobId) : undefined;
+        const events = r && r.body.run?.mode === 'preview' && r.state !== 'cancelled' ? (this.captureFor?.(r.body) ?? sampleEvents(r.body, this.breakerRulesets)) : [];
+        return new Response(events.slice(0, c.maxEvents).map((e) => JSON.stringify(e)).join('\n'), { status: 200, headers: { 'content-type': 'application/x-ndjson' } });
+      }
       if (rest === '/lib/jobs' && method === 'GET') return json({ count: g.savedJobs.size, items: [...g.savedJobs.values()] });
       if (rest === '/lib/jobs' && method === 'POST') {
         const j = JSON.parse(body ?? '{}');
@@ -646,13 +691,14 @@ export class FakeCribl {
           return json({ status: 'error', message: 'Job concurrency limit reached' }, 429);
         }
         const b = JSON.parse(body ?? '{}');
-        if ((b.run?.mode !== 'run' && b.run?.mode !== 'list') || typeof b.run?.earliest !== 'number' || typeof b.run?.latest !== 'number') return json({ status: 'error', message: 'fake: expected run or list mode with an absolute range' }, 400);
+        if ((b.run?.mode !== 'run' && b.run?.mode !== 'list' && b.run?.mode !== 'preview') || typeof b.run?.earliest !== 'number' || typeof b.run?.latest !== 'number') return json({ status: 'error', message: 'fake: expected run or list mode with an absolute range' }, 400);
         // Live: a body with an id runs that saved job (404 when it isn't saved); without one, an ad-hoc job.
         if (b.id !== undefined && !g.savedJobs.has(String(b.id))) return json({ status: 'error', message: `Failed to find saved job with id=${b.id}` }, 404);
         const id = `${Math.floor(this.clock / 1)}.${++this.collectSeq}.adhoc.${b.id ?? `${Math.floor(this.clock / 1000)}_fake`}`;
         const denied = this.collectAccessError?.(b);
         const plan = denied ? { polls: 1, final: 'failed' as const, events: 0, bytes: 0, failedTasks: 2, error: denied }
           : b.run.mode === 'list' ? { polls: 1, final: 'finished' as const, events: 0, bytes: 0, discovered: this.collectListFound }
+          : b.run.mode === 'preview' ? { polls: 1, final: 'finished' as const, events: 0, bytes: 0 }
           : this.collectPlanner?.(b) ?? { polls: 1, final: 'finished' as const, events: 100, bytes: 50_000 };
         g.collectRuns.set(id, { id, body: b, polls: 0, state: 'pending', plan });
         return json({ count: 1, items: [id] });

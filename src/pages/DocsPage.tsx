@@ -932,6 +932,19 @@ export default function DocsPage() {
           compare its count with Search&apos;s.
         </p>
         <p>
+          <strong>Event breaking.</strong> The Collector cuts each file into events with the Event Breaker rulesets on it. With none,
+          Stream cuts on new lines and splits anything over 51,200 bytes. For an S3 bucket or a Search dataset, pick the group&apos;s
+          rulesets under <em>Event breaking</em> (each shows its rules; Stream tries them in the order picked). AWS CloudTrail files are one
+          JSON object whose <code>Records</code> array holds the events: when the path, the dataset name or a Search Datatype says
+          CloudTrail, the app suggests <code>AWS Ruleset</code>, whose JSON Array rule on <code>Records</code> makes one event per record
+          (its condition needs <code>CloudTrail</code> in the file&apos;s path, which AWS&apos;s own layout has). For a saved Collector it shows
+          its rulesets and what to change in Stream. <em>Check a sample</em> runs the Collector in Preview over the first chunk, as
+          Stream&apos;s Run &gt; Preview does: nothing is sent, and the app captures up to 200 events for 20 seconds, then stops the job. It
+          says how many came back, flags events marked <code>__isBroken</code> (cut at the size limit) and events that still hold a whole
+          array of records. The app never creates or changes a ruleset: for a custom one, add it in Stream under Processing &gt; Knowledge
+          &gt; Event Breaker Rules, commit and deploy, then pick it.
+        </p>
+        <p>
           In <em>Destinations</em>, choose <em>Straight to a Destination</em> (any Destination in the group: Cribl Lake, Lakehouse, a SIEM,
           S3; through passthru or a Pipeline you pick; the group&apos;s Routes are left as they are) or <em>Through the group&apos;s
           Routes</em>, which decide, like any other data in that group.

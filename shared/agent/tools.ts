@@ -174,7 +174,7 @@ const SPEC_SCHEMA: Json = {
     delivery: { type: 'string', enum: SPEC_DELIVERIES, description: 'search (results stay in Search), direct (send each chunk to Stream), lake (stage in Lake, verify, then deliver to one or more destinations), export-lake, export-search (write to a dataset you keep), collect (Stream Replay, a Collector in Stream; give collect, no query).' },
     collect: {
       type: 'object',
-      description: 'Stream Replay. source: {kind saved, id}, {kind lake, dataset} or {kind s3, bucket, path?, region?, assumeRoleArn?, externalId?} (no keys). output: a Destination; none = Routes.',
+      description: 'Stream Replay. source: {kind saved, id}, {kind lake, dataset} or {kind s3, bucket, path?, region?, assumeRoleArn?, externalId?, breakerRulesets?} (no keys). output: a Destination; none = Routes.',
       properties: {
         group: { type: 'string' },
         source: { type: 'object', required: ['kind'] },

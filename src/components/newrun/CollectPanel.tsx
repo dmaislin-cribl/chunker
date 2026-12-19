@@ -11,6 +11,7 @@ import { PASSTHRU, pickableOutputs } from '../../../shared/streamRouting';
 import type { CollectConfig, CollectSource } from '../../../shared/types';
 import { api } from '../../lib/clients';
 import CollectorGuide from './CollectorGuide';
+import EventBreakers from './EventBreakers';
 
 /** Starts on Straight to a Destination, with none chosen yet (the replay is usually for one place). */
 export const DEFAULT_COLLECT: CollectConfig = { group: 'default', source: { kind: 'saved', id: '' }, output: '' };
@@ -254,6 +255,8 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
           {`At Start the app saves Collector ${id} in Worker Group ${value.group} (or reuses it when an earlier run saved the same one), commits only that change and deploys ${value.group}. It stops instead if ${value.group} has someone else's changes that a deploy would also make live. The Collector stays for later runs.`}
         </Alert>
       )}
+
+      <EventBreakers value={value} onSource={setSource} fromSearch={fromSearch} window={firstChunk} />
 
       <CollectorGuide value={value} collectors={info?.collectors} fromSearch={fromSearch} window={firstChunk} />
     </div>

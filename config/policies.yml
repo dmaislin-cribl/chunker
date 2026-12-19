@@ -131,6 +131,10 @@ policies:
   # Event Breaker rulesets, so a Collector copied from a Cribl Search dataset breaks events the same way
   - object: '/m/*/lib/breakers'
     actions: ['GET']
+  # The sample check before Start: a Preview run of the Collector (sends nothing) and a live capture of
+  # its events before any pipeline, to see how the Event Breakers cut them. Read-only toward the config.
+  - object: '/m/*/system/capture'
+    actions: ['POST']
   # Pipelines: the list for the Route's Pipeline picker, and one Pipeline to check it exists.
   - object: '/m/*/pipelines'
     actions: ['GET']

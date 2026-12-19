@@ -11,12 +11,17 @@ import { capacityOf, ingestOf, type GroupLoad, type GroupSize, type OutputHealth
 import type { LakeLayout, LakeSearchVersion } from './types.js';
 import type { GitStatus, RoutesTable } from './streamRouting.js';
 import { readCollectStats, runBody, type CollectJobInfo } from './collect.js';
+import { parseRulesets, type BreakerRuleset } from './breakers.js';
 import { collectErrorAdvice, identityFromEnv, savedS3, searchS3Source, type AccessCheck, type CloudIdentity, type GroupCloud, type SearchS3Source } from './collectSetup.js';
 import { APP_PREFIX, assertAppId, CRIBL_HTTP_ID, isAlertSearchId } from './ids.js';
 import { fillTimeTokens } from './query.js';
 import { readProvider, type HttpProvider } from './httpProvider.js';
 import type { StoredNotification, SystemMessage } from './notify.js';
 import { agentRequest, cleanKql, kqlRequest, replyText, xContext, type ChatMessage } from './billy.js';
+
+/** The sample check: events at most, and seconds of capture (the app's requests time out at 30 s). */
+export const SAMPLE_EVENTS = 200;
+export const SAMPLE_SECONDS = 20;
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
 export class ApiError extends Error {
@@ -897,9 +902,62 @@ export class CriblApi {
 
   /** A Worker Group's Event Breaker ruleset ids. */
   async streamBreakerRulesets(group: string): Promise<string[]> {
+    return (await this.streamBreakers(group)).map((r) => r.id);
+  }
+
+  /** A Worker Group's Event Breaker rulesets with their rules (shared/breakers.ts). Read-only. */
+  async streamBreakers(group: string): Promise<BreakerRuleset[]> {
     const res = await this.call(this.gp(group, '/lib/breakers'));
     if (!res.ok) return toError(res);
-    return (((await res.json())?.items ?? []) as Array<{ id?: unknown }>).map((b) => String(b.id ?? '')).filter(Boolean);
+    return parseRulesets((await res.json())?.items);
+  }
+
+  /**
+   * A live capture (POST /m/<group>/system/capture): a copy of the events passing one stage, for at
+   * most `duration` seconds or `maxEvents` events. NDJSON back; Cribl reports a refused capture as an
+   * error line, which throws here rather than reading as "no events". Read-only toward Stream.
+   */
+  async captureEvents(group: string, opts: { filter: string; level?: number; duration: number; maxEvents: number }): Promise<Array<Record<string, unknown>>> {
+    const res = await this.call(this.gp(group, '/system/capture'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ filter: opts.filter, level: opts.level ?? 0, duration: opts.duration, maxEvents: opts.maxEvents, workerThreshold: 0 }) });
+    if (!res.ok) return toError(res);
+    const out: Array<Record<string, unknown>> = [];
+    for (const line of (await res.text()).split('\n')) {
+      if (!line.trim()) continue;
+      let v: unknown;
+      try {
+        v = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+      const o = v as Record<string, unknown>;
+      if (o.status === 'error' && typeof o.message === 'string' && !('_raw' in o)) throw new Error(`Stream refused the capture: ${o.message}`);
+      out.push(o);
+    }
+    return out;
+  }
+
+  /**
+   * The sample check (1.3.91): a Preview run of the Collector over [earliest, latest), the way Stream's
+   * Run > Preview does it. Stream runs the job in preview mode, which sends nothing to Routes or
+   * Destinations, and the app captures the job's events before any pipeline (`__inputId ==
+   * 'collection:<job>'`) for up to `duration` seconds (under the app's 30-second request limit), then
+   * cancels the job. `saved`: run the saved Collector by id; otherwise the inline body without an id
+   * (an ad-hoc job, as Check access does). Nothing is saved, committed or deployed.
+   */
+  async sampleCollect(group: string, job: Record<string, unknown>, earliest: number, latest: number, opts: { saved?: boolean; maxEvents?: number; duration?: number } = {}): Promise<{ jobId: string; events: Array<Record<string, unknown>> }> {
+    const maxEvents = opts.maxEvents ?? SAMPLE_EVENTS;
+    const duration = opts.duration ?? SAMPLE_SECONDS;
+    const body = runBody(job, {}, earliest, latest, 'preview');
+    (body.run as Record<string, unknown>).capture = { duration, maxEvents, level: 0 };
+    if (!opts.saved) delete body.id;
+    const jobId = await this.runCollectJob(group, body);
+    try {
+      const events = await this.captureEvents(group, { filter: `__inputId=='collection:${jobId.replace(/['\\]/g, '')}'`, level: 0, duration, maxEvents });
+      return { jobId, events };
+    } finally {
+      await this.cancelCollectJob(group, jobId);
+    }
   }
 
   /** Cribl Search's S3 datasets as Cribl returns them (bucket templates, paths, regions). */

@@ -3,6 +3,22 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.91
+
+- **Event breaking for Stream Replay.** Under the source, **Event breaking** sets how the Collector cuts each file into
+  events. For an S3 bucket or a Cribl Search dataset, pick one or more of the Worker Group's **Event Breaker rulesets**
+  (each shows its rules). For a saved Collector, it shows the rulesets that Collector uses. Without one, Stream cuts on
+  new lines and splits anything over 51,200 bytes.
+- **CloudTrail and other AWS logs.** When the path, the dataset name or a Search Datatype says AWS CloudTrail (each file
+  one JSON object whose `Records` array holds the events), it suggests **AWS Ruleset**, with a one-click **Use**. It warns
+  when the group has no ruleset for it, and notes that Cribl's CloudTrail rule applies only to files whose path contains
+  `CloudTrail`. VPC Flow, ALB, ELB, CloudFront and CSV paths get suggestions too.
+- **Check a sample** runs the Collector in Preview over the first chunk, the way Stream's Run > Preview does: nothing is
+  sent, and the app captures up to 200 events for 20 seconds, then stops the job. It reports how many events came back,
+  any marked `__isBroken` (cut at the size limit), and any event that still holds a whole array of records.
+- The app never creates or changes a ruleset. For a custom one, add it in Stream under Processing > Knowledge > Event
+  Breaker Rules, then pick it. Ask Chunker's Stream Replay spec takes `breakerRulesets` for an S3 source.
+
 ## 1.3.90
 
 - **Search sharing.** A big run no longer crowds out everyone else's searches. While a run has chunks to start, the

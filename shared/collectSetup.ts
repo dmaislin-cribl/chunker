@@ -43,6 +43,8 @@ export interface SearchS3Source {
   auth: ProviderAuth;
   /** v1 datasets: the Event Breaker rulesets Search uses, by name (Stream has rulesets of its own). */
   rulesets: string[];
+  /** Search Datatype ids on its paths (they don't carry over; they hint at what the data is). */
+  types?: string[];
   /** Things that don't carry over, or can't. */
   notes: string[];
 }
@@ -107,7 +109,7 @@ export function searchS3Source(dataset: Record<string, unknown>, provider: Recor
   const rulesets = Array.isArray(dataset.breakerRulesets) ? (dataset.breakerRulesets as unknown[]).filter((r): r is string => typeof r === 'string') : [];
   if (types.length) notes.push(`Search's Datatypes (${types.join(', ')}) don't carry over: the Collector breaks events with Stream's Event Breakers (Cribl's defaults handle JSON, CSV and most logs). Check a short run's events before a long one.`);
 
-  return { datasetId: String(dataset.id ?? ''), provider: typeof dataset.provider === 'string' ? dataset.provider : undefined, locations, auth, rulesets: types.length ? [] : rulesets, notes };
+  return { datasetId: String(dataset.id ?? ''), provider: typeof dataset.provider === 'string' ? dataset.provider : undefined, locations, auth, rulesets: types.length ? [] : rulesets, types, notes };
 }
 
 /** The S3 Collector source the app saves for a location and the provider's role. */

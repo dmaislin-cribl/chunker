@@ -1,0 +1,286 @@
+// Event breaking for Stream Replay (1.3.91). A Collector cuts each file it reads into events with the
+// Event Breaker rulesets on its input (`input.breakerRulesets`); without one, Stream's System Default
+// Rule cuts on new lines and caps an event at 51,200 bytes, splitting longer ones (`__isBroken`).
+// Files that hold one JSON object with an array of records, like AWS CloudTrail's {"Records":[…]},
+// then arrive as one huge event (or pieces of it) instead of one event per record.
+//
+// Pure, for tests: the rulesets as Stream lists them (GET /m/<group>/lib/breakers), a guess at what
+// the data is from its path, dataset name and Search Datatypes, advice on which ruleset to pick, and
+// a verdict on a sample of captured events (shared/api.ts sampleCollect). The app never creates or
+// changes a ruleset: that is the group's configuration, made in Stream under Processing > Knowledge >
+// Event Breaker Rules.
+
+export interface BreakerRule {
+  name: string;
+  /** regex, json, json_array, csv, header, timestamp… */
+  type?: string;
+  /** A JS expression on the event (e.g. `/CloudTrail/.test(source)`). */
+  condition?: string;
+  /** json_array: the field that holds the array. */
+  jsonArrayField?: string;
+  disabled?: boolean;
+}
+
+export interface BreakerRuleset {
+  id: string;
+  description?: string;
+  rules: BreakerRule[];
+}
+
+/** Stream's default event size limit (System Default Rule), in bytes. */
+export const DEFAULT_MAX_EVENT_BYTES = 51_200;
+
+/** Where Stream keeps the rulesets, for the advice text. */
+export const RULESETS_PLACE = 'Stream > Processing > Knowledge > Event Breaker Rules';
+
+const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+
+/** The rulesets from a GET /lib/breakers answer's items (anything unreadable is dropped). */
+export function parseRulesets(items: unknown): BreakerRuleset[] {
+  if (!Array.isArray(items)) return [];
+  const out: BreakerRuleset[] = [];
+  for (const it of items as Array<Record<string, unknown>>) {
+    const id = str(it?.id);
+    if (!id) continue;
+    const rules = (Array.isArray(it.rules) ? (it.rules as Array<Record<string, unknown>>) : []).map((r) => ({
+      name: str(r?.name) ?? '(unnamed rule)',
+      ...(str(r?.type) ? { type: str(r.type) } : {}),
+      ...(str(r?.condition) ? { condition: str(r.condition) } : {}),
+      ...(str(r?.jsonArrayField) ? { jsonArrayField: str(r.jsonArrayField) } : {}),
+      ...(r?.disabled === true ? { disabled: true } : {}),
+    }));
+    out.push({ id, ...(str(it.description) ? { description: str(it.description) } : {}), rules });
+  }
+  return out.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** One line per ruleset for the picker: its rules' names. */
+export function rulesetSummary(r: BreakerRuleset): string {
+  const on = r.rules.filter((x) => !x.disabled);
+  if (!on.length) return r.description ?? 'No rules';
+  const names = on.slice(0, 4).map((x) => x.name).join(', ');
+  return `${on.length === 1 ? '1 rule' : `${on.length} rules`}: ${names}${on.length > 4 ? ', …' : ''}`;
+}
+
+export type DataKind = 'cloudtrail' | 'vpcflow' | 'alb' | 'elb' | 'cloudfront' | 'csv' | 'ndjson';
+
+interface KindInfo {
+  label: string;
+  /** Tests on the lower-cased path, dataset id and Datatype ids. */
+  match: RegExp;
+  /** The rule that breaks it, in any ruleset. */
+  rule: (r: BreakerRule) => boolean;
+  /** Ruleset ids Cribl ships for it, best first. */
+  shipped: string[];
+  /** What to build when the group has nothing for it. */
+  build: string;
+  /** Stream's default handles it (one event per line). */
+  defaultOk?: boolean;
+}
+
+const named = (re: RegExp) => (r: BreakerRule) => re.test(r.name);
+
+export const KINDS: Record<DataKind, KindInfo> = {
+  cloudtrail: {
+    label: 'AWS CloudTrail',
+    match: /cloudtrail/,
+    rule: (r) => (r.type === 'json_array' && /^records$/i.test(r.jsonArrayField ?? '')) || /cloudtrail/i.test(r.name),
+    shipped: ['AWS Ruleset'],
+    build: 'a rule of type JSON Array with Array field Records (timestamp field eventTime)',
+  },
+  vpcflow: { label: 'AWS VPC Flow Logs', match: /vpc[-_ ]?flow|flowlogs|vpcflowlogs/, rule: named(/vpc/i), shipped: ['AWS Ruleset'], build: 'a rule for VPC Flow Logs (one record per line, with the header line skipped)', defaultOk: true },
+  alb: { label: 'AWS ALB access logs', match: /elasticloadbalancing.*app\.|(^|[^a-z])alb([^a-z]|$)/, rule: named(/alb/i), shipped: ['AWS Ruleset'], build: 'a rule for ALB access logs', defaultOk: true },
+  elb: { label: 'AWS ELB access logs', match: /elasticloadbalancing|(^|[^a-z])elb([^a-z]|$)/, rule: named(/elb/i), shipped: ['AWS Ruleset'], build: 'a rule for ELB access logs', defaultOk: true },
+  cloudfront: { label: 'AWS CloudFront logs', match: /cloudfront/, rule: named(/cloudfront/i), shipped: ['AWS Ruleset'], build: 'a rule for CloudFront logs (header lines start with #)', defaultOk: true },
+  csv: { label: 'CSV files', match: /\.csv(\.gz)?$|\.csv\//, rule: (r) => r.type === 'csv' || /csv/i.test(r.name), shipped: ['CSV Ruleset'], build: 'a rule of type CSV', defaultOk: false },
+  ndjson: { label: 'NDJSON', match: /\.ndjson|\.jsonl/, rule: (r) => r.type === 'json' || /ndjson/i.test(r.name), shipped: ['Cribl'], build: '', defaultOk: true },
+};
+
+const ORDER: DataKind[] = ['cloudtrail', 'vpcflow', 'cloudfront', 'alb', 'elb', 'csv', 'ndjson'];
+
+export interface DataHints {
+  bucket?: string;
+  path?: string;
+  /** A Cribl Search dataset the source came from, or a saved Collector's id. */
+  name?: string;
+  /** Cribl Search Datatype ids. */
+  types?: string[];
+}
+
+/** What the data looks like from its names, or undefined when nothing says. */
+export function guessData(h: DataHints): { kind: DataKind; why: string } | undefined {
+  const parts: Array<[string, string]> = [
+    ...(h.types ?? []).map((t): [string, string] => [t.toLowerCase(), `its Search Datatype ${t}`]),
+    [(h.path ?? '').toLowerCase(), `the path ${h.path}`],
+    [(h.name ?? '').toLowerCase(), `the name ${h.name}`],
+    [(h.bucket ?? '').toLowerCase(), `the bucket ${h.bucket}`],
+  ];
+  for (const kind of ORDER) {
+    for (const [text, why] of parts) if (text && KINDS[kind].match.test(text)) return { kind, why };
+  }
+  return undefined;
+}
+
+/** The rulesets in the group that can break `kind`, best first (Cribl's own first). */
+export function rulesetsFor(kind: DataKind, rulesets: BreakerRuleset[]): BreakerRuleset[] {
+  const k = KINDS[kind];
+  const can = rulesets.filter((r) => r.rules.some((x) => !x.disabled && k.rule(x)));
+  return can.sort((a, b) => rank(a.id, k.shipped) - rank(b.id, k.shipped) || a.id.localeCompare(b.id));
+}
+const rank = (id: string, shipped: string[]) => (shipped.includes(id) ? shipped.indexOf(id) : shipped.length);
+
+export interface BreakerAdvice {
+  level: 'info' | 'warning';
+  text: string;
+  /** Rulesets to add to the Collector (shown as one button). */
+  add?: string[];
+}
+
+export interface AdviceInput extends DataHints {
+  group: string;
+  /** The Collector's rulesets now. */
+  selected: string[];
+  /** The group's rulesets (undefined: couldn't be read). */
+  rulesets?: BreakerRuleset[];
+  /** A saved Collector: the app doesn't change it, so advice says what to change in Stream. */
+  saved?: boolean;
+}
+
+/** Advice for the Collector's Event Breakers: which ruleset to pick, and what to watch for. */
+export function breakerAdvice(a: AdviceInput): BreakerAdvice[] {
+  const out: BreakerAdvice[] = [];
+  const guess = guessData(a);
+  if (!guess) return out;
+  const k = KINDS[guess.kind];
+  if (!a.rulesets) {
+    out.push({ level: 'info', text: `This looks like ${k.label} (from ${guess.why}). The app couldn't list ${a.group}'s Event Breaker rulesets, so it can't suggest one.` });
+    return out;
+  }
+  const can = rulesetsFor(guess.kind, a.rulesets);
+  const chosen = can.filter((r) => a.selected.includes(r.id));
+  const ct = guess.kind === 'cloudtrail';
+  if (!can.length) {
+    if (k.defaultOk) return out;
+    out.push({
+      level: 'warning',
+      text: `This looks like ${k.label} (from ${guess.why}), and ${a.group} has no Event Breaker ruleset for it. ${ct ? 'Each CloudTrail file is one JSON object whose Records array holds the events, so Stream\'s default would make one event per file (cut at 51,200 bytes) instead of one per record.' : ''} Add a ruleset with ${k.build} in ${RULESETS_PLACE} for ${a.group}, commit and deploy it, then pick it here.`.replace(/\s+/g, ' ').trim(),
+    });
+    return out;
+  }
+  if (!chosen.length) {
+    const best = can[0]!;
+    const how = a.saved ? `Collector ${a.name ?? ''} has no ruleset that does. Add ${best.id} to its Event Breakers in Stream (Data > Sources > Collectors), or pick it when the app saves the Collector.`.replace(/ +/g, ' ') : `Pick ${best.id}, which ${a.group} has.`;
+    out.push({
+      level: ct ? 'warning' : 'info',
+      text: `This looks like ${k.label} (from ${guess.why}). ${ct ? 'Each CloudTrail file is one JSON object whose Records array holds the events: without a JSON Array rule on Records, Stream makes one event per file (cut at 51,200 bytes). ' : ''}${how}`,
+      ...(a.saved ? {} : { add: [best.id] }),
+    });
+  }
+  // A rule that only applies when its condition matches: Cribl's CloudTrail rule tests the source.
+  for (const r of chosen.length ? chosen : can.slice(0, 1)) {
+    const rule = r.rules.find((x) => !x.disabled && k.rule(x));
+    const cond = rule?.condition ?? '';
+    const m = cond.match(/^\/(.+)\/[a-z]*\.test\(\s*source\s*\)$/);
+    if (rule && m) {
+      let re: RegExp | undefined;
+      try {
+        re = new RegExp(m[1]!);
+      } catch {
+        re = undefined;
+      }
+      const where = `s3://${a.bucket ?? ''}${a.path ?? ''}`;
+      if (re && !re.test(where)) {
+        out.push({
+          level: 'info',
+          text: `${r.id}'s rule ${rule.name} applies only to files whose path matches ${m[0].slice(0, m[0].indexOf('.test'))} (its condition is ${cond}). AWS writes CloudTrail under AWSLogs/<account>/CloudTrail/, so that usually holds; if these files sit elsewhere, copy the ruleset in ${RULESETS_PLACE} with the condition true, and pick the copy. The sample check below shows which way it went.`,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/** A saved Collector's rulesets, from its job (`input.breakerRulesets`). */
+export function savedRulesets(job: Record<string, unknown> | undefined): string[] {
+  const input = job?.input as Record<string, unknown> | undefined;
+  return Array.isArray(input?.breakerRulesets) ? (input.breakerRulesets as unknown[]).filter((x): x is string => typeof x === 'string') : [];
+}
+
+// ---- the sample check ----
+
+export interface SampleVerdict {
+  events: number;
+  /** Events Stream marked `__isBroken` (cut at the size limit). */
+  broken: number;
+  /** The longest `_raw`, in bytes. */
+  longest: number;
+  /** An array field holding many records inside one event (e.g. Records): its name and the largest count. */
+  array?: { field: string; count: number };
+  /** Events that carry `__isBroken` at all (internal fields captured). */
+  sawInternal: boolean;
+  level: 'success' | 'warning' | 'danger' | 'info';
+  headline: string;
+  lines: string[];
+}
+
+const bytes = (s: string) => new TextEncoder().encode(s).length;
+
+function arrayInside(raw: string): { field: string; count: number } | undefined {
+  const t = raw.trimStart();
+  if (!t.startsWith('{')) return undefined;
+  let v: unknown;
+  try {
+    v = JSON.parse(t);
+  } catch {
+    // Cut at the size limit: no full parse, but the opening tells.
+    const m = t.match(/^\{\s*"([A-Za-z_][\w]*)"\s*:\s*\[\s*\{/);
+    return m ? { field: m[1]!, count: 0 } : undefined;
+  }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  let best: { field: string; count: number } | undefined;
+  for (const [f, x] of Object.entries(v as Record<string, unknown>)) {
+    if (Array.isArray(x) && x.length > 1 && x.every((e) => e && typeof e === 'object' && !Array.isArray(e)) && (!best || x.length > best.count)) best = { field: f, count: x.length };
+  }
+  return best;
+}
+
+/** What a sample of captured events says about the Collector's event breaking. */
+export function sampleVerdict(events: Array<Record<string, unknown>>, ctx: { selected: string[]; group: string; maxEvents: number }): SampleVerdict {
+  let broken = 0;
+  let longest = 0;
+  let sawInternal = false;
+  let array: { field: string; count: number } | undefined;
+  for (const e of events) {
+    if ('__isBroken' in e) sawInternal = true;
+    if (e.__isBroken === true) broken++;
+    const raw = typeof e._raw === 'string' ? e._raw : undefined;
+    if (raw !== undefined) {
+      longest = Math.max(longest, bytes(raw));
+      const a = arrayInside(raw);
+      if (a && (!array || a.count > array.count)) array = a;
+    }
+  }
+  const n = events.length;
+  const lines: string[] = [];
+  const rules = ctx.selected.length ? `the ruleset${ctx.selected.length === 1 ? '' : 's'} ${ctx.selected.join(', ')}` : 'Stream\'s default rule (no ruleset picked)';
+  if (!n) {
+    return { events: 0, broken: 0, longest: 0, sawInternal, level: 'info', headline: 'No events came back', lines: ['The preview read nothing in the first chunk\'s window, or the files took longer than the capture to reach. Try a window with data (Check access shows how many files it finds), or check the job in Stream > Monitoring > Job Inspector.'] };
+  }
+  lines.push(`${n.toLocaleString('en-US')} event${n === 1 ? '' : 's'} captured${n >= ctx.maxEvents ? ' (the most it takes)' : ''}, broken with ${rules}. The longest is ${longest.toLocaleString('en-US')} bytes.`);
+  let level: SampleVerdict['level'] = 'success';
+  let headline = 'Events look right';
+  if (array) {
+    level = 'danger';
+    headline = `Each event holds a ${array.field} array`;
+    lines.push(`At least one event is a whole JSON object with a ${array.field} array${array.count ? ` of ${array.count.toLocaleString('en-US')} records` : ''} inside, so the records weren't split into their own events. Pick a ruleset with a JSON Array rule on ${array.field} (Cribl's AWS Ruleset does this for CloudTrail's Records), or add one in ${RULESETS_PLACE} for ${ctx.group}.`);
+  }
+  if (broken) {
+    if (level === 'success') { level = 'warning'; headline = 'Some events were cut'; }
+    lines.push(`${broken.toLocaleString('en-US')} event${broken === 1 ? ' was' : 's were'} longer than the ruleset's size limit and cut (__isBroken). Stream's default limit is ${DEFAULT_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes; raise Max event bytes on the rule, or break the file differently.`);
+  } else if (!array && longest >= DEFAULT_MAX_EVENT_BYTES * 0.98) {
+    if (level === 'success') { level = 'warning'; headline = 'Events reach the size limit'; }
+    lines.push(`The longest event is at Stream's default limit of ${DEFAULT_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes, which usually means it was cut.`);
+  }
+  if (!sawInternal && level === 'success') lines.push('Stream didn\'t include its internal fields in the capture, so cut events can\'t be told apart; the sizes above still say a lot.');
+  return { events: n, broken, longest, array, sawInternal, level, headline, lines };
+}
