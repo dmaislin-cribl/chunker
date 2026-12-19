@@ -568,6 +568,16 @@ export class CriblApi {
     }
   }
 
+  /** Events a job has passed on so far (totalMetrics.eventsOut), for a running export without tee
+   * (shared/liveCounts.ts). Undefined when Cribl reports none. */
+  async jobEventsOut(id: string): Promise<number | undefined> {
+    const res = await this.call(this.job(id, '/metrics'));
+    if (!res.ok) return toError(res);
+    const body = await res.json();
+    const v = (body?.metrics ?? body?.items?.[0]?.metrics ?? body)?.totalMetrics?.eventsOut;
+    return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
+  }
+
   /**
    * Progress counters of a running job, from its metrics: bytes and events read, and events sent.
    * Undefined when Cribl reports none, so stall detection then stays out of the way.

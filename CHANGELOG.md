@@ -3,6 +3,16 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.105
+
+- **Running chunks count up with tee off too.** An export, Lake cache or Direct to Stream run with tee off keeps no
+  events in its search job, so its Events cell stayed empty until the chunk ended. It now reads the job's metrics,
+  which grow while the job runs, and shows *about N so far*. Seen live on a Lake export of CloudTrail: 0, 271, then
+  408, the number the export reported writing.
+- The number is what Cribl's search workers have passed on. For a plain `dataset=… | export` it ends at what was
+  written. A query with `limit`, `summarize` or `dedup` before the export can read higher, so it says *about*. The
+  final count replaces it when the chunk ends.
+
 ## 1.3.104
 
 - **Raise the limit tested against real Cribl.** It raised a custom datatype in place, copied one of Cribl's datatypes

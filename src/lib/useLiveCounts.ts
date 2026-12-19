@@ -1,21 +1,24 @@
 // The run page's live "events so far" for running chunks (shared/liveCounts.ts).
 import { useEffect, useState } from 'react';
-import { LIVE_COUNT_MS, liveCountApplies, liveCountJobs } from '../../shared/liveCounts';
+import { LIVE_COUNT_MS, liveCountJobs, liveCountSource } from '../../shared/liveCounts';
 import type { Run } from '../../shared/types';
 import { api } from './clients';
 
-/** Job id → results so far. Empty when the run's jobs don't keep their events, or nothing runs. */
+/** Job id → events so far: results held, or for exports and sends without tee the job's eventsOut. Empty when nothing runs. */
 export function useLiveCounts(run: Run): Record<string, number> {
-  const applies = liveCountApplies(run.config);
-  const key = applies ? liveCountJobs(run.chunks).join(',') : '';
+  const source = liveCountSource(run.config);
+  const jobs = source ? liveCountJobs(run.chunks) : [];
+  const key = jobs.length ? `${source}:${jobs.join(',')}` : '';
   const [counts, setCounts] = useState<Record<string, number>>({});
   useEffect(() => {
     if (!key) return;
     let live = true;
-    const ids = key.split(',');
+    const [from, list] = key.split(':');
+    const ids = list.split(',');
+    const count = (id: string): Promise<number | undefined> => (from === 'metrics' ? api.jobEventsOut(id) : api.resultsPage(id, 0, 1).then((p) => p.total));
     const read = async () => {
       if (document.visibilityState === 'hidden') return;
-      const got = await Promise.all(ids.map((id) => api.resultsPage(id, 0, 1).then((p) => [id, p.total] as const).catch(() => [id, undefined] as const)));
+      const got = await Promise.all(ids.map((id) => count(id).then((n) => [id, n] as const).catch(() => [id, undefined] as const)));
       if (!live) return;
       setCounts((was) => {
         const next: Record<string, number> = {};

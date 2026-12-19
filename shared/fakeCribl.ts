@@ -507,7 +507,7 @@ export class FakeCribl {
       if (sub === '/metrics') {
         if (job.status === 'running' && job.plan.progress) {
           const n = job.plan.progress === 'moving' ? 1000 * (job.polls + 1) : 500;
-          return json({ metrics: { totalMetrics: { eventsIn: n, bytesIn: n * 200 }, sendMetrics: { eventsOut: 0 } } });
+          return json({ metrics: { totalMetrics: { eventsIn: n, bytesIn: n * 200, eventsOut: n / 2 }, sendMetrics: { eventsOut: 0 } } });
         }
         if (job.plan.sent === undefined) return json({ metrics: {} });
         return json({ metrics: { sendMetrics: { eventsOut: job.plan.sent, droppedEvents: job.plan.dropped ?? 0 } } });

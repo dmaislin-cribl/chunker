@@ -297,7 +297,7 @@ export default function DocsPage() {
         <p>
           Other icons: the clock button opens the time range picker; the copy icon beside a name (Delete, Run name) copies it, so
           you can paste it into the confirmation box; the circled <em>?</em> explains the field beside it; the pop-out button on a
-          diagram opens it in its own window; the pills over the chunk table (All, Running, Waiting, Done, Failed) filter it, and you can turn on several at once, such as Running and Waiting, which is what a running or paused run shows until you press a pill (1.3.103; a finished one shows all chunks) (a running chunk&apos;s Events cell counts up as <em>N so far</em> where its search keeps its events: Search only, or tee on), to see the chunks in any of them (1.3.102; All clears them); and{' '}
+          diagram opens it in its own window; the pills over the chunk table (All, Running, Waiting, Done, Failed) filter it, and you can turn on several at once, such as Running and Waiting, which is what a running or paused run shows until you press a pill (1.3.103; a finished one shows all chunks) (a running chunk&apos;s Events cell counts up as <em>N so far</em> where its search keeps its events: Search only, or tee on; with tee off it reads <em>about N so far</em>, the events Cribl&apos;s search workers have passed on, from the job&apos;s metrics, 1.3.105, which a query with limit, summarize or dedup before the export can overshoot), to see the chunks in any of them (1.3.102; All clears them); and{' '}
           <em>In use</em> on a dataset means a running or paused run is sending to it, so it can&apos;t be deleted yet.
         </p>
         <p>

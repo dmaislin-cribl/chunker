@@ -1,4 +1,5 @@
 import { useLiveCounts } from '../lib/useLiveCounts';
+import { liveCountSource } from '../../shared/liveCounts';
 import { defaultChunkFilters, passesChunkFilters, toggleChunkFilter, type ChunkFilterId } from '../lib/chunkFilters';
 import { confirmText } from '../../shared/alertConfirm';
 import { maxChunksOf } from '../../shared/chunkLimit';
@@ -862,6 +863,7 @@ function rowsFor(run: Run, live: Record<string, number> = {}): ChunkRow[] {
   const next = waitingChunks(run)[0];
   const nextAt = nextStartAt(run, now);
   const finishing = run.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length;
+  const approxLive = liveCountSource(run.config) === 'metrics';
   return inTableOrder(leafChunks(run.chunks), run.config.order)
     .map((c: Chunk) => ({
       id: c.id,
@@ -870,8 +872,9 @@ function rowsFor(run: Run, live: Record<string, number> = {}): ChunkRow[] {
       throttled: c.jobStatus === 'throttled',
       provisioning: !!c.provisioning,
       attempts: Math.max(c.tries ?? 0, c.attempts), // every launch, including before a Retry
-      // 1.3.102: a running chunk shows the events its job holds so far (useLiveCounts).
-      events: c.eventCount === undefined && c.status === 'running' && c.jobId && live[c.jobId] !== undefined ? `${fmtNum(live[c.jobId])} so far` : fmtNum(c.eventCount),
+      // 1.3.102: a running chunk shows the events its job holds so far (useLiveCounts). 1.3.105: for
+      // exports without tee that is the job's eventsOut, read before any coordinator step, so "about".
+      events: c.eventCount === undefined && c.status === 'running' && c.jobId && live[c.jobId] !== undefined ? `${approxLive ? 'about ' : ''}${fmtNum(live[c.jobId])} so far` : fmtNum(c.eventCount),
       sent: c.sentCount === undefined && c.droppedCount === undefined ? EMPTY_CELL_PLACEHOLDER : `${fmtNum(c.sentCount)} / ${fmtNum(c.droppedCount ?? 0)}`,
       duration: c.criblMs !== undefined && c.completedAt ? fmtDuration(c.criblMs) : c.startedAt ? fmtDuration((c.completedAt ?? Date.now()) - c.startedAt) : EMPTY_CELL_PLACEHOLDER,
       detail: c.resume
