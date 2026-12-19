@@ -246,7 +246,13 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
   cribl.usageGroups = [{ id: 'system', rules: {} }, { id: 'default', rules: {} }];
   cribl.otherJobs = [
     { id: 'preview_other_1', query: 'dataset="firewall_logs" | summarize count() by action', status: 'completed', user: 'alice', displayUsername: 'alice' },
-    { id: 'preview_other_2', query: 'dataset="web_access" | where status >= 500', status: 'running', user: 'bob', displayUsername: 'bob' },
+    { id: 'preview_other_2', query: 'dataset="web_access" | where status >= 500', status: 'running', user: 'bob', displayUsername: 'bob', type: 'standard' },
+    // One of each kind the run's Controls panel lists (1.3.98), shaped like Cribl's short listing.
+    { id: 'preview_sched_1', query: 'dataset="firewall_logs" | summarize count() by bin(_time, 1h)', status: 'running', user: 'alice', type: 'scheduled', correlationId: 'Hourly firewall summary' },
+    { id: 'preview_sched_2', query: 'dataset="auth" | where result == "fail"', status: 'running', user: 'alice', type: 'scheduled', correlationId: 'Failed sign-ins' },
+    { id: 'preview_dash_1', query: 'dataset="web_access" | summarize count() by status', status: 'running', user: 'carol', displayUsername: 'carol', type: 'dashboard' },
+    { id: 'preview_agent_1', query: 'dataset="cloudtrail" | limit 100', status: 'running', user: 'dana', displayUsername: 'dana', type: 'agentic' },
+    { id: 'preview_api_1', query: 'dataset="web_access" | limit 10', status: 'running', user: 'pReViEw1Client@clients', displayUsername: 'pReViEw1Client@clients', type: 'standard', userDetails: { type: 'apiCredential' } },
   ];
 }
 

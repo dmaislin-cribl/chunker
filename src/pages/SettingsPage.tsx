@@ -229,6 +229,12 @@ export default function SettingsPage() {
         </div>
         <div className="span-12 panel stack-md" id="sharing">
           {head('sharing', 'Search sharing', <HelpHeading help="A workspace runs only so many searches at once. While a run has chunks to start, the engine reads Search history every 2 minutes and counts the searches from outside this app that haven't finished: people, dashboards, scheduled searches. When they run, the run starts half as many at once; when one waits in Cribl's queue, the run starts nothing new until it starts. Running chunks always finish, so nothing is lost or searched twice. It is not Pause: the run stays running and goes back to full speed after a quiet spell. Applies to every run on Cribl Search, from the next check; a run can opt out in New run.">Search sharing</HelpHeading>)}
+          <Text variant="body-sm-semibold">Run control for new runs</Text>
+          <RadioGroup name="runControl" aria-label="Run control for new runs" layout="horizontal" FORCE__className="tile-grid" value={s.runControl ?? 'auto'} onChange={(e) => set('runControl', e.target.value as 'auto' | 'manual')}>
+            <RadioTile value="auto" description="The app sets parallel searches (up to the number you give) and makes room for other searches by itself. Change it per run in the run's Controls panel." FORCE__className="tile-even">Auto (default)</RadioTile>
+            <RadioTile value="manual" description="Your numbers stand. The app only suggests changes; Cribl throttling, dropped searches and Stream backing up still slow a run down." FORCE__className="tile-even">Manual</RadioTile>
+          </RadioGroup>
+          <Text variant="body-sm-semibold">When other searches need room (Auto runs)</Text>
           <RadioGroup name="sharingMode" aria-label="When other searches need room" layout="horizontal" FORCE__className="tile-grid" value={s.sharingMode ?? 'ask'} onChange={(e) => set('sharingMode', e.target.value as SharingMode)}>
             <RadioTile value="off" description="Runs never slow down or pause for other searches, and runs of this app don't share." FORCE__className="tile-even">Off</RadioTile>
             <RadioTile value="advise" description="The run page says when other searches need room and offers to slow down or pause. Nothing changes unless someone chooses it." FORCE__className="tile-even">Advise</RadioTile>

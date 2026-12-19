@@ -3,6 +3,24 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.98
+
+- **Run controls panel.** **Controls** at the top of a running or paused run opens a panel beside the page (the page stays
+  usable). It has Pause/Resume, Stop run, Parallel searches at a time (− / + and Apply) and Change pacing…. It also has
+  **Why this speed**, one sentence naming what holds the run back right now. **Room in Cribl Search** shows what Cribl
+  allows, what runs and what is free. **Other searches** lists them by kind: this run, other Chunker runs, ad hoc,
+  scheduled (by name), dashboards, notebooks, agentic, API and MCP clients, and other apps, with running and queued
+  counts and who ran them. It is read from Search history every 30 seconds while open, and the panel remembers that you
+  left it open.
+- **Auto or Manual, per run.** Auto: the app tunes parallel searches to throughput, up to your number, and makes room for
+  other searches as Settings says. Manual: your numbers stand, and the app only suggests. Throttling, dropped searches,
+  Cribl Search's cap and Stream backing up slow a run in both modes. New runs take Settings > Search sharing > **Run
+  control for new runs** (Auto by default). Older runs show Auto or Manual from their tuning setting and behave as before.
+  Ask Chunker can switch it (`resize_run` `control`), and `get_run` now says the mode and why the run goes at its speed.
+- **Fix: Search sharing counted the app's own runs as outside searches.** Cribl's short Search history listing names the
+  app only under `appOwner`, not `appId`, so every other Chunker run looked like someone else's search. Checked live:
+  all 91 app searches in a 100-search page of demo's history are now recognised.
+
 ## 1.3.97
 
 - **Run summary.** Under a run's status, its page shows **Source → Time range → Destination** in full: the datasets (or

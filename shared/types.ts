@@ -660,6 +660,9 @@ export interface RunConfig {
    * at a time while events per minute rise, and step back when they stop. Never above concurrency.
    * Missing on older runs = off. */
   tuneConcurrency?: boolean;
+  /** 1.3.98 (shared/runControl.ts): Auto lets the app set parallel searches and pacing; Manual keeps the user's.
+   * Missing (older runs): Auto when tuneConcurrency is on. */
+  control?: 'auto' | 'manual';
   /** Start chunks at least this many seconds apart, so their searches (and their delivery through
    * the coordinator) don't all begin together. 0 or missing = no gap. */
   launchGapSeconds?: number;
@@ -976,6 +979,8 @@ export interface Command {
   /** resize (1.3.73): one chunk at a time, and the pause after each (RunConfig.waitForEach). */
   waitForEach?: boolean;
   pauseSeconds?: number;
+  /** resize (1.3.98): Auto or Manual (shared/runControl.ts). */
+  control?: 'auto' | 'manual';
   /** cleanupStream: remove or disable the run's Routes now, overriding the run's choice (Keep). */
   cleanupMode?: 'remove' | 'disable';
   /** rerunChunks: the chunks to run again (finished or failed leaf chunks). */
@@ -1025,6 +1030,8 @@ export interface Settings {
   exportWaitForEach?: boolean;
   exportPauseSeconds?: number;
   exportMaxEvents?: number;
+  /** 1.3.98: new runs start in Auto (the app sets parallel searches and pacing) or Manual (shared/runControl.ts). */
+  runControl?: 'auto' | 'manual';
   /** Search sharing (1.3.90, shared/sharing.ts). */
   sharingMode?: SharingMode;
   sharingBusyAt?: number;
@@ -1066,6 +1073,7 @@ export const DEFAULT_SETTINGS: Settings = {
   exportWaitForEach: true,
   exportPauseSeconds: 10, // 60 until 1.3.80
   exportMaxEvents: 500_000,
+  runControl: 'auto',
   // Search sharing: the same as DEFAULT_SHARING in shared/sharing.ts (tests/sharing.test.ts checks).
   sharingMode: 'ask',
   sharingBusyAt: 1,

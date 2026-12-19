@@ -2,6 +2,7 @@ import { waitsForEach } from '../pacing.js';
 // User commands (pause, resume, stop, retry, resize, deliver…) applied to a saved run.
 import { CONCURRENCY_LIMIT } from '../searchCapacity.js';
 import { answer } from '../sharing.js';
+import { setControl } from '../runControl.js';
 import { collectApi } from './collect.js';
 import { leafChunks, replanUnstarted } from '../chunking.js';
 import { needsEngine } from '../store.js';
@@ -122,6 +123,10 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
         parts.push(`a pause of ${run.config.pauseSeconds} s after each chunk`);
       }
       if (parts.length) log(run, now, 'info', `Changed by ${cmd.by ?? 'user'}: ${parts.join('; ')}. Finished and running chunks are unchanged.`);
+      if (cmd.control === 'auto' || cmd.control === 'manual') {
+        const said = setControl(run, cmd.control, now);
+        if (said) log(run, now, 'info', `${said} (changed by ${cmd.by ?? 'user'})`);
+      }
       break;
     }
     case 'retry': {

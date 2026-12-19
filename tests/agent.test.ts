@@ -264,6 +264,16 @@ describe('run commands', () => {
     expect(await store.takeCommands('r1')).toMatchObject([{ type: 'resize', concurrency: 4 }]);
   });
 
+  it('switches a run between Auto and Manual (1.3.98)', async () => {
+    const { ctx, store } = setup();
+    await store.saveRun(createRun(config({ tuneConcurrency: true }), 'backend', 'r1', NOW));
+    expect(await callTool(ctx, 'resize_run', { runId: 'r1', control: 'auto' }, true)).toMatchObject({ status: 'error', error: expect.stringMatching(/control/) });
+    const ask: any = await callTool(ctx, 'resize_run', { runId: 'r1', control: 'manual' });
+    expect(ask.summary.join(' ')).toMatch(/Manual: the numbers set stand/);
+    await callTool(ctx, 'resize_run', { runId: 'r1', control: 'manual' }, true);
+    expect(await store.takeCommands('r1')).toMatchObject([{ type: 'resize', control: 'manual' }]);
+  });
+
   it('reads runs, reports and chunk queries', async () => {
     const { ctx, store } = setup();
     await store.saveRun(createRun(config({ name: 'Errors' }), 'backend', 'r1', NOW));

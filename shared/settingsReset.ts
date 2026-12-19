@@ -11,7 +11,7 @@ export const SETTINGS_PANELS = {
   maxChunks: ['maxChunksMode', 'historyMarginPct', 'maxChunks'],
   lakeCache: ['lakeId', 'cacheRetentionDays', 'exportClause'],
   approval: ['approvalBytes', 'approvalSearchHours'],
-  sharing: ['sharingMode', 'sharingBusyAt', 'sharingQuietMinutes', 'sharingAskSeconds', 'sharingFairShare'],
+  sharing: ['runControl', 'sharingMode', 'sharingBusyAt', 'sharingQuietMinutes', 'sharingAskSeconds', 'sharingFairShare'],
   streamCleanup: ['objectCleanupMode', 'cleanupCollectors', 'cleanupRulesets', 'cleanupRoutes', 'cleanupUnusedDays', 'cleanupQuietStart', 'cleanupQuietEnd'],
 } as const satisfies Record<string, ReadonlyArray<keyof Settings>>;
 

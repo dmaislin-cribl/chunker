@@ -437,7 +437,9 @@ export default function DocsPage() {
           With <em>Share fairly between this app&apos;s runs</em>, runs of this app that search at the same time each start an equal
           part of what Cribl allows the app. In New run, <em>Don&apos;t slow down for other searches</em> opts an urgent run out of
           all of it; it still keeps to what Cribl allows. Stream Replay runs no searches, so sharing doesn&apos;t apply. In preview,
-          <em>Colleague&apos;s search</em> in the banner pretends someone else is searching (running or queued).
+          <em>Colleague&apos;s search</em> in the banner pretends someone else is searching (running or queued). A run set to
+          <em>Manual</em> only gets the suggestion. Since 1.3.98 the app&apos;s own other runs no longer count as outside searches
+          (Cribl&apos;s short Search history listing names the app only under <code>appOwner</code>).
         </p>
         <h3>Following a run</h3>
         <p>
@@ -1450,6 +1452,26 @@ export default function DocsPage() {
           and <em>Stop run</em>. Running searches always finish first, and the chunks still to come are re-planned to cover exactly the
           same time, so nothing is searched twice or skipped. When the run slows down by itself (Cribl throttling new searches,
           searches queued behind others, Stream backing up), the page says why.
+        </p>
+        <p>
+          <strong>Run controls panel (1.3.98).</strong> <em>Controls</em> at the top of a running or paused run opens a panel beside the
+          page, which stays usable while it is open. It holds <em>Auto</em> or <em>Manual</em>, <em>Pause</em>/<em>Resume</em>,
+          <em>Stop run</em>, <em>Parallel searches at a time</em> (− / + and <em>Apply</em>) and <em>Change pacing…</em>. Below them:
+          <em>Why this speed</em>, one sentence naming what holds the run back now (Cribl&apos;s cap, throttling, tuning, Stream,
+          Search sharing or waiting for each chunk) and what else is searching; <em>Room in Cribl Search</em>, what Cribl allows now,
+          what runs and what is free; and <em>Other searches</em> by kind (this run, other Chunker runs, ad hoc searches by people,
+          scheduled searches by name, dashboards, notebooks, agentic searches, API and MCP clients, other apps), each with running
+          and queued counts and who ran it. Search history is read every 30 seconds while the panel is open; <em>Refresh</em> reads it
+          at once. API and MCP clients look the same in Search history, so they share a row. The panel stays open on the next run
+          page until you close it.
+        </p>
+        <p>
+          <strong>Auto or Manual.</strong> <em>Auto</em> (the default; Settings &gt; Search sharing &gt; <em>Run control for new
+          runs</em>): the app tunes parallel searches to throughput, up to your number, and makes room for other searches as Search
+          sharing says; a number you set is its new starting point. <em>Manual</em>: your numbers stand, tuning is off and Search
+          sharing only suggests. In both, the run still backs off when Cribl throttles or drops searches, caps the app&apos;s searches
+          or Stream backs up. Switching is logged; turning Auto on never slows a run down. Runs made before 1.3.98 show Auto when
+          throughput tuning is on, Manual otherwise, and behave as before.
         </p>
         <p>
           Under the run&apos;s status, the summary shows <em>Source → Time range → Destination</em> in full (1.3.97): the datasets (or

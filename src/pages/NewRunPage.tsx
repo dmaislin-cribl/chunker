@@ -293,7 +293,8 @@ export default function NewRunPage() {
   const [adaptive, setAdaptive] = useState(from ? !!from.adaptive : true);
   // Coordinator safeguards (shared/flow.ts): on for new runs; Run again keeps the earlier run's choice.
   const [stallMin, setStallMin] = useState(from ? from.stallMinutes ?? 0 : DEFAULT_STALL_MINUTES);
-  const [tune, setTune] = useState(from ? !!from.tuneConcurrency : true);
+  // Auto (1.3.98, Settings > Run control): throughput tuning on; Manual: off. Run again keeps the earlier run's.
+  const [tune, setTune] = useState(from ? (from.control ?? (from.tuneConcurrency ? 'auto' : 'manual')) === 'auto' : settings.runControl !== 'manual');
   // Search sharing (1.3.90): this run never slows or pauses for other searches.
   const [noSharing, setNoSharing] = useState(!!from?.noSharing);
   const [streamPressure, setStreamPressure] = useState(from?.streamPressure !== false);
@@ -638,6 +639,7 @@ export default function NewRunPage() {
     // Stall detection reads Search job metrics; a Collector job has none, so it is off for Stream Replay.
     stallMinutes: !collecting && stallMin > 0 ? stallMin : undefined,
     tuneConcurrency: tune || undefined,
+    control: tune ? 'auto' : 'manual',
     noSharing: !collecting && noSharing ? true : undefined,
     streamPressure: streamPressure ? undefined : false,
     launchGapSeconds: launchGap > 0 ? launchGap : undefined,
@@ -2264,7 +2266,7 @@ export default function NewRunPage() {
                 </div>
                 <div className="field-pair">
                   <div className="stack-sm">
-                    <Checkbox checked={tune} onChange={(e) => setTune(e.target.checked)}>Tune parallel searches at a time to throughput</Checkbox>
+                    <Checkbox checked={tune} onChange={(e) => setTune(e.target.checked)}>Auto: tune parallel searches at a time to throughput (off: Manual)</Checkbox>
                     <Text variant="body-sm-normal" color="subtle">
                       {`Starts at ${flowStartLimit(concurrency)} of your ${concurrency} and, about every 5 minutes, adds about a quarter more while events per minute keep rising. When more stops helping (often because every export goes through the Search coordinator), it steps back to the last number that helped and tries again later. Never runs more than ${concurrency}; turn it off to run ${concurrency} from the start.`}
                     </Text>

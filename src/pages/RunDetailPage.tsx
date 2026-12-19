@@ -77,6 +77,10 @@ import AlertLimitModal from '../components/AlertLimitModal';
 import { alertLimit, alertLimitText } from '../../shared/notify';
 import { concurrencyMax } from '../../shared/searchCapacity';
 import { useSearchCapacity } from '../lib/useSearchCapacity';
+import { useRunRoom } from '../lib/useRunRoom';
+import { usePanelView } from '../lib/collapse';
+import RunControlsDrawer from '../components/RunControlsDrawer';
+import { Sliders } from '@capra/icons';
 
 /** The engine should save a heartbeat at least once a minute; warn well after that. */
 const STALE_MS = 4 * 60_000;
@@ -187,7 +191,13 @@ export default function RunDetailPage() {
   const [limitOpen, setLimitOpen] = useState(false);
   const [parallelOpen, setParallelOpen] = useState(false);
   // Read only while a dialog that changes parallel searches is open.
-  const capacity = useSearchCapacity(parallelOpen || resizeOpen);
+  // The Controls panel (1.3.98) remembers whether it was left open, per user (KV prefs).
+  const controls = usePanelView('run:controls', 'medium', true);
+  const live = run?.status === 'running' || run?.status === 'paused';
+  const controlsOpen = !controls.collapsed && !!live;
+  const room = useRunRoom(controlsOpen, useMemo(() => (run?.chunks ?? []).flatMap((c) => (c.jobId ? [c.jobId] : [])), [run?.chunks]));
+  const capacityRead = useSearchCapacity((parallelOpen || resizeOpen) && !controlsOpen);
+  const capacity = controlsOpen ? room.cap : capacityRead;
   const [queriesOpen, setQueriesOpen] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
@@ -492,6 +502,7 @@ export default function RunDetailPage() {
             <RunStatusPill status={run.status} />
             <EnginePill engine={run.engine} />
             {canSend && <Button variant="primary" leadingIcon={Stream} onClick={confirmSend} pending={busy === 'Send'}>{sendLabel}</Button>}
+            {(run.status === 'running' || paused) && <Button variant={controlsOpen ? 'primary' : 'secondary'} leadingIcon={Sliders} onClick={controls.toggle} aria-pressed={controlsOpen}>Controls</Button>}
             {run.status === 'running' && <Button variant="secondary" leadingIcon={Pause} onClick={confirmPause} pending={busy === 'Pause'}>Pause</Button>}
             {(run.status === 'running' || paused) && <Button variant="secondary" onClick={() => setParallelOpen(true)}>{`Parallel searches: ${run.config.concurrency}`}</Button>}
             {canPace && <Button variant="secondary" onClick={() => { setSuggestPacing(false); setResizeOpen(true); }}>Pacing</Button>}
@@ -547,6 +558,20 @@ export default function RunDetailPage() {
         maxConcurrency={concurrencyMax(settings.maxConcurrency, capacity ?? undefined)}
         capacity={capacity}
         onApply={(n) => act('Change parallel searches', () => sendCommand(run, 'resize', { concurrency: n }), `Set to ${n} at a time. Running searches carry on; the change applies to the next ones to start, within a minute.`)}
+      />
+      <RunControlsDrawer
+        run={run}
+        isOpen={controlsOpen}
+        onClose={controls.toggle}
+        room={room}
+        busy={busy}
+        maxConcurrency={concurrencyMax(settings.maxConcurrency, capacity ?? undefined)}
+        onPause={confirmPause}
+        onResume={() => command('resume', 'Resume', 'Resuming. The next chunks start within a minute.')}
+        onStop={confirmStop}
+        onConcurrency={(n) => act('Change parallel searches', () => sendCommand(run, 'resize', { concurrency: n }), `Set to ${n} at a time. Running searches carry on; the change applies to the next ones to start, within a minute.`)}
+        onControl={(m) => act('Run control', () => sendCommand(run, 'resize', { control: m }), m === 'auto' ? 'Auto: the app tunes the speed from the next pass.' : 'Manual: your numbers stand; the app only suggests.')}
+        onPacing={() => { setSuggestPacing(false); setResizeOpen(true); }}
       />
       <DiagnoseModal run={run} isOpen={diagOpen} onClose={() => setDiagOpen(false)} onDone={setDiagnosis} />
       <ChunkQueriesDrawer isOpen={queriesOpen} onClose={() => setQueriesOpen(false)} config={run.config} runId={run.id} chunks={leaves} tz={run.config.timeZone} />

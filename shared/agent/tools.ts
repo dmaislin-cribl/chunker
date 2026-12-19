@@ -12,6 +12,7 @@
 //
 // The catalog is published in MCP tool shape (name, description, inputSchema, annotations).
 
+import { controlMode, runSpeed, type ControlMode } from '../runControl.js';
 import { collectText } from '../collect.js';
 import { sharingText } from '../sharing.js';
 import { chunkLimit, maxChunksOf, TOO_MANY_CHUNKS } from '../chunkLimit.js';
@@ -1072,6 +1073,9 @@ export const AGENT_TOOLS: AgentTool[] = [
         startsAt: run.startAt && run.startAt > now ? new Date(run.startAt).toISOString() : undefined,
         throttled: run.throttle ? `Launching at most ${run.throttle.limit} at a time after Cribl throttled searches.` : undefined,
         searchQueue: run.load?.noticedAt ? loadText(run.load, run.config.concurrency) : undefined,
+        // 1.3.98: who sets the speed and why it is what it is (the run page's Controls panel says the same).
+        control: controlMode(run.config),
+        speed: runSpeed(run).text,
         searchSharing: run.sharing && (run.sharing.state !== 'normal' || run.sharing.ask || run.sharing.advice || run.sharing.share !== undefined) ? [sharingText(run.sharing), run.sharing.why, (run.sharing.ask ?? run.sharing.advice)?.why].filter(Boolean).join(' ') : undefined,
         throughputTuning: run.flow ? `Running ${run.flow.limit} of up to ${run.config.concurrency} parallel searches at a time${run.flow.holdUntil ? ' (held after more chunks stopped helping)' : ''}. Events per minute measured: ${Object.entries(run.flow.rates).map(([l, r]) => `${l} at a time ${Math.round(r)}`).join(', ') || 'none yet'}.` : undefined,
         stalledChunks: run.chunks.filter((c) => c.stalls).length || undefined,
@@ -1135,7 +1139,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'stream_capacity',
     title: 'Check a Worker Group\'s capacity for a replay',
-    description: 'A Worker Group\'s size (Workers, Worker Processes, ARM or x86, Cribl-managed), capacity (managed: its size\'s ingest; hybrid: 480 GB/day in+out per ARM process, 200 per x86), last 15 minutes of load and Destination health. With bytes (plan_run\'s streamBytes) and seconds: fits, tight (over 70%) or over, a suggested concurrency and, managed, nextSize. Read-only. Runs to Stream also slow down while the group backs up (streamPressure).',
+    description: 'A Worker Group\'s size (Workers, Worker Processes, ARM or x86, Cribl-managed), capacity (managed: its size\'s ingest; hybrid: 480 GB/day in+out per ARM process, 200 per x86), last 15 minutes of load and Destination health. With bytes (plan_run\'s streamBytes) and seconds: fits, tight (over 70%) or over, a suggested concurrency and, managed, nextSize. Read-only. Runs slow while it backs up (streamPressure).',
     readOnly: true,
     inputSchema: {
       type: 'object',
@@ -1292,7 +1296,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'start_from_template',
     title: 'Start a run from a template',
-    description: 'Start a run with a saved template\'s settings (list_templates). The range defaults to the template\'s saved length ending at the last whole hour; give earliest/latest (ISO, epoch seconds or -30d) for another. Same checks as start_run: approve, acknowledgeOverlap and acknowledgeSecrets when asked; splitParts when it needs more chunks than one run allows.',
+    description: 'Start a run with a saved template\'s settings (list_templates). The range defaults to the template\'s saved length ending at the last whole hour; or give earliest/latest. Same checks as start_run: approve, acknowledgeOverlap and acknowledgeSecrets when asked; splitParts when it needs more chunks than one run allows.',
     readOnly: false,
     inputSchema: {
       type: 'object',
@@ -1362,7 +1366,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'create_notification_target',
     title: 'Create a Cribl notification target',
-    description: 'Create a Slack, Webhook, PagerDuty, Amazon SNS or Email (smtp) notification target in Cribl, for run alerts (spec.alertTargets) and Cribl Search alerts. Shared across the org; never edited or deleted. Fields: slack {url}; webhook {url, method, format json_array|ndjson, authType none|basic|token, username, password, token}; pager_duty {routingKey, severity}; sns {region, destinationType topic|phoneNumber, topicArn, topicType standard|fifo, messageGroupId, phoneNumber, awsAuthenticationMethod auto|manual, awsApiKey, awsSecretKey}; smtp {host, port, from, encryptionOption, smtpUsername, smtpPassword}. URLs, keys and passwords are secrets: ask the user, never invent or repeat them.',
+    description: 'Create a Slack, Webhook, PagerDuty, Amazon SNS or Email (smtp) notification target for run alerts (spec.alertTargets) and Search alerts. Org-wide; never edited or deleted. Fields: slack {url}; webhook {url, method, format json_array|ndjson, authType none|basic|token, username, password, token}; pager_duty {routingKey, severity}; sns {region, destinationType topic|phoneNumber, topicArn, topicType standard|fifo, messageGroupId, phoneNumber, awsAuthenticationMethod auto|manual, awsApiKey, awsSecretKey}; smtp {host, port, from, encryptionOption, smtpUsername, smtpPassword}. URLs, keys and passwords are secrets: ask the user, never invent or repeat them.',
     readOnly: false,
     inputSchema: { type: 'object', required: ['id', 'type'], properties: { id: { type: 'string' }, type: { type: 'string', enum: ['slack', 'webhook', 'pager_duty', 'sns', 'smtp'] } }, additionalProperties: true },
     async run(ctx, args, { confirm }) {
@@ -1381,16 +1385,16 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'resize_run',
     title: 'Pacing: chunk size, parallel searches, wait and pause',
-    description: 'Pacing of a running or paused run: re-plan unstarted chunks (chunk e.g. 30m, or targetEvents), concurrency, waitForEach, pauseSeconds.',
+    description: 'Pacing of a running or paused run: re-plan unstarted chunks (chunk e.g. 30m, or targetEvents), concurrency, waitForEach, pauseSeconds; control auto (app tunes) or manual (as set).',
     readOnly: false,
-    inputSchema: { type: 'object', required: ['runId'], properties: { runId: { type: 'string' }, chunk: { type: 'string' }, targetEvents: { type: 'number' }, concurrency: { type: 'number' }, waitForEach: { type: 'boolean' }, pauseSeconds: { type: 'number' } } },
+    inputSchema: { type: 'object', required: ['runId'], properties: { runId: { type: 'string' }, chunk: { type: 'string' }, targetEvents: { type: 'number' }, concurrency: { type: 'number' }, waitForEach: { type: 'boolean' }, pauseSeconds: { type: 'number' }, control: { enum: ['auto', 'manual'] } } },
     async run(ctx, args, { confirm }) {
       const run = await loadRun(ctx, args);
       if (isOutcome(run)) return run;
       const settings = await ctx.store.settings();
       const leaves = leafChunks(run.chunks);
       const unstarted = leaves.filter(isUnstarted);
-      const extra: { chunkSeconds?: number; chunkLabel?: string; concurrency?: number; targetEvents?: number; waitForEach?: boolean; pauseSeconds?: number } = {};
+      const extra: { chunkSeconds?: number; chunkLabel?: string; concurrency?: number; targetEvents?: number; waitForEach?: boolean; pauseSeconds?: number; control?: ControlMode } = {};
       const lines: string[] = [];
       if (args.chunk || args.targetEvents) {
         if (run.status !== 'paused' && run.status !== 'running') return fail('The run has finished, so there are no chunks left to re-plan.');
@@ -1427,7 +1431,11 @@ export const AGENT_TOOLS: AgentTool[] = [
         extra.pauseSeconds = Math.min(3600, Math.round(args.pauseSeconds));
         lines.push(`Pause ${extra.pauseSeconds} seconds after each chunk${(extra.waitForEach ?? waitsForEach(run.config)) ? '' : ' (applies while waiting for each chunk is on)'}.`);
       }
-      if (!lines.length) return fail('Give chunk, targetEvents, concurrency, waitForEach or pauseSeconds.');
+      if ((args.control === 'auto' || args.control === 'manual') && args.control !== controlMode(run.config)) {
+        extra.control = args.control;
+        lines.push(args.control === 'auto' ? 'Auto: the app tunes parallel searches (up to the number set) and makes room for other searches by itself.' : 'Manual: the numbers set stand; the app only suggests changes. Safety backoffs stay.');
+      }
+      if (!lines.length) return fail('Give chunk, targetEvents, concurrency, waitForEach, pauseSeconds or control.');
       lines.unshift(`Change "${run.config.name}":`);
       if (!confirm) return confirmFirst(lines, { runId: run.id, ...extra });
       const next = await issueCommand(deps(ctx), run, 'resize', extra);

@@ -2,6 +2,7 @@
 // per pass before launches, only while the run has chunks to start.
 import { countOthers, decide, fairShare, SHARING_CHECK_MS, SHARING_JOBS, type OtherSearches, type SharingSettings } from '../sharing.js';
 import type { Run } from '../types.js';
+import { effectiveSharing } from '../runControl.js';
 import { type EngineDeps, log } from './core.js';
 import { DEFAULT_MEMBER_IDS, searchCapLimit } from './searchCap.js';
 
@@ -28,7 +29,8 @@ async function readOthers(run: Run, deps: EngineDeps): Promise<OtherSearches | u
 }
 
 export async function shareSearches(run: Run, deps: EngineDeps): Promise<void> {
-  const s = deps.sharing;
+  // Manual runs (1.3.98) only get suggestions; Auto runs follow Settings.
+  const s = effectiveSharing(run.config, deps.sharing);
   const now = deps.now();
   if (!sharingApplies(run, s) || !run.chunks.some((c) => c.status === 'pending')) {
     if (run.sharing && run.sharing.state !== 'normal') log(run, now, 'info', !sharingApplies(run, s) ? 'Search sharing is off for this run now: back to its own speed.' : 'Search sharing: no chunks left to start.');

@@ -350,6 +350,11 @@ export function jobError(item: Record<string, unknown> | undefined): string | un
 }
 
 export function toJobInfo(item: Record<string, unknown>): SearchJobInfo {
+  // 1.3.98, live: `output=short` (listJobs) has no `appId`, only `appOwner: {appId, installationId}`.
+  // Reading only appId made every listed search look like no app's, so Search sharing counted the
+  // app's other runs as searches outside it.
+  const owner = item.appOwner as { appId?: unknown } | undefined;
+  const appId = typeof item.appId === 'string' && item.appId ? item.appId : typeof owner?.appId === 'string' && owner.appId ? owner.appId : undefined;
   return {
     id: String(item.id ?? ''),
     query: String(item.query ?? ''),
@@ -358,8 +363,8 @@ export function toJobInfo(item: Record<string, unknown>): SearchJobInfo {
     status: String(item.status ?? 'unknown'),
     user: typeof item.user === 'string' ? item.user : typeof item.userName === 'string' ? item.userName : undefined,
     displayUser: typeof item.displayUsername === 'string' && item.displayUsername !== 'unknown' ? item.displayUsername : undefined,
-    appId: typeof item.appId === 'string' ? item.appId : undefined,
-    appOwned: typeof item.appId === 'string' && item.appId !== '' && item.user === item.appId,
+    appId,
+    appOwned: !!appId && item.user === appId,
     created: ms(item.timeCreated),
     started: ms(item.timeStarted),
     completed: ms(item.timeCompleted),
