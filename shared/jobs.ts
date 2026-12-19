@@ -1,3 +1,4 @@
+import { isTerminalJobStatus } from './api.js';
 /** Helpers for looking at Cribl Search jobs in the app (job viewer). */
 import type { SearchJobInfo } from './api.js';
 import type { Run } from './types.js';
@@ -112,4 +113,21 @@ export function jobOwner(j: Pick<SearchJobInfo, 'appOwned' | 'displayUser' | 'us
     if (j.appOwned) return 'This app (server-side)';
   }
   return j.displayUser ?? j.user ?? '—';
+}
+
+/**
+ * 1.3.101: what the job dialog says when it can't read a job. A 404 means Cribl Search no longer has it.
+ * Anything else (live 2026-12-19: "The Config Helper service is not available … (HTTP 503)", "socket hang
+ * up") means Cribl Search didn't answer: the job is still there, and what the dialog shows is only what
+ * Cribl last reported, at `lastAt`, so the status must not read as live.
+ */
+export function jobReadProblem(message: string, status: number | undefined, lastStatus: string | undefined, lastAt: number | undefined, clock: (t: number) => string): { title: string; text: string; appearance: 'danger' | 'warning'; stale: boolean } {
+  if (status === 404) return { title: 'This job is gone', text: `${message} Jobs are kept in Cribl Search history for a limited time; it may have expired or been deleted.`, appearance: 'danger', stale: false };
+  const last = lastStatus && lastAt ? ` What this shows is what Cribl last reported, at ${clock(lastAt)}: ${lastStatus}. That may have changed since.` : '';
+  return {
+    title: "Couldn't reach Cribl Search",
+    text: `Cribl Search didn't answer when asked about this job (${message}). That is usually Cribl Search being busy or restarting, not the job being gone.${last} ${lastStatus && !isTerminalJobStatus(lastStatus) ? 'It keeps asking every few seconds.' : 'Use Refresh to ask again.'}`,
+    appearance: 'warning',
+    stale: !!lastStatus,
+  };
 }

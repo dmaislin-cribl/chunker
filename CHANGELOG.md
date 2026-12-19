@@ -3,6 +3,18 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.101
+
+- **Resume starts the next chunk straight away.** Before, a run that waits for each chunk still waited out its pause
+  after the last chunk (seen live: 120 seconds), plus any launch gap or retry wait, so Resume looked like it did nothing.
+- **One button re-runs everything that didn't finish.** At the top of a running or paused run, **Re-run failed and
+  skipped (N)** now covers skipped and stopped chunks as well as failed ones. Chunks that ran a Search worker out of
+  memory before 1.3.100 are found from the run log and run as two halves too.
+- **Fix: the job dialog no longer shows a job as running when Cribl Search didn't answer.** When Cribl Search fails to
+  answer (seen live: *The Config Helper service is not available … (HTTP 503)*, *socket hang up*), the dialog now says
+  *Couldn't reach Cribl Search*, shows **last seen running** with the time it was read, and keeps asking. Only a 404
+  says the job is gone.
+
 ## 1.3.100
 
 - **Chunks too heavy for Cribl Search are split into smaller windows on their own.** When a chunk's search runs a Cribl

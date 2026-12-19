@@ -8,6 +8,7 @@ import { applyCommand } from '../shared/engine.ts';
 import { isHeavyFailure, isOutOfMemory, noteHeavy } from '../shared/engine/core.ts';
 import { leafChunks } from '../shared/chunking.ts';
 import { rerunAdvice } from '../shared/validate.ts';
+import { jobReadProblem } from '../shared/jobs.ts';
 import { createRun } from '../shared/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import type { Chunk, Run, RunConfig } from '../shared/types.ts';
@@ -123,5 +124,46 @@ describe('heavy windows are halved', () => {
     done.chunks[0].heavy = 2; // an earlier heavy attempt, then it completed
     const next = await applyCommand(done, { id: 'k2', runId: 'r1', type: 'rerunChunks', chunkIds: ['c1'], at: t.now() }, { now: t.now, engine: 'backend' } as never);
     expect(next.chunks.map((c) => c.id)).toEqual(['c1']);
+  });
+});
+
+describe('1.3.101: retry everything, resume at once, honest job reads', () => {
+  it('Re-run of a chunk skipped after running out of memory before 1.3.100 halves it, from its run log', async () => {
+    const t = setup({ delivery: 'search' });
+    const run = t.run;
+    const c = run.chunks[0];
+    Object.assign(c, { status: 'canceled', attempts: 2, error: 'Skipped by Ana: this window wasn\'t searched.' });
+    run.status = 'running';
+    run.log.push({ at: 1, level: 'warn', message: `Attempt 2 failed: ${OOM} Retrying.`, chunkId: 'c1' });
+    expect(rerunAdvice(run, ['c1']).text).toMatch(/c1 failed for being too heavy/);
+    const next = await applyCommand(run, { id: 'k3', runId: 'r1', type: 'rerunChunks', chunkIds: ['c1'], at: t.now() }, { now: t.now, engine: 'backend' } as never);
+    expect(next.chunks.map((x) => [x.id, x.status])).toEqual([['c1', 'split'], ['c1a', 'pending'], ['c1b', 'pending']]);
+  });
+
+  it('Resume starts the next chunk at once, without the pause after each chunk or a backoff, once', async () => {
+    const t = setup({ delivery: 'search', waitForEach: true, pauseSeconds: 120, latest: 2 * DAY });
+    t.cribl.planner = () => ({ final: 'completed', count: 10 });
+    await t.store.saveRun(t.run);
+    const one = await t.until((r) => r.chunks[0].status === 'completed');
+    expect(one.chunks[1].status).toBe('pending');
+    const paused = await applyCommand(one, { id: 'p', runId: 'r1', type: 'pause', at: t.now() }, { now: t.now, engine: 'backend' } as never);
+    paused.chunks[1].notBefore = t.now() + 60_000;
+    const resumed = await applyCommand(paused, { id: 'r', runId: 'r1', type: 'resume', at: t.now() }, { now: t.now, engine: 'backend' } as never);
+    expect(resumed.startNow).toBe(true);
+    await t.store.saveRun(resumed);
+    // The very next pass launches it, though the 120 s pause and the backoff haven't passed.
+    const after = await driveRun('r1', { api: new CriblApi((u: string, i?: RequestInit) => t.cribl.fetch(u, i), '/api/v1'), store: t.store, engine: 'backend', now: t.now });
+    expect(after?.chunks[1].status).not.toBe('pending');
+    expect(after?.startNow).toBeUndefined();
+  });
+
+  it('the job dialog says a busy Cribl Search is not a missing job, and that the status is the last one seen', () => {
+    const clock = () => '19:12:00';
+    const busy = jobReadProblem("The Config Helper service is not available because a configuration file doesn't exist or the settings are invalid. Please fix it and restart Cribl server. (HTTP 503)", 503, 'running', 1, clock);
+    expect(busy).toMatchObject({ title: "Couldn't reach Cribl Search", appearance: 'warning', stale: true });
+    expect(busy.text).toMatch(/not the job being gone\. What this shows is what Cribl last reported, at 19:12:00: running\. That may have changed since\. It keeps asking/);
+    expect(busy.text).not.toMatch(/expired/);
+    expect(jobReadProblem('Not found (HTTP 404)', 404, 'running', 1, clock)).toMatchObject({ title: 'This job is gone', stale: false });
+    expect(jobReadProblem('socket hang up', undefined, undefined, undefined, clock).stale).toBe(false);
   });
 });

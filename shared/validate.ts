@@ -9,7 +9,8 @@ import { retrySafe, rowLimitApplies } from './limits.js';
 import { leafChunks, splitChunk } from './chunking.js';
 import { readOnlyQuery } from './jobs.js';
 import { exportCleanQuery } from './query.js';
-import type { Run } from './types.js';
+import type { Chunk, Run } from './types.js';
+import { isOutOfMemory } from './engine/core.js';
 
 export type CheckState = 'pass' | 'warn' | 'fail' | 'unknown';
 
@@ -392,10 +393,15 @@ export function rerunAdvice(run: Run, chunkIds: string[]): RerunAdvice {
   const a = rerunAdviceAt(run, chunkIds);
   if (!a.allowed) return a;
   // 1.3.100: a chunk that failed for being too heavy runs as two halves (shared/engine/core.ts halveHeavy).
-  const halved = leafChunks(run.chunks).filter((c) => a.ids.includes(c.id) && c.status !== 'completed' && (c.heavy ?? 0) >= 2 && !c.part && !!splitChunk(c, run.config.minChunkSeconds));
+  const halved = leafChunks(run.chunks).filter((c) => a.ids.includes(c.id) && c.status !== 'completed' && wasTooHeavy(run, c) && !c.part && !!splitChunk(c, run.config.minChunkSeconds));
   if (!halved.length) return a;
   const names = halved.length === 1 ? `${halved[0].id} failed for being too heavy for Cribl Search, so it runs` : `${halved.length} of them failed for being too heavy for Cribl Search, so they run`;
   return { ...a, text: `${a.text} ${names} as two halves by time, each reading half the window.` };
+}
+
+/** Failed for being too heavy for Cribl Search: counted (1.3.100) or, from before that, out of memory in its run log. */
+function wasTooHeavy(run: Run, c: Chunk): boolean {
+  return (c.heavy ?? 0) >= 2 || run.log.some((l) => l.chunkId === c.id && l.level !== 'info' && isOutOfMemory(l.message));
 }
 
 function rerunAdviceAt(run: Run, chunkIds: string[]): RerunAdvice {

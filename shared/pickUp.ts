@@ -61,8 +61,8 @@ export function pickUpPoint(run: Pick<Run, 'chunks'>): PickUpPoint {
  * When the next chunk starts, while a run that waits for each chunk is in its pause after one
  * (the engine's own rule in launchChunks: lastFinishedAt + the pause). Undefined when nothing waits.
  */
-export function nextStartAt(run: Pick<Run, 'status' | 'config' | 'chunks' | 'lastFinishedAt'>, now: number): number | undefined {
-  if (run.status !== 'running' || !waitsForEach(run.config) || run.lastFinishedAt === undefined) return undefined;
+export function nextStartAt(run: Pick<Run, 'status' | 'config' | 'chunks' | 'lastFinishedAt' | 'startNow'>, now: number): number | undefined {
+  if (run.status !== 'running' || run.startNow || !waitsForEach(run.config) || run.lastFinishedAt === undefined) return undefined;
   const pause = pauseAfterEach(run.config);
   if (pause <= 0) return undefined;
   const leaves = leafChunks(run.chunks);

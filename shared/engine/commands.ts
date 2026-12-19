@@ -9,7 +9,7 @@ import { needsEngine } from '../store.js';
 import { alertLimit, alertLimitText, describeTarget, normalizeRecipients, validateAlertLimit, validateNotify } from '../notify.js';
 import type { Chunk, Command, NotifyTarget, Run } from '../types.js';
 import { TERMINAL } from './chunks.js';
-import { type EngineDeps, clone, halveHeavy, log, resetChunk } from './core.js';
+import { type EngineDeps, clone, halveHeavy, isOutOfMemory, log, resetChunk } from './core.js';
 import { reactivateRouting, routingRetryDone, watchCleanup } from './stream.js';
 import { refreshCounts } from './refresh.js';
 import { skipChunks, stopRun } from './stop.js';
@@ -71,6 +71,9 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       if (run.status !== 'paused') break;
       run.status = 'running';
       delete run.pausedAt;
+      // 1.3.101: Resume starts the next chunk at once (on the engine's next pass, which the UI asks for
+      // straight away), not after the pause after each chunk, the launch gap or a retry's backoff.
+      run.startNow = true;
       const left = leafChunks(run.chunks).filter((c) => c.status === 'pending').length;
       // 1.3.80: where it carries on, recorded for the run page and Validation (shared/pickUp.ts).
       const at = pickUpPoint(run);
@@ -383,5 +386,14 @@ function notifyKey(t: NotifyTarget[]): string {
 /** 1.3.100: Retry, Retry failed and Re-run halve the chunks that failed for being too heavy for Cribl
  * Search (out of memory once, or timed out or dropped twice), instead of running the same window again. */
 function halveAll(run: Run, chunks: Chunk[], now: number): void {
-  for (const c of chunks) if (c.status === 'pending') halveHeavy(run, c, now, 'for this retry');
+  for (const c of chunks) {
+    if (c.status !== 'pending') continue;
+    // 1.3.101: a chunk that ran out of memory before 1.3.100 (or before Skip replaced its error) is
+    // known from its run log.
+    if ((c.heavy ?? 0) < 2 && run.log.some((l) => l.chunkId === c.id && l.level !== 'info' && isOutOfMemory(l.message))) {
+      c.heavy = 2;
+      c.heavyOom = true;
+    }
+    halveHeavy(run, c, now, 'for this retry');
+  }
 }

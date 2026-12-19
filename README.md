@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.100/chunker-1.3.100.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.101/chunker-1.3.101.tgz
 ```
 
-That link installs version 1.3.100. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.101. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.100.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.101.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.100.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.101.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -109,7 +109,7 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
   * Run summary (1.3.97). Under its status, a run's page shows **Source → Time range → Destination** in full: the datasets (or the tool, Collector or bucket) and the query when it does more than name them; the exact range with its time zone (**Local** or **UTC**), how long it is and the chunks it was split into; and every destination with its kind (Cribl Lake, Lakehouse, Stream, Search history) and how the events get there.
   * Change parallel searches while a run goes. On a running or paused run, **Parallel searches: N** at the top of the run page sets a new number. Running searches are never interrupted: lower it from 3 to 2 and the 3 running finish, then only 2 run at a time; raise it and more start within about a minute. With throughput tuning on, the run goes to your new number and measures again from there.
   * Queued searches and searches outside the app. Cribl Search queues searches past your Usage Group's concurrent-search limit, and searches from people, dashboards and scheduled searches count against the same limits. When the run's searches wait in that queue for more than a minute, the run page shows **N searches are waiting in the Cribl Search queue**, with how many other searches are running outside the app and who ran them (from Search history), and the log says so. Lower parallel searches, pause until the others finish, or wait. On New run, **Room to start now** also counts searches running outside the app.
-  * Pause and resume. **Pause** lets running chunks finish and starts no new ones; **Resume** carries on from where it stopped. Because Pause never cuts a search off, the pick-up point is always the next waiting chunk: the Paused notice names it (chunk, window and the finished chunks kept), Chunk falls asleep in it and in that chunk's Status cell (**Paused here**) until you resume, Activity logs **picking up at …** on Resume, and Validation's coverage check says the run was paused and resumed with nothing searched twice or skipped (1.3.80). **Stop** does cut running searches off: Retry then picks them up exactly for a tagged export (it counts what each stopped search wrote and writes only the rest), runs them again cleanly for a Lake cache, and otherwise (Direct to Stream, untagged exports, Stream Replay) asks whether to run them again from the start, which may deliver some events twice, or leave them stopped and re-run them later from Validation. While a run that waits for each chunk is in its pause, the next chunk's Status cell shows Chunk holding a stopwatch counting down to its start (**Starts in 0:07**), also beside the run's status line and on the folded chunk table. While paused, **Change chunk size** re-plans only the chunks that have not started (same time covered, nothing redone), and can change how many run at a time.
+  * Pause and resume. **Pause** lets running chunks finish and starts no new ones; **Resume** carries on from where it stopped, and starts the next chunk straight away (1.3.101): it skips the pause after each chunk, the launch gap and any retry's wait once. Because Pause never cuts a search off, the pick-up point is always the next waiting chunk: the Paused notice names it (chunk, window and the finished chunks kept), Chunk falls asleep in it and in that chunk's Status cell (**Paused here**) until you resume, Activity logs **picking up at …** on Resume, and Validation's coverage check says the run was paused and resumed with nothing searched twice or skipped (1.3.80). **Stop** does cut running searches off: Retry then picks them up exactly for a tagged export (it counts what each stopped search wrote and writes only the rest), runs them again cleanly for a Lake cache, and otherwise (Direct to Stream, untagged exports, Stream Replay) asks whether to run them again from the start, which may deliver some events twice, or leave them stopped and re-run them later from Validation. While a run that waits for each chunk is in its pause, the next chunk's Status cell shows Chunk holding a stopwatch counting down to its start (**Starts in 0:07**), also beside the run's status line and on the folded chunk table. While paused, **Change chunk size** re-plans only the chunks that have not started (same time covered, nothing redone), and can change how many run at a time.
   * Time estimates. New run's Summary shows the expected events, data read, the number of searches, total search time, an estimate of the bytes sent to Stream (for Direct to Stream and Stream destinations), and time from start to finish. The run page shows the time left (also while paused) and the estimated total.
   * Stored objects. For Lake and S3 datasets the estimate also runs `.show objects(...)`, a listing that reads no data, to report the stored objects and bytes in the range and about how much each chunk reads.
   * Bucket time range. For S3, Azure Blob, Google Cloud Storage and Amazon Security Lake datasets (and Dataset views over them), the same listing gives the oldest and newest object written (`lastModified`). When the range has **no objects**, the app lists the bucket over all time (about 2 minutes per million objects; nothing is read) and offers the range that has them: from a day before the oldest object to the hour after the newest. When the objects cover only part of a long range, it offers the narrower range. **Use this time range** sets it; nothing changes until you choose it. It needs **Recommended chunks** on (the default). Cribl Lake is left out: its objects are written when the data is exported to Lake, not when the events happened.
@@ -778,6 +778,9 @@ Only a Stop command marks chunks Stopped. Check the run's Activity tab for "Stop
 ### Export chunks fail with "Unable to connect to host" or time out
 Cribl Search dropped the search or it timed out, usually because several heavy exports ran at once or one chunk read too much. Keep **Wait for each chunk** on (Settings > Export pacing), and use **Adjust remaining chunks** or **Pacing** on the run page to make the remaining chunks smaller and the pause longer. Retries happen on their own: with tags on, the retried chunks write only the events the failed attempt didn't (Chunker finds an event ID field when none was given), and a chunk that times out twice, or runs a Search worker out of memory once, is split in half (see Exporting to a Lake or Search dataset). Failed chunks split the same way when you retry them.
 
+### The job dialog says "Couldn't reach Cribl Search" or "last seen running"
+Cribl Search didn't answer when the app asked about the job. Seen live (December 2026): *The Config Helper service is not available … (HTTP 503)* and *socket hang up*, right after a search ran out of memory. The job isn't gone. Since 1.3.101 the dialog says so, shows the status Cribl last reported as **last seen …** with the time, and keeps asking while the job was running. Only an HTTP 404 means the job has left Cribl Search history. The run itself isn't affected: the engine reads the job again on its next pass. Before 1.3.101 the dialog said the job *may have expired or been deleted* and kept a live-looking **running** badge.
+
 ### Export chunks show 0 events
 In older builds the count for export runs came from the job's send metrics, which are 0 for `export`. The app now adds up the `eventsOut` statistics each worker reports. Open the chunk's search job to see those statistics.
 
@@ -820,7 +823,7 @@ Cribl Search is limiting new searches. Lower **Parallel searches at a time** to 
 Cribl Search sometimes refuses to start a search with a bare *Forbidden*, or *All the datasets addressed in this query are disallowed by permissions*, even for an owner. Those chunks have no search job to open, because Cribl never created one. Seen on Cribl.Cloud (December 2026): an export's chunks were refused this way right after another search ran out of memory, or while Cribl Search was throttling new searches. The chunks before and after them, on the same dataset, ran fine.
 
 - **Since 1.3.99** the app treats a 403 like throttling once Cribl has accepted the run's searches: the chunk waits and tries again, and the run log says *Cribl Search refused to start … though it accepted this run's searches before*. Only six refusals in a row fail a chunk, with a message saying it never started. A 403 on a run's very first search still fails at once, because that one is almost always a real permission problem.
-- **Chunks that failed this way before 1.3.99:** press **Re-run failed (N)** at the top of the run page. It works while the run is still going or paused. Chunks Cribl refused never wrote anything, so re-running them adds no duplicates, and the confirmation says so.
+- **Chunks that failed this way before 1.3.99:** press **Re-run failed (N)** at the top of the run page (since 1.3.101 **Re-run failed and skipped (N)** when some chunks were skipped or stopped; it covers those too). It works while the run is still going or paused. Chunks Cribl refused never wrote anything, so re-running them adds no duplicates, and the confirmation says so.
 - **To make it rarer**, use smaller chunks (**Pacing**). Out-of-memory failures (*Last few GCs …* in the chunk's error) mean a window holds too much for one search. Since 1.3.100 the app splits those chunks in half on its own, and **Re-run failed** splits the ones that already failed.
 
 ### Fewer searches run at once than Parallel searches at a time
@@ -963,7 +966,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.100 |
+| Version | 1.3.101 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

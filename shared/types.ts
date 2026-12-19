@@ -866,6 +866,9 @@ export interface Run {
   lastLaunchAt?: number;
   /** Epoch ms the last chunk attempt finished, done or failed (RunConfig.waitForEach). */
   lastFinishedAt?: number;
+  /** 1.3.101: set by Resume: the next chunk starts without the pause after each chunk or the launch
+   * gap, and without waiting out retry backoffs. Cleared once a chunk launches. */
+  startNow?: boolean;
   /** Epoch ms. A staggered or delayed start: no chunk launches before this. */
   startAt?: number;
   /** Verify counts against the source (RunConfig.verifyCounts). */

@@ -19,8 +19,8 @@ import { EventList } from './EventList';
 import { aggregated } from '../lib/events';
 import { ArrowLeft, Copy, Download, Play, Reload, Search, Trash } from '@capra/icons';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { isTerminalJobStatus, type SearchJobInfo } from '../../shared/api';
-import { destinationQuery, exportedDataset, readOnlyQuery, vtResultsQuery, writesData } from '../../shared/jobs';
+import { ApiError, isTerminalJobStatus, type SearchJobInfo } from '../../shared/api';
+import { destinationQuery, exportedDataset, jobReadProblem, readOnlyQuery, vtResultsQuery, writesData } from '../../shared/jobs';
 import { profileFields } from '../../shared/schema';
 import { api, store } from '../lib/clients';
 import { removeJob, stopJob } from '../lib/jobControl';
@@ -101,7 +101,9 @@ const STATUS_APPEARANCE: Record<string, 'success' | 'danger' | 'info' | 'warning
 
 function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { jobId: string; canGoBack: boolean; onBack: () => void; onOpen: (id: string) => void; onClose: () => void; onDeleted?: (id: string) => void }) {
   const [info, setInfo] = useState<SearchJobInfo>();
-  const [infoError, setInfoError] = useState<string>();
+  const [infoError, setInfoError] = useState<{ message: string; status?: number }>();
+  /** When Cribl last answered about the job. */
+  const [infoAt, setInfoAt] = useState<number>();
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<Record<string, unknown>[]>();
   const [total, setTotal] = useState<number>();
@@ -128,11 +130,12 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
       const i = await api.getJob(jobId);
       if (alive.current) {
         setInfo(i);
+        setInfoAt(Date.now());
         setInfoError(undefined);
       }
       return i;
     } catch (e) {
-      if (alive.current) setInfoError(e instanceof Error ? e.message : String(e));
+      if (alive.current) setInfoError({ message: e instanceof Error ? e.message : String(e), status: e instanceof ApiError ? e.status : undefined });
       return undefined;
     }
   }, [jobId]);
@@ -272,6 +275,7 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
     }
   };
 
+  const problem = infoError ? jobReadProblem(infoError.message, infoError.status, info?.status, infoAt, (t) => new Date(t).toLocaleTimeString()) : undefined;
   const duration = info?.completed && (info.started ?? info.created) ? info.completed - (info.started ?? info.created ?? 0) : undefined;
 
   const footer = (
@@ -291,13 +295,15 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
         <div className="row-tight">
           {canGoBack && <IconButton icon={ArrowLeft} aria-label="Back to the previous job" variant="tertiary" size="sm" onClick={onBack} />}
           <Modal.Heading>{`Search job ${jobId}`}</Modal.Heading>
-          {info && <Pill appearance={STATUS_APPEARANCE[info.status] ?? 'default'}>{info.status}</Pill>}
+          {info && (problem?.stale
+            ? <Pill appearance="default">{`last seen ${info.status}`}</Pill>
+            : <Pill appearance={STATUS_APPEARANCE[info.status] ?? 'default'}>{info.status}</Pill>)}
         </div>
       }
       footer={footer}
     >
       <div className="stack-md">
-        {infoError && <Alert appearance="danger" title="Could not read the job">{`${infoError} Jobs are kept in Cribl Search history for a limited time; it may have expired or been deleted.`}</Alert>}
+        {problem && <Alert appearance={problem.appearance} title={problem.title}>{problem.text}</Alert>}
         {!info && !infoError && <Spinner title="Loading the job" />}
 
         {info && (

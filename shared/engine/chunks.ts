@@ -527,14 +527,14 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
   // resume count, if any) plus the pause.
   if (waitsForEach(run.config)) {
     if (inFlight || run.chunks.some((c) => c.resume?.jobId)) return;
-    if ((run.lastFinishedAt ?? 0) + pauseAfterEach(run.config) * 1000 > now0) return;
+    if (!run.startNow && (run.lastFinishedAt ?? 0) + pauseAfterEach(run.config) * 1000 > now0) return;
     limit = 1;
   }
   let slots = Math.max(0, limit - inFlight);
   if (!slots) return;
   const gapMs = (run.config.launchGapSeconds ?? 0) * 1000;
   // Launch gap: one start per gap since the last one, so a step a minute later fills every slot.
-  slots = Math.min(slots, launchAllowance(gapMs, run.lastLaunchAt, now0));
+  if (!run.startNow) slots = Math.min(slots, launchAllowance(gapMs, run.lastLaunchAt, now0));
   if (!slots) return;
   // Pick the chunks first and save the launch intent once for all of them: on the server-side
   // engine each save is one of its 25 calls a minute, so one save per chunk let it start only
@@ -543,13 +543,15 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
   let calls = 0;
   for (const c of launchOrder(run.chunks, run.config.order) as PollErrors[]) {
     if (batch.length >= slots) break;
-    if (c.status !== 'pending' || (c.notBefore ?? 0) > now0 || c.resume) continue;
+    if (c.status !== 'pending' || (!run.startNow && (c.notBefore ?? 0) > now0) || c.resume) continue;
     // One save for the batch, then a create (and the run's save after) per chunk.
     if (deps.canSpend && !deps.canSpend(calls + (batch.length ? 1 : 4))) break;
     calls += batch.length ? 1 : 4;
     batch.push(c);
   }
   if (!batch.length) return;
+  // Resume's head start is used once, whether Cribl accepts the search or throttles it.
+  delete run.startNow;
   // Migrate from Splunk, paged: the next phase of a chunk's Splunk job (status, next page) is part of
   // the same attempt, with the same Lake tag; a new attempt starts at the job phase.
   const paged = run.config.splunk?.mode === 'paged';
