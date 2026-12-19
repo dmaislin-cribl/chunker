@@ -119,7 +119,7 @@ export function sizeAdvice(datasetId: string, limits: LimitSource[], s: SampleSi
   const canFix = src.kind === 'datatype' && to > src.bytes;
   const fix = canFix ? { source: src, to, ...(src.lib === 'custom' ? {} : { copy: copyId(src.id) }) } : undefined;
   const how = !canFix
-    ? src.kind === 'ruleset' ? ` Raise Max Event Bytes on the ruleset's rules in Cribl Search (Data > Datatypes, v1), or move the dataset to v2 datatypes.` : ''
+    ? src.kind === 'ruleset' ? ` Raise Max Event Bytes on the ruleset's rules in Cribl Search (Data > Datatypes, v1): Cribl's own rulesets can't be edited, so clone one first and point the dataset at the clone. Or move the dataset to v2 datatypes.` : ''
     : fix?.copy
       ? ` ${src.id} is one of Cribl's datatypes and can't be changed, so Raise the limit makes a copy, ${fix.copy}, allowing ${kb(to)}, and points ${datasetId} at it.`
       : ` Raise the limit sets ${src.id} to ${kb(to)}.`;
@@ -138,7 +138,7 @@ export function sizeAdvice(datasetId: string, limits: LimitSource[], s: SampleSi
     return {
       state: 'over',
       title: `Events are longer than ${datasetId}'s ${what} allows`,
-      text: `The longest test event is ${longest}, but the ${what} allows ${limitText}. These came back whole, but Cribl Search can still cut events at the limit, and large JSON events (CloudTrail files) failed in real runs until the limit was raised.${how || ' Raise Max Event Bytes on it in Cribl Search (Data > Datatypes).'} Do this before starting the run.`,
+      text: `The longest test event is ${longest}, but the ${what} allows ${limitText}. These came back whole, but Cribl Search can still cut events at the limit, and large JSON events (CloudTrail files) failed in real runs until the limit was raised.${how || ` Raise Max Event Bytes on it in Cribl Search (Data > Datatypes); if it is one of Cribl's, which can't be edited, clone it, raise the clone and point ${datasetId} at it.`} Do this before starting the run.`,
       ...(fix ? { fix } : {}),
     };
   }

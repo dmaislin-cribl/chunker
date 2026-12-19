@@ -3,6 +3,13 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.107
+
+- **Clearer directions for Cribl's built-in datatypes.** Built-in datatypes and rulesets can't be edited. The event size
+  check, the docs and Chunker now say so: to raise the limit in Cribl Search, clone one or create a new one, set Max
+  Event Bytes on it, and point the dataset at it. **Raise the limit** already does this for a built-in datatype: it
+  makes a `chunker_<id>_large` copy and leaves the original unchanged.
+
 ## 1.3.106
 
 - **Events longer than the datatype allows are flagged even when they came back whole.** 1.3.104 called these fine,
