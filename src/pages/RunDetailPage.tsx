@@ -1,3 +1,5 @@
+import { useLiveCounts } from '../lib/useLiveCounts';
+import { passesChunkFilters, toggleChunkFilter, type ChunkFilterId } from '../lib/chunkFilters';
 import { confirmText } from '../../shared/alertConfirm';
 import { maxChunksOf } from '../../shared/chunkLimit';
 import { waitProgress } from '../../shared/progress';
@@ -854,7 +856,7 @@ function StatusClock({ at, status }: { at: number; status: ChunkStatus }) {
   return <ChunkStopwatch at={at} />;
 }
 
-function rowsFor(run: Run): ChunkRow[] {
+function rowsFor(run: Run, live: Record<string, number> = {}): ChunkRow[] {
   const tz = run.config.timeZone;
   const now = Date.now();
   const next = waitingChunks(run)[0];
@@ -868,7 +870,8 @@ function rowsFor(run: Run): ChunkRow[] {
       throttled: c.jobStatus === 'throttled',
       provisioning: !!c.provisioning,
       attempts: Math.max(c.tries ?? 0, c.attempts), // every launch, including before a Retry
-      events: fmtNum(c.eventCount),
+      // 1.3.102: a running chunk shows the events its job holds so far (useLiveCounts).
+      events: c.eventCount === undefined && c.status === 'running' && c.jobId && live[c.jobId] !== undefined ? `${fmtNum(live[c.jobId])} so far` : fmtNum(c.eventCount),
       sent: c.sentCount === undefined && c.droppedCount === undefined ? EMPTY_CELL_PLACEHOLDER : `${fmtNum(c.sentCount)} / ${fmtNum(c.droppedCount ?? 0)}`,
       duration: c.criblMs !== undefined && c.completedAt ? fmtDuration(c.criblMs) : c.startedAt ? fmtDuration((c.completedAt ?? Date.now()) - c.startedAt) : EMPTY_CELL_PLACEHOLDER,
       detail: c.resume
@@ -887,7 +890,7 @@ function rowsFor(run: Run): ChunkRow[] {
     }));
 }
 
-type ChunkFilter = 'all' | 'active' | 'failed' | 'waiting' | 'done' | 'limit' | 'retried' | 'mismatch';
+type ChunkFilter = ChunkFilterId;
 
 const FILTERS: { id: ChunkFilter; label: string; test: (r: ChunkRow) => boolean }[] = [
   { id: 'all', label: 'All chunks', test: () => true },
@@ -902,16 +905,19 @@ const FILTERS: { id: ChunkFilter; label: string; test: (r: ChunkRow) => boolean 
 
 function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segment; onClearSegment: () => void }) {
   const inFlight = run.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length;
-  const all = useMemo(() => rowsFor(run), [run]);
-  const [filter, setFilter] = useState<ChunkFilter>('all');
+  const liveCounts = useLiveCounts(run);
+  const all = useMemo(() => rowsFor(run, liveCounts), [run, liveCounts]);
+  // 1.3.102: several filters at once (chunks matching any of them); empty = all chunks.
+  const [filters, setFilters] = useState<Set<ChunkFilter>>(() => new Set());
+  const setFilter = (f: ChunkFilter) => setFilters(f === 'all' ? new Set() : new Set([f]));
   const [text, setText] = useState('');
   const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.id, all.filter(f.test).length])) as Record<ChunkFilter, number>, [all]);
   const rows = useMemo(() => {
     const t = text.trim().toLowerCase();
     const inSeg = segment ? new Set(segment.ids) : undefined;
-    const test = FILTERS.find((f) => f.id === filter)!.test;
-    return all.filter((r) => test(r) && (!inSeg || inSeg.has(r.id)) && (!t || `${r.id} ${r.window} ${r.detail} ${r.jobId}`.toLowerCase().includes(t)));
-  }, [all, filter, text, segment]);
+    const tests = Object.fromEntries(FILTERS.map((f) => [f.id, f.test])) as Record<ChunkFilter, (r: ChunkRow) => boolean>;
+    return all.filter((r) => passesChunkFilters(r, filters, tests) && (!inSeg || inSeg.has(r.id)) && (!t || `${r.id} ${r.window} ${r.detail} ${r.jobId}`.toLowerCase().includes(t)));
+  }, [all, filters, text, segment]);
   const c = run.cache;
   // Every chunk done and nothing flagged: the table folds to one line (Show chunks opens it).
   const allDone = all.length > 0 && counts.done === all.length && !counts.limit && !counts.mismatch;
@@ -920,7 +926,7 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
   // 1.3.79: every run's table folds (Hide chunks); a finished run with problems opens with the table shown.
   const foldable = all.length > 0;
   const [showChunks, setShowChunks] = useState(() => !(allDone || live));
-  const folded = foldable && !showChunks && !segment && !text.trim() && filter === 'all';
+  const folded = foldable && !showChunks && !segment && !text.trim() && filters.size === 0;
   const openWith = (f: ChunkFilter) => { setFilter(f); setShowChunks(true); };
   // 1.3.82: stop one running chunk or skip waiting ones; the rest of the run carries on.
   const canSkip = run.status === 'running' || run.status === 'paused';
@@ -1028,8 +1034,8 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
           filterInputProps={{ label: 'Filter chunks', placeholder: 'Filter chunks', value: text, onChange: setText }}
           renderActions={() => (
             <div className="row-tight">
-              {FILTERS.filter((f) => f.id === 'all' || counts[f.id] > 0).map((f) => (
-                <BooleanPillter key={f.id} label={`${f.label} (${fmtNum(counts[f.id])})`} checked={filter === f.id} onPress={() => setFilter(f.id)} />
+              {FILTERS.filter((f) => f.id === 'all' || counts[f.id] > 0 || filters.has(f.id)).map((f) => (
+                <BooleanPillter key={f.id} label={`${f.label} (${fmtNum(counts[f.id])})`} checked={f.id === 'all' ? filters.size === 0 : filters.has(f.id)} onPress={() => setFilters((on) => toggleChunkFilter(on, f.id))} />
               ))}
               {segment && <BooleanPillter label={`Time segment (${segment.chunks})`} checked onPress={onClearSegment} />}
             </div>

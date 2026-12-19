@@ -297,7 +297,7 @@ export default function DocsPage() {
         <p>
           Other icons: the clock button opens the time range picker; the copy icon beside a name (Delete, Run name) copies it, so
           you can paste it into the confirmation box; the circled <em>?</em> explains the field beside it; the pop-out button on a
-          diagram opens it in its own window; the pills over the chunk table (All, Running, Waiting, Done, Failed) filter it; and{' '}
+          diagram opens it in its own window; the pills over the chunk table (All, Running, Waiting, Done, Failed) filter it, and you can turn on several at once, such as Running and Waiting (a running chunk&apos;s Events cell counts up as <em>N so far</em> where its search keeps its events: Search only, or tee on), to see the chunks in any of them (1.3.102; All clears them); and{' '}
           <em>In use</em> on a dataset means a running or paused run is sending to it, so it can&apos;t be deleted yet.
         </p>
         <p>

@@ -3,6 +3,18 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.102
+
+- **Combine the chunk filters on a run.** The pills over a run's chunk table (Running, Waiting, Failed, Done, Retried
+  and the others) can now be on together. Turn on **Running** and **Waiting**, for example, to see the chunks in either.
+  Press a pill again to take it off, or **All chunks** to clear them. A pill stays visible while it is on, even when
+  its count drops to 0.
+- **Running chunks show their events so far.** While the run page is open, a running chunk's **Events** cell reads
+  **1,050 so far** and keeps climbing, instead of staying empty until the chunk ends. Cribl only reports what a search
+  wrote once it finishes, but a search that keeps its events (Search only, or tee on for an export, Lake cache or
+  Direct to Stream) holds them as results while it runs, and the page reads that count every few seconds. The page reads
+  it, not the server-side engine, so it doesn't use the engine's calls.
+
 ## 1.3.101
 
 - **Resume starts the next chunk straight away.** Before, a run that waits for each chunk still waited out its pause
