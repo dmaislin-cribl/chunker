@@ -211,6 +211,15 @@ policies:
   - object: '/m/default_search/search/datasets/*'
     actions: ['GET', 'PATCH', 'DELETE']
 
+  # Datatypes (1.3.103, shared/eventSize.ts): read them to check a dataset's Max Event Bytes against
+  # its events. Writes only when the user presses Raise the limit and confirms: PATCH their own (custom)
+  # datatype's maxEventBytes, or POST a chunker_<id>_large copy of one of Cribl's (the dataset is then
+  # pointed at it, a PATCH of /search/datasets/* above).
+  - object: '/m/default_search/search/datatypes'
+    actions: ['GET', 'POST']
+  - object: '/m/default_search/search/datatypes/*'
+    actions: ['PATCH']
+
   # Dataset views (1.3.63): list them, so the Datasets page, New run's Datasets picker and Billy show them
   # beside datasets. Read only; a view is searched as dataset="<id>" like any dataset.
   # One view (1.3.66): Cribl Search lets a search read a view only when whoever runs it can GET the view

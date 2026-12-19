@@ -62,6 +62,7 @@ import type { RunTemplate } from '../../shared/templates';
 import ResultsLimitPanel from '../components/ResultsLimitPanel';
 import EventTagsPanel from '../components/EventTagsPanel';
 import EventTimePanel from '../components/newrun/EventTimePanel';
+import EventSizeCheck from '../components/newrun/EventSizeCheck';
 import LakeLayoutFields from '../components/newrun/LakeLayoutFields';
 import StillNeeded from '../components/newrun/StillNeeded';
 import { PendingEntries } from '../components/newrun/pending';
@@ -167,6 +168,9 @@ interface TestResult {
   filled?: string;
   /** Generic HTTP: every event came back stamped with the window's end (no time of its own). */
   stamped?: boolean;
+  /** 1.3.103: the Cribl Search test's window and the one dataset it read, for the event size check. */
+  range?: { earliest: number; latest: number };
+  dataset?: string;
   /** While running: Cribl Search is provisioning compute for the test. */
   provisioning?: Provisioning;
 }
@@ -861,7 +865,8 @@ export default function NewRunPage() {
         }
       }
       const res = await api.results(id, testN);
-      setTest({ state: 'done', all, rows: res.rows, total: res.total, ms: Date.now() - t0, window, ...(filled ? { filled } : {}), ...(httpSource && stampedWithWindowEnd(res.rows, first.latest) ? { stamped: true } : {}) });
+      const ds = datasetsInQuery(query);
+      setTest({ state: 'done', all, rows: res.rows, total: res.total, ms: Date.now() - t0, window, range: { earliest: first.earliest, latest: first.latest }, ...(ds.length === 1 && !httpSource ? { dataset: ds[0] } : {}), ...(filled ? { filled } : {}), ...(httpSource && stampedWithWindowEnd(res.rows, first.latest) ? { stamped: true } : {}) });
     } catch (e) {
       setTest({ state: 'error', message: e instanceof Error ? e.message : String(e) });
     }
@@ -1681,6 +1686,7 @@ export default function NewRunPage() {
                 )}
                 {!!test.rows?.length && (
                   <>
+                    {test.dataset && test.range && <EventSizeCheck datasetId={test.dataset} rows={test.rows} earliest={test.range.earliest} latest={test.range.latest} />}
                     <EventList rows={testShowAll ? test.rows : test.rows.slice(0, TEST_SHOWN)} tz={tz} label="Sample events" />
                     {test.rows.length > TEST_SHOWN && !testShowAll ? (
                       <div className="row-tight">

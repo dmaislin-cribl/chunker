@@ -1,5 +1,5 @@
 import { useLiveCounts } from '../lib/useLiveCounts';
-import { passesChunkFilters, toggleChunkFilter, type ChunkFilterId } from '../lib/chunkFilters';
+import { defaultChunkFilters, passesChunkFilters, toggleChunkFilter, type ChunkFilterId } from '../lib/chunkFilters';
 import { confirmText } from '../../shared/alertConfirm';
 import { maxChunksOf } from '../../shared/chunkLimit';
 import { waitProgress } from '../../shared/progress';
@@ -908,8 +908,11 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
   const liveCounts = useLiveCounts(run);
   const all = useMemo(() => rowsFor(run, liveCounts), [run, liveCounts]);
   // 1.3.102: several filters at once (chunks matching any of them); empty = all chunks.
-  const [filters, setFilters] = useState<Set<ChunkFilter>>(() => new Set());
-  const setFilter = (f: ChunkFilter) => setFilters(f === 'all' ? new Set() : new Set([f]));
+  // 1.3.103: until you press a pill, Running and Waiting while the run goes, all chunks once it ended.
+  const [chosen, setChosen] = useState<Set<ChunkFilter>>();
+  const filters = useMemo(() => chosen ?? defaultChunkFilters(run.status), [chosen, run.status]);
+  const setFilters = (f: (on: Set<ChunkFilter>) => Set<ChunkFilter>) => setChosen(f(filters));
+  const setFilter = (f: ChunkFilter) => setChosen(f === 'all' ? new Set() : new Set([f]));
   const [text, setText] = useState('');
   const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.id, all.filter(f.test).length])) as Record<ChunkFilter, number>, [all]);
   const rows = useMemo(() => {
@@ -926,7 +929,7 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
   // 1.3.79: every run's table folds (Hide chunks); a finished run with problems opens with the table shown.
   const foldable = all.length > 0;
   const [showChunks, setShowChunks] = useState(() => !(allDone || live));
-  const folded = foldable && !showChunks && !segment && !text.trim() && filters.size === 0;
+  const folded = foldable && !showChunks && !segment && !text.trim() && !chosen?.size;
   const openWith = (f: ChunkFilter) => { setFilter(f); setShowChunks(true); };
   // 1.3.82: stop one running chunk or skip waiting ones; the rest of the run carries on.
   const canSkip = run.status === 'running' || run.status === 'paused';
@@ -1026,7 +1029,7 @@ function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segme
                 {`Stop or skip shown (${fmtNum(shownOpen.length)})`}
               </Button>
             )}
-            <Button size="sm" variant="tertiary" onClick={() => { setShowChunks(false); setFilter('all'); setText(''); onClearSegment(); }}>Hide chunks</Button>
+            <Button size="sm" variant="tertiary" onClick={() => { setShowChunks(false); setChosen(undefined); setText(''); onClearSegment(); }}>Hide chunks</Button>
           </div>
         )}
         <FilterToolbar

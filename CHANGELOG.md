@@ -3,6 +3,19 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.103
+
+- **New run checks events against the dataset's event size limit.** Cribl Search cuts an event longer than its
+  datatype's *Max Event Bytes* (65,536 by default for v2 datatypes) into pieces, so a copy would hold broken events. Seen
+  live: a third of the CloudTrail files in two days were over 64 KB, the largest 7.5 MB. Under Test query's events, New
+  run now says when the sample has such pieces, or events near the limit.
+  - **Raise the limit** sets the limit on your own datatype. For one of Cribl's, which can't be changed, it makes a copy
+    (`chunker_<id>_large`) and points the dataset at it. It acts only after you confirm, and says exactly what changes.
+  - **Check every event in the test window** checks the whole window, not just the sample.
+  - Events longer than the limit with no pieces are whole (a Lake dataset is read that way), and nothing is flagged.
+- **A running run's chunk table opens on Running and Waiting**, the chunks that show what is happening. A finished run
+  opens on all chunks. Press any pill to choose your own; **Hide chunks** goes back to the default.
+
 ## 1.3.102
 
 - **Combine the chunk filters on a run.** The pills over a run's chunk table (Running, Waiting, Failed, Done, Retried

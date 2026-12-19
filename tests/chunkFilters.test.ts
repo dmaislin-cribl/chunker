@@ -1,6 +1,6 @@
 // 1.3.102: the run page's chunk filters combine (shown: chunks matching any chosen filter).
 import { describe, expect, it } from 'vitest';
-import { passesChunkFilters, toggleChunkFilter, type ChunkFilterId } from '../src/lib/chunkFilters.ts';
+import { defaultChunkFilters, passesChunkFilters, toggleChunkFilter, type ChunkFilterId } from '../src/lib/chunkFilters.ts';
 
 type Row = { status: string; attempts: number };
 const tests: Record<ChunkFilterId, (r: Row) => boolean> = {
@@ -27,5 +27,11 @@ describe('chunk filters', () => {
     expect(toggleChunkFilter(on, 'all').size).toBe(0);
     expect(rows.filter((r) => passesChunkFilters(r, new Set(), tests))).toHaveLength(4);
     expect(rows.filter((r) => passesChunkFilters(r, new Set<ChunkFilterId>(['done', 'retried']), tests)).map((r) => r.status)).toEqual(['completed', 'failed']);
+  });
+  it('shows Running and Waiting by default while the run goes, every chunk once it ended', () => {
+    expect([...defaultChunkFilters('running')]).toEqual(['active', 'waiting']);
+    expect([...defaultChunkFilters('paused')]).toEqual(['active', 'waiting']);
+    expect(defaultChunkFilters('completed').size).toBe(0);
+    expect(defaultChunkFilters('failed').size).toBe(0);
   });
 });

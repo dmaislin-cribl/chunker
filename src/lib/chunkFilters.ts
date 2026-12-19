@@ -18,3 +18,9 @@ export function passesChunkFilters<R>(row: R, on: ReadonlySet<ChunkFilterId>, te
   for (const id of on) if (tests[id](row)) return true;
   return false;
 }
+
+/** 1.3.103: what the chunk table shows until you press a pill: Running and Waiting while the run goes
+ * (what is happening now), every chunk once it has ended (nothing runs or waits any more). */
+export function defaultChunkFilters(status: string): Set<ChunkFilterId> {
+  return status === 'running' || status === 'paused' ? new Set<ChunkFilterId>(['active', 'waiting']) : new Set();
+}
