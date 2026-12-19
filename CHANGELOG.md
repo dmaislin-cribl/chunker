@@ -3,6 +3,18 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.104
+
+- **Raise the limit tested against real Cribl.** It raised a custom datatype in place, copied one of Cribl's datatypes
+  (the original unchanged), and pointed a dataset at the copy, keeping its bucket and paths. A throwaway datatype and
+  dataset were used and deleted afterwards.
+- **What that test found.** An S3 dataset on a 64 KB datatype still returned whole 4 MB CloudTrail files, with no
+  pieces, so Cribl doesn't always apply the limit. The check flags only real pieces (exactly the limit long, or marked
+  `__isBroken`), so it stays quiet then.
+- **Fix: a test event cut at 2 MB is no longer read as its real size.** Search results hold at most 2 MB of an event.
+  A test event of exactly that size now reads as *at least 2 MB*, and **Check every event in the test window**
+  measures the whole.
+
 ## 1.3.103
 
 - **New run checks events against the dataset's event size limit.** Cribl Search cuts an event longer than its

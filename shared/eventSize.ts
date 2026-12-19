@@ -13,6 +13,9 @@
 export const V2_DEFAULT_EVENT_BYTES = 65_536;
 export const V1_DEFAULT_EVENT_BYTES = 51_200;
 export const MAX_EVENT_BYTES = 134_217_728;
+/** Cribl's search results hold at most this much of an event's _raw (live 2026-12-19: 4 MB files came back
+ * as exactly 2,097,152 bytes in results, while strlen(_raw) in a summarize said 4,016,828). */
+export const RESULT_RAW_CAP = 2_097_152;
 /** Raising never goes below this (1 MiB). */
 const MIN_RAISE = 1_048_576;
 /** An event this close to the limit (share of it) is worth a warning. */
@@ -58,12 +61,14 @@ export interface SampleSizes {
   broken: number;
   /** Bytes of the longest _raw. */
   largest: number;
+  /** The longest came back cut at RESULT_RAW_CAP, so it is at least that long. */
+  capped?: boolean;
 }
 
 const bytesOf = (s: string) => new TextEncoder().encode(s).length;
 
 export function sampleSizes(rows: Obj[], limit: number): SampleSizes {
-  let checked = 0, broken = 0, largest = 0;
+  let checked = 0, broken = 0, largest = 0, capped = false;
   for (const r of rows) {
     const raw = r._raw;
     const isBroken = r.__isBroken === true || r.__isBroken === 'true';
@@ -74,15 +79,16 @@ export function sampleSizes(rows: Obj[], limit: number): SampleSizes {
     checked++;
     const n = bytesOf(raw);
     largest = Math.max(largest, n);
+    if (n === RESULT_RAW_CAP && limit !== RESULT_RAW_CAP) capped = true;
     if (isBroken || n === limit) broken++;
   }
-  return { checked, broken, largest };
+  return { checked, broken, largest, ...(capped ? { capped } : {}) };
 }
 
 /** A limit with room: four times the largest event seen, a power of two, 1 MiB to 128 MiB. When events
  * were split, their real size is unknown, so the most Cribl allows. */
 export function proposedLimit(s: SampleSizes): number {
-  if (s.broken) return MAX_EVENT_BYTES;
+  if (s.broken || s.capped) return MAX_EVENT_BYTES;
   let v = MIN_RAISE;
   while (v < s.largest * 4 && v < MAX_EVENT_BYTES) v *= 2;
   return Math.min(v, MAX_EVENT_BYTES);
@@ -106,6 +112,7 @@ export function sizeAdvice(datasetId: string, limits: LimitSource[], s: SampleSi
   // The tightest limit is the one that bites first.
   const src = limits.reduce((a, b) => (b.bytes < a.bytes ? b : a));
   const what = `${src.kind === 'datatype' ? 'datatype' : 'ruleset'} ${src.id}`;
+  const longest = s.capped ? `at least ${kb(s.largest)} (search results hold at most ${kb(RESULT_RAW_CAP)} of an event; Check every event measures the whole)` : kb(s.largest);
   const limitText = `${kb(src.bytes)} (${src.bytes.toLocaleString()} bytes${src.set ? '' : `, Cribl's default`})`;
   if (!s.checked && !s.broken) return { state: 'unknown', title: 'Event size not checked', text: `The test events have no _raw to measure. ${datasetId}'s ${what} allows events up to ${limitText}.` };
   const to = proposedLimit(s);
@@ -126,17 +133,17 @@ export function sizeAdvice(datasetId: string, limits: LimitSource[], s: SampleSi
   }
   if (s.largest > src.bytes) {
     // Whole events longer than the limit and no pieces: the limit isn't applied to this dataset's reads.
-    return { state: 'ok', title: 'Event size is fine', text: `The longest test event is ${kb(s.largest)}, whole, though the ${what} says ${limitText}: no event was cut into pieces, so the limit doesn't apply where these events are read from.` };
+    return { state: 'ok', title: 'Event size is fine', text: `The longest test event is ${longest}, whole, though the ${what} says ${limitText}: no event was cut into pieces, so the limit doesn't apply where these events are read from.` };
   }
   if (s.largest >= src.bytes * NEAR) {
     return {
       state: 'near',
       title: `Some events are close to ${datasetId}'s event size limit`,
-      text: `The longest test event is ${kb(s.largest)}, ${Math.round((s.largest / src.bytes) * 100)}% of what the ${what} allows (${limitText}). A longer one elsewhere in the range would be split into pieces.${how}`,
+      text: `The longest test event is ${longest}, ${Math.round((s.largest / src.bytes) * 100)}% of what the ${what} allows (${limitText}). A longer one elsewhere in the range would be split into pieces.${how}`,
       ...(fix ? { fix } : {}),
     };
   }
-  return { state: 'ok', title: 'Event size is fine', text: `The longest test event is ${kb(s.largest)}; the ${what} allows ${limitText}.` };
+  return { state: 'ok', title: 'Event size is fine', text: `The longest test event is ${longest}; the ${what} allows ${limitText}.` };
 }
 
 /** Every event in a window, not just the test sample: how long the longest is and how many are pieces

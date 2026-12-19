@@ -62,4 +62,11 @@ describe('event size against the datatype', () => {
     expect(a.fix).toBeUndefined();
     expect(a.text).toMatch(/whole, though the datatype generic_ndjson says 64 KB .*no event was cut into pieces/);
   });
+  it('a sample event cut at the 2 MB results cap reads as at least 2 MB (live)', () => {
+    const s = sampleSizes([{ _raw: 'x'.repeat(2_097_152) }, raw(900)], 134_217_728);
+    expect(s).toEqual({ checked: 2, broken: 0, largest: 2_097_152, capped: true });
+    expect(proposedLimit(s)).toBe(MAX_EVENT_BYTES);
+    const a = sizeAdvice('CloudTrail_V2', eventLimits(dataset, [custom(MAX_EVENT_BYTES)], []), s);
+    expect(a.text).toMatch(/^The longest test event is at least 2 MB \(search results hold at most 2 MB of an event; Check every event measures the whole\); the datatype/);
+  });
 });

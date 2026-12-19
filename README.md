@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.103/chunker-1.3.103.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.104/chunker-1.3.104.tgz
 ```
 
-That link installs version 1.3.103. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.104. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.103.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.104.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.103.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.104.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -148,7 +148,7 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
   * Event size against the datatype (1.3.103). Under Test query's events, New run compares them with the dataset's datatype. An event longer than its **Max Event Bytes** (65,536 by default for v2 datatypes, 51,200 for v1 rulesets) is cut into pieces of exactly that size, each marked `__isBroken`, and a copy made from it holds broken events (JSON split mid-way, too many events). When the sample has such pieces, or events at half the limit or more, it says so and offers **Raise the limit**:
     - on your own (custom) datatype it sets Max Event Bytes;
     - on one of Cribl's, which can't be changed, it creates `chunker_<id>_large` with the higher limit and points the dataset's paths at it.
-    It acts only after you confirm, and the confirmation says exactly what changes. The new limit is four times the longest event seen (1 MB to 128 MB), or 128 MB when events were already cut. **Check every event in the test window** runs one `summarize` over the whole window instead of the sample. Events longer than the limit with no pieces are whole (seen live: a Lake dataset on `generic_ndjson` holds whole 6 MB CloudTrail files), so nothing is flagged. v1 rulesets get directions only. Runs made before the limit was raised hold the pieces and need running again.
+    It acts only after you confirm, and the confirmation says exactly what changes. The new limit is four times the longest event seen (1 MB to 128 MB), or 128 MB when events were already cut. **Check every event in the test window** runs one `summarize` over the whole window instead of the sample. Events longer than the limit with no pieces are whole, so nothing is flagged. Seen live (December 2026): a Lake dataset on `generic_ndjson` (64 KB) held whole 6 MB CloudTrail files. A test S3 dataset on a 64 KB custom datatype, searched 3 minutes after it was made, returned whole 4 MB files with no pieces. On that workspace the limit wasn't applied to NDJSON reads at all, so check before assuming events were split. Search results hold at most 2 MB (2,097,152 bytes) of an event, so a test event of exactly that size reads as *at least 2 MB*; **Check every event** measures the real length (1.3.104). **Raise the limit** was proven live in 1.3.104: it raised a custom datatype in place, copied one of Cribl's (the original unchanged), and pointed a dataset's paths at the copy, keeping its bucket and paths. v1 rulesets get directions only. Runs made before the limit was raised hold the pieces and need running again.
   * Test the query before starting (Test query, nothing sent). For Cribl datasets it searches all time by default with `| limit 20` and no sort, so Cribl stops at the first 20 events (**Events to read** changes the number, 10 to 10,000, since 1.3.76; 20 by default and 5 shown before **Show all** since 1.3.80, 1,000 before), then says when those events start and end and offers **Use this time range**: no guessing a range that holds data. Splunk, other tools and Generic HTTP API datasets test over the run's time range (`| limit 20`), because all time would ask the remote API for everything.
   * Migrate from Splunk. A **Migrate from another tool** tile that copies data out of Splunk, chunk by chunk, without Splunk Professional Services. **Connect to Splunk** takes your search head and a token and sets up the Cribl Search connection itself (you confirm first); then pick indexes from Splunk's own list. It reads from the search head (hot, warm and cold buckets, and DDAA data restored to it) through Splunk's REST search API, or from a DDSS or SmartStore archive on S3. Two ways to read the search head: **one search call per chunk** (oneshot, at most 50,000 events a call, so chunks are sized under it from Splunk's own count, and a chunk that hits it is flagged) and **job and pages** for large volumes (each chunk starts a Splunk search job, waits for it, and reads its results a page at a time; every chunk is checked against Splunk's own result count). The app builds the query, keeps each event's own time and drops Splunk's internal fields. On Splunk Cloud it can also restore data archived in DDAA first: it walks Splunk Web's restore steps (or you restore in Splunk Web), waits until the data is searchable, sends a restore-ready alert, then copies it with any delivery.
   * Migrate from another tool is **under development** (1.3.84): the tile says so, the tool list opens with a warning and **Send feedback** (an email to david@cribl.io), and picking the tile again closes the list.
@@ -970,7 +970,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.103 |
+| Version | 1.3.104 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |
