@@ -60,8 +60,3 @@ export function packDoc(doc: unknown, gen: string): { head: unknown; parts: stri
 export function unpackDoc<T>(head: PackedDoc, rest: string[]): T {
   return JSON.parse(strFromU8(gunzipSync(fromBase64(head.data + rest.join(''))))) as T;
 }
-
-/** UTF-8 size of a value as the app store receives it. */
-export function storedBytes(value: unknown): number {
-  return strToU8(JSON.stringify(value)).length;
-}

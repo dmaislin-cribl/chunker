@@ -39,6 +39,7 @@ import HelpTip from '../components/HelpTip';
 import TableFilterBar from '../components/TableFilterBar';
 import { useTableView } from '../lib/tableView';
 import { confirmWarning, confirmDanger } from '../lib/confirm';
+import { errMsg } from '../../shared/text';
 
 const PAGE = 50;
 type Scope = 'app' | 'all';
@@ -183,7 +184,7 @@ export default function JobsPage() {
         setTotal(res.total);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errMsg(e));
     } finally {
       setLoading(false);
     }
@@ -272,7 +273,7 @@ export default function JobsPage() {
             else Toast.success(`Deleted job ${r.id}.`);
           }
         } catch (e) {
-          Toast.error(`Could not delete ${r.id}: ${e instanceof Error ? e.message : String(e)}`);
+          Toast.error(`Could not delete ${r.id}: ${errMsg(e)}`);
         }
         await load();
       },

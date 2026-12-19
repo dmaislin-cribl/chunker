@@ -145,14 +145,16 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
     setBusy('Chunker is thinking…');
     try {
       const end = await step(loop, ctl.signal);
+      if (abort.current !== ctl) return; // 1.3.108: New conversation was chosen meanwhile
       if (end === 'budget') setTurns((t) => [...t, { kind: 'error', text: `Chunker took ${MAX_AGENT_STEPS} steps for this message, so the app paused here. Say "go on" to let it continue.` }]);
     } catch (e) {
       loop.stop();
+      if (abort.current !== ctl) return;
       const stopped = ctl.signal.aborted && e instanceof DOMException;
       setTurns((t) => [...t.map((x) => (x.kind === 'assistant' && x.streaming ? { ...x, streaming: false } : x)), { kind: 'error', text: stopped ? 'Stopped. Nothing else runs until you write again.' : friendlyError(e) }]);
     } finally {
       clearTimeout(timer);
-      setBusy(undefined);
+      if (abort.current === ctl) setBusy(undefined);
     }
   }
 
@@ -186,7 +188,9 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
   }
 
   function reset() {
-    abort.current?.abort();
+    const was = abort.current;
+    abort.current = undefined;
+    was?.abort();
     loopRef.current = undefined;
     plans.current = new Map();
     setTurns([]);

@@ -4,6 +4,7 @@ import { Alert, Checkbox, Text } from '@capra/core';
 import { useEffect, useState } from 'react';
 import { FIT_TIGHT, fitText, fmtRate, ingestOf, sizeText, streamFit, type GroupLoad, type GroupSize } from '../../../shared/streamLoad';
 import { api } from '../../lib/clients';
+import { errMsg } from '../../../shared/text';
 
 interface Props {
   group: string;
@@ -27,7 +28,7 @@ function readGroup(group: string) {
   if (!p) {
     p = Promise.all([api.groupSize(group), api.streamGroupLoad(group, 900).catch(() => undefined)])
       .then(([size, load]) => ({ size, load }))
-      .catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
+      .catch((e: unknown) => ({ error: errMsg(e) }));
     seen.set(group, p);
   }
   return p;

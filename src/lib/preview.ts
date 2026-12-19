@@ -132,6 +132,9 @@ function simulator(): Sim {
         const r = await driveRun(id, { api, store, engine: 'backend', sharing: s, otherSearches: peers.otherSearches, peers: peers.peers }).catch((e) => { console.warn('Chunker preview: engine pass failed', e); return undefined; });
         if (r) peers.seen(r.id, isSearching(r));
       }
+    } catch (e) {
+      // 1.3.108: a failed pass is logged, not left as an unhandled rejection every tick.
+      console.warn('Chunker preview: engine tick failed', e);
     } finally {
       busy = false;
       save();

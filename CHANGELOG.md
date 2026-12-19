@@ -3,6 +3,30 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.108
+
+- **Running chunks show about how far they've got.** A running chunk's Duration reads, for example, *6s · about 60%*.
+  The search job dialog opened from its row shows the same with a progress bar. Cribl Search reports no percentage for a
+  running search (the counts it shows keep growing as it finds more files), so the estimate compares the time so far
+  with how long this run's finished chunks of the same length took. It appears once 3 chunks have finished, stays
+  below 100% until the chunk ends, and says *longer than usual* past the usual time.
+- **Fix: no more browser console warning on the run page.** *Make room for other searches?* no longer pops up over
+  the run that asks (the run page already asks inline), and elsewhere it opens once the page has settled. Opening it
+  while the page was still loading caused React Aria's *"<Pressable> child must be focusable"* warning.
+- **Fixes found in a code review:**
+  - Leaving New run stops its chunk-size estimate, so sample searches no longer keep starting in Cribl.
+  - Moving from one run's page to another no longer carries over the first run's state (a wrong "completed" toast, or
+    Force stop offered for the wrong run). A slow answer for one run can't overwrite another's.
+  - Ask Chunker's **New conversation** during a reply no longer brings the old conversation back.
+  - The Runs page reads schedules only when runs change, not on every refresh.
+  - The browser engine keeps running where the page blocks its background timer.
+  - A slow preferences read no longer undoes a mode you just chose.
+  - The server-side engine treats a refused run list as a busy tick instead of an error.
+- **Tidier code.** The run page's Chunks and Activity tabs have their own files. One shared helper replaces many copies
+  of the same error and plural text, and byte sizes read the same everywhere ("512 B"). Unused code is removed.
+- **Docs, Help and the Tour** cover Controls, the chunk filters, live counts and percentages, Re-run failed and
+  skipped, heavy chunks being split, and the event size check.
+
 ## 1.3.107
 
 - **Clearer directions for Cribl's built-in datatypes.** Built-in datatypes and rulesets can't be edited. The event size

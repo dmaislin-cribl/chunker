@@ -29,11 +29,6 @@ export interface CommitReview {
   blocked?: string;
 }
 
-/** The setup waiting for this stage, if any. */
-export function commitTarget(s: StreamSetup, stage: CommitStage): boolean {
-  return stage === 'setup' ? s.state === 'pending' && s.awaiting === 'commit' : !!s.cleanupUncommitted && !s.cleanupLiveAt;
-}
-
 export function commitMessage(run: Pick<Run, 'id' | 'config'>, s: StreamSetup, stage: CommitStage): string {
   const what = stage === 'setup' ? `add ${s.shared ? 'the reusable ' : ''}Route ${s.routeId}` : `clean up Route ${s.routeId}`;
   return `Chunker: ${what} for run "${run.config.name}" (${run.id})`.slice(0, 200);

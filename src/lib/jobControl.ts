@@ -4,6 +4,7 @@
 import { isTerminalJobStatus } from '../../shared/api';
 import { api, store } from './clients';
 import { backendJobAction, type JobActionResult } from './backend';
+import { errMsg } from '../../shared/text';
 
 export interface StopOutcome {
   stopped: boolean;
@@ -18,7 +19,7 @@ const ended = (s: string | undefined) => !!s && (s === 'gone' || isTerminalJobSt
 export async function stopJob(id: string): Promise<StopOutcome> {
   const status = await api.cancelAndWait(id);
   if (ended(status)) return { stopped: true, status };
-  const r: JobActionResult | undefined = (await backendJobAction('cancel', [id]).catch((e): JobActionResult[] => [{ id, done: false, error: e instanceof Error ? e.message : String(e) }]))[0];
+  const r: JobActionResult | undefined = (await backendJobAction('cancel', [id]).catch((e): JobActionResult[] => [{ id, done: false, error: errMsg(e) }]))[0];
   if (r?.done) return { stopped: true, status: r.status ?? 'canceled' };
   return { stopped: false, status: r?.status ?? status, ...(r?.error ? { error: r.error } : {}) };
 }
@@ -33,7 +34,7 @@ export async function removeJob(id: string): Promise<StopOutcome> {
       const r = (await backendJobAction('delete', [id]).catch(() => []))[0];
       if (!r?.done) {
         await store.untrackJob(id).catch(() => undefined);
-        return { stopped: stop.stopped, status: stop.status, error: r?.error ?? (e instanceof Error ? e.message : String(e)) };
+        return { stopped: stop.stopped, status: stop.status, error: r?.error ?? (errMsg(e)) };
       }
     }
   }

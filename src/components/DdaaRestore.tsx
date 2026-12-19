@@ -11,6 +11,7 @@ import {
 import { splunkDatasetId } from '../../shared/splunkSetup';
 import { api, store } from '../lib/clients';
 import { confirmWarning } from '../lib/confirm';
+import { errMsg } from '../../shared/text';
 
 export interface RestoreDraft {
   via: 'app' | 'splunk';
@@ -42,7 +43,7 @@ interface Props {
 
 const fmtTime = (s?: number) => (s === undefined ? '?' : new Date(s * 1000).toISOString().replace('T', ' ').slice(0, 16));
 const hostName = (h: string) => h.replace(/^https?:\/\//, '').replace(/:\d+$/, '');
-const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const msg = (e: unknown) => (errMsg(e));
 
 export default function DdaaRestore({ draft, onChange, indexes, range, host, connected, ddaaConnected, canAddDatasets, onAddDatasets, showErrors }: Props) {
   const set = (p: Partial<RestoreDraft>) => onChange({ ...draft, ...p });

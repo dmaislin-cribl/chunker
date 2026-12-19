@@ -13,6 +13,7 @@ import type { SplunkConfig } from '../../shared/splunk';
 import { api } from '../lib/clients';
 import { confirmWarning } from '../lib/confirm';
 import { HelpHeading } from './HelpTip';
+import { errMsg } from '../../shared/text';
 
 export interface VendorDraft {
   vendor: string;
@@ -92,10 +93,14 @@ export default function VendorPanel({ goal, draft, onChange, datasets, showError
   }, [draft.vendor, draft.backend]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!hasConnection) { setHost(undefined); return; }
+    // 1.3.108: only the answer for the current provider is shown (they can arrive out of order).
+    let live = true;
     api.httpProvider(pid).then((p) => {
+      if (!live) return;
       const url = p?.endpoints.find((e) => e.url)?.url;
       try { setHost(url ? new URL(url.replace(/\$\{[^}]*\}/g, 'x')).host : undefined); } catch { setHost(undefined); }
-    }, () => setHost(undefined));
+    }, () => { if (live) setHost(undefined); });
+    return () => { live = false; };
   }, [hasConnection, pid]);
 
   if (!vendor || !backend) return null;
@@ -129,7 +134,7 @@ export default function VendorPanel({ goal, draft, onChange, datasets, showError
           setValues({});
           await onDatasetsChanged?.();
         } catch (e) {
-          setConnectError(`Cribl didn't accept the connection: ${e instanceof Error ? e.message : String(e)}`);
+          setConnectError(`Cribl didn't accept the connection: ${errMsg(e)}`);
         }
       },
     });

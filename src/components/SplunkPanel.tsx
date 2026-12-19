@@ -17,6 +17,7 @@ import DdaaRestore, { type RestoreDraft } from './DdaaRestore';
 import { api } from '../lib/clients';
 import { confirmWarning } from '../lib/confirm';
 import HelpTip, { HelpHeading } from './HelpTip';
+import { errMsg } from '../../shared/text';
 
 export type SplunkSource = 'oneshot' | 'paged' | 'archive';
 
@@ -195,7 +196,7 @@ export default function SplunkPanel({ draft, onChange, datasets, showErrors, onD
           for (const r of missing) await api.createHttpDataset(splunkDatasetBody(r, host ?? ''));
           await onDatasetsChanged?.();
         } catch (e) {
-          setConnectError(`Cribl didn't create the restore datasets: ${e instanceof Error ? e.message : String(e)}`);
+          setConnectError(`Cribl didn't create the restore datasets: ${errMsg(e)}`);
         }
       },
     });
@@ -233,7 +234,7 @@ export default function SplunkPanel({ draft, onChange, datasets, showErrors, onD
           await onDatasetsChanged?.();
           void loadIndexes();
         } catch (e) {
-          setConnectError(`Cribl didn't accept the connection: ${e instanceof Error ? e.message : String(e)}`);
+          setConnectError(`Cribl didn't accept the connection: ${errMsg(e)}`);
         }
       },
     });
@@ -249,7 +250,7 @@ export default function SplunkPanel({ draft, onChange, datasets, showErrors, onD
       const list = parseIndexes(r.rows).filter((i) => !i.disabled);
       setIndexes({ list, ...(list.length ? {} : { error: 'Splunk answered, but listed no indexes this sign-in can search.' }) });
     } catch (e) {
-      setIndexes({ error: e instanceof Error ? e.message : String(e) });
+      setIndexes({ error: errMsg(e) });
     }
   }
   useEffect(() => {

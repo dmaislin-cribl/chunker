@@ -133,6 +133,7 @@ import { usePageNote } from '../lib/pageNote';
 import { PlanRow, EstimateSummary, ChunkOptionsTable, destinationText, LakeVersionField, QueryTips, DELIVERY_LABEL, type DeliveryChoice } from '../components/newrun/parts';
 import { useHeight } from '../lib/useWidth';
 import { shownInPreview } from '../lib/preview';
+import { errMsg } from '../../shared/text';
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 /** A range ending closer to now than this gets a late-data warning. */
@@ -357,6 +358,9 @@ export default function NewRunPage() {
   const [autoSize, setAutoSize] = useState(!from);
   const [preset, setPreset] = useState<PresetId>('balanced');
   const sizeGen = useRef(0);
+  // 1.3.108: leaving New run makes any estimate in flight stale, so its loops stop starting sample searches.
+  const sizeAbort = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => { sizeGen.current++; sizeAbort.current?.abort(); }, []);
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
@@ -408,7 +412,7 @@ export default function NewRunPage() {
   // Search datasets feed the Dataset picker (and the Lakehouse export targets).
   const [sourceError, setSourceError] = useState<string>();
   useEffect(() => {
-    api.searchDatasets().then(setSearchDatasets, (e: unknown) => setSourceError(e instanceof Error ? e.message : String(e)));
+    api.searchDatasets().then(setSearchDatasets, (e: unknown) => setSourceError(errMsg(e)));
   }, []);
   const sourceItems = useMemo(
     () =>
@@ -421,19 +425,19 @@ export default function NewRunPage() {
   // Load export targets the first time an export option is chosen.
   useEffect(() => {
     if (delivery !== 'export' && delivery !== 'lake') return;
-    const fail = (e: unknown) => setDatasetsError(e instanceof Error ? e.message : String(e));
+    const fail = (e: unknown) => setDatasetsError(errMsg(e));
     if (delivery === 'lake') {
       if (!lakeDatasets && destinations.some((d) => d.kind === 'lake')) api.listDatasets(settings.lakeId).then(setLakeDatasets).catch(fail);
       if (destinations.some((d) => d.kind === 'search')) {
         if (!searchDatasets) api.searchDatasets().then(setSearchDatasets).catch(fail);
-        if (!engines && !enginesError) api.listEngines().then(setEngines, (e: unknown) => setEnginesError(e instanceof Error ? e.message : String(e)));
+        if (!engines && !enginesError) api.listEngines().then(setEngines, (e: unknown) => setEnginesError(errMsg(e)));
       }
       return;
     }
     if (exportKind === 'lake' && !lakeDatasets) api.listDatasets(settings.lakeId).then(setLakeDatasets).catch(fail);
     if (exportKind === 'search' && !searchDatasets) api.searchDatasets().then(setSearchDatasets).catch(fail);
     if (exportKind === 'search' && !engines && !enginesError)
-      api.listEngines().then(setEngines, (e: unknown) => setEnginesError(e instanceof Error ? e.message : String(e)));
+      api.listEngines().then(setEngines, (e: unknown) => setEnginesError(errMsg(e)));
   }, [delivery, exportKind, lakeDatasets, searchDatasets, settings.lakeId, engines, enginesError, destinations]);
 
   // Running runs, for How it runs: read again every REFRESH_SECONDS while that step shows, and on Refresh.
@@ -468,8 +472,8 @@ export default function NewRunPage() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    api.workerGroups().then(setGroups).catch((e) => setGroupsError(e instanceof Error ? e.message : String(e)));
-    api.listUsageGroups().then(setUsageGroups, (e: unknown) => setUsageError(e instanceof Error ? e.message : String(e)));
+    api.workerGroups().then(setGroups).catch((e) => setGroupsError(errMsg(e)));
+    api.listUsageGroups().then(setUsageGroups, (e: unknown) => setUsageError(errMsg(e)));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The row limit follows the results limit chunks really run under, until you set it yourself.
@@ -868,7 +872,7 @@ export default function NewRunPage() {
       const ds = datasetsInQuery(query);
       setTest({ state: 'done', all, rows: res.rows, total: res.total, ms: Date.now() - t0, window, range: { earliest: first.earliest, latest: first.latest }, ...(ds.length === 1 && !httpSource ? { dataset: ds[0] } : {}), ...(filled ? { filled } : {}), ...(httpSource && stampedWithWindowEnd(res.rows, first.latest) ? { stamped: true } : {}) });
     } catch (e) {
-      setTest({ state: 'error', message: e instanceof Error ? e.message : String(e) });
+      setTest({ state: 'error', message: errMsg(e) });
     }
   }
 
@@ -941,7 +945,7 @@ export default function NewRunPage() {
       return { x, current: true };
     } catch (e) {
       if (my !== findGen.current || ctl.signal.aborted) return { current: false };
-      setExtent({ key, error: e instanceof Error ? e.message : String(e) });
+      setExtent({ key, error: errMsg(e) });
       return { current: false };
     }
   };
@@ -1010,6 +1014,8 @@ export default function NewRunPage() {
   async function recommend() {
     if (earliest === undefined || latest === undefined || latest <= earliest) return;
     const my = ++sizeGen.current;
+    sizeAbort.current?.abort();
+    const sizing = (sizeAbort.current = new AbortController());
     const key = `${query}|${earliest}|${latest}`;
     // Job + pages: a results page needs a Splunk job first, so nothing can be counted up front.
     if (!query.trim() || splunkPaged || checkQuery(query, delivery).some((i) => i.level === 'error')) {
@@ -1026,9 +1032,9 @@ export default function NewRunPage() {
     if (dsIds.length) {
       setStorage({ key });
       listing = api
-        .runAndWait(objectsQuery(dsIds), earliest, latest, 100, 300_000) // a bucket of a million objects takes about two minutes to list
+        .runAndWait(objectsQuery(dsIds), earliest, latest, 100, 300_000, 1000, sizing.signal) // a bucket of a million objects takes about two minutes to list
         .then((r) => { const s = parseObjects(r.rows, dsIds); if (my === sizeGen.current) setStorage({ key, s }); return s; })
-        .catch((e: unknown) => { if (my === sizeGen.current) setStorage({ key, error: e instanceof Error ? e.message : String(e) }); return undefined; });
+        .catch((e: unknown) => { if (my === sizeGen.current) setStorage({ key, error: errMsg(e) }); return undefined; });
     } else setStorage(undefined);
     try {
       const windows = sampled ? sampleWindows(earliest, latest) : [{ earliest, latest }];
@@ -1041,7 +1047,7 @@ export default function NewRunPage() {
             try {
               samples.push(await measure(w.earliest, w.latest, my));
             } catch (e) {
-              errors.push(e instanceof Error ? e.message : String(e));
+              errors.push(errMsg(e));
             }
           }
         }),
@@ -1350,7 +1356,7 @@ export default function NewRunPage() {
       Toast.success(`Run "${config.name}" started on Cribl. You can close the app; it keeps going.`);
       navigate(`/runs/${id}`);
     } catch (e) {
-      Toast.error(`Could not start the run: ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not start the run: ${errMsg(e)}`);
     } finally {
       setStarting(false);
     }
@@ -2725,7 +2731,7 @@ export default function NewRunPage() {
                           <Text variant="body-md-semibold">{`Type the run name to approve: ${config.name}`}</Text>
                           <Tooltip title="Copy the run name">
                             <IconButton icon={CopyOutlined} aria-label="Copy the run name" size="sm" variant="tertiary"
-                              onClick={() => void writeClipboard(config.name).then(() => Toast.success('Run name copied. Paste it below to approve.'), (e) => Toast.error(`Could not copy: ${e instanceof Error ? e.message : String(e)}`))} />
+                              onClick={() => void writeClipboard(config.name).then(() => Toast.success('Run name copied. Paste it below to approve.'), (e) => Toast.error(`Could not copy: ${errMsg(e)}`))} />
                           </Tooltip>
                         </div>
                         <TextField label="Run name" value={approve?.typed ?? ''} onChange={(v) => setApprove((a) => (a ? { ...a, typed: v } : a))} />

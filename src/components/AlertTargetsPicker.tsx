@@ -7,6 +7,7 @@ import { sendTestAlert } from '../../shared/engine';
 import type { NotifyTarget } from '../../shared/types';
 import { markAlertSearches } from '../../shared/alertCleanup';
 import { api, store } from '../lib/clients';
+import { errMsg } from '../../shared/text';
 
 /**
  * Picks the Cribl notification targets an alert goes to: the Notify list, New target…, email
@@ -39,7 +40,7 @@ export default function AlertTargetsPicker({ notify, setNotify, legacySend, rese
         ? `Cribl answered OK and its log doesn't say ${id} is turned off. ${EMAIL_SPAM_TIP} If it is not there after about 10 minutes, open a Cribl Support case with your organization ID, the address and the time.`
         : `Cribl sent it. ${EMAIL_SPAM_TIP}` } }));
     } catch (e) {
-      setTests((t) => ({ ...t, [id]: { error: e instanceof Error ? e.message : String(e) } }));
+      setTests((t) => ({ ...t, [id]: { error: errMsg(e) } }));
     }
   };
 
@@ -50,7 +51,7 @@ export default function AlertTargetsPicker({ notify, setNotify, legacySend, rese
       await api.postSystemMessage(systemTestMessage(Date.now()));
       setTests((t) => ({ ...t, [SYSTEM_MESSAGES_TARGET]: { ok: 'Added. Open the bell (Messages) in Cribl to see it.' } }));
     } catch (e) {
-      setTests((t) => ({ ...t, [SYSTEM_MESSAGES_TARGET]: { error: e instanceof Error ? e.message : String(e) } }));
+      setTests((t) => ({ ...t, [SYSTEM_MESSAGES_TARGET]: { error: errMsg(e) } }));
     }
   };
 
@@ -65,7 +66,7 @@ export default function AlertTargetsPicker({ notify, setNotify, legacySend, rese
         ok: `Queued for ${r.ready.map((t) => t.id).join(', ')}. Logs shows "Cribl sent the test alert notification …" when Cribl sends it.${r.problems.length ? ` Not queued: ${r.problems.join('; ')}.` : ''}`,
       });
     } catch (e) {
-      setPathTest({ error: e instanceof Error ? e.message : String(e) });
+      setPathTest({ error: errMsg(e) });
     }
   };
 
@@ -73,7 +74,7 @@ export default function AlertTargetsPicker({ notify, setNotify, legacySend, rese
     if (targets) return;
     api.notificationTargets()
       .then((all) => setTargets(pickableTargets(all)))
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+      .catch((e) => setError(errMsg(e)));
   }, [targets]);
 
   const byId = new Map((targets ?? []).map((t) => [t.id, t]));

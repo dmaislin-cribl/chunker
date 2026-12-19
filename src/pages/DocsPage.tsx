@@ -297,7 +297,7 @@ export default function DocsPage() {
         <p>
           Other icons: the clock button opens the time range picker; the copy icon beside a name (Delete, Run name) copies it, so
           you can paste it into the confirmation box; the circled <em>?</em> explains the field beside it; the pop-out button on a
-          diagram opens it in its own window; the pills over the chunk table (All, Running, Waiting, Done, Failed) filter it, and you can turn on several at once, such as Running and Waiting, which is what a running or paused run shows until you press a pill (1.3.103; a finished one shows all chunks) (a running chunk&apos;s Events cell counts up as <em>N so far</em> where its search keeps its events: Search only, or tee on; with tee off it reads <em>about N so far</em>, the events Cribl&apos;s search workers have passed on, from the job&apos;s metrics, 1.3.105, which a query with limit, summarize or dedup before the export can overshoot), to see the chunks in any of them (1.3.102; All clears them); and{' '}
+          diagram opens it in its own window; the pills over the chunk table (All chunks, Running, Failed, Waiting, Done, Hit the row limit, Retried, Differs from source) filter it, and you can turn on several at once to see the chunks in any of them (1.3.102; press a pill again to take it off, <em>All chunks</em> clears them). A running or paused run opens on Running and Waiting until you press a pill, and a finished one on all chunks (1.3.103); <em>Hide chunks</em> goes back to that. A running chunk&apos;s Events cell counts up as <em>N so far</em> where its search keeps its events (Search only, or tee on); with tee off it reads <em>about N so far</em>, the events Cribl&apos;s search workers have passed on, from the job&apos;s metrics (1.3.105); its Duration adds <em>about N%</em>, the time so far against how long this run&apos;s finished chunks of the same length took, shown once 3 have finished and in the search job dialog with a bar, or <em>longer than usual</em> past that (1.3.108; Cribl reports no percentage for a running search), which a query with limit, summarize or dedup before the export can overshoot; and{' '}
           <em>In use</em> on a dataset means a running or paused run is sending to it, so it can&apos;t be deleted yet.
         </p>
         <p>
@@ -325,7 +325,7 @@ export default function DocsPage() {
           countdown. Time left in Run status uses it too. Tabs:
         </p>
         <ul>
-          <li><strong>Chunks.</strong> Each chunk&apos;s window, status, attempts, events, sent and dropped, duration and search job. Filter by running, failed or waiting. While the run goes the table folds to a line of counts (<em>Show running</em>, <em>Show failed</em>, <em>Show chunks</em>), and once every chunk is done to one line. <em>Hide chunks</em> folds it on any run; one that ended with failed chunks opens with the table shown.</li>
+          <li><strong>Chunks.</strong> Each chunk&apos;s window, status, attempts, events, sent and dropped, duration and search job. Filter with the pills above it (several at once; Running and Waiting while the run goes). While the run goes the table folds to a line of counts (<em>Show running</em>, <em>Show failed</em>, <em>Show chunks</em>), and once every chunk is done to one line. <em>Hide chunks</em> folds it on any run; one that ended with failed chunks opens with the table shown.</li>
           <li><strong>Results.</strong> Search what the run wrote, with example searches made for it.</li>
           <li><strong>Validation.</strong> One verdict for the run, the run-wide checks, and every chunk&apos;s own verdict with its evidence, <em>Details</em>, <em>Re-run</em>, <em>First and last events</em>, <em>Refresh counts from Cribl</em> and log download.</li>
           <li><strong>Activity.</strong> The run&apos;s log: launches, retries, splits, commands and errors.</li>
@@ -1452,7 +1452,7 @@ export default function DocsPage() {
         <p>
           <strong>Adjust a run while it goes.</strong> Everything about a running or paused run is changed from the top of its page,
           without stopping it or losing a chunk: <em>Pause</em> and <em>Resume</em>, <em>Parallel searches: N</em>, <em>Pacing</em>
-          and <em>Stop run</em>. Running searches always finish first, and the chunks still to come are re-planned to cover exactly the
+          and <em>Stop run</em>, also gathered in the <em>Controls</em> panel below, and <em>Re-run failed (N)</em> (<em>Re-run failed and skipped (N)</em> when some were skipped or stopped) for the chunks that didn&apos;t finish. Running searches always finish first, and the chunks still to come are re-planned to cover exactly the
           same time, so nothing is searched twice or skipped. When the run slows down by itself (Cribl throttling new searches,
           searches queued behind others, Stream backing up), the page says why.
         </p>

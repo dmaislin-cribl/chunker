@@ -13,6 +13,7 @@
 import type { CriblApi, SearchJobInfo } from './api.js';
 import { isTerminalJobStatus } from './api.js';
 import type { Run, SearchLoad } from './types.js';
+import { plural as pluralOf } from './text.js';
 
 /** A search still not started this long after it was created counts as queued. */
 export const QUEUED_AFTER_MS = 30_000;
@@ -57,7 +58,8 @@ export function otherSearches(jobs: SearchJobInfo[], mine: Set<string>): { outsi
   return { outside, outsideQueued, app, users: [...users].slice(0, 5) };
 }
 
-const plural = (n: number, one: string, many = `${one}es`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+/** Searches: the default plural here is "-es". */
+const plural = (n: number, one: string, many = `${one}es`) => pluralOf(n, one, many);
 
 /** What the run page and the log say about a queue. */
 export function loadText(load: SearchLoad, concurrency: number): string {

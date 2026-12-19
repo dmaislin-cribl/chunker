@@ -18,22 +18,34 @@ type Listener = () => void;
 function makeTicker(): { every: (ms: number, fn: () => void) => void; stop: () => void } {
   let worker: Worker | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
+  // The worker's script URL, revoked when the worker stops (1.3.108; it leaked on every start before).
+  let url: string | undefined;
   return {
     every(ms, fn) {
       this.stop();
+      // A blob worker keeps ticking in a background tab. 1.3.108: a page that blocks blob workers (CSP)
+      // reports that as an error event rather than a throw, so both fall back to a timer.
+      const fallback = () => {
+        worker?.terminate();
+        worker = undefined;
+        if (!timer) timer = setInterval(fn, ms);
+      };
       try {
         const src = `let t;onmessage=e=>{clearInterval(t);if(e.data>0)t=setInterval(()=>postMessage(0),e.data)}`;
-        worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+        url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+        worker = new Worker(url);
         worker.onmessage = fn;
+        worker.onerror = fallback;
         worker.postMessage(ms);
       } catch {
-        worker = undefined;
-        timer = setInterval(fn, ms);
+        fallback();
       }
     },
     stop() {
       worker?.terminate();
       worker = undefined;
+      if (url) URL.revokeObjectURL(url);
+      url = undefined;
       if (timer) clearInterval(timer);
       timer = undefined;
     },
@@ -43,6 +55,7 @@ function makeTicker(): { every: (ms: number, fn: () => void) => void; stop: () =
 class BrowserEngine {
   private ticker = makeTicker();
   private busy = false;
+  private warnedAt = 0;
   private listeners = new Set<Listener>();
   private intervalMs = 3000;
   /** Run ids this tab drove on its last pass, for the UI. */
@@ -92,7 +105,11 @@ class BrowserEngine {
       this.driving = driving;
       if (ids.length) this.listeners.forEach((l) => l());
     } catch (e) {
-      console.warn('Chunker: browser engine pass failed', e);
+      // 1.3.108: once a minute at most, so a throttled KV doesn't fill the console every pass.
+      if (Date.now() - this.warnedAt > 60_000) {
+        this.warnedAt = Date.now();
+        console.warn('Chunker: browser engine pass failed', e);
+      }
     } finally {
       this.busy = false;
     }

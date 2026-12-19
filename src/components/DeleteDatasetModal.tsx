@@ -6,6 +6,7 @@ import type { SearchDataset } from '../../shared/api';
 import { deletability, WRITING_STATUSES, type Deletability } from '../../shared/datasets';
 import { api, store } from '../lib/clients';
 import { useAppState } from '../lib/hooks';
+import { errMsg } from '../../shared/text';
 
 /**
  * Works out which datasets can be deleted (Lake membership, runs writing to them) and owns the
@@ -84,7 +85,7 @@ function DeleteDatasetModal({ ds, what, lakeId, definitionOnly, onClose, onDelet
       Toast.success(lakeId ? `Deleted ${ds.id}. Cribl Lake removes its data in the background, so it can take a few minutes to disappear everywhere.` : `Deleted ${ds.id}.`);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errMsg(e));
     } finally {
       setBusy(false);
     }
@@ -120,7 +121,7 @@ function DeleteDatasetModal({ ds, what, lakeId, definitionOnly, onClose, onDelet
           {/* 1.3.80: copy the name, then paste it below (the same button as the run approval's). */}
           <Tooltip title="Copy the dataset name">
             <IconButton icon={CopyOutlined} aria-label="Copy the dataset name" size="sm" variant="tertiary"
-              onClick={() => void writeClipboard(ds.id).then(() => Toast.success('Dataset name copied. Paste it below to confirm.'), (e) => Toast.error(`Could not copy: ${e instanceof Error ? e.message : String(e)}`))} />
+              onClick={() => void writeClipboard(ds.id).then(() => Toast.success('Dataset name copied. Paste it below to confirm.'), (e) => Toast.error(`Could not copy: ${errMsg(e)}`))} />
           </Tooltip>
         </div>
         <TextField

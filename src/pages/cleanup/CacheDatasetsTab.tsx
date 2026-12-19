@@ -12,6 +12,7 @@ import HelpTip from '../../components/HelpTip';
 import TableFilterBar from '../../components/TableFilterBar';
 import { useTableView } from '../../lib/tableView';
 import { confirmDanger } from '../../lib/confirm';
+import { errMsg } from '../../../shared/text';
 
 const STATUS: Record<CacheStatus, ['info' | 'warning' | 'default' | 'danger', string]> = {
   in_use: ['info', 'In use'],
@@ -106,7 +107,7 @@ export default function CacheDatasetsTab() {
         const run = r.runId ? data?.runs.get(r.runId) ?? (await store.getRun(r.runId)) : undefined;
         if (run && !needsEngine(run)) {
           // Owned by an idle run: record the cleanup on the run as well.
-          await sendCommand(run, 'deleteCache').then(() => ok++, (e) => failures.push(`${r.id}: ${e instanceof Error ? e.message : String(e)}`));
+          await sendCommand(run, 'deleteCache').then(() => ok++, (e) => failures.push(`${r.id}: ${errMsg(e)}`));
         } else {
           const res = await deleteDatasets(settings.lakeId, [r.id]);
           ok += res.deleted.length;

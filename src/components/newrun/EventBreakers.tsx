@@ -14,6 +14,7 @@ import type { AppRulesetSpec, CollectConfig, CollectSource } from '../../../shar
 import { api } from '../../lib/clients';
 import { streamGroupUrl } from '../../lib/criblLinks';
 import { writeClipboard } from '../../lib/clipboard';
+import { errMsg } from '../../../shared/text';
 
 const cache = new Map<string, Promise<BreakerRuleset[] | undefined>>();
 function rulesetsOf(group: string, fresh = false): Promise<BreakerRuleset[] | undefined> {
@@ -137,7 +138,7 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
       const split = making ? splitPreview(r.events, making) : undefined;
       setSample({ state: 'done', at: Date.now(), verdict, ...(split !== undefined ? { split } : {}), shown: r.events.slice(0, 3).map((e) => (typeof e._raw === 'string' ? e._raw : JSON.stringify(e)).slice(0, 400)) });
     } catch (e) {
-      setSample({ state: 'failed', at: Date.now(), message: e instanceof Error ? e.message : String(e) });
+      setSample({ state: 'failed', at: Date.now(), message: errMsg(e) });
     }
   };
   const logText = log.map((l) => `+${(l.ms / 1000).toFixed(1)}s  ${l.step.padEnd(8)}${l.level === 'info' ? '' : ` [${l.level}]`}  ${l.text}`).join('\n');

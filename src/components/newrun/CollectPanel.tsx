@@ -13,6 +13,7 @@ import type { CollectConfig, CollectSource } from '../../../shared/types';
 import { api } from '../../lib/clients';
 import CollectorGuide from './CollectorGuide';
 import EventBreakers from './EventBreakers';
+import { errMsg } from '../../../shared/text';
 
 /** Starts on Straight to a Destination, with none chosen yet (the replay is usually for one place). */
 export const DEFAULT_COLLECT: CollectConfig = { group: 'default', source: { kind: 'saved', id: '' }, output: '' };
@@ -31,7 +32,7 @@ function loadGroup(group: string, fresh = false): Promise<GroupInfo> {
   if (!p) {
     p = Promise.all([api.savedCollectors(group), api.streamOutputs(group).catch(() => undefined), api.streamPipelines(group).catch(() => undefined)])
       .then(([collectors, outputs, pipelines]) => ({ collectors, outputs: outputs ? pickableOutputs(outputs) : undefined, pipelines }))
-      .catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
+      .catch((e: unknown) => ({ error: errMsg(e) }));
     cache.set(group, p);
   }
   return p;
@@ -79,7 +80,7 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
   const choice: SourceChoice = fromDataset !== undefined ? 'search' : s.kind;
   useEffect(() => {
     if (choice !== 'search' || searchDs) return;
-    api.searchS3Datasets().then(setSearchDs).catch((e: unknown) => setSearchDsError(e instanceof Error ? e.message : String(e)));
+    api.searchS3Datasets().then(setSearchDs).catch((e: unknown) => setSearchDsError(errMsg(e)));
   }, [choice, searchDs]);
   // Re-read the dataset's settings after a reload of the page (the run keeps only what was copied).
   useEffect(() => {
@@ -116,14 +117,14 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
       setFromSearch(src);
       setSource(src.locations[0] ? s3SourceFrom(src, src.locations[0], ids) : { kind: 's3', bucket: '', path: '', fromDataset: dsId });
     } catch (e) {
-      setSearchDsError(e instanceof Error ? e.message : String(e));
+      setSearchDsError(errMsg(e));
     } finally {
       setReading(false);
     }
   };
   useEffect(() => {
     if (s.kind !== 'lake' || lake) return;
-    api.listDatasets(lakeId).then((ds) => setLake(ds.filter((d) => listedDataset(d.id) && !d.deletionStartedAt))).catch((e: unknown) => setLakeError(e instanceof Error ? e.message : String(e)));
+    api.listDatasets(lakeId).then((ds) => setLake(ds.filter((d) => listedDataset(d.id) && !d.deletionStartedAt))).catch((e: unknown) => setLakeError(errMsg(e)));
   }, [s.kind, lake, lakeId]);
   const pick = (kind: SourceChoice) => {
     if (kind === choice) return;

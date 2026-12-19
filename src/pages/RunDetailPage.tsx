@@ -1,47 +1,25 @@
-import { useLiveCounts } from '../lib/useLiveCounts';
-import { liveCountSource } from '../../shared/liveCounts';
-import { defaultChunkFilters, passesChunkFilters, toggleChunkFilter, type ChunkFilterId } from '../lib/chunkFilters';
+
+
 import { confirmText } from '../../shared/alertConfirm';
 import { maxChunksOf } from '../../shared/chunkLimit';
 import { waitProgress } from '../../shared/progress';
 import { waitingToStart } from '../../shared/stagger';
-import {
-  Alert,
-  Link,
-  BooleanPillter,
-  Breadcrumb,
-  Breadcrumbs,
-  Button,
-  Card,
-  EMPTY_CELL_PLACEHOLDER,
-  FilterToolbar,
-  IconButton,
-  Menu,
-  Modal,
-  PageHeader,
-  Spinner,
-  TabNav,
-  Table,
-  Text,
-  Toast,
-  defineColumns,
-} from '@capra/core';
+import { Alert, Link, Breadcrumb, Breadcrumbs, Button, IconButton, Menu, Modal, PageHeader, Spinner, TabNav, Text, Toast } from '@capra/core';
 import { Copy, Download, Ellipsis, Pause, Play, Reload, Stream } from '@capra/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { inTableOrder, leafChunks } from '../../shared/chunking';
-import { partLabel } from '../../shared/resume';
-import ChunkMascot, { poseOf, PageCrumbs } from '../components/ChunkMascot';
-import { ChunkAsleep, ChunkStopwatch } from '../components/ChunkCountdown';
+import { leafChunks } from '../../shared/chunking';
+
+import ChunkMascot, { PageCrumbs } from '../components/ChunkMascot';
+
 import RetryStoppedModal from '../components/RetryStoppedModal';
-import { nextStartAt, pickUpPoint, stopPickUp, stoppedChunks, waitingChunks } from '../../shared/pickUp';
-import { deliveryProgress, describeDestination, destinationCleanQuery, runDestinations } from '../../shared/deliver';
+import { pickUpPoint, stopPickUp, stoppedChunks } from '../../shared/pickUp';
+import { describeDestination, runDestinations } from '../../shared/deliver';
 import { needsEngine } from '../../shared/store';
-import type { Chunk, ChunkStatus, CommandType, Run } from '../../shared/types';
+import type { CommandType, Run } from '../../shared/types';
 import { failureGroups, runStats, type Segment } from '../../shared/stats';
 import RunTimeline from '../components/RunTimeline';
-import RunQuery from '../components/RunQuery';
-import { collectText } from '../../shared/collect';
+
 import LiveFlow from '../components/flow/LiveFlow';
 import LateDataCard from '../components/LateDataCard';
 import { canDrive, NEWER_RUN_TEXT } from '../../shared/migrate';
@@ -50,20 +28,20 @@ import RestoreCard from '../components/RestoreCard';
 import RunProgressDialog from '../components/RunProgressDialog';
 import { routedTargets as routedTargetsOf, streamLeftovers } from '../../shared/streamRouting';
 import { runAgainState } from '../lib/templates';
-import { JobLink } from '../components/JobViewer';
+
 import RunResultsTab from '../components/RunResultsTab';
 import ExportResultsModal from '../components/ExportResultsModal';
 import { runExportCandidates, type ExportCandidate } from '../../shared/resultsExport';
 import ValidationTab from '../components/ValidationTab';
-import { ChunkStatusPill, EnginePill, RunStatusPill, StepPill } from '../components/common';
+import { EnginePill, RunStatusPill } from '../components/common';
 import { deleteRun, driveAgain, forceStop, moveRun, runJobIds, runSaveError, sendCommand, streamLeftoverText } from '../lib/actions';
 import type { SaveError } from '../../shared/driver';
 import { TERMINAL as TERMINAL_RUN } from '../../shared/engine/chunks';
 import { browserEngine } from '../lib/browserEngine';
-import { fmtAgo, fmtDuration, fmtNum, fmtStamp, fmtTime, tzLabel } from '../lib/format';
+import { fmtAgo, fmtDuration, fmtNum, fmtStamp, fmtTime } from '../lib/format';
 import { useAppState, useRun } from '../lib/hooks';
 import { store } from '../lib/clients';
-import HelpTip, { HelpHeading } from '../components/HelpTip';
+import HelpTip from '../components/HelpTip';
 import ResizeModal from '../components/ResizeModal';
 import ParallelModal from '../components/ParallelModal';
 import { loadText } from '../../shared/searchLoad';
@@ -85,89 +63,12 @@ import { useRunRoom } from '../lib/useRunRoom';
 import { usePanelView } from '../lib/collapse';
 import RunControlsDrawer from '../components/RunControlsDrawer';
 import { Sliders } from '@capra/icons';
+import { errMsg } from '../../shared/text';
+import { ChunksTab } from '../components/run/ChunksTab';
+import { ActivityTab } from '../components/run/ActivityTab';
 
 /** The engine should save a heartbeat at least once a minute; warn well after that. */
 const STALE_MS = 4 * 60_000;
-
-type ChunkRow = {
-  id: string;
-  window: string;
-  status: ChunkStatus;
-  throttled: boolean;
-  provisioning: boolean;
-  attempts: number;
-  events: string;
-  sent: string;
-  duration: string;
-  detail: string;
-  jobId: string;
-  truncated: boolean;
-  minimum: boolean;
-  /** Verify counts: the source count, and whether it matches what was delivered. */
-  source: string;
-  sourceMismatch: boolean;
-  /** 1.3.80: the next chunk to start, while its pause runs (Chunk's stopwatch) or the run is paused (asleep). */
-  nextAt?: number;
-  pausedHere?: boolean;
-  finishing?: number;
-};
-
-type DestRow = {
-  id: string;
-  destination: string;
-  batches: string;
-  events: string;
-  dropped: string;
-  state: 'pending' | 'running' | 'completed' | 'failed';
-  detail: string;
-};
-
-const destColumns = defineColumns<DestRow>([
-  { id: 'destination', label: 'Destination', allowsHiding: false },
-  { id: 'state', label: 'Status', render: (v) => <StepPill status={v as DestRow['state']} /> },
-  { id: 'batches', label: 'Batches delivered' },
-  { id: 'events', label: 'Events' },
-  { id: 'dropped', label: 'Dropped' },
-  { id: 'detail', label: 'Detail', render: (v) => (v ? <Text variant="body-sm-normal">{String(v)}</Text> : EMPTY_CELL_PLACEHOLDER) },
-]);
-
-function destRows(run: Run): DestRow[] {
-  const dests = run.config.lake?.destinations ?? [];
-  return deliveryProgress(dests, run.cache?.deliveries).map((p) => ({
-    id: p.dest.id,
-    destination: describeDestination(p.dest),
-    batches: p.total ? `${fmtNum(p.completed)} of ${fmtNum(p.total)}` : 'Not started',
-    events: p.total ? fmtNum(p.events) : EMPTY_CELL_PLACEHOLDER,
-    dropped: p.total ? fmtNum(p.dropped) : EMPTY_CELL_PLACEHOLDER,
-    state: !p.total ? 'pending' : p.failed ? 'failed' : p.running || p.completed < p.total ? (run.cache?.send === 'running' ? 'running' : 'pending') : 'completed',
-    detail: [
-      p.dest.export?.create
-        ? `Created by the run if missing (${p.dest.export.create.retentionDays} days${p.dest.kind === 'search' ? `, engine ${p.dest.export.create.engineId}${p.dest.export.create.newEngine ? ', new' : ''}` : ''})`
-        : '',
-      run.cache?.destEngines?.[p.dest.id]?.status && run.cache.destEngines[p.dest.id].status !== 'ready' && !run.cache.destReady?.includes(p.dest.id)
-        ? `Engine ${run.cache.destEngines[p.dest.id].status}; delivery waits until it is Ready`
-        : '',
-      p.errors[0] ?? '',
-      p.partial ? `${p.partial} earlier ${p.partial === 1 ? 'attempt' : 'attempts'} failed part-way${p.dest.export?.tag ? `; read the run's events without them: ${destinationCleanQuery(p.dest, run.id, p.partialTags) ?? ''}` : '; Stream may have received some events twice'}` : '',
-    ].filter(Boolean).join(' · '),
-  }));
-}
-
-const chunkColumns = defineColumns<ChunkRow>([
-  { id: 'id', label: 'Chunk', allowsHiding: false },
-  { id: 'window', label: 'Window' },
-  { id: 'status', label: 'Status', render: (v, r) => r.pausedHere ? <ChunkAsleep finishing={r.finishing} /> : r.nextAt ? <StatusClock at={r.nextAt} status={v as ChunkStatus} /> : <span className="chunk-inline"><ChunkMascot pose={poseOf(String(v))} size={22} still={v !== 'running' && v !== 'launching'} /><ChunkStatusPill status={v as ChunkStatus} throttled={r.throttled} provisioning={r.provisioning} /></span> },
-  { id: 'attempts', label: 'Attempts' },
-  { id: 'events', label: 'Events', render: (v, r) => (r.truncated ? <span className="warning-text">{String(v)} (limit)</span> : r.minimum ? `≥ ${String(v)}` : String(v)) },
-  { id: 'sent', label: 'Sent / dropped' },
-  { id: 'source', label: 'Source', render: (v, r) => (r.sourceMismatch ? <span className="warning-text">{`${String(v)} (differs)`}</span> : String(v)) },
-  { id: 'duration', label: 'Duration' },
-  { id: 'jobId', label: 'Search job', render: (v) => (v ? <JobLink jobId={String(v)} /> : EMPTY_CELL_PLACEHOLDER) },
-  { id: 'detail', label: 'Detail', render: (v) => (v ? <Text variant="body-sm-normal">{String(v)}</Text> : EMPTY_CELL_PLACEHOLDER) },
-]);
-
-/** Stream Replay: each chunk is a Collector job in Stream, which the Search job viewer can't open. */
-const collectColumns = chunkColumns.map((c) => (c.id === 'jobId' ? { ...c, label: 'Collector job', render: (v: unknown) => (v ? <code>{String(v)}</code> : EMPTY_CELL_PLACEHOLDER) } : c)) as typeof chunkColumns;
 
 export default function RunDetailPage() {
   const { id = '' } = useParams();
@@ -283,7 +184,7 @@ export default function RunDetailPage() {
       if (done) Toast.success(done);
       await refresh();
     } catch (e) {
-      Toast.error(`${label} failed: ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`${label} failed: ${errMsg(e)}`);
     } finally {
       setBusy(undefined);
     }
@@ -489,7 +390,7 @@ export default function RunDetailPage() {
           if (left.length) Toast.warning(`Deleted. ${streamLeftoverText(left)} Remove it on Cleanup, Stream.`);
           navigate('/');
         } catch (e) {
-          Toast.error(`Delete run failed: ${e instanceof Error ? e.message : String(e)}`);
+          Toast.error(`Delete run failed: ${errMsg(e)}`);
         }
       },
     });
@@ -719,7 +620,7 @@ export default function RunDetailPage() {
         {saveErr && active && (
           <div className="span-12">
             <Alert appearance="danger" title={saveErr.halted ? 'The engine stopped driving this run: it can\'t save it' : 'The engine is having trouble saving this run'}
-              action={saveErr.halted ? { label: 'Drive it again', onClick: () => void driveAgain(run).then(() => { setSaveErr(undefined); Toast.success('Saved. The engine picks the run up within a minute; a Stop you asked for applies then.'); }, (e) => Toast.error(`Still can't save it: ${e instanceof Error ? e.message : String(e)}`)) } : undefined}>
+              action={saveErr.halted ? { label: 'Drive it again', onClick: () => void driveAgain(run).then(() => { setSaveErr(undefined); Toast.success('Saved. The engine picks the run up within a minute; a Stop you asked for applies then.'); }, (e) => Toast.error(`Still can't save it: ${errMsg(e)}`)) } : undefined}>
               {`Since ${fmtAgo(saveErr.first)}, saving this run to the app store has failed${saveErr.count > 1 ? ` ${saveErr.count} times` : ''}: ${saveErr.message}. ${saveErr.halted ? 'So nothing more is searched or sent for it; what is shown here is its last saved state. Drive it again saves it and hands it back to the engine (runs too big for one app-store value are compressed since 1.3.82; nothing started while it couldn\'t be saved), or Delete the run (More > Delete run) to remove it.' : saveErr.slimmed ? 'It was saved with a shortened log instead.' : 'Each alert is sent at most once even so. If it keeps failing, the engine stops driving the run, and Delete run removes it.'}`}
             </Alert>
           </div>
@@ -843,258 +744,5 @@ export default function RunDetailPage() {
         </div>
       </div>
     </>
-  );
-}
-
-/** The stopwatch while the pause runs, then the plain Waiting cell (the engine starts it next). */
-function StatusClock({ at, status }: { at: number; status: ChunkStatus }) {
-  const [, setDone] = useState(false);
-  useEffect(() => {
-    const t = window.setTimeout(() => setDone(true), Math.max(0, at - Date.now()) + 50);
-    return () => window.clearTimeout(t);
-  }, [at]);
-  if (at <= Date.now()) return <span className="chunk-inline"><ChunkMascot pose={poseOf(status)} size={22} still /><ChunkStatusPill status={status} /></span>;
-  return <ChunkStopwatch at={at} />;
-}
-
-function rowsFor(run: Run, live: Record<string, number> = {}): ChunkRow[] {
-  const tz = run.config.timeZone;
-  const now = Date.now();
-  const next = waitingChunks(run)[0];
-  const nextAt = nextStartAt(run, now);
-  const finishing = run.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length;
-  const approxLive = liveCountSource(run.config) === 'metrics';
-  return inTableOrder(leafChunks(run.chunks), run.config.order)
-    .map((c: Chunk) => ({
-      id: c.id,
-      window: `${fmtTime(c.earliest, tz)} → ${fmtTime(c.latest, tz)}${partLabel(c) ? ` · ${partLabel(c)}` : ''}`,
-      status: c.status,
-      throttled: c.jobStatus === 'throttled',
-      provisioning: !!c.provisioning,
-      attempts: Math.max(c.tries ?? 0, c.attempts), // every launch, including before a Retry
-      // 1.3.102: a running chunk shows the events its job holds so far (useLiveCounts). 1.3.105: for
-      // exports without tee that is the job's eventsOut, read before any coordinator step, so "about".
-      events: c.eventCount === undefined && c.status === 'running' && c.jobId && live[c.jobId] !== undefined ? `${approxLive ? 'about ' : ''}${fmtNum(live[c.jobId])} so far` : fmtNum(c.eventCount),
-      sent: c.sentCount === undefined && c.droppedCount === undefined ? EMPTY_CELL_PLACEHOLDER : `${fmtNum(c.sentCount)} / ${fmtNum(c.droppedCount ?? 0)}`,
-      duration: c.criblMs !== undefined && c.completedAt ? fmtDuration(c.criblMs) : c.startedAt ? fmtDuration((c.completedAt ?? Date.now()) - c.startedAt) : EMPTY_CELL_PLACEHOLDER,
-      detail: c.resume
-        ? `Counting what the failed attempt wrote${c.resume.count !== undefined ? ` (${fmtNum(c.resume.count)} so far, checking it has settled)` : ''}; the next attempt writes only the rest.`
-        : c.stoppedMidway !== undefined && c.status === 'canceled'
-          ? `Stop cut this chunk off part-way (${fmtStamp(c.stoppedMidway)}).${c.skipTags?.length ? ' Retry counts what it wrote and writes only the rest.' : ''}`
-          : c.noDataBefore !== undefined
-            ? `Not searched: no data before ${fmtStamp(c.noDataBefore * 1000)}.`
-            : c.error ?? (c.part ? `Resumed from ${c.partOf ?? c.splitFrom}: writes only the events of ${partLabel(c)} that are missing` : c.splitFrom ? `Split from ${c.splitFrom}` : ''),
-      jobId: c.jobId ?? c.lastJobId ?? '',
-      truncated: !!c.maybeTruncated,
-      minimum: !!c.countIsMinimum,
-      source: c.check?.source !== undefined ? fmtNum(c.check.source) : c.check?.jobId ? 'Counting…' : c.check?.error ? 'Count failed' : EMPTY_CELL_PLACEHOLDER,
-      sourceMismatch: !!run.countCheck?.mismatched?.includes(c.id),
-      ...(next && c.id === next.id ? { nextAt, pausedHere: run.status === 'paused', finishing } : {}),
-    }));
-}
-
-type ChunkFilter = ChunkFilterId;
-
-const FILTERS: { id: ChunkFilter; label: string; test: (r: ChunkRow) => boolean }[] = [
-  { id: 'all', label: 'All chunks', test: () => true },
-  { id: 'active', label: 'Running', test: (r) => r.status === 'running' || r.status === 'launching' },
-  { id: 'failed', label: 'Failed', test: (r) => r.status === 'failed' || r.status === 'canceled' },
-  { id: 'waiting', label: 'Waiting', test: (r) => r.status === 'pending' },
-  { id: 'done', label: 'Done', test: (r) => r.status === 'completed' },
-  { id: 'limit', label: 'Hit the row limit', test: (r) => r.truncated },
-  { id: 'retried', label: 'Retried', test: (r) => r.attempts > 1 },
-  { id: 'mismatch', label: 'Differs from source', test: (r) => r.sourceMismatch },
-];
-
-function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segment; onClearSegment: () => void }) {
-  const inFlight = run.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length;
-  const liveCounts = useLiveCounts(run);
-  const all = useMemo(() => rowsFor(run, liveCounts), [run, liveCounts]);
-  // 1.3.102: several filters at once (chunks matching any of them); empty = all chunks.
-  // 1.3.103: until you press a pill, Running and Waiting while the run goes, all chunks once it ended.
-  const [chosen, setChosen] = useState<Set<ChunkFilter>>();
-  const filters = useMemo(() => chosen ?? defaultChunkFilters(run.status), [chosen, run.status]);
-  const setFilters = (f: (on: Set<ChunkFilter>) => Set<ChunkFilter>) => setChosen(f(filters));
-  const setFilter = (f: ChunkFilter) => setChosen(f === 'all' ? new Set() : new Set([f]));
-  const [text, setText] = useState('');
-  const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.id, all.filter(f.test).length])) as Record<ChunkFilter, number>, [all]);
-  const rows = useMemo(() => {
-    const t = text.trim().toLowerCase();
-    const inSeg = segment ? new Set(segment.ids) : undefined;
-    const tests = Object.fromEntries(FILTERS.map((f) => [f.id, f.test])) as Record<ChunkFilter, (r: ChunkRow) => boolean>;
-    return all.filter((r) => passesChunkFilters(r, filters, tests) && (!inSeg || inSeg.has(r.id)) && (!t || `${r.id} ${r.window} ${r.detail} ${r.jobId}`.toLowerCase().includes(t)));
-  }, [all, filters, text, segment]);
-  const c = run.cache;
-  // Every chunk done and nothing flagged: the table folds to one line (Show chunks opens it).
-  const allDone = all.length > 0 && counts.done === all.length && !counts.limit && !counts.mismatch;
-  // While the run goes (1.3.66), the table folds too, to a line of counts that keeps up with it.
-  const live = run.status === 'running' || run.status === 'paused';
-  // 1.3.79: every run's table folds (Hide chunks); a finished run with problems opens with the table shown.
-  const foldable = all.length > 0;
-  const [showChunks, setShowChunks] = useState(() => !(allDone || live));
-  const folded = foldable && !showChunks && !segment && !text.trim() && !chosen?.size;
-  const openWith = (f: ChunkFilter) => { setFilter(f); setShowChunks(true); };
-  // 1.3.82: stop one running chunk or skip waiting ones; the rest of the run carries on.
-  const canSkip = run.status === 'running' || run.status === 'paused';
-  const open = (r: ChunkRow) => r.status === 'pending' || r.status === 'running' || r.status === 'launching';
-  const shownOpen = rows.filter(open);
-  const skip = (ids: string[], what: string) => confirmWarning({
-    title: what,
-    content: `${ids.length === 1 ? `Chunk ${ids[0]}` : `${fmtNum(ids.length)} chunks`}: a waiting chunk is skipped (never searched), and a running one has its search canceled part-way. The rest of the run carries on. Validation shows them as not completed, and Retry unfinished runs them later.`,
-    confirmButtonText: ids.length === 1 ? 'Stop or skip it' : `Stop or skip ${fmtNum(ids.length)}`,
-    onConfirm: async () => {
-      try {
-        await sendCommand(run, 'skipChunks', { chunkIds: ids });
-        Toast.success(`${ids.length === 1 ? 'Chunk' : `${fmtNum(ids.length)} chunks`} will be stopped or skipped on the engine's next step.`);
-      } catch (e) {
-        Toast.error(e instanceof Error ? e.message : String(e));
-      }
-    },
-  });
-  const foldNextAt = all.find((r) => r.nextAt)?.nextAt;
-  const foldLine = allDone
-    ? `${fmtNum(counts.done)} of ${fmtNum(all.length)} ${all.length === 1 ? 'chunk' : 'chunks'} done${counts.retried ? `, ${fmtNum(counts.retried)} retried` : ''}`
-    : `${fmtNum(all.length)} ${all.length === 1 ? 'chunk' : 'chunks'}: ${[
-      `${fmtNum(counts.done)} done`,
-      counts.active ? `${fmtNum(counts.active)} running` : '',
-      counts.waiting ? `${fmtNum(counts.waiting)} waiting` : '',
-      counts.failed ? `${fmtNum(counts.failed)} failed or stopped` : '',
-      counts.retried ? `${fmtNum(counts.retried)} retried` : '',
-    ].filter(Boolean).join(', ')}`;
-  return (
-    <>
-      {c && (
-        <div className="span-12" id="run-cache">
-          <Card>
-            <Card.Header>
-              <Card.Title>{run.config.export ? `Export to ${run.config.export.kind === 'lake' ? 'Lake' : 'Search'} dataset` : 'Lake cache'}</Card.Title>
-              <Card.Description>
-                {run.config.export
-                  ? `${run.config.export.datasetId}${run.config.export.kind === 'lake' ? ` · Lake ${run.config.export.lakeId ?? 'default'}` : ` · Lakehouse${run.config.export.create?.engineId ? ` engine ${run.config.export.create.engineId}` : ''}`}`
-                  : `${run.config.lake?.datasetId} · Lake ${run.config.lake?.lakeId}`}
-              </Card.Description>
-            </Card.Header>
-            <Card.Content>
-              <div className="stack-md">
-                <div className="row">
-                  <Text variant="body-sm-semibold">Create</Text><StepPill status={c.create} />
-                  <Text variant="body-sm-semibold">Count</Text><StepPill status={c.verify} />
-                  {!run.config.export && (
-                    <>
-                      <Text variant="body-sm-semibold">{run.config.lake?.destinations?.length ? 'Deliver' : 'Send'}</Text><StepPill status={c.send} />
-                      <Text variant="body-sm-semibold">Delete</Text><StepPill status={c.cleanup} />
-                    </>
-                  )}
-                </div>
-                {run.config.export?.create?.engineId && c.create === 'pending' && c.engineStatus && c.engineStatus !== 'ready' && (
-                  <Alert appearance="info" layout="inline">
-                    {`Waiting for lakehouse engine ${run.config.export.create.engineId} to be Ready (now ${c.engineStatus}). Chunks start once the engine and the dataset exist. The run gives up after an hour.`}
-                  </Alert>
-                )}
-                {c.verify === 'running' && (
-                  <Text variant="body-sm-normal" color="subtle">
-                    Counting {run.config.export ? 'the dataset' : 'the cache'} until two counts 30 seconds apart match ({fmtNum(c.verifyCount)} so far). New Lake data takes a little while to become searchable.
-                  </Text>
-                )}
-                {c.note && <Text variant="body-sm-normal">{c.note}</Text>}
-                {run.status === 'waiting_to_send' && !c.sendRequested && (
-                  <Alert appearance="info" layout="inline">{run.config.lake?.destinations?.length ? 'Nothing has been delivered. Choose Deliver when you\'re ready.' : 'Nothing has been sent. Choose Send to Stream when you\'re ready.'}</Alert>
-                )}
-                {!!run.config.lake?.destinations?.length && (
-                  <div className="stack-sm">
-                    <HelpHeading help="Each destination is fed from the cache in batches of chunks. Counts come from each batch's search statistics: events sent to Stream, or written to the dataset.">Destinations</HelpHeading>
-                    <div className="table-scroll"><Table aria-label="Destinations" columns={destColumns} items={destRows(run)} density="compact" visibleColumns={['destination', 'state', 'batches', 'events', 'dropped', 'detail']} /></div>
-                  </div>
-                )}
-              </div>
-            </Card.Content>
-          </Card>
-        </div>
-      )}
-      {folded ? (
-        <div className="span-12 panel row-between">
-          <span className="row-tight">
-            {foldNextAt ? <ChunkStopwatch at={foldNextAt} text="line" /> : run.status === 'paused' ? <ChunkAsleep text={false} finishing={inFlight} /> : null}
-            <Text variant="body-sm-semibold">{foldLine}</Text>
-          </span>
-          <div className="row-tight">
-            {!allDone && counts.active > 0 && <Button size="sm" variant="tertiary" onClick={() => openWith('active')}>{`Show running (${fmtNum(counts.active)})`}</Button>}
-            {!allDone && counts.failed > 0 && <Button size="sm" variant="tertiary" onClick={() => openWith('failed')}>{`Show failed (${fmtNum(counts.failed)})`}</Button>}
-            <Button size="sm" variant="secondary" onClick={() => setShowChunks(true)}>Show chunks</Button>
-          </div>
-        </div>
-      ) : (
-      <div className="span-12 stack-sm">
-        {foldable && (
-          <div className="row-end">
-            {canSkip && shownOpen.length > 0 && (
-              <Button size="sm" variant="tertiary" onClick={() => skip(shownOpen.map((r) => r.id), `Stop or skip the ${fmtNum(shownOpen.length)} unfinished ${shownOpen.length === 1 ? 'chunk' : 'chunks'} shown?`)}>
-                {`Stop or skip shown (${fmtNum(shownOpen.length)})`}
-              </Button>
-            )}
-            <Button size="sm" variant="tertiary" onClick={() => { setShowChunks(false); setChosen(undefined); setText(''); onClearSegment(); }}>Hide chunks</Button>
-          </div>
-        )}
-        <FilterToolbar
-          selectedKeys={new Set()}
-          filterInputProps={{ label: 'Filter chunks', placeholder: 'Filter chunks', value: text, onChange: setText }}
-          renderActions={() => (
-            <div className="row-tight">
-              {FILTERS.filter((f) => f.id === 'all' || counts[f.id] > 0 || filters.has(f.id)).map((f) => (
-                <BooleanPillter key={f.id} label={`${f.label} (${fmtNum(counts[f.id])})`} checked={f.id === 'all' ? filters.size === 0 : filters.has(f.id)} onPress={() => setFilters((on) => toggleChunkFilter(on, f.id))} />
-              ))}
-              {segment && <BooleanPillter label={`Time segment (${segment.chunks})`} checked onPress={onClearSegment} />}
-            </div>
-          )}
-        />
-        <div className="table-scroll rows-window" tabIndex={0} aria-label="Chunks, scrollable">
-          <Table aria-label="Chunks" columns={run.config.delivery === 'collect' ? collectColumns : chunkColumns} items={rows} density="compact"
-            renderActionColumn={canSkip ? (r) => (open(r)
-              ? <Button size="sm" variant="tertiary" aria-label={`${r.status === 'pending' ? 'Skip' : 'Stop'} chunk ${r.id}`} onClick={() => skip([r.id], `${r.status === 'pending' ? 'Skip' : 'Stop'} chunk ${r.id}?`)}>{r.status === 'pending' ? 'Skip' : 'Stop'}</Button>
-              : <span />) : undefined}
-            visibleColumns={['id', 'window', 'status', 'attempts', 'events', 'sent', ...(run.config.verifyCounts ? ['source' as const] : []), 'duration', 'jobId', 'detail']} />
-        </div>
-        {!rows.length && <Text color="subtle">No chunks match these filters.</Text>}
-      </div>
-      )}
-      <div className="span-12 panel stack-sm">
-        {run.config.delivery === 'collect' ? (
-          <>
-            <HelpHeading help="Stream Replay runs no search: each chunk is one run of this Collector in Cribl Stream over the chunk's own time window.">Collector</HelpHeading>
-            <div className="mono">{collectText(run.config.collect)}</div>
-          </>
-        ) : (
-          <>
-            <HelpHeading help="The query as the run sent it to each chunk, with the delivery stage the app added.">Query</HelpHeading>
-            <RunQuery config={run.config} />
-          </>
-        )}
-        <Text variant="body-sm-normal" color="subtle">
-          {run.config.chunkLabel} chunks · {run.flow ? `${Math.min(run.flow.limit, run.throttle?.limit ?? Infinity)} of up to ${run.config.concurrency} at a time (tuned to throughput)` : run.throttle ? `${run.throttle.limit} of ${run.config.concurrency} at a time (Cribl is throttling)` : `${run.config.concurrency} at a time`}{inFlight > run.config.concurrency ? ` (${inFlight} running now; no new ${run.config.delivery === 'collect' ? 'Collector run' : 'search'} starts until fewer than ${run.config.concurrency} are)` : ''} · {run.config.order === 'newest' ? 'newest first' : 'oldest first'} · {tzLabel(run.config.timeZone)}{run.config.delivery === 'collect' ? '' : ` · row limit ${fmtNum(run.config.rowLimit)}`}
-          {run.config.autoSplit ? ' · auto-split on' : ''} · {run.config.retries} retries · created by {run.createdBy ?? 'unknown'}
-        </Text>
-      </div>
-    </>
-  );
-}
-
-function ActivityTab({ run }: { run: Run }) {
-  const lines = [...run.log].reverse();
-  return (
-    <div className="span-12 panel stack-sm">
-      <div className="row-between">
-        <HelpHeading help="The run's log: launches, retries, splits, commands and errors.">Activity</HelpHeading>
-        <Text variant="body-sm-normal" color="subtle">Newest first · last {run.log.length} entries</Text>
-      </div>
-      {lines.map((l, i) => (
-        <div key={i} className="log-line">
-          <Text variant="body-sm-normal" color="subtle">{fmtStamp(l.at)}:{String(new Date(l.at).getSeconds()).padStart(2, '0')}</Text>
-          <Text variant="body-sm-semibold" color={l.level === 'error' ? 'attention' : l.level === 'warn' ? 'warning' : 'subtle'}>{l.level}</Text>
-          <Text variant="body-sm-normal">{l.chunkId ? `[${l.chunkId}] ` : ''}{l.message}</Text>
-        </div>
-      ))}
-      {!lines.length && <Text color="subtle">No activity yet.</Text>}
-      <div><Button size="sm" leadingIcon={Play} variant="tertiary" onClick={() => browserEngine.wake()}>Refresh</Button></div>
-    </div>
   );
 }

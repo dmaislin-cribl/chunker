@@ -19,6 +19,7 @@ import {
 import { datasetsInQuery, trimTrailingPipe } from '../../shared/query';
 import { api } from '../lib/clients';
 import { fmtNum } from '../lib/format';
+import { errMsg } from '../../shared/text';
 
 /** The first dataset the query reads. */
 export function datasetInQuery(query: string): string | undefined {
@@ -98,7 +99,7 @@ export default function FieldsDrawer({
       if (sample) cache.set(id, f);
       setProfiles((p) => ({ ...p, [id]: f }));
     } catch (e) {
-      setErrors((x) => ({ ...x, [id]: e instanceof Error ? e.message : String(e) }));
+      setErrors((x) => ({ ...x, [id]: errMsg(e) }));
     } finally {
       setLoading((l) => l.filter((x) => x !== id));
     }

@@ -4,6 +4,7 @@ import { KIND_FILE, cleanupGroup, cleanupGuard, objLabel, type CleanupResult, ty
 import { shortFiles } from '../../../shared/streamRouting';
 import { api, store } from '../../lib/clients';
 import { currentUser } from '../../lib/env';
+import { errMsg } from '../../../shared/text';
 
 interface Props {
   items: ObjItem[];
@@ -32,7 +33,7 @@ export default function CleanupReview({ items, activeUse, onClose }: Props) {
         const g = await cleanupGuard(api, group, [...new Set(its.map((i) => i.kind))]);
         return { group, items: its, hold: g.hold };
       } catch (e) {
-        return { group, items: its, error: e instanceof Error ? e.message : String(e) };
+        return { group, items: its, error: errMsg(e) };
       }
     })).then(setChecks);
   }, [items]);

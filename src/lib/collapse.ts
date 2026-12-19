@@ -36,12 +36,14 @@ export function usePanelView(key: string, defaultSize: PanelSize = 'medium', def
       live = false;
     };
   }, [key]);
+  // 1.3.108: the save runs outside the state updater, which React may call twice (StrictMode).
+  const collapsedNow = useRef(collapsed);
+  collapsedNow.current = collapsed;
   const toggle = useCallback(() => {
-    setCollapsed((was) => {
-      const next = !was;
-      void savePref((p) => ({ ...p, collapsed: { ...p.collapsed, [key]: next } })).catch(() => undefined);
-      return next;
-    });
+    const next = !collapsedNow.current;
+    collapsedNow.current = next;
+    setCollapsed(next);
+    void savePref((p) => ({ ...p, collapsed: { ...p.collapsed, [key]: next } })).catch(() => undefined);
   }, [key]);
   // The slider calls this on every step it moves, so the KV save waits until it stops.
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -54,10 +56,4 @@ export function usePanelView(key: string, defaultSize: PanelSize = 'medium', def
     }, 500);
   }, [key]);
   return { collapsed, toggle, size, setSize };
-}
-
-/** Just minimize and restore. */
-export function useCollapsed(key: string): [boolean, () => void] {
-  const v = usePanelView(key);
-  return [v.collapsed, v.toggle];
 }

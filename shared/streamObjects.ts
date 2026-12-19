@@ -25,6 +25,7 @@ import { assertAppId, isAppId, isAppLakeOutput, isSharedRouteId, stripAppPrefix 
 import type { KvStore, RunStore } from './store.js';
 import { type GitStatus, type RoutesTable, hasRoute, shortFiles, statusPaths, undeployedChanges, withoutRoute } from './streamRouting.js';
 import type { Run, RunSummary, Settings } from './types.js';
+import { errMsg } from './text.js';
 
 export type ObjKind = 'collector' | 'ruleset' | 'route' | 'router' | 'lake';
 export type RuleClass = 'collectors' | 'rulesets' | 'routes';
@@ -173,7 +174,7 @@ export interface GroupSnapshot {
 export async function readGroup(api: CriblApi, group: string): Promise<GroupSnapshot> {
   const partial: string[] = [];
   const soft = <T>(what: string, p: Promise<T>, d: T) => p.catch((e: unknown) => {
-    partial.push(`${what}: ${e instanceof Error ? e.message : String(e)}`);
+    partial.push(`${what}: ${errMsg(e)}`);
     return d;
   });
   const [routes, outputs, jobs, breakers, inputs, status] = await Promise.all([
@@ -436,7 +437,7 @@ export async function cleanupGroup(api: CriblApi, group: string, targets: Array<
         if (ctx.kv && t.kind !== 'route') await ctx.kv.put(undoKey(group, t.kind, t.id), { group, kind: t.kind, id: t.id, at: ctx.now(), by: ctx.by, conf: undoCopy(conf) }).catch(() => undefined);
         await ctx.kv?.delete(recordKey(group, t.kind, t.id)).catch(() => undefined);
       } catch (e) {
-        res.skipped.push({ ...t, why: e instanceof Error ? e.message : String(e) });
+        res.skipped.push({ ...t, why: errMsg(e) });
       }
     }
     if (!res.removed.length) return res;
@@ -445,7 +446,7 @@ export async function cleanupGroup(api: CriblApi, group: string, targets: Array<
     await ctx.kv?.put(`${HISTORY_PREFIX}${ctx.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, { at: ctx.now(), by: ctx.by, action: 'remove', group, objects: res.removed, commit: res.commit, files: res.files, deployed: res.deployed }).catch(() => undefined);
     return res;
   } catch (e) {
-    return { ...res, error: e instanceof Error ? e.message : String(e) };
+    return { ...res, error: errMsg(e) };
   } finally {
     await release?.();
   }
@@ -530,7 +531,7 @@ export async function restoreObject(api: CriblApi, u: UndoEntry, ctx: CleanupCtx
     await ctx.kv?.put(`${HISTORY_PREFIX}${ctx.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, { at: ctx.now(), by: ctx.by, action: 'restore', group: u.group, objects: [{ kind: u.kind, id: u.id }], commit: done.commit, files: done.files, deployed: done.deployed }).catch(() => undefined);
     return { ...res, ...done };
   } catch (e) {
-    return { ...res, error: e instanceof Error ? e.message : String(e) };
+    return { ...res, error: errMsg(e) };
   } finally {
     await release?.();
   }

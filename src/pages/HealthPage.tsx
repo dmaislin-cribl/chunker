@@ -8,6 +8,7 @@ import HelpTip from '../components/HelpTip';
 import { store } from '../lib/clients';
 import { fmtNum } from '../lib/format';
 import { useAppState } from '../lib/hooks';
+import { errMsg } from '../../shared/text';
 
 const CLASS_LABEL: Record<EndpointClass, string> = {
   search: 'Search jobs',
@@ -49,7 +50,7 @@ export default function HealthPage() {
     try {
       setHealth((await store.kv.get<EngineHealth>(HEALTH_KEY)) ?? null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errMsg(e));
     }
     setNow(Date.now());
   }, []);

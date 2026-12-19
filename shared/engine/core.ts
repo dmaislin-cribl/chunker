@@ -5,6 +5,7 @@ import type { Chunk, EngineKind, LakeLayout, LakeSearchVersion, LogEntry, Run } 
 import { retrySafe } from '../limits.js';
 import { resumable } from '../resume.js';
 import { splitChunk } from '../chunking.js';
+import { errMsg } from '../text.js';
 
 export interface EngineDeps {
   api: CriblApi;
@@ -76,7 +77,7 @@ export function backoffMs(attempt: number, base = 5_000, cap = 120_000): number 
 }
 
 export function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errMsg(e);
 }
 
 export function resetChunk(c: Chunk): void {

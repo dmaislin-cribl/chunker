@@ -139,12 +139,6 @@ export function deliveryQuery(cacheDataset: string, runId: string, b: DeliveryBa
   return `${read}${tag} | ${exportClause({ ...d.export, tee: false })}`;
 }
 
-/** Counts what a tagged dataset destination holds from this run, by attempt. */
-export function destinationCountQuery(d: CacheDestination, runId: string): string | undefined {
-  if (d.kind === 'stream' || !d.export?.tag) return undefined;
-  return `dataset=${kqlString(d.export.datasetId)} | where sc_run == ${kqlString(runId)} | summarize n=count() by sc_try`;
-}
-
 /** Reads a tagged dataset destination's events from this run without the attempts that failed
  * part-way (they may hold some of a batch's events, which its retry wrote again). */
 export function destinationCleanQuery(d: CacheDestination, runId: string, oldTags: string[]): string | undefined {

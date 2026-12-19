@@ -327,17 +327,8 @@ export const UNCONFIRMED_NOTE = "The sampled windows found no events and the che
 /** Said when the count failed but a one-event check found something. */
 export const SPARSE_NOTE = 'The sampled windows found no events, but the range has some: the data is sparse, so chunks are sized by time.';
 
-/** 1536 -> "1.5 KB", using powers of 1024. */
-export function fmtBytes(n: number): string {
-  const units = ['bytes', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB'];
-  let i = 0;
-  let v = n;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
-}
+// 1.3.108: one byte format everywhere ("512 B"; this one said "512 bytes").
+export { fmtBytes } from './text.js';
 
 // ---- Chunk options -------------------------------------------------------------------------------
 

@@ -11,6 +11,7 @@ import { readPreflight } from '../../../shared/streamRouting';
 import type { CollectConfig } from '../../../shared/types';
 import { api } from '../../lib/clients';
 import { streamGroupUrl } from '../../lib/criblLinks';
+import { errMsg } from '../../../shared/text';
 
 const STATE: Record<GuideState, { text: string; appearance: 'success' | 'info' | 'warning' | 'danger' }> = {
   done: { text: 'Ready', appearance: 'success' },
@@ -111,7 +112,7 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
   const runCheck = async () => {
     if (!job) return;
     setCheck({ state: 'running', at: Date.now() });
-    setCheck(await api.checkCollectorAccess(g, job, win.earliest, win.latest, { saved: s.kind === 'saved' }).catch((e: unknown) => ({ state: 'failed' as const, at: Date.now(), message: e instanceof Error ? e.message : String(e) })));
+    setCheck(await api.checkCollectorAccess(g, job, win.earliest, win.latest, { saved: s.kind === 'saved' }).catch((e: unknown) => ({ state: 'failed' as const, at: Date.now(), message: errMsg(e) })));
   };
 
   if (!steps.length) return null;

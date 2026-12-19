@@ -17,6 +17,7 @@ import { currentUserKey } from '../lib/env';
 import { store } from '../lib/clients';
 import type { UserPrefs } from '../../shared/store';
 import { useSearchCapacity } from '../lib/useSearchCapacity';
+import { errMsg } from '../../shared/text';
 
 export default function SettingsPage() {
   const { settings, saveSettings, settingsError, backend, recheckBackend } = useAppState();
@@ -59,7 +60,7 @@ export default function SettingsPage() {
           setPrefs(factoryPrefs(prefs ?? {}));
           Toast.success('Back to factory defaults. Panels show at their default size the next time each page opens.');
         } catch (e) {
-          Toast.error(`Could not reset: ${e instanceof Error ? e.message : String(e)}`);
+          Toast.error(`Could not reset: ${errMsg(e)}`);
         }
       },
     });
@@ -72,7 +73,7 @@ export default function SettingsPage() {
       await saveSettings({ ...s, defaultConcurrency: Math.min(s.defaultConcurrency, s.maxConcurrency) });
       Toast.success('Settings saved.');
     } catch (e) {
-      Toast.error(`Could not save settings: ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not save settings: ${errMsg(e)}`);
     } finally {
       setSaving(false);
     }

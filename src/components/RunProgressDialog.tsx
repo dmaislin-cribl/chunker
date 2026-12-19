@@ -5,6 +5,7 @@ import { waitProgress } from '../../shared/progress';
 import { ARRIVAL_SETTLE_MS, LAKE_ARRIVAL_MIN_SECONDS, waitText } from '../../shared/arrival';
 import type { Run } from '../../shared/types';
 import StreamSteps from './StreamSteps';
+import { plural } from '../../shared/text';
 
 const FINISHED = new Set<Run['status']>(['completed', 'completed_with_errors', 'failed', 'canceled']);
 
@@ -24,7 +25,6 @@ export interface ProgressStep {
 /** After the run ends, the finish-the-cleanup dialog shows for this long. */
 export const CLEANUP_NOTICE_MS = 60 * 60_000;
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 /**
  * The step the run is in right now that needs a dialog, if any: Stream setup, the hold until the

@@ -4,6 +4,7 @@ import { ALERT_IDLE_MS, alertSearches, deleteAlertSearch, type AlertSearchInfo }
 import { api, store } from '../lib/clients';
 import { fmtStamp } from '../lib/format';
 import { HelpHeading } from './HelpTip';
+import { errMsg } from '../../shared/text';
 
 const IDLE_MIN = ALERT_IDLE_MS / 60_000;
 
@@ -19,7 +20,7 @@ export default function AlertSearchesCard() {
 
   const load = useCallback(() => {
     setError(undefined);
-    alertSearches(api, store.kv).then(setItems).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    alertSearches(api, store.kv).then(setItems).catch((e: unknown) => setError(errMsg(e)));
   }, []);
   useEffect(load, [load]);
 
@@ -33,7 +34,7 @@ export default function AlertSearchesCard() {
         try {
           for (const id of ids) await deleteAlertSearch(api, store.kv, id);
         } catch (e) {
-          setError(e instanceof Error ? e.message : String(e));
+          setError(errMsg(e));
         }
         setBusy(undefined);
         load();

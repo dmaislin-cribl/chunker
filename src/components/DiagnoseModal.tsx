@@ -4,6 +4,7 @@ import { diagnose, diagnosisQuery, slowestChunk, type Diagnosis } from '../../sh
 import type { Run } from '../../shared/types';
 import { api, store } from '../lib/clients';
 import { fmtDuration, fmtNum, fmtTime } from '../lib/format';
+import { errMsg } from '../../shared/text';
 
 interface Props {
   run: Run;
@@ -82,7 +83,7 @@ export default function DiagnoseModal({ run, isOpen, onClose, onDone }: Props) {
       setState({ step: 'done', d });
       onDone(d);
     } catch (e) {
-      if (live.current) setState({ step: 'error', message: e instanceof Error ? e.message : String(e) });
+      if (live.current) setState({ step: 'error', message: errMsg(e) });
     }
   }
 

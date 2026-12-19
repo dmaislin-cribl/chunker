@@ -14,6 +14,7 @@ import { api, store } from '../lib/clients';
 import { streamGroupUrl } from '../lib/criblLinks';
 import { usePolled } from '../lib/hooks';
 import CacheDatasetsTab from './cleanup/CacheDatasetsTab';
+import { errMsg } from '../../shared/text';
 
 /** Most runs read in full per refresh (newest first), to find what they created. */
 const MAX_RUN_READS = 60;
@@ -71,7 +72,7 @@ async function loadInventory(): Promise<Inventory> {
       const [table, outputs, status] = await Promise.all([api.routesTable(g.id), api.streamOutputs(g.id), api.versionStatus(g.id).catch(() => undefined)]);
       return classifyGroup(g.id, table, outputs, status, infos, creators);
     } catch (e) {
-      return { group: g.id, items: [], pendingFiles: [], error: e instanceof Error ? e.message : String(e) };
+      return { group: g.id, items: [], pendingFiles: [], error: errMsg(e) };
     }
   }));
   const datasets = appDatasets(runs, isActive);

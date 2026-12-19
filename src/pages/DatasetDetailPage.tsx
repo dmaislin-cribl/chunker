@@ -36,6 +36,7 @@ import { usePolled } from '../lib/hooks';
 import { kindOf, migrateState } from './ExplorePage';
 import HelpTip, { HelpHeading } from '../components/HelpTip';
 import { confirmDanger } from '../lib/confirm';
+import { errMsg } from '../../shared/text';
 
 const WINDOWS = [
   { id: '3600', label: 'Last hour' },
@@ -105,7 +106,7 @@ export default function DatasetDetailPage() {
       const res = await api.runAndWait(sampleQuery(id, sampleSize), e - windowSec, e, sampleSize);
       setSample({ fields: profileFields(res.rows), events: res.rows.length, windowSec });
     } catch (err) {
-      setSampleError(err instanceof Error ? err.message : String(err));
+      setSampleError(errMsg(err));
     } finally {
       setSampling(false);
     }
@@ -257,7 +258,7 @@ function SummarizeTab({ datasetId, sample }: { datasetId: string; sample?: Sampl
   try {
     query = allAggs.length ? withSummarize(`dataset=${kqlString(datasetId)}`, { aggregations: allAggs, by, timeBinSeconds: bin || undefined }) : '';
   } catch (e) {
-    buildError = e instanceof Error ? e.message : String(e);
+    buildError = errMsg(e);
   }
   const nonAdditive = allAggs.filter((a) => !ADDITIVE.includes(a.fn));
 
@@ -269,7 +270,7 @@ function SummarizeTab({ datasetId, sample }: { datasetId: string; sample?: Sampl
       const res = await api.runAndWait(`${query} | limit 50`, e - sample.windowSec, e, 50);
       setPreview({ rows: res.rows });
     } catch (err) {
-      setPreview({ rows: [], error: err instanceof Error ? err.message : String(err) });
+      setPreview({ rows: [], error: errMsg(err) });
     } finally {
       setRunning(false);
     }
@@ -358,7 +359,7 @@ function IntelligenceTab({ datasetId }: { datasetId: string }) {
       Toast.success(started ? 'Dataset Intelligence is running. It usually takes 2 to 3 minutes.' : 'Dataset Intelligence is already running for this dataset.');
       await refresh();
     } catch (e) {
-      Toast.error(`Could not start Dataset Intelligence: ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not start Dataset Intelligence: ${errMsg(e)}`);
     } finally {
       setBusy(false);
     }
@@ -375,7 +376,7 @@ function IntelligenceTab({ datasetId }: { datasetId: string }) {
           Toast.success('Dataset Intelligence turned off.');
           await refresh();
         } catch (e) {
-          Toast.error(`Could not turn it off: ${e instanceof Error ? e.message : String(e)}`);
+          Toast.error(`Could not turn it off: ${errMsg(e)}`);
         }
       },
     });

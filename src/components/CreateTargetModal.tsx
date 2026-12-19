@@ -2,6 +2,7 @@ import { Alert, Button, Modal, NumberField, PasswordField, SelectField, Text, Te
 import { useEffect, useState } from 'react';
 import { describeTargetForm, TARGET_TYPE_INFO, targetBody, validateTargetForm, type TargetForm, type TargetType } from '../../shared/notifyTargets';
 import { api } from '../lib/clients';
+import { errMsg } from '../../shared/text';
 
 const EMPTY: TargetForm = { id: '', type: 'slack', method: 'POST', format: 'json_array', authType: 'none', severity: 'error', destinationType: 'topic', topicType: 'standard', awsAuthenticationMethod: 'auto', port: 587, encryptionOption: 'STARTTLS' };
 
@@ -59,7 +60,7 @@ export default function CreateTargetModal({ isOpen, onClose, onCreated, existing
       onCreated({ id: f.id.trim(), type: f.type });
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errMsg(e));
       setConfirming(false);
     } finally {
       setSaving(false);

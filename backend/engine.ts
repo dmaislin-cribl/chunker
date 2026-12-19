@@ -20,6 +20,7 @@ import { cleanupAlertSearches, isAlertCleanupMinute } from '../shared/alertClean
 import { isSweepMinute, sweepStreamObjects } from '../shared/streamObjects.js';
 import { KvStore, RunStore } from '../shared/store.js';
 import { API_BASE, APP_ID, CALL_BUDGET_PER_TICK, CALL_LIMIT_TTL_MS, callBudgetFor, ENGINE_VERSION, LEASE_TTL_MS, TICK_WORK_MS } from './env.js';
+import { errMsg } from '../shared/text.js';
 
 interface Context {
   appId: string;
@@ -79,7 +80,7 @@ export async function onRequest(request: Request, context: Context): Promise<Res
   // driven in this same tick.
   const fired = await fireDueSchedules(store, { now: started, holder, leaseMs: LEASE_TTL_MS, canSpend: () => budget.remaining >= 16, notify: (m) => api.postSystemMessage(m) }).catch((e) => ({
     started: [] as string[],
-    errors: [`schedules: ${e instanceof Error ? e.message : String(e)}`],
+    errors: [`schedules: ${errMsg(e)}`],
   }));
   if (fired.started.length || fired.errors.length) console.info('schedules', fired);
 
@@ -93,16 +94,22 @@ export async function onRequest(request: Request, context: Context): Promise<Res
     if (isSweepMinute(started)) {
       await sweepStreamObjects(api, store, started, budget.remaining - HEALTH_WRITE_CALLS)
         .then((r) => ('removed' in r && (r.removed.length || r.hold || r.error)) && console.info('stream cleanup', r))
-        .catch((e) => console.warn('stream cleanup failed', { error: e instanceof Error ? e.message : String(e) }));
+        .catch((e) => console.warn('stream cleanup failed', { error: errMsg(e) }));
     }
     if (!isAlertCleanupMinute(started)) return;
     await cleanupAlertSearches(api, store.kv, started, budget.remaining - HEALTH_WRITE_CALLS)
       .then((r) => (r.deleted.length || r.errors.length) && console.info('alert searches cleanup', r))
-      .catch((e) => console.warn('alert searches cleanup failed', { error: e instanceof Error ? e.message : String(e) }));
+      .catch((e) => console.warn('alert searches cleanup failed', { error: errMsg(e) }));
   };
 
-  // Cheap idle path: one KV list call per minute when nothing is running.
-  if (!(await store.activeRunIds('backend')).length) {
+  // Cheap idle path: one KV list call per minute when nothing is running. 1.3.108: a refused list (the
+  // limiter's 429) ends the tick quietly, after the cleanup, instead of failing it with a 500.
+  const active = await store.activeRunIds('backend').catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))));
+  if (active instanceof Error) {
+    await cleanup();
+    return json({ ok: false, error: `Could not list the runs: ${active.message}`, scheduled: fired.started, calls: budget.used }, 202);
+  }
+  if (!active.length) {
     await cleanup();
     return json({ ok: true, idle: true, scheduled: fired.started, calls: budget.used });
   }
@@ -128,7 +135,7 @@ export async function onRequest(request: Request, context: Context): Promise<Res
     for (;;) {
       // A refused list (the callback limiter's 429) ends this tick's passes; the next tick goes on.
       const ids = await store.activeRunIds('backend').catch((e: unknown) => {
-        errors.push(`listing active runs: ${e instanceof Error ? e.message : String(e)}`);
+        errors.push(`listing active runs: ${errMsg(e)}`);
         return [] as string[];
       });
       if (!ids.length) break;
@@ -147,7 +154,7 @@ export async function onRequest(request: Request, context: Context): Promise<Res
           if (why) waiting.set(run.id, { id: run.id, name: run.config.name, why });
           else waiting.delete(id);
         } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
+          const msg = errMsg(e);
           errors.push(`${id}: ${msg}`);
           console.error('engine pass failed', { runId: id, error: msg });
         }
@@ -172,7 +179,7 @@ export async function onRequest(request: Request, context: Context): Promise<Res
       const prev = await store.kv.get<EngineHealth>(HEALTH_KEY);
       await store.kv.put(HEALTH_KEY, nextHealth(prev, { at: Date.now(), tick, api: stats.byClass, waiting: [...waiting.values()], engineVersion: ENGINE_VERSION, newErrors: [...fired.errors, ...errors] }));
     } catch (e) {
-      console.error('health write failed', { error: e instanceof Error ? e.message : String(e) });
+      console.error('health write failed', { error: errMsg(e) });
     }
   }
   return json({ ok: errors.length === 0 && !fired.errors.length, passes, driven, scheduled: fired.started, calls: budget.used, errors: [...fired.errors, ...errors] });
@@ -200,7 +207,7 @@ async function jobAction(kind: 'cancel' | 'delete', ids: unknown, platformId: st
         results.push({ id, done: status === 'gone' || isTerminalJobStatus(status), status });
       }
     } catch (e) {
-      results.push({ id, done: false, error: e instanceof Error ? e.message : String(e) });
+      results.push({ id, done: false, error: errMsg(e) });
     }
   }
   return { ok: true, results };

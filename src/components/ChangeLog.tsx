@@ -5,6 +5,7 @@ import { undoUsageGroupChange } from '../lib/audit';
 import { store } from '../lib/clients';
 import { fmtStamp } from '../lib/format';
 import { HelpHeading } from './HelpTip';
+import { errMsg } from '../../shared/text';
 
 type Row = { id: string; when: string; who: string; summary: string; state: string; entry: AuditEntry };
 
@@ -22,7 +23,7 @@ export default function ChangeLog() {
   const load = useCallback(() => {
     store.audit().then(
       (all) => setRows(all.map((e) => ({ id: e.id, summary: e.summary, entry: e, when: fmtStamp(e.at), who: e.by ?? '—', state: e.undoes ? 'Undo' : e.undoneAt ? 'Undone' : 'Applied' }))),
-      (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
+      (e: unknown) => setError(errMsg(e)),
     );
   }, []);
   useEffect(load, [load]);

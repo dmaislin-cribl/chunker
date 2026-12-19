@@ -29,6 +29,7 @@ import { useAppState } from '../lib/hooks';
 import { store } from '../lib/clients';
 import { fmtTime } from '../lib/format';
 import { confirmDanger } from '../lib/confirm';
+import { errMsg } from '../../shared/text';
 
 type Row = {
   id: string;
@@ -91,7 +92,7 @@ export default function SchedulesPage() {
       setCopies(all.filter(isCopy).length);
       setRows(all.filter((s) => !isCopy(s)).map(toRow));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errMsg(e));
     } finally {
       setLoading(false);
     }
@@ -108,7 +109,7 @@ export default function SchedulesPage() {
       await store.saveSchedule({ ...next, updatedAt: Date.now() }, prev);
       Toast.success(message);
     } catch (e) {
-      Toast.error(`Could not update "${prev.name}": ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not update "${prev.name}": ${errMsg(e)}`);
     }
     await load();
   }
@@ -143,7 +144,7 @@ export default function SchedulesPage() {
           await store.deleteSchedule(s.id);
           Toast.success(`Deleted schedule "${s.name}".`);
         } catch (e) {
-          Toast.error(`Could not delete "${s.name}": ${e instanceof Error ? e.message : String(e)}`);
+          Toast.error(`Could not delete "${s.name}": ${errMsg(e)}`);
         }
         await load();
       },

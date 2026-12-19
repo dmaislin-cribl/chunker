@@ -9,7 +9,7 @@
 // in shared/engine.ts (setupStreamRouting, cleanupStreamRouting).
 
 import { CUSTOM_URL_GROUP, lakeOutputId, MARKER_FIELD, MAX_ROUTED_OUTPUTS, markerFor, sharedRouteKey, targetMarker, validateSendTarget } from './query.js';
-import type { CacheDestination, Run, RunConfig, SendTarget, StreamRouting, StreamSetup } from './types.js';
+import type { Run, RunConfig, SendTarget, StreamRouting, StreamSetup } from './types.js';
 
 import { assertAppId, CRIBL_HTTP_ID, isAppId, isAppLakeOutput, LAKE_OUTPUT_PREFIX, ROUTE_PREFIX } from './ids.js';
 
@@ -355,11 +355,6 @@ export function routingSummary(setups: StreamSetup[], routingFor: (s: StreamSetu
 
 export function cleanupLabel(mode: StreamRouting['cleanup']): string {
   return mode === 'remove' ? 'removed' : mode === 'disable' ? 'disabled' : 'kept';
-}
-
-/** Routing for a stream destination of a Lake cache run (helper for UI and agent spec). */
-export function destinationRouting(d: CacheDestination): StreamRouting | undefined {
-  return d.kind === 'stream' ? d.send?.routing : undefined;
 }
 
 /** Everything a routed run will change in one Worker Group, before it starts (Start confirm, plan_run). */

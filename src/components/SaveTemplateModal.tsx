@@ -5,6 +5,7 @@ import type { RunConfig } from '../../shared/types';
 import { store } from '../lib/clients';
 import { currentUser } from '../lib/env';
 import { fmtEstimate } from '../../shared/suggest';
+import { errMsg } from '../../shared/text';
 
 /** Save as template: a run's settings under a name, listed on the Templates page and in New run. */
 export default function SaveTemplateModal({ isOpen, config, onClose }: { isOpen: boolean; config: RunConfig; onClose: () => void }) {
@@ -31,7 +32,7 @@ export default function SaveTemplateModal({ isOpen, config, onClose }: { isOpen:
       Toast.success(`Saved template "${t.name}". Find it under Templates and in New run.`);
       onClose();
     } catch (e) {
-      Toast.error(`Could not save the template: ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not save the template: ${errMsg(e)}`);
     } finally {
       setSaving(false);
     }

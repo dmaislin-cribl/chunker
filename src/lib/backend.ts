@@ -1,6 +1,7 @@
 // Talks to the app's own backend endpoint (backend/engine.ts).
 import { appFetch } from './appFetch';
 import { apiUrl } from './env';
+import { errMsg } from '../../shared/text';
 
 export type BackendState = { available: true } | { available: false; reason: string };
 
@@ -16,7 +17,7 @@ export function probeBackend(force = false): Promise<BackendState> {
       const body = await res.json().catch(() => undefined);
       return body?.ok ? { available: true } : { available: false, reason: 'The server-side engine gave an unexpected answer.' };
     } catch (e) {
-      return { available: false, reason: `The server-side engine is not reachable (${e instanceof Error ? e.message : String(e)}).` };
+      return { available: false, reason: `The server-side engine is not reachable (${errMsg(e)}).` };
     }
   })();
   return probe;

@@ -4,6 +4,7 @@ import { commitAndDeploy, reviewCommit, type CommitReview, type CommitStage } fr
 import { shortFiles } from '../../shared/streamRouting';
 import type { Run, StreamSetup } from '../../shared/types';
 import { api } from '../lib/clients';
+import { errMsg } from '../../shared/text';
 
 interface Props {
   run: Run;
@@ -41,7 +42,7 @@ export default function StreamCommitDialog({ run, setup: s, stage, onClose }: Pr
     let live = true;
     reviewCommit(api, run, s, stage)
       .then((r) => { if (live) { setReview(r); setMessage(r.message); } })
-      .catch((e: unknown) => live && setError(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => live && setError(errMsg(e)));
     return () => { live = false; };
   }, [run, s, stage]);
 
@@ -54,7 +55,7 @@ export default function StreamCommitDialog({ run, setup: s, stage, onClose }: Pr
       setDone(commit);
       Toast.success(`Committed ${commit.slice(0, 7)} and deployed ${s.group}.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errMsg(e));
     } finally {
       setBusy(false);
     }

@@ -1,7 +1,7 @@
 import { RouterProvider, Toast, VerticalNavigation } from '@capra/core';
 import { ClockOutlined, Cog, Database, HomeOutlined, Lightbulb, Plus, CircleInfo, QuestionCircleOutlined, Search, Copilot, Table, MonitoringOutlined, CopyOutlined, DiagramSankey } from '@capra/icons';
 import { Suspense, forwardRef, lazy, useState, type AnchorHTMLAttributes } from 'react';
-import { Link as RouterLink, Navigate, Route, Routes, useHref, useLocation, useNavigate, type NavigateOptions } from 'react-router-dom';
+import { Link as RouterLink, Navigate, Route, Routes, useHref, useLocation, useNavigate, useParams, type NavigateOptions } from 'react-router-dom';
 import AssistantDrawer from './components/AssistantDrawer';
 import ErrorBoundary from './components/ErrorBoundary';
 import SharingPrompt from './components/SharingPrompt';
@@ -59,6 +59,12 @@ function TourNavItem() {
   return <VerticalNavigation.Item label="Tour" icon={<Lightbulb />} onClick={open} />;
 }
 
+/** The run page, remounted for each run id. */
+function RunDetailPageKeyed() {
+  const { id = '' } = useParams();
+  return <RunDetailPage key={id} />;
+}
+
 export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -109,7 +115,8 @@ export default function App() {
               <Route path="/" element={<RunsPage />} />
               {/* keyed by location: picking a template or "Run again" while on New run loads its settings */}
               <Route path="/runs/new" element={<NewRunPage key={location.key} />} />
-              <Route path="/runs/:id/*" element={<RunDetailPage />} />
+              {/* keyed by run (1.3.108): moving to another run starts the page afresh, not with the last run's state */}
+              <Route path="/runs/:id/*" element={<RunDetailPageKeyed />} />
               <Route path="/datasets" element={<Navigate to="/cleanup/cache" replace />} />
               <Route path="/cleanup" element={<Navigate to="/cleanup/lake" replace />} />
               {/* 1.3.93: Cleanup's Stream items moved to the Stream map's Inventory. */}

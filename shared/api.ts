@@ -18,6 +18,7 @@ import { fillTimeTokens } from './query.js';
 import { readProvider, type HttpProvider } from './httpProvider.js';
 import type { StoredNotification, SystemMessage } from './notify.js';
 import { agentRequest, cleanKql, kqlRequest, replyText, xContext, type ChatMessage } from './billy.js';
+import { errMsg } from './text.js';
 
 /** The sample check: events at most, and seconds of capture (the app's requests time out at 30 s). */
 export const SAMPLE_EVENTS = 200;
@@ -1126,7 +1127,7 @@ export class CriblApi {
     try {
       jobId = await this.runCollectJob(group, body);
     } catch (e) {
-      note('job', `Stream refused the Preview run: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      note('job', `Stream refused the Preview run: ${errMsg(e)}`, 'error');
       throw Object.assign(e instanceof Error ? e : new Error(String(e)), { sampleLog: log });
     }
     note('job', `Job ${jobId} created (Stream starts a Preview job paused).`);
@@ -1144,7 +1145,7 @@ export class CriblApi {
       try {
         note('resume', `POST /m/${group}/jobs/${jobId}/resume: HTTP ${await this.resumeCollectJob(group, jobId)}`);
       } catch (e) {
-        note('resume', `Couldn't resume the job: ${e instanceof Error ? e.message : String(e)}`, 'error');
+        note('resume', `Couldn't resume the job: ${errMsg(e)}`, 'error');
       }
       // Watch the job while the capture runs; once it has ended, give the last events a moment, then stop.
       const watch = (async () => {
@@ -1225,7 +1226,7 @@ export class CriblApi {
       if (!opts.saved) delete body.id;
       id = await this.runCollectJob(group, body);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = errMsg(e);
       if (e instanceof ApiError && (e.status === 404 || e.status === 400) && /find saved job|not found/i.test(msg)) return { state: 'unknown', at: now(), message: `Stream wouldn't run a Collector that isn't saved yet (${msg}). Start the run: the app saves it, and the first chunk shows whether the Workers can read the bucket.` };
       return { state: 'failed', at: now(), message: `Stream refused the list run: ${msg}`, advice: collectErrorAdvice(msg, ctx) };
     }

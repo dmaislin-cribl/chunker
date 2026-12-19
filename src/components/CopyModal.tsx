@@ -27,6 +27,7 @@ import { store } from '../lib/clients';
 import { currentUser } from '../lib/env';
 import { fmtNum, fmtTime, fromInputValue, toInputValue, tzLabel } from '../lib/format';
 import HelpTip from './HelpTip';
+import { errMsg } from '../../shared/text';
 
 const LATE = [
   { id: '0', label: 'Off' },
@@ -152,7 +153,7 @@ export default function CopyModal({ isOpen, onClose, config: runConfig, settings
       Toast.success(`Copy "${s.name}" saved. ${s.nextAt! <= sec ? 'Cribl starts copying within a minute.' : `The first window is copied at ${fmtTime(s.nextAt!, tz).slice(0, 16)}.`}`);
       onSaved(s);
     } catch (e) {
-      Toast.error(`Could not save the copy: ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not save the copy: ${errMsg(e)}`);
     } finally {
       setSaving(false);
     }

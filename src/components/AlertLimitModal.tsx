@@ -4,6 +4,7 @@ import { AlertLimitFields } from './RunAlertPanel';
 import { alertEvents, alertLimitText, alertLimit, validateAlertLimit } from '../../shared/notify';
 import type { Run, RunAlert } from '../../shared/types';
 import { sendCommand } from '../lib/actions';
+import { errMsg } from '../../shared/text';
 
 /**
  * Alert limit on the run page (… menu, and the held-back notice): at most this many alerts in any
@@ -21,7 +22,7 @@ export default function AlertLimitModal({ run, onClose, onSaved }: { run: Run; o
       onSaved?.();
       onClose();
     } catch (e) {
-      Toast.error(`Could not change the alert limit: ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not change the alert limit: ${errMsg(e)}`);
     } finally {
       setSaving(false);
     }

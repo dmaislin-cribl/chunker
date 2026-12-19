@@ -9,6 +9,7 @@ import { suggestionText, type TimeSuggestion } from '../../../shared/eventTime';
 import type { EventTimeUnit } from '../../../shared/types';
 import { api } from '../../lib/clients';
 import { HelpHeading } from '../HelpTip';
+import { errMsg } from '../../../shared/text';
 
 const UNITS: { id: EventTimeUnit; label: string }[] = [
   { id: 'auto', label: 'Work it out from each value (any epoch unit, or a date and time as text)' },
@@ -110,7 +111,7 @@ export default function EventTimePanel({ on, setOn, field, setField, unit, setUn
         throw e;
       }
     } catch (e) {
-      setExample({ key: exampleKey, error: `Could not read an example event: ${e instanceof Error ? e.message : String(e)}` });
+      setExample({ key: exampleKey, error: `Could not read an example event: ${errMsg(e)}` });
     } finally {
       setLoading(false);
     }
@@ -130,7 +131,7 @@ export default function EventTimePanel({ on, setOn, field, setField, unit, setUn
         throw e;
       }
     } catch (e) {
-      setCheck({ level: 'danger', text: `Could not check: ${e instanceof Error ? e.message : String(e)}`, key });
+      setCheck({ level: 'danger', text: `Could not check: ${errMsg(e)}`, key });
     } finally {
       setChecking(false);
     }

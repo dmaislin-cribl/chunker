@@ -15,6 +15,7 @@ import { fmtTime } from '../lib/format';
 import { JobLink } from './JobViewer';
 import { jobOwner, type JobRunInfo } from '../../shared/jobs';
 import { runsForJobs } from '../lib/jobRuns';
+import { errMsg } from '../../shared/text';
 
 type Selection = 'all' | Set<Key>;
 type Layout = 'single' | 'zip';
@@ -110,7 +111,7 @@ export default function ExportResultsModal({ title, fileBase, candidates, timeZo
       setRuns(owners);
       setHistory(found);
       setSelected(new Set(candidates.filter((c) => pickedByDefault(c, found.get(c.jobId)?.status ?? 'expired')).map((c) => c.jobId)));
-    })().catch((e: unknown) => live.current && setHistoryError(e instanceof Error ? e.message : String(e)));
+    })().catch((e: unknown) => live.current && setHistoryError(errMsg(e)));
     return () => { live.current = false; };
   }, [candidates]);
 
@@ -178,7 +179,7 @@ export default function ExportResultsModal({ title, fileBase, candidates, timeZo
           out.push({ jobId: c.jobId, rows: r.read, note: partNote(c, r) });
         } catch (e) {
           const gone = e instanceof ApiError && e.status === 404;
-          out.push({ jobId: c.jobId, rows: 0, note: gone ? EXPIRED_TEXT : `Could not read: ${e instanceof Error ? e.message : String(e)}` });
+          out.push({ jobId: c.jobId, rows: 0, note: gone ? EXPIRED_TEXT : `Could not read: ${errMsg(e)}` });
         }
       }
       setProgress({ done: picked.length, rows: total });
@@ -210,7 +211,7 @@ export default function ExportResultsModal({ title, fileBase, candidates, timeZo
       }
       setOutcomes(out);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errMsg(e));
     } finally {
       setBusy(false);
     }

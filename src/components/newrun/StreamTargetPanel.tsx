@@ -7,6 +7,7 @@ import type { StreamRouting } from '../../../shared/types';
 import { api } from '../../lib/clients';
 import { HelpHeading } from '../HelpTip';
 import LakeRouteTargets from './LakeRouteTargets';
+import { errMsg } from '../../../shared/text';
 
 export { DEFAULT_ROUTING, loadedRouting } from '../../../shared/streamRouting';
 
@@ -41,7 +42,7 @@ function loadGroup(group: string, fresh = false): Promise<GroupInfo> {
   if (!p) {
     p = Promise.all([api.streamInput(group, CRIBL_HTTP_ID), api.streamOutputs(group), readPreflight(api, group).catch(() => undefined), api.streamPipelines(group).catch(() => undefined), api.routesTable(group).catch(() => undefined)])
       .then(([input, outputs, preflight, pipelines, routes]) => ({ check: checkCriblHttp(input), outputs: pickableOutputs(outputs), preflight, pipelines, routes }))
-      .catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
+      .catch((e: unknown) => ({ error: errMsg(e) }));
     cache.set(group, p);
   }
   return p;

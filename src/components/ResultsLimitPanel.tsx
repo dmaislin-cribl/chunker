@@ -16,6 +16,7 @@ import { usageGroupChange, type AuditEntry } from '../../shared/audit';
 import { fmtNum } from '../lib/format';
 import HelpTip from './HelpTip';
 import { confirmDanger } from '../lib/confirm';
+import { errMsg } from '../../shared/text';
 
 const APP_ID = window.CRIBL_APP_ID ?? 'chunker';
 
@@ -76,7 +77,7 @@ export default function ResultsLimitPanel({ groups, error, onGroups, perChunk, p
           Toast.success(`Usage Group "${g.id}" now allows ${fmtNum(n)} results per search. Undo it here or in Settings > Change log.`);
           await reload();
         } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
+          const msg = errMsg(e);
           Toast.error(`Could not change "${g.id}": ${/403|forbidden|permission/i.test(msg) ? 'changing Usage Groups needs the Search Admin permission.' : msg}`);
         } finally {
           setBusy(false);

@@ -10,6 +10,8 @@ export type Mode = 'easy' | 'expert';
 
 let mode: Mode = 'easy';
 let loaded: Promise<void> | undefined;
+/** 1.3.108: the user chose a mode before the saved one was read, so the read mustn't undo it. */
+let chosen = false;
 const listeners = new Set<() => void>();
 const emit = () => { for (const l of listeners) l(); };
 
@@ -17,7 +19,7 @@ function load(): void {
   loaded ??= currentUserKey()
     .then((u) => store.userPrefs(u))
     .then((p) => {
-      if (p.mode && p.mode !== mode) { mode = p.mode; emit(); }
+      if (!chosen && p.mode && p.mode !== mode) { mode = p.mode; emit(); }
     }, () => undefined);
 }
 
@@ -29,6 +31,7 @@ export function useMode(): [Mode, (m: Mode) => void] {
 }
 
 export function setMode(next: Mode): void {
+  chosen = true;
   if (next === mode) return;
   mode = next;
   emit();

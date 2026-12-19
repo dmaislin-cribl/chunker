@@ -9,6 +9,7 @@ import { store } from '../lib/clients';
 import { currentUser } from '../lib/env';
 import { fmtNum, fmtTime, fromInputValue, toInputValue, tzLabel } from '../lib/format';
 import HelpTip from './HelpTip';
+import { errMsg } from '../../shared/text';
 
 const UNITS = [
   { id: 'hours', label: 'Hours' },
@@ -119,7 +120,7 @@ export default function ScheduleModal({ isOpen, onClose, config: runConfig, sett
       Toast.success(`Schedule "${s.name}" saved. Cribl starts it at ${fmtTime(startAt, tz).slice(0, 16)}.`);
       onSaved(s);
     } catch (e) {
-      Toast.error(`Could not save the schedule: ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not save the schedule: ${errMsg(e)}`);
     } finally {
       setSaving(false);
     }

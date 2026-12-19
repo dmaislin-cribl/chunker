@@ -6,6 +6,7 @@ import {
   Modal,
   Pagination,
   Pill,
+  Progress,
   SelectField,
   Spinner,
   Text,
@@ -16,6 +17,7 @@ import {
   type Key,
 } from '@capra/core';
 import { EventList } from './EventList';
+import { chunkPercent, percentText } from '../../shared/chunkProgress';
 import { aggregated } from '../lib/events';
 import { ArrowLeft, Copy, Download, Play, Reload, Search, Trash } from '@capra/icons';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -30,22 +32,24 @@ import { ResultsTable, cellText, resultKeys } from './QueryPanel';
 import { confirmWarning, confirmDanger } from '../lib/confirm';
 import ExportResultsModal from './ExportResultsModal';
 import { epochSeconds, type ExportCandidate } from '../../shared/resultsExport';
+import { errMsg } from '../../shared/text';
 
 const PAGE_SIZE = 50;
 const DEFAULT_COLUMNS = 12;
 type View = 'table' | 'events' | 'fields';
 
-type OpenJob = (jobId: string, opts?: { onDeleted?: (id: string) => void }) => void;
+/** typicalMs (1.3.108): how long the run's finished chunks like this one usually took, for about N% while it runs. */
+type OpenJob = (jobId: string, opts?: { onDeleted?: (id: string) => void; typicalMs?: number }) => void;
 const Ctx = createContext<OpenJob>(() => undefined);
 
 /** Opens a Cribl Search job in the in-app viewer (Cribl Search itself can't be framed here). */
 export const useOpenJob = () => useContext(Ctx);
 
 /** Link-styled button that opens a job in the viewer. */
-export function JobLink({ jobId }: { jobId: string }) {
+export function JobLink({ jobId, typicalMs }: { jobId: string; typicalMs?: number }) {
   const open = useOpenJob();
   return (
-    <Link as="button" type="button" onClick={() => open(jobId)} aria-label={`Open search job ${jobId}`}>
+    <Link as="button" type="button" onClick={() => open(jobId, typicalMs ? { typicalMs } : undefined)} aria-label={`Open search job ${jobId}`}>
       {jobId}
     </Link>
   );
@@ -55,8 +59,11 @@ export function JobViewerProvider({ children }: { children: ReactNode }) {
   // A stack, so reruns and $vt_results searches can go back to the job they came from.
   const [stack, setStack] = useState<string[]>([]);
   const deletedCb = useRef<((id: string) => void) | undefined>(undefined);
+  // The typical time belongs to the job opened from the run, not to jobs opened from inside the viewer.
+  const [typical, setTypical] = useState<{ id: string; ms: number }>();
   const open = useCallback<OpenJob>((id, opts) => {
     deletedCb.current = opts?.onDeleted;
+    setTypical(opts?.typicalMs ? { id, ms: opts.typicalMs } : undefined);
     setStack([id]);
   }, []);
   const current = stack[stack.length - 1];
@@ -67,6 +74,7 @@ export function JobViewerProvider({ children }: { children: ReactNode }) {
         <JobViewer
           key={current}
           jobId={current}
+          typicalMs={typical?.id === current ? typical.ms : undefined}
           canGoBack={stack.length > 1}
           onBack={() => setStack((s) => s.slice(0, -1))}
           onOpen={(id) => setStack((s) => [...s, id])}
@@ -99,7 +107,7 @@ const STATUS_APPEARANCE: Record<string, 'success' | 'danger' | 'info' | 'warning
   new: 'info',
 };
 
-function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { jobId: string; canGoBack: boolean; onBack: () => void; onOpen: (id: string) => void; onClose: () => void; onDeleted?: (id: string) => void }) {
+function JobViewer({ jobId, typicalMs, canGoBack, onBack, onOpen, onClose, onDeleted }: { jobId: string; typicalMs?: number; canGoBack: boolean; onBack: () => void; onOpen: (id: string) => void; onClose: () => void; onDeleted?: (id: string) => void }) {
   const [info, setInfo] = useState<SearchJobInfo>();
   const [infoError, setInfoError] = useState<{ message: string; status?: number }>();
   /** When Cribl last answered about the job. */
@@ -135,7 +143,7 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
       }
       return i;
     } catch (e) {
-      if (alive.current) setInfoError({ message: e instanceof Error ? e.message : String(e), status: e instanceof ApiError ? e.status : undefined });
+      if (alive.current) setInfoError({ message: errMsg(e), status: e instanceof ApiError ? e.status : undefined });
       return undefined;
     }
   }, [jobId]);
@@ -149,7 +157,7 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
       setTotal(res.total);
       setRowsError(undefined);
     } catch (e) {
-      if (alive.current) setRowsError(e instanceof Error ? e.message : String(e));
+      if (alive.current) setRowsError(errMsg(e));
     } finally {
       if (alive.current) setLoadingRows(false);
     }
@@ -200,7 +208,7 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
       Toast.success(`${title} started. It runs in the background, so you can close this and find it under Search jobs.`);
       onOpen(id);
     } catch (e) {
-      Toast.error(`Could not start the search: ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not start the search: ${errMsg(e)}`);
     } finally {
       setStarting(false);
     }
@@ -261,7 +269,7 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
           onDeleted?.(jobId);
 
         } catch (e) {
-          Toast.error(`Could not delete the job: ${e instanceof Error ? e.message : String(e)}`);
+          Toast.error(`Could not delete the job: ${errMsg(e)}`);
         }
       },
     });
@@ -277,6 +285,10 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
 
   const problem = infoError ? jobReadProblem(infoError.message, infoError.status, info?.status, infoAt, (t) => new Date(t).toLocaleTimeString()) : undefined;
   const duration = info?.completed && (info.started ?? info.created) ? info.completed - (info.started ?? info.created ?? 0) : undefined;
+  // 1.3.108: while it runs, the time so far and, opened from a run, about how far it has got.
+  const startedAt = info?.started ?? info?.created;
+  const progress = running && startedAt ? chunkPercent(Date.now() - startedAt, typicalMs) : undefined;
+  const runningText = !startedAt ? 'Running…' : `Running for ${fmtDuration(Date.now() - startedAt)}${progress ? ` · ${percentText(progress, fmtDuration)}${progress.slow ? '' : ` (chunks like it took about ${fmtDuration(progress.typicalMs)})`}` : ''}`;
 
   const footer = (
     <Modal.FooterActions>
@@ -341,10 +353,11 @@ function JobViewer({ jobId, canGoBack, onBack, onOpen, onClose, onDeleted }: { j
             <dl className="summary">
               <dt>Time range</dt><dd>{`${fmtBound(info.earliest)} → ${fmtBound(info.latest)}`}</dd>
               <dt>Started</dt><dd>{fmtStamp(info.started ?? info.created)}</dd>
-              <dt>Duration</dt><dd>{running ? 'Running…' : fmtDuration(duration)}</dd>
+              <dt>Duration</dt><dd>{running ? runningText : fmtDuration(duration)}</dd>
               <dt>Results</dt><dd>{total === undefined ? '—' : fmtNum(total)}</dd>
               {(info.user || info.displayUser) && <><dt>Owner</dt><dd>{info.appOwned ? `This app (${info.user}), run by the server-side engine` : info.displayUser ?? info.user}</dd></>}
             </dl>
+            {progress && <Progress size="sm" aria-label="Search progress (estimated)" value={progress.percent} aria-valuetext={percentText(progress, fmtDuration)} />}
             {info.appOwned && (
               <Alert appearance="info" layout="inline">
                 {'The server-side engine runs searches as the app, not as you, so in Cribl Search this job is listed under History → All History, not My History. '}

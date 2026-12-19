@@ -27,6 +27,7 @@ async function deps(): Promise<CommandDeps> {
 
 import { SLIM_LOG, type SaveError } from '../../shared/driver';
 import { SAVE_ERROR_PREFIX } from '../../shared/store';
+import { errMsg } from '../../shared/text';
 export type { StartExtras };
 
 /** Context for the AI tools (shared/agent/tools.ts) running in the browser, for Billy. */
@@ -109,7 +110,7 @@ export async function forceStop(run: Run): Promise<{ run: Run; notStopped: strin
   } catch (e) {
     // The app store won't take the run (the same reason Stop didn't stick): save a slimmed copy, and
     // failing that, make sure no engine drives it any more, so nothing more is searched or sent.
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = errMsg(e);
     try {
       await store.saveRun({ ...next, log: next.log.slice(-SLIM_LOG) }, { wasActive: true });
     } catch {
@@ -167,7 +168,7 @@ export async function deleteDatasets(lakeId: string, ids: string[]): Promise<{ d
       await api.deleteDataset(lakeId, id);
       deleted.push(id);
     } catch (e) {
-      failed.push({ id, error: e instanceof Error ? e.message : String(e) });
+      failed.push({ id, error: errMsg(e) });
     }
   }
   return { deleted, failed };

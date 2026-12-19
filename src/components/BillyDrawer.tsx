@@ -8,6 +8,7 @@ import { advisorBriefing, agentMessages, CHAT_AGENTS, parseRecommendation, reply
 import { queryTips } from '../../shared/optimize';
 import type { DeliveryMode } from '../../shared/types';
 import { api } from '../lib/clients';
+import { errMsg } from '../../shared/text';
 
 const APP_ID = window.CRIBL_APP_ID ?? 'chunker';
 
@@ -70,7 +71,7 @@ export function friendlyError(e: unknown): string {
     return e.message;
   }
   if (e instanceof DOMException && e.name === 'AbortError') return 'Chunker took too long to answer. Try again, or ask a shorter question.';
-  return e instanceof Error ? e.message : String(e);
+  return errMsg(e);
 }
 
 function InlineText({ parts }: { parts: Inline[] }) {
@@ -166,7 +167,7 @@ export default function BillyDrawer({ isOpen, onClose, context, delivery, onAppl
         return reply;
       } catch (e) {
         last = e;
-        tried.push(`${a}: ${e instanceof ApiError ? `HTTP ${e.status} ${e.message}` : e instanceof Error ? e.message : String(e)}`);
+        tried.push(`${a}: ${e instanceof ApiError ? `HTTP ${e.status} ${e.message}` : errMsg(e)}`);
         // Stop on a timeout, or when Cribl AI is off or the role may not use it: another agent won't help.
         if (signal.aborted || (e instanceof ApiError && (e.status === 401 || e.status === 403))) throw e;
       }
@@ -193,6 +194,7 @@ export default function BillyDrawer({ isOpen, onClose, context, delivery, onAppl
     try {
       if (kind === 'kql') {
         const kql = await api.billyKql(message, context.datasets, context.query, context.fields, APP_ID, ctl.signal);
+        if (abort.current !== ctl) return; // 1.3.108: New conversation was chosen meanwhile
         const tips = queryTips({ query: kql, delivery });
         setTurns([
           ...history,
@@ -205,13 +207,14 @@ export default function BillyDrawer({ isOpen, onClose, context, delivery, onAppl
         ]);
       } else {
         const reply = await chat(history, ctl.signal);
+        if (abort.current !== ctl) return;
         setTurns([...history, { role: 'assistant', text: replyProse(reply) || reply, raw: reply, rec: parseRecommendation(reply) }]);
       }
     } catch (e) {
-      setTurns([...history, { role: 'assistant', text: friendlyError(e), raw: '', error: true }]);
+      if (abort.current === ctl) setTurns([...history, { role: 'assistant', text: friendlyError(e), raw: '', error: true }]);
     } finally {
       clearTimeout(timer);
-      setBusy(false);
+      if (abort.current === ctl) setBusy(false);
     }
   }
 
@@ -230,7 +233,11 @@ export default function BillyDrawer({ isOpen, onClose, context, delivery, onAppl
   }
 
   function reset() {
-    abort.current?.abort();
+    // 1.3.108: forget the reply in flight, so it can't bring the old conversation back.
+    const was = abort.current;
+    abort.current = undefined;
+    was?.abort();
+    setBusy(false);
     setTurns([]);
     session.current = newUuid();
   }

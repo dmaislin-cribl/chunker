@@ -4,6 +4,7 @@ import AlertTargetsPicker from './AlertTargetsPicker';
 import { ALERT_DELAY_TEXT, validateNotify } from '../../shared/notify';
 import type { NotifyTarget, Run } from '../../shared/types';
 import { sendCommand } from '../lib/actions';
+import { errMsg } from '../../shared/text';
 
 /**
  * Send alert on a finished run (Runs page and the run's … menu): sends the run's finish alert, with
@@ -30,7 +31,7 @@ export default function ResendAlertModal({ run, onClose, onSent }: { run: Run; o
       onSent?.();
       onClose();
     } catch (e) {
-      Toast.error(`Could not send the alert: ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not send the alert: ${errMsg(e)}`);
     } finally {
       setSending(false);
     }

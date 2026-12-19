@@ -4,6 +4,7 @@ import { resultsLimitOf } from '../../shared/usageGroups';
 import { api, store } from './clients';
 import { currentUser } from './env';
 import { confirmDanger } from './confirm';
+import { errMsg } from '../../shared/text';
 
 /**
  * Undo a Usage Group change after confirming. Reads the group again first and refuses if its limit
@@ -15,7 +16,7 @@ export function undoUsageGroupChange(entry: AuditEntry, onDone: () => void): voi
     try {
       current = (await api.listUsageGroups()).find((g) => g.id === entry.target);
     } catch (e) {
-      Toast.error(`Could not read Usage Group "${entry.target}": ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not read Usage Group "${entry.target}": ${errMsg(e)}`);
       return;
     }
     const check = undoCheck(entry, current);
@@ -39,7 +40,7 @@ export function undoUsageGroupChange(entry: AuditEntry, onDone: () => void): voi
           Toast.success(`Usage Group "${entry.target}" is back to ${back !== undefined ? back.toLocaleString() : 'the Cribl default'}.`);
           onDone();
         } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
+          const msg = errMsg(e);
           Toast.error(`Could not undo: ${/403|forbidden|permission/i.test(msg) ? 'changing Usage Groups needs the Search Admin permission.' : msg}`);
         }
       },

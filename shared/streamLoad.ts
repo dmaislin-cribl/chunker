@@ -16,6 +16,7 @@
 // the rule of thumb is 480 GB/day in+out per vCPU on ARM and 200 on x86 (docs.cribl.io/stream/scaling);
 // a Worker Process is about one vCPU.
 import type { Run, RunConfig } from './types.js';
+import { errMsg } from './text.js';
 
 export const GB_PER_DAY_PER_PROCESS = { arm: 480, x86: 200 } as const;
 /** Cribl-managed Worker Group sizes, as estimatedIngestRate (GB of ingest a day). */
@@ -210,7 +211,7 @@ export async function trackStreamPressure(run: Run, now: number, api: LoadApi, i
     try {
       load = await api.streamGroupLoad(g.group, STREAM_WINDOW_S);
     } catch (e) {
-      w.unreadable = e instanceof Error ? e.message : String(e);
+      w.unreadable = errMsg(e);
       return [{ level: 'info', message: `The app can't read Worker Group ${g.group}'s metrics (${w.unreadable}), so the run won't slow down when Stream backs up. Watch the group in Stream's Monitoring.` }];
     }
     if (first) baseline.push(...load.outputs.filter((o) => o.blocked > 0 || o.health >= 2).map((o) => `${g.group}/${o.id}`));

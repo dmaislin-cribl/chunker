@@ -7,6 +7,7 @@ import { store } from '../lib/clients';
 import { fmtDuration, fmtNum } from '../lib/format';
 import { Metric } from './common';
 import { WithHelp } from './HelpTip';
+import { plural } from '../../shared/text';
 
 const PERIODS: Array<{ key: Period; text: string }> = [
   { key: 'day', text: '24 hours' },
@@ -18,7 +19,6 @@ const PERIODS: Array<{ key: Period; text: string }> = [
 // Summaries saved before 1.3.19 carry no stats: read those runs once (per update) and compute them.
 const backfill = new Map<string, { at: number; stats: RunStats }>();
 
-const plural = (n: number, one: string, many = `${one}s`) => `${fmtNum(n)} ${n === 1 ? one : many}`;
 
 /** "Across all runs": what the runs created in the chosen period searched, found, delivered and how they validated. */
 export default function RunTotals({ runs }: { runs: RunSummary[] }) {

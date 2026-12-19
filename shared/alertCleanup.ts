@@ -6,6 +6,7 @@
 import { ApiError, type CriblApi } from './api.js';
 import { isAlertSearchId } from './ids.js';
 import type { KvStore } from './store.js';
+import { errMsg } from './text.js';
 
 export const ALERT_MARK_PREFIX = 'alertsearch/';
 /** Alert searches the backend may not delete (HTTP 403): made in the browser by Send test alert, so
@@ -97,7 +98,7 @@ export async function cleanupAlertSearches(api: CleanupApi, kv: Kv, now: number,
       await api.deleteSavedSearch(id);
       deleted.push(id);
     } catch (e) {
-      errors.push(`${id}: ${e instanceof Error ? e.message : String(e)}`);
+      errors.push(`${id}: ${errMsg(e)}`);
       // Refused: it belongs to the user who made it. Stop trying; Cleanup > Alert searches offers Delete.
       if (e instanceof ApiError && e.status === 403 && left > 0) {
         left--;

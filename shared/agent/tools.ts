@@ -81,6 +81,7 @@ import { allTimeBlocked, allTimeRange, findExtent, METHOD_TEXT } from '../dataEx
 import { configFromSpec, parseChunk, parseTime, SPEC_DELIVERIES, type RunSpec } from './spec.js';
 import { OPS_TOOLS } from './opsTools.js';
 import { confirmFirst, deps, fail, isOutcome, iso, loadRun, nowMs, num, ok, str } from './kit.js';
+import { errMsg } from '../text.js';
 
 export interface ToolContext {
   api: CriblApi;
@@ -394,7 +395,7 @@ async function estimateRange(ctx: ToolContext, query: string, earliest: number, 
     try {
       samples.push(await measure(ctx, query, w.earliest, w.latest));
     } catch (e) {
-      errors.push(e instanceof Error ? e.message : String(e));
+      errors.push(errMsg(e));
     }
   }
   const est = samples.length ? estimateFromSamples(samples, range) : undefined;
@@ -409,8 +410,8 @@ async function estimateRange(ctx: ToolContext, query: string, earliest: number, 
       const full = fromFullCount(await measure(ctx, query, earliest, latest, { timeoutMs: ctx.where === 'backend' ? 120_000 : 300_000, span: true }), range);
       if (full) return { est: full, note: full.events === 0 ? 'Counted over the whole range: no events match.' : est.events > 0 ? unevenNote(full.events, est.events) : sparseNote(full.events) };
     } catch (e) {
-      if (est.events > 0) return { est, note: `Most sample windows were empty and the count over the whole range failed (${e instanceof Error ? e.message : String(e)}), so the estimate is a rough guess.` };
-      return { note: `The sampled windows found no events and the count over the whole range failed (${e instanceof Error ? e.message : String(e)}); sized from the time range only.` };
+      if (est.events > 0) return { est, note: `Most sample windows were empty and the count over the whole range failed (${errMsg(e)}), so the estimate is a rough guess.` };
+      return { note: `The sampled windows found no events and the count over the whole range failed (${errMsg(e)}); sized from the time range only.` };
     }
   }
   return { est, note: sampled ? `Estimated from ${samples.length} sample windows${errors.length ? `; ${errors.length} failed` : ''}.` : 'Counted over the whole range.' };
@@ -1180,7 +1181,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         ctx.api.streamOutputs(group),
         ctx.api.streamPipelines(group).catch(() => undefined),
         ctx.api.savedCollectors(group).catch(() => undefined),
-        readPreflight(ctx.api, group).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })),
+        readPreflight(ctx.api, group).catch((e: unknown) => ({ error: errMsg(e) })),
       ]);
       return ok({
         group,
@@ -1630,6 +1631,6 @@ export async function callTool(ctx: ToolContext, name: string, args: unknown, co
   try {
     return await tool.run(ctx, a, { confirm: !tool.readOnly && c });
   } catch (e) {
-    return fail(e instanceof Error ? e.message : String(e));
+    return fail(errMsg(e));
   }
 }

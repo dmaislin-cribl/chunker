@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS, type EngineKind, type Run, type RunSummary, type Sett
 import { probeBackend, type BackendState } from './backend';
 import { browserEngine } from './browserEngine';
 import { api, store } from './clients';
+import { errMsg } from '../../shared/text';
 
 // ---- Settings + engine context -------------------------------------------------------------------
 
@@ -42,7 +43,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           return store.settings().then((cur) => store.saveSettings({ ...cur, ...seen }));
         }).catch(() => undefined);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+      .catch((e) => setError(errMsg(e)))
       .finally(() => setLoaded(true));
     void probeBackend().then(setBackend);
   }, []);
@@ -87,15 +88,22 @@ export function usePolled<T>(load: () => Promise<T>, ms: number, key: unknown[] 
   const [loading, setLoading] = useState(true);
   const loadRef = useRef(load);
   loadRef.current = load;
+  // 1.3.108: only the latest load writes, so a slow answer for an earlier key (another run) can't
+  // overwrite a newer one, and nothing writes after unmount.
+  const seq = useRef(0);
 
   const refresh = useCallback(async () => {
+    const my = ++seq.current;
     try {
-      setData(await loadRef.current());
+      const v = await loadRef.current();
+      if (my !== seq.current) return;
+      setData(v);
       setError(undefined);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (my !== seq.current) return;
+      setError(errMsg(e));
     } finally {
-      setLoading(false);
+      if (my === seq.current) setLoading(false);
     }
   }, []);
 
@@ -109,6 +117,9 @@ export function usePolled<T>(load: () => Promise<T>, ms: number, key: unknown[] 
     return () => {
       clearInterval(t);
       unsub();
+      // Bumping it on purpose: any load still in flight is stale now.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      seq.current++;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ms, refresh, ...key]);

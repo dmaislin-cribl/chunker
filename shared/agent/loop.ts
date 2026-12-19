@@ -14,6 +14,7 @@ import { CHAT_AGENTS, type ChatMessage } from '../billy.js';
 import { operatorBriefing, operatorMessages, parseToolCall, proseWithoutTool } from './protocol.js';
 import { argsKey, assistantMessage, nativeRequest, nativeTools, readTurn, resultContent, TurnReader, type NativeMessage, type StreamEvent, type ToolRequest, type TurnResult } from './native.js';
 import type { ToolOutcome } from './tools.js';
+import { errMsg } from '../text.js';
 
 type Json = Record<string, unknown>;
 
@@ -258,7 +259,7 @@ export class AgentLoop {
     try {
       return await this.d.runTool(name, args, confirm);
     } catch (e) {
-      return { status: 'error', error: e instanceof Error ? e.message : String(e) };
+      return { status: 'error', error: errMsg(e) };
     }
   }
 

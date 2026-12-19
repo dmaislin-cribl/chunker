@@ -17,6 +17,7 @@ import { streamGroupUrl } from '../lib/criblLinks';
 import { currentUser } from '../lib/env';
 import { fmtAgo } from '../lib/format';
 import { usePolled } from '../lib/hooks';
+import { errMsg } from '../../shared/text';
 
 const TABS = [
   { key: 'map', name: 'Map' },
@@ -50,7 +51,7 @@ async function load(): Promise<Loaded> {
     try {
       snaps.set(g.id, await readGroup(api, g.id));
     } catch (e) {
-      errors.set(g.id, e instanceof Error ? e.message : String(e));
+      errors.set(g.id, errMsg(e));
     }
   }));
   const items = [...snaps.values()].flatMap((s) => inventoryOf(s, records, runUses(summaries), activeUse, cleanup, now));
@@ -140,7 +141,7 @@ export default function StreamMapPage() {
       Toast.success(keep ? `${objLabel(i)} is kept: no cleanup rule removes it.` : `Cleanup rules apply to ${objLabel(i)} again.`);
       await refresh();
     } catch (e) {
-      Toast.error(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not save: ${errMsg(e)}`);
     }
   };
 

@@ -37,6 +37,8 @@ export interface FakeJob {
   plan: JobPlan;
   status: string;
   canceled?: boolean;
+  /** When it was made (ms), reported as timeCreated / timeStarted like Cribl (1.3.108). */
+  createdAt?: number;
 }
 
 type Planner = (job: Omit<FakeJob, 'plan' | 'status' | 'polls'>, nth: number) => JobPlan;
@@ -467,7 +469,7 @@ export class FakeCribl {
           plan = { polls: 1, final: 'failed', partial: fail.partial ?? 0, reason: fail.reason ?? 'Destination unavailable', delivery: true };
         } else plan = { polls: 1, final: 'completed', count, delivery: true };
       }
-      this.jobs.set(id, { ...base, plan, polls: 0, status: 'running' });
+      this.jobs.set(id, { ...base, plan, polls: 0, status: 'running', createdAt: Date.now() });
       this.maxConcurrentRunning = Math.max(this.maxConcurrentRunning, this.running());
       return json({ items: [{ id }] });
     }
@@ -513,7 +515,7 @@ export class FakeCribl {
         return json({ metrics: { sendMetrics: { eventsOut: job.plan.sent, droppedEvents: job.plan.dropped ?? 0 } } });
       }
       if (sub === '/results') return new Response(this.results(job));
-      if (sub === '') return json({ items: [{ id: job.id, query: job.query, status: job.status, user: 'chunker', appId: 'chunker', completionInfo: this.completionInfoOf(job), ...(job.plan.provisionFail ? { errorStateConfig: { coordinated: true, errors: [{ category: 'cpe_cold_start_timeout', message: 'Cold start timed out waiting for instance' }] } } : {}) }] });
+      if (sub === '') return json({ items: [{ id: job.id, query: job.query, status: job.status, ...(job.createdAt ? { timeCreated: job.createdAt, timeStarted: job.createdAt } : {}), user: 'chunker', appId: 'chunker', completionInfo: this.completionInfoOf(job), ...(job.plan.provisionFail ? { errorStateConfig: { coordinated: true, errors: [{ category: 'cpe_cold_start_timeout', message: 'Cold start timed out waiting for instance' }] } } : {}) }] });
     }
 
     // ---- Lake datasets

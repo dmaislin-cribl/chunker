@@ -5,6 +5,7 @@ import { ENGINE_ID } from '../../shared/query';
 import { ENGINE_SIZES, ENGINE_SIZE_INFO, type EngineSize } from '../../shared/types';
 import { api } from '../lib/clients';
 import EngineSizingGuide from './EngineSizingGuide';
+import { errMsg } from '../../shared/text';
 
 /**
  * Creates a Lakehouse engine on its own (New run can also create one as part of a migration).
@@ -41,7 +42,7 @@ export default function CreateEngineModal({ isOpen, onClose, onCreated }: { isOp
       onCreated?.(id.trim());
       onClose();
     } catch (e) {
-      Toast.error(`Could not create the engine: ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not create the engine: ${errMsg(e)}`);
     } finally {
       setSaving(false);
     }

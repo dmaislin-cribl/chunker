@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { eventLimits, kb, readSizeCheck, sampleSizes, sizeAdvice, sizeCheckQuery, type LimitSource, type SampleSizes, type SizeAdvice } from '../../../shared/eventSize';
 import { api, store } from '../../lib/clients';
 import { confirmWarning } from '../../lib/confirm';
+import { errMsg } from '../../../shared/text';
 
 interface Props {
   datasetId: string;
@@ -55,7 +56,7 @@ export default function EventSizeCheck({ datasetId, rows, earliest, latest }: Pr
       setWhole('done');
     } catch (e) {
       setWhole(undefined);
-      Toast.error(`Could not check every event: ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not check every event: ${errMsg(e)}`);
     }
   }, [datasetId, earliest, latest, limit]);
 
@@ -85,7 +86,7 @@ export default function EventSizeCheck({ datasetId, rows, earliest, latest }: Pr
           setWhole(undefined);
           setNonce((n) => n + 1);
         } catch (e) {
-          Toast.error(`Could not raise the limit: ${e instanceof Error ? e.message : String(e)}`);
+          Toast.error(`Could not raise the limit: ${errMsg(e)}`);
         } finally {
           setBusy(false);
         }

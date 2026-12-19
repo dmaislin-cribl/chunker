@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isTerminalJobStatus } from '../../shared/api';
 import { api, store } from './clients';
 import { noteProvisioning } from './provisioning';
+import { errMsg } from '../../shared/text';
 
 /** Stop waiting in the page after this long; the job keeps running in Cribl Search. */
 const WAIT_MS = 120_000;
@@ -69,7 +70,7 @@ export function useBackgroundSearch(source: string, rowLimit = 200) {
         }
       } catch (e) {
         if (my !== gen.current) return;
-        setState({ jobId, running: false, backgrounded: false, error: e instanceof Error ? e.message : String(e) });
+        setState({ jobId, running: false, backgrounded: false, error: errMsg(e) });
       } finally {
         // Stopped waiting (finished, failed, moved to the background or left): no longer provisioning here.
         if (jobId) noteProvisioning(jobId, undefined);

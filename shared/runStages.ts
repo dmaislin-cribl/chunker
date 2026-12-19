@@ -13,6 +13,7 @@ import type { FlowStep, FlowStepId, FlowStepState } from './flowModel.js';
 import { confirmSummary } from './alertConfirm.js';
 import { plannedSetups, routedTargets } from './streamRouting.js';
 import type { Run } from './types.js';
+import { plural } from './text.js';
 
 export type StageId = 'restore' | 'approval' | 'collector' | 'route' | 'search' | 'check' | 'hold' | 'deliver' | 'arrival' | 'late' | 'notify' | 'cleanup';
 
@@ -32,7 +33,6 @@ export interface RunStage {
 
 const hhmm = (ms: number) => new Date(ms).toISOString().slice(11, 16) + ' UTC';
 const TERMINAL = new Set<Run['status']>(['completed', 'completed_with_errors', 'failed', 'canceled']);
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 /** Every stage of the run, in order, with only the ones it uses. `steps` are the diagram's six boxes. */
 export function runStages(run: Run, steps: Record<FlowStepId, FlowStep>, validates = true): RunStage[] {

@@ -31,6 +31,7 @@ import { confirmDanger, confirmWarning } from '../lib/confirm';
 import { currentUser } from '../lib/env';
 import { fmtNum, fmtTime } from '../lib/format';
 import { useAppState } from '../lib/hooks';
+import { errMsg } from '../../shared/text';
 
 type Copy = Schedule & { copy: CopySpec };
 type State = 'Copying' | 'Copying the past' | 'Starting' | 'Up to date' | 'Behind' | 'Paused' | 'Paused after an error';
@@ -133,7 +134,7 @@ export default function CopiesPage() {
         return toRow(seenNow(c, r), r ? { id: r.id, status: r.status, done: leaves.filter((x) => x.status === 'completed').length, total: leaves.length } : undefined, now);
       }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errMsg(e));
     } finally {
       setLoading(false);
     }
@@ -150,7 +151,7 @@ export default function CopiesPage() {
       await store.saveSchedule({ ...next, updatedAt: Date.now() }, prev);
       Toast.success(message);
     } catch (e) {
-      Toast.error(`Could not update "${prev.name}": ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not update "${prev.name}": ${errMsg(e)}`);
     }
     await load();
   }
@@ -185,7 +186,7 @@ export default function CopiesPage() {
           await store.deleteSchedule(c.id);
           Toast.success(`Deleted copy "${c.name}". Its data stays.`);
         } catch (e) {
-          Toast.error(`Could not delete "${c.name}": ${e instanceof Error ? e.message : String(e)}`);
+          Toast.error(`Could not delete "${c.name}": ${errMsg(e)}`);
         }
         await load();
       },

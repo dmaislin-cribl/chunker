@@ -8,6 +8,7 @@ import { applyCommand, stepRun, type EngineDeps } from './engine.js';
 import { canDrive } from './migrate.js';
 import { needsEngine, SAVE_ERROR_PREFIX, summarize, type RunStore } from './store.js';
 import type { EngineKind, Run } from './types.js';
+import { errMsg } from './text.js';
 
 /** Save a heartbeat at least this often even when nothing changed, so the UI can tell the engine is alive. */
 export const HEARTBEAT_MS = 60_000;
@@ -130,7 +131,7 @@ async function saveOrHalt(opts: DriveOptions, run: Run, saveOpts: { wasActive: b
     await opts.store.saveRun(run, saveOpts);
     return;
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errMsg(e);
     const kv = opts.store.kv;
     const key = `${SAVE_ERROR_PREFIX}${run.id}`;
     const prev = await kv.get<SaveError>(key).catch(() => undefined);

@@ -19,6 +19,7 @@ import { HelpHeading } from './HelpTip';
 import { JobLink } from './JobViewer';
 import { Metric } from './common';
 import { ResultsTable } from './QueryPanel';
+import { errMsg } from '../../shared/text';
 
 const CHECK_PILL: Record<CheckState, ['success' | 'warning' | 'danger' | 'default', string]> = {
   pass: ['success', 'Pass'],
@@ -147,7 +148,7 @@ export default function ValidationTab({ run }: { run: Run }) {
           Toast.success(next ? `Re-running ${a.ids.join(', ')}.` : 'Re-run requested. The engine starts it within a minute.');
           setDetails(undefined);
         } catch (e) {
-          Toast.error(`Could not re-run: ${e instanceof Error ? e.message : String(e)}`);
+          Toast.error(`Could not re-run: ${errMsg(e)}`);
         }
       },
     });
@@ -172,7 +173,7 @@ export default function ValidationTab({ run }: { run: Run }) {
       else if (r?.missing) Toast.error('Cribl no longer has statistics for these searches.');
       else Toast.success('Nothing to update.');
     } catch (e) {
-      Toast.error(`Could not refresh the counts: ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not refresh the counts: ${errMsg(e)}`);
     } finally {
       setBusy(false);
     }
@@ -289,7 +290,7 @@ function ChunkEdgesModal({ run, chunk, onClose }: { run: Run; chunk: Chunk; onCl
     const read = (query: string, set: (e: Edge) => void) =>
       api.runAndWait(query, chunk.earliest, chunk.latest, EDGE_ROWS, 120_000)
         .then((r) => live && set({ rows: r.rows }))
-        .catch((e: unknown) => live && set({ error: e instanceof Error ? e.message : String(e) }));
+        .catch((e: unknown) => live && set({ error: errMsg(e) }));
     void read(q.first, setFirst).then(() => read(q.last, setLast));
     return () => {
       live = false;

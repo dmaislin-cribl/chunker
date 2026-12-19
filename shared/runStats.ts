@@ -153,15 +153,7 @@ export function unionMs(spans: Array<[number, number]>): number {
   return total + (cur ? cur[1] - cur[0] : 0);
 }
 
-/** Bytes as KB, MB, GB, TB (powers of 1,024, as Cribl shows them). */
-export function fmtBytes(n: number): string {
-  if (n < 1024) return `${Math.round(n)} B`;
-  const u = ['KB', 'MB', 'GB', 'TB', 'PB'];
-  let v = n / 1024;
-  let i = 0;
-  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-  return `${v >= 100 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
-}
+export { fmtBytes } from './text.js';
 
 /** Seconds of data as days, hours or minutes. */
 export function fmtSpan(sec: number): string {

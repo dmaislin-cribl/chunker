@@ -30,6 +30,7 @@ import TableFilterBar from '../components/TableFilterBar';
 import { api, store } from '../lib/clients';
 import { fmtStamp } from '../lib/format';
 import { useTableView } from '../lib/tableView';
+import { errMsg } from '../../shared/text';
 
 const RANGES = [
   { key: '3600', text: 'Last hour' },
@@ -91,7 +92,7 @@ export default function LogsPage() {
       .runAndWait(appLogsQuery({ ...filter, limit: 1000 }), Math.floor(since / 1000), Math.floor(now / 1000), 1000, 120_000)
       .then((r) => r.rows.map(parseLogRow).filter((x) => !errorsOnly || x.level !== 'info'))
       .catch((e: unknown) => {
-        setCriblError(e instanceof Error ? e.message : String(e));
+        setCriblError(errMsg(e));
         return [] as AppLogRow[];
       });
     const fromRuns = (async () => {
@@ -101,7 +102,7 @@ export default function LogsPage() {
       const runs = (await Promise.all(ids.map((id) => store.getRun(id).catch(() => undefined)))).filter((r): r is Run => !!r);
       return runLogRows(runs, { ...filter, since });
     })().catch((e: unknown) => {
-      setRunError(e instanceof Error ? e.message : String(e));
+      setRunError(errMsg(e));
       return [] as AppLogRow[];
     });
     const [a, b] = await Promise.all([fromCribl, fromRuns]);

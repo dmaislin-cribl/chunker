@@ -48,6 +48,7 @@ import { TEMPLATES, runAgainState, type TemplateId } from '../lib/templates';
 import { DELIVERY_GUIDE } from '../../shared/deliveryGuide';
 import HelpTip, { WithHelp } from '../components/HelpTip';
 import { confirmWarning } from '../lib/confirm';
+import { errMsg } from '../../shared/text';
 
 const FINISHED_RUN = new Set<RunStatus>(['completed', 'completed_with_errors', 'failed', 'canceled']);
 
@@ -132,7 +133,7 @@ function GroupActions({ group, onChanged }: { group: RunGroup; onChanged: () => 
       await store.saveSchedule({ ...next, updatedAt: Date.now() }, sch);
       Toast.success(sch.enabled ? `"${sch.name}" is paused. A run already going finishes; nothing new starts.` : `"${sch.name}" is on again.`);
     } catch (e) {
-      Toast.error(`Could not update "${sch.name}": ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not update "${sch.name}": ${errMsg(e)}`);
     }
     onChanged();
   };
@@ -242,7 +243,9 @@ export default function RunsPage() {
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [params, setParams] = useSearchParams();
   const drill = params.get('group') ?? undefined;
-  useEffect(() => { void store.schedules().then(setSchedules, () => setSchedules([])); }, [data]);
+  // 1.3.108: read again only when a run comes, goes or changes status, not on every 5-second poll.
+  const runsKey = (data ?? []).map((r) => `${r.id}:${r.status}`).join(',');
+  useEffect(() => { void store.schedules().then(setSchedules, () => setSchedules([])); }, [runsKey]);
   const [selected, setSelected] = useState<Selection>(new Set());
   const [tableRef, tableWidth] = useWidth<HTMLDivElement>();
   const [deleting, setDeleting] = useState<RunSummary[]>();
@@ -338,7 +341,7 @@ export default function RunsPage() {
   async function resume(id: string, name: string) {
     const run = await store.getRun(id);
     if (!run) return;
-    await sendCommand(run, 'resume').then(() => Toast.success(`Resuming "${name}". The next chunks start within a minute.`), (e) => Toast.error(`Could not resume: ${e instanceof Error ? e.message : String(e)}`));
+    await sendCommand(run, 'resume').then(() => Toast.success(`Resuming "${name}". The next chunks start within a minute.`), (e) => Toast.error(`Could not resume: ${errMsg(e)}`));
     await refresh();
   }
 
@@ -353,7 +356,7 @@ export default function RunsPage() {
       content: `${left} unfinished ${left === 1 ? 'chunk runs' : 'chunks run'} again; completed chunks are kept.${stoppedChunks(run).length && stopPickUp(run) === 'exact' ? ' Chunks Stop cut off part-way pick up exactly: only their missing events are written.' : ''}`,
       confirmButtonText: 'Retry',
       onConfirm: async () => {
-        await sendCommand(run, 'retry').then(() => Toast.success('Retrying unfinished chunks.'), (e) => Toast.error(`Could not retry: ${e instanceof Error ? e.message : String(e)}`));
+        await sendCommand(run, 'retry').then(() => Toast.success('Retrying unfinished chunks.'), (e) => Toast.error(`Could not retry: ${errMsg(e)}`));
         await refresh();
       },
     });
@@ -367,7 +370,7 @@ export default function RunsPage() {
       onConfirm: async () => {
         const run = await store.getRun(id);
         if (!run) return;
-        await sendCommand(run, 'stop').then(() => Toast.success('Stop requested.'), (e) => Toast.error(`Could not stop: ${e instanceof Error ? e.message : String(e)}`));
+        await sendCommand(run, 'stop').then(() => Toast.success('Stop requested.'), (e) => Toast.error(`Could not stop: ${errMsg(e)}`));
         await refresh();
       },
     });
@@ -401,7 +404,7 @@ export default function RunsPage() {
       />
       {retrying && (
         <RetryStoppedModal run={retrying} unfinished={leafChunks(retrying.chunks).filter((c) => c.status !== 'completed').length} onClose={() => setRetrying(undefined)}
-          onRetry={(skip) => { const r = retrying; setRetrying(undefined); void sendCommand(r, 'retry', { skipStopped: skip }).then(() => Toast.success(skip ? 'Retrying the other unfinished chunks; the stopped ones stay stopped.' : 'Retrying unfinished chunks.'), (e) => Toast.error(`Could not retry: ${e instanceof Error ? e.message : String(e)}`)).then(() => refresh()); }} />
+          onRetry={(skip) => { const r = retrying; setRetrying(undefined); void sendCommand(r, 'retry', { skipStopped: skip }).then(() => Toast.success(skip ? 'Retrying the other unfinished chunks; the stopped ones stay stopped.' : 'Retrying unfinished chunks.'), (e) => Toast.error(`Could not retry: ${errMsg(e)}`)).then(() => refresh()); }} />
       )}
       {resending && <ResendAlertModal key={resending.id} run={resending} onClose={() => setResending(undefined)} onSent={() => void refresh()} />}
       {deleting && (
@@ -605,7 +608,7 @@ function DeleteRunsModal({ runs, onClose, onDone }: { runs: RunSummary[]; onClos
         await store.deleteRun(r.id);
         deleted++;
       } catch (e) {
-        failures.push(`"${r.name}": ${e instanceof Error ? e.message : String(e)}`);
+        failures.push(`"${r.name}": ${errMsg(e)}`);
       }
     }
     setBusy(false);

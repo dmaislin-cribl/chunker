@@ -7,6 +7,7 @@ import { behindMessage, copyRunFor, copyStep, isCopy, validateCopy, type CopySpe
 import type { SystemMessage } from './notify.js';
 import { validateConfig } from './runs.js';
 import { LATE_WAKE_PREFIX, needsEngine, type RunStore } from './store.js';
+import { errMsg } from './text.js';
 
 export interface FireResult {
   started: string[];
@@ -30,7 +31,7 @@ export async function fireDueSchedules(store: RunStore, opts: { now: number; hol
         if (run?.lateCheck?.state === 'pending') await store.kv.put(`active/${run.engine}/${run.id}`, run.updatedAt);
         await store.kv.delete(d.key);
       } catch (e) {
-        out.errors.push(`${d.id}: ${e instanceof Error ? e.message : String(e)}`);
+        out.errors.push(`${d.id}: ${errMsg(e)}`);
       }
       continue;
     }
@@ -84,7 +85,7 @@ export async function fireDueSchedules(store: RunStore, opts: { now: number; hol
       await store.saveSchedule(next, prev);
       out.started.push(run.id);
     } catch (e) {
-      out.errors.push(`${d.id}: ${e instanceof Error ? e.message : String(e)}`);
+      out.errors.push(`${d.id}: ${errMsg(e)}`);
     } finally {
       await store.releaseLease(lease, opts.holder).catch(() => undefined);
     }

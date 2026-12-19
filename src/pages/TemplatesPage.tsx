@@ -27,6 +27,7 @@ import { store } from '../lib/clients';
 import { fmtTime } from '../lib/format';
 import { choiceFor, templateRunState } from '../lib/templates';
 import { confirmDanger } from '../lib/confirm';
+import { errMsg } from '../../shared/text';
 
 type Row = { id: string; name: string; description: string; delivery: string; range: string; updated: string; t: RunTemplate };
 
@@ -62,7 +63,7 @@ export default function TemplatesPage() {
     try {
       setRows((await store.templates()).map(toRow));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errMsg(e));
     } finally {
       setLoading(false);
     }
@@ -84,7 +85,7 @@ export default function TemplatesPage() {
           await store.deleteTemplate(t.id);
           Toast.success(`Deleted template "${t.name}".`);
         } catch (e) {
-          Toast.error(`Could not delete "${t.name}": ${e instanceof Error ? e.message : String(e)}`);
+          Toast.error(`Could not delete "${t.name}": ${errMsg(e)}`);
         }
         await load();
       },
@@ -112,7 +113,7 @@ export default function TemplatesPage() {
       setImportOpen(false);
       setImportText('');
     } catch (e) {
-      Toast.error(`Could not import: ${e instanceof Error ? e.message : String(e)}`);
+      Toast.error(`Could not import: ${errMsg(e)}`);
     } finally {
       setImporting(false);
       await load();
