@@ -959,10 +959,16 @@ export default function DocsPage() {
           JSON object whose <code>Records</code> array holds the events: when the path, the dataset name or a Search Datatype says
           CloudTrail, the app suggests <code>AWS Ruleset</code>, whose JSON Array rule on <code>Records</code> makes one event per record
           (its condition needs <code>CloudTrail</code> in the file&apos;s path, which AWS&apos;s own layout has). For a saved Collector it shows
-          its rulesets and what to change in Stream. <em>Check a sample</em> runs the Collector in Preview over the first chunk, as
-          Stream&apos;s Run &gt; Preview does: nothing is sent, and the app captures up to 200 events for 20 seconds, then stops the job. It
-          says how many came back, flags events marked <code>__isBroken</code> (cut at the size limit) and events that still hold a whole
-          array of records. For a custom split, <em>Make a JSON Array ruleset</em> has the app make one of its own
+          its rulesets and what to change in Stream. <em>Check a sample</em> runs the Collector in Preview, as
+          Stream&apos;s Run &gt; Preview does: nothing is sent. Stream starts a Preview job paused, so the app starts a capture, resumes
+          the job, keeps up to 200 events for at most 20 seconds and stops once the job has ended. <em>Sample window</em> picks the first
+          chunk, the last 24 hours, 7 or 30 days, or all time. It says how many came back, flags events Stream cut at the size limit
+          (<code>__truncatedBytes</code>) and events that still hold a whole array of records. An empty sample says why, from the job&apos;s
+          own report: Stream&apos;s error and what to change (an AWS role the Workers can&apos;t assume, though Cribl Search can), no files in
+          the window, or files read but no events yet. The <em>Debug log</em> lists each call and Stream&apos;s answer (secrets and
+          External IDs hidden), with Copy. For records in an array, choose <em>One event per record</em> (split at ingest) or{' '}
+          <em>Keep each file whole</em> (Cribl&apos;s default breaking) to compare the two in Lake or Lakehouse; kept whole, the panel gives
+          the Search query that unrolls it with <code>mv-expand</code>, and Stream&apos;s default rule cuts events at 51,200 bytes. For a custom split, <em>Make a JSON Array ruleset</em> has the app make one of its own
           (<code>chunker_json_array_&lt;field&gt;</code>: each item of the array you name becomes one event, its time from the field you
           name, for every file the Collector reads); the sample then says how many events it would make. Other rulesets of anyone&apos;s
           are never changed; for other kinds, add one in Stream under Processing &gt; Knowledge &gt; Event Breaker Rules, commit and

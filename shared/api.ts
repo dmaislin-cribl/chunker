@@ -22,6 +22,38 @@ import { agentRequest, cleanKql, kqlRequest, replyText, xContext, type ChatMessa
 /** The sample check: events at most, and seconds of capture (the app's requests time out at 30 s). */
 export const SAMPLE_EVENTS = 200;
 export const SAMPLE_SECONDS = 20;
+
+/** One step of the sample check, for the panel's Debug log. `ms` from the start. */
+export interface SampleLogLine { ms: number; step: string; text: string; level: 'info' | 'warn' | 'error' }
+
+export interface SampleResult {
+  jobId: string;
+  events: Array<Record<string, unknown>>;
+  /** The Preview job's state and stats after the capture. */
+  job?: CollectJobInfo;
+  /** The job's task errors, as text, when it failed or captured nothing. */
+  errors?: string;
+  log: SampleLogLine[];
+}
+
+/** A Collector job's state and stats on one line, for the Debug log. */
+export function jobLine(i: CollectJobInfo): string {
+  const t = i.tasks;
+  const parts = [`state ${i.state}`];
+  if (t) parts.push(`tasks ${t.finished ?? 0} finished, ${t.inFlight ?? 0} running, ${t.failed ?? 0} failed of ${t.count ?? 0}`);
+  if (i.discovered !== undefined) parts.push(`${i.discovered.toLocaleString('en-US')} files found`);
+  if (i.bytes !== undefined) parts.push(`${i.bytes.toLocaleString('en-US')} bytes read`);
+  if (i.events !== undefined) parts.push(`${i.events.toLocaleString('en-US')} events`);
+  if (i.reason) parts.push(`reason: ${i.reason}`);
+  return parts.join(', ');
+}
+
+/** A copy with anything named like a secret (keys, tokens, passwords, External IDs) masked, for logs. */
+export function maskSecrets<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(maskSecrets) as T;
+  if (!v || typeof v !== 'object') return v;
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, /secret|password|token|apikey|accesskey|externalid|credential/i.test(k) && x !== undefined && x !== '' ? '(hidden)' : maskSecrets(x)])) as T;
+}
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
 export class ApiError extends Error {
@@ -971,49 +1003,157 @@ export class CriblApi {
 
   /**
    * A live capture (POST /m/<group>/system/capture): a copy of the events passing one stage, for at
-   * most `duration` seconds or `maxEvents` events. NDJSON back; Cribl reports a refused capture as an
-   * error line, which throws here rather than reading as "no events". Read-only toward Stream.
+   * most `duration` seconds or `maxEvents` events. NDJSON back, read as it streams, so `signal` can end
+   * it early and keep what came so far. Cribl reports a refused capture as an error line, which throws
+   * here rather than reading as "no events". Read-only toward Stream.
    */
-  async captureEvents(group: string, opts: { filter: string; level?: number; duration: number; maxEvents: number }): Promise<Array<Record<string, unknown>>> {
-    const res = await this.call(this.gp(group, '/system/capture'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ filter: opts.filter, level: opts.level ?? 0, duration: opts.duration, maxEvents: opts.maxEvents, workerThreshold: 0 }) });
-    if (!res.ok) return toError(res);
+  async captureEvents(group: string, opts: { filter: string; level?: number; duration: number; maxEvents: number; signal?: AbortSignal }): Promise<Array<Record<string, unknown>>> {
     const out: Array<Record<string, unknown>> = [];
-    for (const line of (await res.text()).split('\n')) {
-      if (!line.trim()) continue;
+    const take = (line: string) => {
+      if (!line.trim()) return;
       let v: unknown;
       try {
         v = JSON.parse(line);
       } catch {
-        continue;
+        return;
       }
-      if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return;
       const o = v as Record<string, unknown>;
       if (o.status === 'error' && typeof o.message === 'string' && !('_raw' in o)) throw new Error(`Stream refused the capture: ${o.message}`);
       out.push(o);
+    };
+    let res: Response;
+    try {
+      res = await this.call(this.gp(group, '/system/capture'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ filter: opts.filter, level: opts.level ?? 0, duration: opts.duration, maxEvents: opts.maxEvents, workerThreshold: 0 }), ...(opts.signal ? { signal: opts.signal } : {}) });
+    } catch (e) {
+      if (opts.signal?.aborted) return out;
+      throw e;
+    }
+    if (!res.ok) return toError(res);
+    const reader = res.body?.getReader?.();
+    if (!reader) {
+      for (const line of (await res.text()).split('\n')) take(line);
+      return out;
+    }
+    const dec = new TextDecoder();
+    let rest = '';
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        rest += dec.decode(value, { stream: true });
+        const lines = rest.split('\n');
+        rest = lines.pop() ?? '';
+        lines.forEach(take);
+      }
+      take(rest + dec.decode());
+    } catch (e) {
+      if (!opts.signal?.aborted) throw e;
     }
     return out;
   }
 
   /**
-   * The sample check (1.3.91): a Preview run of the Collector over [earliest, latest), the way Stream's
-   * Run > Preview does it. Stream runs the job in preview mode, which sends nothing to Routes or
-   * Destinations, and the app captures the job's events before any pipeline (`__inputId ==
-   * 'collection:<job>'`) for up to `duration` seconds (under the app's 30-second request limit), then
-   * cancels the job. `saved`: run the saved Collector by id; otherwise the inline body without an id
-   * (an ad-hoc job, as Check access does). Nothing is saved, committed or deployed.
+   * Resumes a paused Collector job. Stream starts a Preview job paused (Jobs.ts sets `initialState:
+   * paused` for run.mode 'preview'), so nothing is read until it is resumed; Stream's own Preview
+   * starts the capture first and resumes the job then. POST is current, PATCH the older form.
    */
-  async sampleCollect(group: string, job: Record<string, unknown>, earliest: number, latest: number, opts: { saved?: boolean; maxEvents?: number; duration?: number } = {}): Promise<{ jobId: string; events: Array<Record<string, unknown>> }> {
+  async resumeCollectJob(group: string, id: string): Promise<number> {
+    const path = this.gp(group, `/jobs/${encodeURIComponent(id)}/resume`);
+    let res = await this.call(path, { method: 'POST' });
+    if (res.status === 404 || res.status === 405) res = await this.call(path, { method: 'PATCH' });
+    if (!res.ok) return toError(res);
+    return res.status;
+  }
+
+  /**
+   * The sample check (1.3.91, fixed 1.3.94): a Preview run of the Collector over [earliest, latest),
+   * the way Stream's Run > Preview does it. Stream starts the job paused and sends nothing anywhere;
+   * the app starts a capture of the job's events before any pipeline (`__inputId ==
+   * 'collection:<job>'`, up to `duration` seconds, under the app's 30-second request limit), resumes
+   * the job, watches it, and ends the capture early once the job has ended. Then it reads the job's
+   * stats and errors and cancels it. `saved`: run the saved Collector by id; otherwise the inline body
+   * without an id (an ad-hoc job, as Check access does). Nothing is saved, committed or deployed.
+   * `onLog` gets each step as it happens (the panel's Debug log); the same lines are returned.
+   */
+  async sampleCollect(group: string, job: Record<string, unknown>, earliest: number, latest: number, opts: { saved?: boolean; maxEvents?: number; duration?: number; onLog?: (l: SampleLogLine) => void; sleep?: (ms: number) => Promise<void>; pollMs?: number; resumeAfterMs?: number; now?: () => number } = {}): Promise<SampleResult> {
     const maxEvents = opts.maxEvents ?? SAMPLE_EVENTS;
     const duration = opts.duration ?? SAMPLE_SECONDS;
+    const now = opts.now ?? Date.now;
+    const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    const t0 = now();
+    const log: SampleLogLine[] = [];
+    const note = (step: string, text: string, level: SampleLogLine['level'] = 'info') => {
+      const l = { ms: now() - t0, step, text, level };
+      log.push(l);
+      opts.onLog?.(l);
+    };
     const body = runBody(job, {}, earliest, latest, 'preview');
     (body.run as Record<string, unknown>).capture = { duration, maxEvents, level: 0 };
     if (!opts.saved) delete body.id;
-    const jobId = await this.runCollectJob(group, body);
+    note('job', `POST /m/${group}/jobs ${JSON.stringify(maskSecrets(body))}`);
+    let jobId: string;
     try {
-      const events = await this.captureEvents(group, { filter: `__inputId=='collection:${jobId.replace(/['\\]/g, '')}'`, level: 0, duration, maxEvents });
-      return { jobId, events };
+      jobId = await this.runCollectJob(group, body);
+    } catch (e) {
+      note('job', `Stream refused the Preview run: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      throw Object.assign(e instanceof Error ? e : new Error(String(e)), { sampleLog: log });
+    }
+    note('job', `Job ${jobId} created (Stream starts a Preview job paused).`);
+    let info: CollectJobInfo | undefined;
+    let capturing = true;
+    const ctl = typeof AbortController === 'function' ? new AbortController() : undefined;
+    try {
+      const filter = `__inputId=='collection:${jobId.replace(/['\\]/g, '')}'`;
+      note('capture', `POST /m/${group}/system/capture ${JSON.stringify({ filter, level: 0, duration, maxEvents, workerThreshold: 0 })}`);
+      const cap = this.captureEvents(group, { filter, level: 0, duration, maxEvents, signal: ctl?.signal }).finally(() => {
+        capturing = false;
+      });
+      cap.catch(() => undefined);
+      await sleep(opts.resumeAfterMs ?? 1_000);
+      try {
+        note('resume', `POST /m/${group}/jobs/${jobId}/resume: HTTP ${await this.resumeCollectJob(group, jobId)}`);
+      } catch (e) {
+        note('resume', `Couldn't resume the job: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      }
+      // Watch the job while the capture runs; once it has ended, give the last events a moment, then stop.
+      const watch = (async () => {
+        let last = '';
+        while (capturing) {
+          await sleep(opts.pollMs ?? 2_000);
+          if (!capturing) break;
+          try {
+            info = await this.collectJob(group, jobId);
+          } catch {
+            continue;
+          }
+          const line = jobLine(info);
+          if (line !== last) note('status', line);
+          last = line;
+          if (['finished', 'failed', 'cancelled', 'orphaned'].includes(info.state)) {
+            await sleep(1_000);
+            ctl?.abort();
+            break;
+          }
+        }
+      })();
+      const events = await cap;
+      await watch;
+      note('capture', `${events.length.toLocaleString('en-US')} event${events.length === 1 ? '' : 's'} captured${ctl?.signal.aborted ? ' (stopped when the job ended)' : ''}.`, events.length ? 'info' : 'warn');
+      info = await this.collectJob(group, jobId).catch(() => info);
+      if (info) note('status', jobLine(info));
+      let errors: string | undefined;
+      if (info && (info.state === 'failed' || (info.tasks?.failed ?? 0) > 0 || !events.length)) {
+        errors = await this.collectJobErrors(group, jobId);
+        if (errors) note('errors', errors, 'error');
+        else if (!events.length) note('errors', 'The job reported no task errors.');
+      }
+      return { jobId, events, ...(info ? { job: info } : {}), ...(errors ? { errors } : {}), log };
     } finally {
-      await this.cancelCollectJob(group, jobId);
+      if (!info || !['finished', 'failed', 'cancelled', 'orphaned'].includes(info.state)) {
+        const ok = await this.cancelCollectJob(group, jobId).catch(() => false);
+        note('cancel', ok ? `Job ${jobId} cancelled.` : `Couldn't cancel job ${jobId}; Stream ends Preview jobs by themselves after 60 seconds.`, ok ? 'info' : 'warn');
+      }
     }
   }
 

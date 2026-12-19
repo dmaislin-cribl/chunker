@@ -32,7 +32,7 @@ export type CollectSource =
    * AssumeRole ARN (with its External ID, which AWS treats as an identifier, not a secret). Never
    * access keys: the app stores no credentials. `fromDataset`: copied from this Cribl Search dataset
    * (shared/collectSetup.ts); '' while the user is still choosing one. */
-  | { kind: 's3'; bucket: string; path?: string; region?: string; assumeRoleArn?: string; externalId?: string; fromDataset?: string; breakerRulesets?: string[]; newRuleset?: AppRulesetSpec };
+  | { kind: 's3'; bucket: string; path?: string; region?: string; assumeRoleArn?: string; externalId?: string; fromDataset?: string; breakerRulesets?: string[]; newRuleset?: AppRulesetSpec; keepWhole?: boolean };
 
 export interface CollectConfig {
   group: string;

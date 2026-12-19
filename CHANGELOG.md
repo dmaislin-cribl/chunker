@@ -3,6 +3,26 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.94
+
+- **Check a sample works.** Stream starts a Preview job paused, and the app never resumed it, so every sample read nothing
+  and said "No events came back". The app now starts the capture, resumes the job (as Stream's own Run > Preview does), and
+  stops as soon as the job has ended. Checked live: a Collector's events came back in about 4 seconds.
+- **It says why a sample is empty.** From the Preview job's own report: a job that failed shows Stream's error and what to
+  change. For example, an AWS role the Workers can't assume, which Cribl Search can read because it signs in as a different
+  principal. It also says when there were no files in the window, or when files were read but no events reached the capture yet.
+- **Sample window.** Check a sample reads the first chunk (as before), the last 24 hours, 7 or 30 days, or all time.
+- **Debug log.** A Debug log under the result lists each call the check made and what Stream answered: the job body, the
+  job id, the capture request, the resume, the job's state, files, bytes and events, its errors, and the cancel. Secrets and
+  External IDs are hidden. **Copy** puts it on the clipboard.
+- **Keep arrays whole.** For data with records in an array (CloudTrail's `Records`), choose **One event per record** (split
+  at ingest) or **Keep each file whole** (Cribl's default breaking). Kept whole, no ruleset is suggested, and the sample and
+  the panel give the Cribl Search query that unrolls it with `mv-expand`. That way you can compare the two in Lake
+  (partitioning) and in Lakehouse (indexed fields). Stream's default rule cuts events at 51,200 bytes, and the sample check
+  says when a file was cut.
+- **Fix: cut events.** The sample check counted events marked `__isBroken` as cut, but Stream marks every fully broken
+  event that way. It now counts only events Stream truncated (`__truncatedBytes`, or `_raw` filling the 51,200-byte limit).
+
 ## 1.3.93
 
 - **Stream map.** A new page (menu **Stream map**) draws, per Worker Group, where the app's Collectors, Event Breaker

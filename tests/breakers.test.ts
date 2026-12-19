@@ -1,8 +1,9 @@
 // 1.3.91: Event breaking for Stream Replay. The group's rulesets, a suggestion for CloudTrail-like
 // data, the sample check (Preview run + capture, nothing sent) and its verdict.
+// 1.3.94: Stream starts a Preview job paused, so the check resumes it after the capture starts (live).
 import { describe, expect, it } from 'vitest';
-import { CriblApi } from '../shared/api.ts';
-import { breakerAdvice, guessData, parseRulesets, rulesetsFor, rulesetSummary, sampleVerdict, savedRulesets } from '../shared/breakers.ts';
+import { CriblApi, maskSecrets } from '../shared/api.ts';
+import { breakerAdvice, guessData, parseRulesets, rulesetsFor, rulesetSummary, sampleVerdict, sampleWindow, savedRulesets, unrollExample } from '../shared/breakers.ts';
 import { buildCollector } from '../shared/collect.ts';
 import { FakeCribl } from './fakeCribl.ts';
 
@@ -67,15 +68,58 @@ describe('breakers: pure', () => {
     expect(whole).toMatchObject({ level: 'danger', array: { field: 'Records', count: 4 } });
     expect(whole.lines.join(' ')).toMatch(/JSON Array rule on Records/);
     // Cut at the limit: the JSON doesn't parse, but its opening says Records.
-    const cut = sampleVerdict([{ _raw: `{"Records":[{"a":1},${'x'.repeat(60_000)}`, __isBroken: true }, { _raw: 'x', __isBroken: true }], ctx);
+    // Cut: Stream marks a truncated event with __truncatedBytes (EventBreakerRule.ts); older Leaders only fill the limit.
+    const cut = sampleVerdict([{ _raw: `{"Records":[{"a":1},${'x'.repeat(51_200 - 21)}`, __isBroken: true, __truncatedBytes: 9000 }, { _raw: 'x'.repeat(51_200), __isBroken: true }], ctx);
     expect(cut).toMatchObject({ level: 'danger', broken: 2, array: { field: 'Records', count: 0 } });
     expect(cut.lines.join(' ')).toMatch(/2 events were longer/);
+    // __isBroken true alone is a normal, fully broken event (live: a REST sample of 426-byte events).
+    expect(sampleVerdict([{ _raw: '{"a":1}', __isBroken: true }, { _raw: '{"b":2}', __isBroken: true }], ctx)).toMatchObject({ level: 'success', broken: 0 });
     const good = sampleVerdict(records.map((r) => ({ _raw: JSON.stringify(r), __isBroken: false })), { ...ctx, selected: ['AWS Ruleset'] });
     expect(good).toMatchObject({ level: 'success', events: 4, broken: 0 });
     expect(good.lines[0]).toMatch(/4 events captured, broken with the ruleset AWS Ruleset/);
     expect(sampleVerdict([], ctx)).toMatchObject({ level: 'info', headline: 'No events came back' });
   });
+
+  it('an empty sample says why, from the Preview job\'s own report', () => {
+    const ctx = { selected: [], group: 'default', maxEvents: 200, windowLabel: 'last 7 days' };
+    const denied = 'User: arn:aws:sts::1:assumed-role/w/i is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::2:role/r';
+    expect(sampleVerdict([], { ...ctx, job: { state: 'failed', tasks: { failed: 1 } }, errors: denied, advice: 'Add the Workers to the trust policy.' })).toMatchObject({ level: 'danger', headline: 'The Collector couldn\'t read the files', lines: [`Stream said: ${denied}`, 'Add the Workers to the trust policy.', expect.stringMatching(/Check access/)] });
+    expect(sampleVerdict([], { ...ctx, job: { state: 'finished', discovered: 0 } })).toMatchObject({ level: 'warning', headline: 'No files in last 7 days' });
+    expect(sampleVerdict([], { ...ctx, job: { state: 'running', bytes: 5000, discovered: 3, tasks: { inFlight: 2 } } }).headline).toBe('Files read, but no events yet');
+  });
+
+  it('keeping arrays whole (Cribl\'s default breaking) is a choice: no ruleset pushed, the verdict says how to unroll', () => {
+    const rulesets = parseRulesets([LIVE_AWS]);
+    const a = breakerAdvice({ group: 'default', selected: [], rulesets, path: '/AWSLogs/1/CloudTrail/', keepWhole: true });
+    expect(a).toHaveLength(1);
+    expect(a[0]).toMatchObject({ level: 'info' });
+    expect(a[0]!.add).toBeUndefined();
+    expect(a[0]!.make).toBeUndefined();
+    expect(a[0]!.text).toMatch(/mv-expand item/);
+    expect(a[0]!.text).toMatch(/51,200 bytes/);
+    const whole = { _raw: JSON.stringify({ Records: [{ a: 1 }, { a: 2 }] }), __isBroken: true };
+    const ctx = { selected: [], group: 'default', maxEvents: 200 };
+    expect(sampleVerdict([whole], { ...ctx, keepWhole: true })).toMatchObject({ level: 'info', headline: 'Each event holds its Records array, as chosen' });
+    // Kept whole but cut at the limit: still a warning.
+    expect(sampleVerdict([{ _raw: `{"Records":[{"a":1},${'x'.repeat(51_200)}`, __isBroken: true, __truncatedBytes: 10 }], { ...ctx, keepWhole: true }).level).toBe('warning');
+    // The unroll query, checked live with print: parse _raw, take the array, mv-expand.
+    expect(unrollExample('Records', 'ct')).toBe('dataset="ct" | extend o=parse_json(_raw) | extend item=o.Records | mv-expand item | project-away o');
+    expect(unrollExample('my-list')).toContain("o['my-list']");
+  });
+
+  it('sample windows: the first chunk, ranges ending now, and all time from 0', () => {
+    const chunk = { earliest: 100, latest: 200 };
+    expect(sampleWindow('chunk', chunk, 10_000_000)).toEqual({ earliest: 100, latest: 200, label: 'The first chunk' });
+    expect(sampleWindow('7d', chunk, 10_000_000)).toEqual({ earliest: 10_000_000 - 7 * 86_400, latest: 10_000_000, label: 'Last 7 days' });
+    expect(sampleWindow('all', chunk, 10_000_000)).toEqual({ earliest: 0, latest: 10_000_000, label: 'All time' });
+  });
+
+  it('the debug log hides anything named like a secret', () => {
+    expect(maskSecrets({ collector: { conf: { bucket: "'b'", assumeRoleExternalId: 'x', awsSecretKey: 's', path: '/p' } }, run: { mode: 'preview' } })).toEqual({ collector: { conf: { bucket: "'b'", assumeRoleExternalId: '(hidden)', awsSecretKey: '(hidden)', path: '/p' } }, run: { mode: 'preview' } });
+  });
 });
+
+const FAST = { sleep: async () => undefined };
 
 describe('breakers: sample check', () => {
   const setup = () => {
@@ -91,24 +135,52 @@ describe('breakers: sample check', () => {
     expect(await api.streamBreakerRulesets('default')).toEqual(['AWS Ruleset', 'Cribl Search', 'CSV Ruleset']);
   });
 
-  it('runs a Preview (never run mode), captures its events by job, then cancels the job', async () => {
+  it('runs a Preview (never run mode), resumes it, captures its events by job, then stops the job', async () => {
     const { cribl, api } = setup();
     const src = { kind: 's3' as const, bucket: 'trail', path: '/AWSLogs/1/CloudTrail/' };
-    const before = await api.sampleCollect('default', buildCollector(src, 'd'), 1000, 4600);
+    const before = await api.sampleCollect('default', buildCollector(src, 'd'), 1000, 4600, FAST);
     expect(before.events).toHaveLength(1);
     const g = cribl.stream.get('default')!;
     const run = g.collectRuns.get(before.jobId)!;
     expect(run.body.run).toMatchObject({ mode: 'preview', earliest: 1000, latest: 4600, capture: { duration: 20, maxEvents: 200, level: 0 } });
     expect(run.body.id).toBeUndefined();
-    expect(run.state).toBe('cancelled');
+    // Stream starts it paused; the check resumed it once the capture listened, then stopped it.
+    expect(['finished', 'cancelled']).toContain(run.state);
+    expect(before.log.map((l) => l.step)).toEqual(expect.arrayContaining(['job', 'capture', 'resume', 'status']));
+    expect(before.log.find((l) => l.step === 'resume')?.text).toMatch(/resume: HTTP 200/);
     expect(cribl.captures[0]).toMatchObject({ filter: `__inputId=='collection:${before.jobId}'`, level: 0, duration: 20, maxEvents: 200 });
     expect(sampleVerdict(before.events, { selected: [], group: 'default', maxEvents: 200 }).array?.field).toBe('Records');
-    const after = await api.sampleCollect('default', buildCollector({ ...src, breakerRulesets: ['AWS Ruleset'] }, 'd'), 1000, 4600);
+    const after = await api.sampleCollect('default', buildCollector({ ...src, breakerRulesets: ['AWS Ruleset'] }, 'd'), 1000, 4600, FAST);
     expect(after.events.length).toBe(6);
     expect(sampleVerdict(after.events, { selected: ['AWS Ruleset'], group: 'default', maxEvents: 200 }).level).toBe('success');
     // Nothing saved, nothing committed: no Collector, no pending files.
     expect(g.savedJobs.has('d')).toBe(false);
     expect([...g.pending]).toEqual([]);
+  });
+
+  it('a paused Preview job reads nothing until it is resumed (as live)', async () => {
+    const { cribl, api } = setup();
+    const job = buildCollector({ kind: 's3', bucket: 'trail', path: '/AWSLogs/1/CloudTrail/' }, 'd');
+    const body = { ...job, run: { mode: 'preview', earliest: 1, latest: 2, capture: { duration: 20, maxEvents: 200, level: 0 } } } as Record<string, unknown>;
+    delete body.id;
+    const id = await api.runCollectJob('default', body);
+    expect((await api.collectJob('default', id)).state).toBe('paused');
+    const cap = api.captureEvents('default', { filter: `__inputId=='collection:${id}'`, duration: 20, maxEvents: 200 });
+    await api.resumeCollectJob('default', id);
+    expect((await cap).length).toBe(1);
+    expect(cribl.stream.get('default')!.collectRuns.get(id)!.state).not.toBe('paused');
+  });
+
+  it('a Collector the Workers can\'t read: the check returns the job\'s errors with the log', async () => {
+    const { cribl, api } = setup();
+    cribl.collectAccessError = () => 'User: arn:aws:sts::1:assumed-role/w/i is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::2:role/r';
+    const r = await api.sampleCollect('default', buildCollector({ kind: 's3', bucket: 'trail', path: '/x/', assumeRoleArn: 'arn:aws:iam::2:role/r', externalId: 'secret-ish' }, 'd'), 1, 2, FAST);
+    expect(r.events).toEqual([]);
+    expect(r.job?.state).toBe('failed');
+    expect(r.errors).toMatch(/sts:AssumeRole/);
+    expect(r.log.find((l) => l.step === 'errors')?.level).toBe('error');
+    expect(r.log[0]!.text).not.toContain('secret-ish');
+    expect(sampleVerdict(r.events, { selected: [], group: 'default', maxEvents: 200, job: r.job, errors: r.errors }).headline).toBe('The Collector couldn\'t read the files');
   });
 
   it('a refused capture throws instead of reading as no events', async () => {

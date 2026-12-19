@@ -1,6 +1,7 @@
 // Event breaking for Stream Replay (1.3.91). A Collector cuts each file it reads into events with the
 // Event Breaker rulesets on its input (`input.breakerRulesets`); without one, Stream's System Default
-// Rule cuts on new lines and caps an event at 51,200 bytes, splitting longer ones (`__isBroken`).
+// Rule cuts on new lines and caps an event at 51,200 bytes, splitting longer ones. A cut event carries
+// `__truncatedBytes` (Cribl's EventBreakerRule.ts); `__isBroken: true` only means a full, broken event.
 // Files that hold one JSON object with an array of records, like AWS CloudTrail's {"Records":[…]},
 // then arrive as one huge event (or pieces of it) instead of one event per record.
 //
@@ -153,6 +154,25 @@ export interface AdviceInput extends DataHints {
   saved?: boolean;
   /** The app already makes its own ruleset for this Collector: no further advice. */
   making?: boolean;
+  /**
+   * 1.3.94: the user keeps each file's array whole (Stream's default breaking), to unroll it in Search
+   * with mv-expand and compare with records split at ingest. No ruleset is suggested then.
+   */
+  keepWhole?: boolean;
+}
+
+/**
+ * The KQL that unrolls a kept-whole array in Cribl Search, one row per item. A whole event keeps the
+ * object as text in _raw, so it is parsed first (checked live with print, 2026-12-19: one row per item).
+ */
+export function unrollExample(field: string, dataset = '<dataset>'): string {
+  const ref = /^[A-Za-z_]\w*$/.test(field) ? `o.${field}` : `o['${field.replace(/'/g, "\\'")}']`;
+  return `dataset="${dataset}" | extend o=parse_json(_raw) | extend item=${ref} | mv-expand item | project-away o`;
+}
+
+/** Why whole events are a fair choice, and the one thing to watch: Stream's default cut at 51,200 bytes. */
+export function keepWholeText(field: string): string {
+  return `Each file's object stays one event with its ${field} array inside, broken with Stream's default rule. In Cribl Search, ${unrollExample(field)} turns it into one row per item, so you can compare it with records split at ingest (in Lake, how it partitions; in Lakehouse, which fields get indexed). Stream's default rule cuts an event at 51,200 bytes: a bigger file is cut, and the sample check says so. For bigger files pick a ruleset with a larger Max event bytes.`;
 }
 
 /** Advice for the Collector's Event Breakers: which ruleset to pick, and what to watch for. */
@@ -170,6 +190,10 @@ export function breakerAdvice(a: AdviceInput): BreakerAdvice[] {
   const ct = guess.kind === 'cloudtrail';
   const make = a.saved || a.making ? undefined : MAKE[guess.kind];
   if (a.making) return out;
+  if (a.keepWhole && MAKE[guess.kind]) {
+    out.push({ level: 'info', text: `This looks like ${k.label} (from ${guess.why}), kept whole as chosen. ${keepWholeText(MAKE[guess.kind]!.arrayField)}` });
+    return out;
+  }
   if (!can.length) {
     if (k.defaultOk) return out;
     out.push({
@@ -223,13 +247,13 @@ export function savedRulesets(job: Record<string, unknown> | undefined): string[
 
 export interface SampleVerdict {
   events: number;
-  /** Events Stream marked `__isBroken` (cut at the size limit). */
+  /** Events cut at the size limit: `__truncatedBytes` > 0, or (older Leaders) `_raw` filling the limit. */
   broken: number;
   /** The longest `_raw`, in bytes. */
   longest: number;
   /** An array field holding many records inside one event (e.g. Records): its name and the largest count. */
   array?: { field: string; count: number };
-  /** Events that carry `__isBroken` at all (internal fields captured). */
+  /** Events that carry Stream's internal breaker fields at all (`__isBroken`, `__truncatedBytes`). */
   sawInternal: boolean;
   level: 'success' | 'warning' | 'danger' | 'info';
   headline: string;
@@ -257,15 +281,77 @@ function arrayInside(raw: string): { field: string; count: number } | undefined 
   return best;
 }
 
+/** The time range Check a sample reads (1.3.94). The first chunk is the default; the rest end now. */
+export type SampleWindowKey = 'chunk' | '24h' | '7d' | '30d' | 'all';
+export const SAMPLE_WINDOWS: Array<{ key: SampleWindowKey; label: string; description: string }> = [
+  { key: 'chunk', label: 'The first chunk', description: 'The run\'s first chunk, as Start would read it' },
+  { key: '24h', label: 'Last 24 hours', description: 'Ending now' },
+  { key: '7d', label: 'Last 7 days', description: 'Ending now' },
+  { key: '30d', label: 'Last 30 days', description: 'Ending now' },
+  { key: 'all', label: 'All time', description: 'From the oldest file to now' },
+];
+const WINDOW_SECONDS: Record<Exclude<SampleWindowKey, 'chunk' | 'all'>, number> = { '24h': 86_400, '7d': 7 * 86_400, '30d': 30 * 86_400 };
+
+/** The [earliest, latest) a sample reads, in seconds. All time starts at 0, which Stream takes as the epoch (live, 2026-12-19). */
+export function sampleWindow(key: SampleWindowKey, firstChunk: { earliest: number; latest: number }, nowSec: number): { earliest: number; latest: number; label: string } {
+  const label = SAMPLE_WINDOWS.find((w) => w.key === key)?.label ?? 'The first chunk';
+  if (key === 'chunk') return { ...firstChunk, label };
+  if (key === 'all') return { earliest: 0, latest: nowSec, label };
+  return { earliest: nowSec - WINDOW_SECONDS[key], latest: nowSec, label };
+}
+
+/** What the sample check knows besides the events: the rules picked, and the Preview job's own report. */
+export interface SampleContext {
+  selected: string[];
+  group: string;
+  maxEvents: number;
+  /** The Preview job after the capture (shared/api.ts sampleCollect). */
+  job?: { state: string; tasks?: { failed?: number; inFlight?: number; finished?: number; count?: number }; events?: number; bytes?: number; discovered?: number; reason?: string };
+  /** The job's task errors, as text. */
+  errors?: string;
+  /** What to do about the errors (collectErrorAdvice), when known. */
+  advice?: string;
+  /** The window the sample read, as words ("the first chunk", "all time"). */
+  windowLabel?: string;
+  /** The user keeps arrays whole on purpose (AdviceInput.keepWhole): an array inside an event is expected. */
+  keepWhole?: boolean;
+}
+
+/**
+ * Why a sample came back empty, from the job's own report (1.3.94). Live: a role the Workers can't
+ * assume fails the job with AWS's AssumeRole message; a window with no files finds 0; a job still
+ * reading when the capture ended has bytes but no events yet.
+ */
+function noEvents(ctx: SampleContext): Pick<SampleVerdict, 'level' | 'headline' | 'lines'> {
+  const j = ctx.job;
+  const win = ctx.windowLabel ?? 'the window';
+  const failed = !!j && (j.state === 'failed' || (j.tasks?.failed ?? 0) > 0);
+  if (failed || (ctx.errors && !j?.bytes)) {
+    const lines = [ctx.errors ? `Stream said: ${ctx.errors}` : `The Preview job ${j?.state ?? 'failed'}${j?.reason ? `: ${j.reason}` : ''}.`];
+    if (ctx.advice) lines.push(ctx.advice);
+    lines.push('Event breaking can\'t be checked until the Workers can read the files. Check access below runs the same test without reading data.');
+    return { level: 'danger', headline: 'The Collector couldn\'t read the files', lines };
+  }
+  if (j && j.discovered === 0 && (j.state === 'finished' || (j.tasks?.inFlight ?? 0) === 0)) {
+    return { level: 'warning', headline: `No files in ${win}`, lines: [`The Preview job found no files to read in ${win}. Pick a wider window under Sample window (All time reads from the oldest file), or check the path.`] };
+  }
+  if (j && (j.bytes ?? 0) > 0) {
+    return { level: 'warning', headline: 'Files read, but no events yet', lines: [`The Preview job read ${(j.bytes ?? 0).toLocaleString('en-US')} bytes${j.discovered ? ` from ${j.discovered.toLocaleString('en-US')} files` : ''}${j.events !== undefined ? ` and reported ${j.events.toLocaleString('en-US')} events` : ''}, but none reached the capture in time. Check again, or open the Debug log to see each step.`] };
+  }
+  return { level: 'info', headline: 'No events came back', lines: [`The Preview job read nothing in ${win} before the capture ended. Pick a wider window under Sample window, or open the Debug log to see what Stream reported.`] };
+}
+
 /** What a sample of captured events says about the Collector's event breaking. */
-export function sampleVerdict(events: Array<Record<string, unknown>>, ctx: { selected: string[]; group: string; maxEvents: number }): SampleVerdict {
+export function sampleVerdict(events: Array<Record<string, unknown>>, ctx: SampleContext): SampleVerdict {
   let broken = 0;
   let longest = 0;
   let sawInternal = false;
   let array: { field: string; count: number } | undefined;
   for (const e of events) {
-    if ('__isBroken' in e) sawInternal = true;
-    if (e.__isBroken === true) broken++;
+    if ('__isBroken' in e || '__truncatedBytes' in e) sawInternal = true;
+    // 1.3.94: __isBroken true is a normal, fully broken event (Cribl source); only a truncation means cut.
+    const rawBytes = typeof e._raw === 'string' ? bytes(e._raw) : 0;
+    if ((typeof e.__truncatedBytes === 'number' && e.__truncatedBytes > 0) || (e.__isBroken === true && rawBytes >= DEFAULT_MAX_EVENT_BYTES)) broken++;
     const raw = typeof e._raw === 'string' ? e._raw : undefined;
     if (raw !== undefined) {
       longest = Math.max(longest, bytes(raw));
@@ -276,20 +362,22 @@ export function sampleVerdict(events: Array<Record<string, unknown>>, ctx: { sel
   const n = events.length;
   const lines: string[] = [];
   const rules = ctx.selected.length ? `the ruleset${ctx.selected.length === 1 ? '' : 's'} ${ctx.selected.join(', ')}` : 'Stream\'s default rule (no ruleset picked)';
-  if (!n) {
-    return { events: 0, broken: 0, longest: 0, sawInternal, level: 'info', headline: 'No events came back', lines: ['The preview read nothing in the first chunk\'s window, or the files took longer than the capture to reach. Try a window with data (Check access shows how many files it finds), or check the job in Stream > Monitoring > Job Inspector.'] };
-  }
+  if (!n) return { events: 0, broken: 0, longest: 0, sawInternal, ...noEvents(ctx) };
   lines.push(`${n.toLocaleString('en-US')} event${n === 1 ? '' : 's'} captured${n >= ctx.maxEvents ? ' (the most it takes)' : ''}, broken with ${rules}. The longest is ${longest.toLocaleString('en-US')} bytes.`);
   let level: SampleVerdict['level'] = 'success';
   let headline = 'Events look right';
-  if (array) {
+  if (array && ctx.keepWhole) {
+    level = 'info';
+    headline = `Each event holds its ${array.field} array, as chosen`;
+    lines.push(`At least one event is a whole object with a ${array.field} array${array.count ? ` of ${array.count.toLocaleString('en-US')} records` : ''} inside, which is what keeping it whole means. In Cribl Search, ${unrollExample(array.field)} gives one row per item.`);
+  } else if (array) {
     level = 'danger';
     headline = `Each event holds a ${array.field} array`;
     lines.push(`At least one event is a whole JSON object with a ${array.field} array${array.count ? ` of ${array.count.toLocaleString('en-US')} records` : ''} inside, so the records weren't split into their own events. Pick a ruleset with a JSON Array rule on ${array.field} (Cribl's AWS Ruleset does this for CloudTrail's Records), or add one in ${RULESETS_PLACE} for ${ctx.group}.`);
   }
   if (broken) {
-    if (level === 'success') { level = 'warning'; headline = 'Some events were cut'; }
-    lines.push(`${broken.toLocaleString('en-US')} event${broken === 1 ? ' was' : 's were'} longer than the ruleset's size limit and cut (__isBroken). Stream's default limit is ${DEFAULT_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes; raise Max event bytes on the rule, or break the file differently.`);
+    if (level === 'success' || level === 'info') { level = 'warning'; headline = 'Some events were cut'; }
+    lines.push(`${broken.toLocaleString('en-US')} event${broken === 1 ? ' was' : 's were'} longer than the ruleset's size limit and cut (Stream marks them __truncatedBytes). Stream's default limit is ${DEFAULT_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes; raise Max event bytes on the rule, or break the file differently.`);
   } else if (!array && longest >= DEFAULT_MAX_EVENT_BYTES * 0.98) {
     if (level === 'success') { level = 'warning'; headline = 'Events reach the size limit'; }
     lines.push(`The longest event is at Stream's default limit of ${DEFAULT_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes, which usually means it was cut.`);

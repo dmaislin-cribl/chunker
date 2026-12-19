@@ -131,6 +131,10 @@ policies:
     actions: ['GET']
   - object: '/m/*/jobs/*/cancel'
     actions: ['POST']
+  # The sample check (1.3.94): Stream starts a Preview job paused; the app resumes it once its capture
+  # listens, as Stream's own Run > Preview does. POST is current, PATCH the older form.
+  - object: '/m/*/jobs/*/resume'
+    actions: ['POST', 'PATCH']
   - object: '/m/*/jobs/*/errors'
     actions: ['GET']
   # Event Breaker rulesets, so a Collector copied from a Cribl Search dataset breaks events the same way

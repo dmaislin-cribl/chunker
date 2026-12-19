@@ -81,6 +81,8 @@ export interface FakeCollectRun {
   body: Record<string, any>;
   polls: number;
   state: string;
+  /** Preview jobs start paused (live, Jobs.ts); a capture waits here until the job is resumed or ends. */
+  waiters?: Array<() => void>;
   plan: { polls: number; final: 'finished' | 'failed'; failedTasks?: number; events: number; bytes: number; discovered?: number; error?: string };
 }
 
@@ -704,8 +706,23 @@ export class FakeCribl {
         if (typeof c.maxEvents !== 'number' || c.maxEvents > 10000) return new Response(JSON.stringify({ status: 'error', message: 'should be <= 10000' }) + '\n', { status: 200 });
         const jobId = String(c.filter ?? '').match(/^__inputId=='collection:([^']+)'$/)?.[1];
         const r = jobId ? g.collectRuns.get(jobId) : undefined;
-        const events = r && r.body.run?.mode === 'preview' && r.state !== 'cancelled' ? (this.captureFor?.(r.body) ?? sampleEvents(r.body, this.breakerRulesets)) : [];
-        return new Response(events.slice(0, c.maxEvents).map((e) => JSON.stringify(e)).join('\n'), { status: 200, headers: { 'content-type': 'application/x-ndjson' } });
+        const make = () => (r && r.body.run?.mode === 'preview' && r.state !== 'cancelled' && r.plan.final !== 'failed' ? (this.captureFor?.(r.body) ?? sampleEvents(r.body, this.breakerRulesets)) : []);
+        const text = (events: Array<Record<string, unknown>>) => events.slice(0, c.maxEvents).map((e) => JSON.stringify(e)).join('\n');
+        // Like Stream: a paused Preview job reads nothing, so the capture's events come once it is resumed.
+        if (r && r.state === 'paused') {
+          const enc = new TextEncoder();
+          const stream = new ReadableStream<Uint8Array>({
+            start: (ctl) => {
+              (r.waiters ??= []).push(() => {
+                const t = text(make());
+                if (t) ctl.enqueue(enc.encode(t));
+                ctl.close();
+              });
+            },
+          });
+          return new Response(stream, { status: 200, headers: { 'content-type': 'application/x-ndjson' } });
+        }
+        return new Response(text(make()), { status: 200, headers: { 'content-type': 'application/x-ndjson' } });
       }
       if (rest === '/lib/jobs' && method === 'GET') return json({ count: g.savedJobs.size, items: [...g.savedJobs.values()] });
       if (rest === '/lib/jobs' && method === 'POST') {
@@ -746,20 +763,36 @@ export class FakeCribl {
           : b.run.mode === 'list' ? { polls: 1, final: 'finished' as const, events: 0, bytes: 0, discovered: this.collectListFound }
           : b.run.mode === 'preview' ? { polls: 1, final: 'finished' as const, events: 0, bytes: 0 }
           : this.collectPlanner?.(b) ?? { polls: 1, final: 'finished' as const, events: 100, bytes: 50_000 };
-        g.collectRuns.set(id, { id, body: b, polls: 0, state: 'pending', plan });
+        g.collectRuns.set(id, { id, body: b, polls: 0, state: b.run.mode === 'preview' ? 'paused' : 'pending', plan });
         return json({ count: 1, items: [id] });
       }
-      const cj = rest.match(/^\/jobs\/([^/]+)(\/cancel|\/errors)?$/);
+      const cj = rest.match(/^\/jobs\/([^/]+)(\/cancel|\/errors|\/resume)?$/);
       if (cj) {
         const r = g.collectRuns.get(decodeURIComponent(cj[1]));
         if (!r) return json({ status: 'error', message: 'Job not found' }, 404);
+        const wake = () => {
+          const w = r.waiters ?? [];
+          r.waiters = [];
+          w.forEach((f) => f());
+        };
         if (cj[2] === '/cancel' && method === 'POST') {
           r.state = 'cancelled';
+          wake();
           return json({ count: 1, items: [r.id] });
         }
+        if (cj[2] === '/resume' && (method === 'POST' || method === 'PATCH')) {
+          if (r.state !== 'paused') return json({ status: 'error', message: `Job ${r.id} is not paused` }, 409);
+          r.state = 'pending';
+          // A job that will fail sends nothing; its capture stays open until the job has ended.
+          if (r.plan.final !== 'failed') wake();
+          return json({ count: 1, items: [{ id: r.id, state: 'pending' }] });
+        }
+        // A paused job stays paused until it is resumed.
+        if (r.state === 'paused') return json({ count: 1, items: [{ id: r.id, args: r.body, status: { state: 'paused' }, stats: { tasks: { finished: 0, failed: 0, cancelled: 0, orphaned: 0, inFlight: 0, count: 1 }, discoveryComplete: 0, state: {} } }] });
         // Live: one JSON object per error, one per line; the reason carries the S3 or STS message.
         if (cj[2] === '/errors') return new Response(r.plan.final === 'failed' ? [1, 2].map((i) => JSON.stringify({ timestamp: i, taskId: i === 1 ? 'discover' : `t${i}`, error: { name: 'FatalJobError', message: 'discover task initialization failed', reason: { name: 'S3Error', message: r.plan.error ?? "S3 bucket 'fake' error: 403 message: UnknownError", hint: 'Make sure access key is not inactive, empty, or incorrect; check resource and trust policies for your role.' } } })).join('\n') : '', { status: 200 });
         if (!['cancelled', 'finished', 'failed'].includes(r.state)) r.state = ++r.polls > r.plan.polls ? r.plan.final : 'running';
+        if (['cancelled', 'finished', 'failed'].includes(r.state)) wake();
         const done = r.state === 'finished' || r.state === 'failed';
         const failed = r.plan.final === 'failed' ? (r.plan.failedTasks ?? 1) : 0;
         return json({ count: 1, items: [{ id: r.id, args: r.body, status: { state: r.state }, stats: { tasks: { finished: done ? 2 - (done ? failed : 0) : 0, failed: done ? failed : 0, cancelled: 0, orphaned: 0, inFlight: done ? 0 : 2, count: 2 }, discoveryComplete: 1, ...(done && r.body.run?.mode === 'list' ? { totalResults: r.plan.discovered ?? 0, estimatedSize: (r.plan.discovered ?? 0) * 40_000 } : done ? { totalResults: 4, estimatedSize: r.plan.bytes, collectedBytes: r.plan.bytes, collectedEvents: r.plan.events, discoveredEvents: r.plan.events, filteredEvents: 0, flushedBuffers: 0 } : {}), state: {} }, ...(r.state === 'failed' ? { status: { state: 'failed', reason: { name: 'FatalJobError', message: 'discover task initialization failed' } } } : {}) }] });
