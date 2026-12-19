@@ -4,7 +4,7 @@ import { allTimeBlocked, allTimeRange, extentMethod, findExtent, findingText, ho
 import { firstStage, probeDue, probeable, skipBeforeData } from '../shared/engine/dataStart.ts';
 import type { EngineDeps } from '../shared/engine/core.ts';
 import { createRun } from '../shared/runs.ts';
-import type { SearchDataset } from '../shared/api.ts';
+import { CriblApi, type SearchDataset } from '../shared/api.ts';
 import { config } from './helpers.ts';
 
 const H = 3600;
@@ -41,6 +41,30 @@ describe('finding where the data starts', () => {
     expect(x?.first).toBe(Date.UTC(2026, 10, 1) / 1000);
     // a Lakehouse dataset without statistics needs a full search: not done unless allowed
     expect(await findExtent(api as never, [{ id: 'x', type: 'cribl_search' } as SearchDataset])).toBeUndefined();
+  });
+
+  it('Stop (or another range picked) ends the find: the search is cancelled in Cribl and nothing comes back (1.3.96)', async () => {
+    const api = new CriblApi((async () => new Response('{}')) as never, '/api/v1');
+    const cancelled: string[] = [];
+    let polls = 0;
+    Object.assign(api, {
+      createJob: async () => 'job1',
+      jobState: async () => { polls++; return { status: 'running' }; },
+      cancelJob: async (id: string) => { cancelled.push(id); return true; },
+      results: async () => { throw new Error('results must not be read'); },
+    });
+    const ctl = new AbortController();
+    const find = findExtent(api, [{ id: 'fw', type: 'cribl_lake' } as SearchDataset], { signal: ctl.signal });
+    await new Promise((r) => setTimeout(r, 30));
+    ctl.abort();
+    await expect(find).rejects.toMatchObject({ name: 'AbortError' });
+    expect(cancelled).toEqual(['job1']);
+    expect(polls).toBeLessThanOrEqual(1);
+    // aborted before it starts: no search at all
+    let created = 0;
+    Object.assign(api, { createJob: async () => { created++; return 'job2'; } });
+    await expect(findExtent(api, [{ id: 'fw', type: 'cribl_lake' } as SearchDataset], { signal: ctl.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(created).toBe(0);
   });
 
   it('All time starts at the first event\'s hour; a range far before the data is trimmed', () => {

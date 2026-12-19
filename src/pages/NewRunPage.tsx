@@ -916,21 +916,38 @@ export default function NewRunPage() {
     ? 'All time is for Cribl Lake, Lakehouse and bucket datasets.'
     : !searchDatasets ? 'Loading datasets…' : extentSets.length < queryDatasets.length ? 'Some datasets in the query aren\'t in the list.' : allTimeBlocked(extentSets);
   const extentKey = !allTimeWhy ? [...queryDatasets].sort().join(',') : undefined;
-  const [extent, setExtent] = useState<{ key: string; x?: DataExtent; running?: boolean; error?: string; since?: number }>();
+  const [extent, setExtent] = useState<{ key: string; x?: DataExtent; running?: boolean; error?: string; since?: number; stopped?: boolean }>();
   const extentNow = extentKey && extent?.key === extentKey ? extent : undefined;
   const findGen = useRef(0);
-  const runFind = async (key: string, allowSearch: boolean): Promise<DataExtent | undefined> => {
+  const findCtl = useRef<AbortController | undefined>(undefined);
+  /** The first-event find; `current` is false when it was stopped or replaced, so nothing is applied. */
+  const runFind = async (key: string, allowSearch: boolean): Promise<{ x?: DataExtent; current: boolean }> => {
     const my = ++findGen.current;
+    findCtl.current?.abort();
+    const ctl = new AbortController();
+    findCtl.current = ctl;
     setExtent({ key, running: true, since: Date.now() });
     try {
-      const x = await findExtent(api, extentSets, { allowSearch, timeoutMs: 300_000 });
-      if (my === findGen.current) setExtent({ key, x });
-      return x;
+      const x = await findExtent(api, extentSets, { allowSearch, timeoutMs: 300_000, signal: ctl.signal });
+      if (my !== findGen.current) return { current: false };
+      setExtent({ key, x });
+      return { x, current: true };
     } catch (e) {
-      if (my === findGen.current) setExtent({ key, error: e instanceof Error ? e.message : String(e) });
-      return undefined;
+      if (my !== findGen.current || ctl.signal.aborted) return { current: false };
+      setExtent({ key, error: e instanceof Error ? e.message : String(e) });
+      return { current: false };
     }
   };
+  // 1.3.96: Stop, or picking any other range while it runs, ends the find at once (its search is
+  // cancelled in Cribl) and drops All time, so the range picked stays.
+  const stopFind = () => {
+    if (!extent?.running) return;
+    findGen.current++;
+    findCtl.current?.abort();
+    setWantAllTime(false);
+    setExtent({ key: extent.key, stopped: true });
+  };
+  useEffect(() => () => findCtl.current?.abort(), []);
   useEffect(() => {
     if (extentKey) void runFind(extentKey, false);
   }, [extentKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -950,7 +967,9 @@ export default function NewRunPage() {
   };
   const pickAllTime = async () => {
     if (!extentKey) return;
-    applyAllTime(extentNow?.x ?? (await runFind(extentKey, true)));
+    if (extentNow?.x) return applyAllTime(extentNow.x);
+    const r = await runFind(extentKey, true);
+    if (r.current) applyAllTime(r.x);
   };
   // Goals that copy a whole dataset start at All time once the first event is known.
   const [wantAllTime, setWantAllTime] = useState(!from && (initial.template === 'migrate' || initial.template === 'repartition' || initial.template === 'copy'));
@@ -1438,6 +1457,7 @@ export default function NewRunPage() {
               quickKey={quickKey}
               error={showErr(earliest === undefined || latest === undefined) ? 'Choose a time range.' : earliest !== undefined && latest !== undefined && latest <= earliest ? 'The end must be after the start.' : undefined}
               onChange={(r) => {
+                stopFind();
                 const z = r.tz ?? tz;
                 if (z !== tz) setTz(z);
                 setStartText(toInputSeconds(r.earliest, z));
@@ -1446,6 +1466,7 @@ export default function NewRunPage() {
                 setQuickKey(undefined);
               }}
               onQuick={(sec, key) => {
+                stopFind();
                 // Quick ranges end SETTLE_SECONDS ago (the newest minutes are still arriving); the note below says so.
                 const now = nowSec();
                 const r = quickRange(sec, now, tz);
@@ -1465,8 +1486,8 @@ export default function NewRunPage() {
             )}
             {extentNow && (
               <FirstEventStatus running={!!extentNow.running} since={extentNow.since} how={findingText(extentSets)} wantAllTime={wantAllTime}
-                found={extentNow.x} needsSearch={!extentNow.running && !extentNow.error && !extentNow.x} error={extentNow.error}
-                fmt={(t) => fmtTime(t, tz).slice(0, 16)} onKeepRange={() => setWantAllTime(false)}
+                found={extentNow.x} stopped={!!extentNow.stopped} needsSearch={!extentNow.running && !extentNow.error && !extentNow.x && !extentNow.stopped} error={extentNow.error}
+                fmt={(t) => fmtTime(t, tz).slice(0, 16)} onStop={stopFind}
                 onSearch={() => { if (extentKey) void runFind(extentKey, true); }} />
             )}
             {trimmed && earliest === trimmed.to && (

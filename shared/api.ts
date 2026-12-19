@@ -610,7 +610,7 @@ export class CriblApi {
    */
   async waitForJob(
     id: string,
-    opts: { timeoutMs?: number; pollMs?: number; timeoutMessage?: string; isCurrent?: () => boolean; firstPollDelay?: boolean; onProvisioning?: (p: Provisioning | undefined) => void } = {},
+    opts: { timeoutMs?: number; pollMs?: number; timeoutMessage?: string; isCurrent?: () => boolean; firstPollDelay?: boolean; onProvisioning?: (p: Provisioning | undefined) => void; signal?: AbortSignal } = {},
   ): Promise<boolean> {
     const { timeoutMs = 90_000, pollMs = 1000, isCurrent = () => true } = opts;
     const t0 = Date.now();
@@ -626,7 +626,14 @@ export class CriblApi {
     };
     try {
       for (let first = true; ; first = false) {
-        if (!first || opts.firstPollDelay) await new Promise((r) => setTimeout(r, pollMs));
+        if (!first || opts.firstPollDelay) {
+          // 1.3.96: a `signal` wakes the wait at once, so a stopped search is cancelled without waiting a poll.
+          await new Promise<void>((r) => {
+            const t = setTimeout(done, pollMs);
+            function done() { clearTimeout(t); opts.signal?.removeEventListener('abort', done); r(); }
+            opts.signal?.addEventListener('abort', done, { once: true });
+          });
+        }
         if (!isCurrent()) return false;
         const { status: st, provisioning } = await this.jobState(id);
         const now = Date.now();
@@ -648,17 +655,23 @@ export class CriblApi {
     }
   }
 
-  /** Runs a short search and waits for it (UI helpers only). Cancels it on failure or timeout. */
-  async runAndWait(query: string, earliest: number, latest: number, limit: number, timeoutMs = 90_000, pollMs = 1000): Promise<{ rows: Record<string, unknown>[]; total?: number }> {
+  /**
+   * Runs a short search and waits for it (UI helpers only). Cancels it on failure or timeout, and when
+   * `signal` aborts (1.3.96: Stop, or the user picking another range), throwing an AbortError.
+   */
+  async runAndWait(query: string, earliest: number, latest: number, limit: number, timeoutMs = 90_000, pollMs = 1000, signal?: AbortSignal): Promise<{ rows: Record<string, unknown>[]; total?: number }> {
+    const aborted = () => Object.assign(new Error('Stopped.'), { name: 'AbortError' });
     // A search that failed because Cribl couldn't provision compute never read anything: run it once more.
     for (let attempt = 1; ; attempt++) {
+      if (signal?.aborted) throw aborted();
       const id = await this.createJob(query, earliest, latest);
       try {
-        await this.waitForJob(id, { timeoutMs, pollMs });
+        await this.waitForJob(id, { timeoutMs, pollMs, isCurrent: () => !signal?.aborted, signal });
+        if (signal?.aborted) throw aborted();
         return await this.results(id, limit);
       } catch (e) {
         await this.cancelJob(id);
-        if (e instanceof ProvisioningError && attempt < 2) continue;
+        if (e instanceof ProvisioningError && attempt < 2 && !signal?.aborted) continue;
         throw e;
       }
     }

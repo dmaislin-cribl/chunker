@@ -18,7 +18,10 @@ interface Props {
   needsSearch: boolean;
   error?: string;
   fmt: (sec: number) => string;
-  onKeepRange: () => void;
+  /** The find was stopped (Stop, or another range picked). */
+  stopped?: boolean;
+  /** Stops the find and its search; the time range stays as it is. */
+  onStop: () => void;
   onSearch: () => void;
 }
 
@@ -39,10 +42,11 @@ export default function FirstEventStatus(p: Props) {
             {`Finding the first event${secs ? ` (${secs} s)` : ''}: ${p.how}.${p.wantAllTime ? ' The time range starts there (All time) as soon as it is found.' : ''}`}
           </Text>
         </span>
-        {p.wantAllTime && <Button size="sm" variant="tertiary" onClick={p.onKeepRange}>Keep my time range</Button>}
+        <Button size="sm" variant="tertiary" onClick={p.onStop}>Stop</Button>
       </div>
     );
   }
+  if (p.stopped) return <Text variant="body-sm-normal" color="subtle">Stopped finding the first event; the time range is yours. Pick All time to look again.</Text>;
   if (p.error) return <Alert appearance="warning" layout="inline" title="Couldn't find the first event">{`${p.error} Set the time range yourself, or pick All time to try again.`}</Alert>;
   if (p.needsSearch && p.wantAllTime) {
     return (

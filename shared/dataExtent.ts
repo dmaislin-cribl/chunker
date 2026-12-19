@@ -106,7 +106,7 @@ export function combineExtents(list: DataExtent[]): DataExtent | undefined {
  * Each dataset's extent the cheapest way (see the top). `search` runs only when `allowSearch` (it reads
  * every event); without it such a dataset makes the whole answer undefined.
  */
-export async function findExtent(api: Pick<CriblApi, 'runAndWait'>, datasets: SearchDataset[], opts: { allowSearch?: boolean; nowSec?: number; timeoutMs?: number } = {}): Promise<DataExtent | undefined> {
+export async function findExtent(api: Pick<CriblApi, 'runAndWait'>, datasets: SearchDataset[], opts: { allowSearch?: boolean; nowSec?: number; timeoutMs?: number; signal?: AbortSignal } = {}): Promise<DataExtent | undefined> {
   const now = opts.nowSec ?? Math.floor(Date.now() / 1000);
   const timeout = opts.timeoutMs ?? 180_000;
   const out: DataExtent[] = [];
@@ -121,22 +121,22 @@ export async function findExtent(api: Pick<CriblApi, 'runAndWait'>, datasets: Se
       else out.push({ method: 'lakehouse', first: Math.floor(d.minEventTime! / 1000), ...(d.maxEventTime !== undefined ? { last: Math.ceil(d.maxEventTime / 1000) } : {}), ...(ev !== undefined ? { events: ev } : {}) });
     } else if (m === 'search') {
       if (!opts.allowSearch) return undefined;
-      const r = await api.runAndWait(searchExtentQuery(`dataset=${kqlString(d.id)}`), 0, now, 1, timeout);
+      const r = await api.runAndWait(searchExtentQuery(`dataset=${kqlString(d.id)}`), 0, now, 1, timeout, undefined, opts.signal);
       out.push(parseSearchExtent(r.rows[0]));
     }
   }
   if (lake.length) {
-    const r = await api.runAndWait(lakeExtentQuery(lake), 0, now, 1, timeout);
+    const r = await api.runAndWait(lakeExtentQuery(lake), 0, now, 1, timeout, undefined, opts.signal);
     const x = parseLakeExtent(r.rows[0]);
     // Objects whose paths carry no hour (a custom partition): count the events instead, if allowed.
     if (!x.empty && x.first === undefined) {
       if (!opts.allowSearch) return undefined;
       const q = lake.length === 1 ? `dataset=${kqlString(lake[0]!)}` : `(${lake.map((id) => `dataset=${kqlString(id)}`).join(' or ')})`;
-      out.push(parseSearchExtent((await api.runAndWait(searchExtentQuery(q), 0, now, 1, timeout)).rows[0]));
+      out.push(parseSearchExtent((await api.runAndWait(searchExtentQuery(q), 0, now, 1, timeout, undefined, opts.signal)).rows[0]));
     } else out.push(x);
   }
   if (bucket.length) {
-    const r = await api.runAndWait(objectsExtentQuery(bucket), 0, now, 1, timeout);
+    const r = await api.runAndWait(objectsExtentQuery(bucket), 0, now, 1, timeout, undefined, opts.signal);
     const x = parseExtent(r.rows[0]);
     out.push(x.objects ? { method: 'bucket', ...(x.first !== undefined ? { first: x.first - 86_400 } : {}), ...(x.last !== undefined ? { last: x.last } : {}) } : { method: 'bucket', empty: true });
   }

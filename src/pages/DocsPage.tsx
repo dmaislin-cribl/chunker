@@ -1477,8 +1477,9 @@ export default function DocsPage() {
             nothing runs one <code>| limit 1</code> search over everything older and, when there is nothing, marks the rest
             <em>Not searched: no data before …</em>. Chunks with data are never skipped on a guess.
             While the app looks, New run says so under the time range (how, and for how long), then where the data starts;
-            Migrate to Lakehouse and Re-partition by hour start at All time as soon as it is found (<em>Keep my time range</em>
-            stops that). A Lakehouse dataset without statistics, or Lake objects in custom folders, can&apos;t say without a search:
+            Migrate to Lakehouse and Re-partition by hour start at All time as soon as it is found. <em>Stop</em> beside it ends the
+            find, and so does picking any other range while it runs: its search is cancelled in Cribl Search and the range you picked
+            stays (1.3.96). A Lakehouse dataset without statistics, or Lake objects in custom folders, can&apos;t say without a search:
             <em>Find it with a search</em> reads every event&apos;s time once.</li>
           <li id="skip-chunks"><strong>Stop or skip one chunk.</strong> While a run goes, the Chunks table has <em>Skip</em> beside each
             waiting chunk and <em>Stop</em> beside each running one; <em>Stop or skip shown</em> does it for every unfinished chunk the

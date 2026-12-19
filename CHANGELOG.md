@@ -3,6 +3,14 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.96
+
+- **Stop finding the first event.** While New run finds where the data starts (for All time, or a goal that starts there),
+  **Stop** beside it ends the find, and so does picking any other range, a quick range or your own dates. Its search is
+  cancelled in Cribl Search, and the range you picked stays: before, the find kept going, and when it ended All time
+  replaced your range. **Stop** replaces **Keep my time range**. Pick All time again to look again. Checked live: the
+  search on a Cribl Lake dataset was cancelled about a second after Stop.
+
 ## 1.3.95
 
 - **Fix: Cribl Lake Collectors returned no events.** Lake stores Cribl's own NDJSON. A Lake Collector that names no Event
