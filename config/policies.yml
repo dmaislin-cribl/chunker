@@ -107,6 +107,9 @@ policies:
   # A reusable Route (chunker_shared_<hash>, one per group and Destination set) is added the same
   # way, once. By default it is kept for later runs; a run can instead disable or remove it at the
   # end, unless another active run still uses it.
+  # The Stream map (1.3.93) lists a group's Sources to draw where events come from. Read-only.
+  - object: '/m/*/system/inputs'
+    actions: ['GET']
   - object: '/m/*/system/inputs/*'
     actions: ['GET', 'PATCH']
   - object: '/m/*/system/outputs'
@@ -118,8 +121,10 @@ policies:
   # Collector job per chunk with its task errors.
   - object: '/m/*/lib/jobs'
     actions: ['GET', 'POST']
+  # DELETE (1.3.93): cleanup of the app's own Collectors only (chunker_*), on the Stream map or by the
+  # cleanup rules in Settings; it then commits only jobs.yml and deploys that commit.
   - object: '/m/*/lib/jobs/*'
-    actions: ['GET', 'PATCH']
+    actions: ['GET', 'PATCH', 'DELETE']
   - object: '/m/*/jobs'
     actions: ['POST']
   - object: '/m/*/jobs/*'
@@ -132,8 +137,9 @@ policies:
   - object: '/m/*/lib/breakers'
     actions: ['GET', 'POST']
   # The app's own ruleset (chunker_* only, 1.3.92): read it, and update it when its rule changed.
+  # DELETE (1.3.93): cleanup of the app's own rulesets only, when nothing uses them; commits only breakers.yml.
   - object: '/m/*/lib/breakers/*'
-    actions: ['GET', 'PATCH']
+    actions: ['GET', 'PATCH', 'DELETE']
   # The sample check before Start: a Preview run of the Collector (sends nothing) and a live capture of
   # its events before any pipeline, to see how the Event Breakers cut them. Read-only toward the config.
   - object: '/m/*/system/capture'

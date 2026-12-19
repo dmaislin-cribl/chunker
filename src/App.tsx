@@ -1,5 +1,5 @@
 import { RouterProvider, Toast, VerticalNavigation } from '@capra/core';
-import { ClockOutlined, Cog, Database, HomeOutlined, Lightbulb, Plus, CircleInfo, QuestionCircleOutlined, Search, Copilot, Table, MonitoringOutlined, CopyOutlined } from '@capra/icons';
+import { ClockOutlined, Cog, Database, HomeOutlined, Lightbulb, Plus, CircleInfo, QuestionCircleOutlined, Search, Copilot, Table, MonitoringOutlined, CopyOutlined, DiagramSankey } from '@capra/icons';
 import { Suspense, forwardRef, lazy, useState, type AnchorHTMLAttributes } from 'react';
 import { Link as RouterLink, Navigate, Route, Routes, useHref, useLocation, useNavigate, type NavigateOptions } from 'react-router-dom';
 import AssistantDrawer from './components/AssistantDrawer';
@@ -17,6 +17,7 @@ import RunsPage from './pages/RunsPage';
 // Pages load on first visit (1.3.75), so the first load stays small (the build warned at 2.7 MB).
 const DatasetDetailPage = lazy(() => import('./pages/DatasetDetailPage'));
 const CleanupPage = lazy(() => import('./pages/CleanupPage'));
+const StreamMapPage = lazy(() => import('./pages/StreamMapPage'));
 const ExplorePage = lazy(() => import('./pages/ExplorePage'));
 const DocsPage = lazy(() => import('./pages/DocsPage'));
 const NewRunPage = lazy(() => import('./pages/NewRunPage'));
@@ -83,7 +84,8 @@ export default function App() {
               <VerticalNavigation.Item as={NavLink} label="Continuous Copy" icon={<CopyOutlined />} href="/copies" isActive={is('/copies')} />
               <VerticalNavigation.Item as={NavLink} label="Datasets" icon={<Table />} href="/explore" isActive={is('/explore')} />
               <VerticalNavigation.Item as={NavLink} label="Jobs and logs" icon={<Search />} href="/jobs" isActive={is('/jobs') || is('/logs')} />
-              <VerticalNavigation.Item as={NavLink} label="Cleanup" icon={<Database />} href="/cleanup/stream" isActive={is('/cleanup')} />
+              <VerticalNavigation.Item as={NavLink} label="Stream map" icon={<DiagramSankey />} href="/stream/map" isActive={is('/stream')} />
+              <VerticalNavigation.Item as={NavLink} label="Cleanup" icon={<Database />} href="/cleanup/lake" isActive={is('/cleanup')} />
             </VerticalNavigation.ItemList>
             <VerticalNavigation.Footer>
               <VerticalNavigation.Item label="Ask Chunker" icon={<Copilot />} onClick={() => setAskOpen(true)} />
@@ -109,7 +111,11 @@ export default function App() {
               <Route path="/runs/new" element={<NewRunPage key={location.key} />} />
               <Route path="/runs/:id/*" element={<RunDetailPage />} />
               <Route path="/datasets" element={<Navigate to="/cleanup/cache" replace />} />
-              <Route path="/cleanup" element={<Navigate to="/cleanup/stream" replace />} />
+              <Route path="/cleanup" element={<Navigate to="/cleanup/lake" replace />} />
+              {/* 1.3.93: Cleanup's Stream items moved to the Stream map's Inventory. */}
+              <Route path="/cleanup/stream" element={<Navigate to="/stream/inventory" replace />} />
+              <Route path="/stream" element={<Navigate to="/stream/map" replace />} />
+              <Route path="/stream/:tab" element={<StreamMapPage />} />
               <Route path="/cleanup/:tab" element={<CleanupPage />} />
               <Route path="/explore" element={<ExplorePage />} />
               <Route path="/explore/:id/*" element={<DatasetDetailPage />} />

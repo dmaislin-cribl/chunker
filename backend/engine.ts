@@ -17,6 +17,7 @@ import { SHARING_JOBS, SharingPeers, sharingSettings } from '../shared/sharing.j
 import { ApiStats, HEALTH_KEY, nextHealth, waitingReason, type EngineHealth, type WaitingRun } from '../shared/health.js';
 import { fireDueSchedules } from '../shared/scheduler.js';
 import { cleanupAlertSearches, isAlertCleanupMinute } from '../shared/alertCleanup.js';
+import { isSweepMinute, sweepStreamObjects } from '../shared/streamObjects.js';
 import { KvStore, RunStore } from '../shared/store.js';
 import { API_BASE, APP_ID, CALL_BUDGET_PER_TICK, CALL_LIMIT_TTL_MS, callBudgetFor, ENGINE_VERSION, LEASE_TTL_MS, TICK_WORK_MS } from './env.js';
 
@@ -88,6 +89,12 @@ export async function onRequest(request: Request, context: Context): Promise<Res
   // The Health document write after the runs takes two calls; keep them.
   const HEALTH_WRITE_CALLS = 2;
   const cleanup = async () => {
+    // 1.3.93: the Stream cleanup rules (Settings), one Worker Group per sweep, only when Settings let it act by itself.
+    if (isSweepMinute(started)) {
+      await sweepStreamObjects(api, store, started, budget.remaining - HEALTH_WRITE_CALLS)
+        .then((r) => ('removed' in r && (r.removed.length || r.hold || r.error)) && console.info('stream cleanup', r))
+        .catch((e) => console.warn('stream cleanup failed', { error: e instanceof Error ? e.message : String(e) }));
+    }
     if (!isAlertCleanupMinute(started)) return;
     await cleanupAlertSearches(api, store.kv, started, budget.remaining - HEALTH_WRITE_CALLS)
       .then((r) => (r.deleted.length || r.errors.length) && console.info('alert searches cleanup', r))

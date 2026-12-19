@@ -194,6 +194,35 @@ export default function SettingsPage() {
           </div>
         </div>
 
+        <div className="span-12 panel stack-md" id="stream-cleanup">
+          {head('streamCleanup', 'Stream cleanup', <HelpHeading help="What happens to the Collectors, Event Breaker rulesets, Routes and Destinations the app made in Stream once no run uses them. A cleanup removes them, commits only the files they live in (jobs.yml, breakers.yml, pipelines/route.yml, outputs.yml) and deploys that commit. It waits, writing nothing, while someone else's change is in one of those files or the group has commits not yet deployed. Objects changed in Stream since the app saved them, kept ones and anything in use are never removed by a rule. See and remove them yourself on the Stream map.">Stream cleanup</HelpHeading>)}
+          <RadioGroup name="objectCleanupMode" aria-label="When cleanup rules act" layout="horizontal" FORCE__className="tile-grid" value={s.objectCleanupMode ?? 'press'} onChange={(e) => set('objectCleanupMode', e.target.value as 'press' | 'auto' | 'quiet')}>
+            <RadioTile value="press" description="The Stream map shows what is due; nothing is removed, committed or deployed until you press Clean up." FORCE__className="tile-even">When you press it (default)</RadioTile>
+            <RadioTile value="auto" description="The server-side engine removes what is due by itself, one Worker Group every 10 minutes, and commits and deploys only those files." FORCE__className="tile-even">Automatic</RadioTile>
+            <RadioTile value="quiet" description="As Automatic, but only between the hours below (UTC), when a deploy disturbs least." FORCE__className="tile-even">Automatic in quiet hours</RadioTile>
+          </RadioGroup>
+          {(() => {
+            const rule = (k: 'cleanupCollectors' | 'cleanupRulesets' | 'cleanupRoutes', label: string, d: 'keep' | 'unused') => (
+              <SelectField label={label} value={s[k] ?? d} onChange={(v: Key | null) => v && set(k, String(v) as 'keep' | 'after_run' | 'unused')}
+                items={[{ id: 'unused', label: `Remove after ${s.cleanupUnusedDays ?? 7} days unused` }, { id: 'after_run', label: 'Remove once no run uses it' }, { id: 'keep', label: 'Keep until I remove it' }]} />
+            );
+            return (
+              <>
+                <div className="field-pair">{rule('cleanupCollectors', 'Collectors', 'unused')}{rule('cleanupRulesets', 'Event Breaker rulesets', 'unused')}</div>
+                <div className="field-pair">
+                  {rule('cleanupRoutes', 'Routes and Destinations left over', 'keep')}
+                  <NumberField label="Unused for (days)" min={1} max={365} value={s.cleanupUnusedDays ?? 7} onChange={num('cleanupUnusedDays', 1, 365)} helperText="Counted from the end of the last run that used it (or from when the app first saw it)." />
+                </div>
+                <div className="field-pair">
+                  <NumberField label="Quiet hours from (UTC hour)" min={0} max={23} value={s.cleanupQuietStart ?? 22} onChange={num('cleanupQuietStart', 0, 23)} disabled={s.objectCleanupMode !== 'quiet'} />
+                  <NumberField label="Quiet hours until (UTC hour)" min={0} max={23} value={s.cleanupQuietEnd ?? 6} onChange={num('cleanupQuietEnd', 0, 23)} disabled={s.objectCleanupMode !== 'quiet'} />
+                </div>
+              </>
+            );
+          })()}
+          <Text variant="body-sm-normal" color="subtle">Routes and Destinations are kept by default: each run already removes its own when it ends, as its Stream setup says. Rules act only for objects the app made (chunker_*).</Text>
+        </div>
+
         <div className="span-12 row-end">
           <Button variant="secondary" disabled={!dirty} onClick={() => setS(settings)}>Cancel</Button>
           <Button variant="primary" disabled={!dirty || !!exportErr} pending={saving} onClick={save}>Save</Button>

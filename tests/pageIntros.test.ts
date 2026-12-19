@@ -10,6 +10,7 @@ import Explore from '../src/pages/ExplorePage.tsx?raw';
 import Jobs from '../src/pages/JobsPage.tsx?raw';
 import Logs from '../src/pages/LogsPage.tsx?raw';
 import Cleanup from '../src/pages/CleanupPage.tsx?raw';
+import StreamMap from '../src/pages/StreamMapPage.tsx?raw';
 import Health from '../src/pages/HealthPage.tsx?raw';
 import Settings from '../src/pages/SettingsPage.tsx?raw';
 import Templates from '../src/pages/TemplatesPage.tsx?raw';
@@ -17,7 +18,7 @@ import Docs from '../src/pages/DocsPage.tsx?raw';
 
 const PAGES: Record<IntroId, string> = {
   runs: Runs, newrun: NewRun, schedules: Schedules, copies: Copies, datasets: Explore, jobs: Jobs,
-  logs: Logs, cleanup: Cleanup, health: Health, settings: Settings, templates: Templates, help: Docs,
+  logs: Logs, cleanup: Cleanup, stream: StreamMap, health: Health, settings: Settings, templates: Templates, help: Docs,
 };
 
 describe('page intros', () => {

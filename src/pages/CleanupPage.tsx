@@ -1,21 +1,19 @@
-import { Alert, Breadcrumb, Breadcrumbs, Card, EmptyState, IconButton, Link, PageHeader, Pill, Spinner, TabNav, Table, Text, Toast, defineColumns } from '@capra/core';
+import { Alert, Breadcrumb, Breadcrumbs, Card, IconButton, Link, PageHeader, Spinner, TabNav, Table, Text, defineColumns } from '@capra/core';
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
-import { Reload, Trash } from '@capra/icons';
-import { useMemo, useState } from 'react';
+import { Reload } from '@capra/icons';
+import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
-import { type AppDataset, type GroupInventory, type StreamItem, appDatasets, classifyGroup, deleteStreamItem, filesForDelete, lakeDestinationFor, runIndex, streamItemLabel } from '../../shared/appInventory';
+import { type AppDataset, type GroupInventory, appDatasets, classifyGroup, lakeDestinationFor, runIndex, streamItemLabel } from '../../shared/appInventory';
 import { ALERTS_DATASET, CRIBL_HTTP_ID } from '../../shared/ids';
 import { checkCriblHttp } from '../../shared/streamRouting';
 import type { Run, RunSummary } from '../../shared/types';
 import AlertSearchesCard from '../components/AlertSearchesCard';
 import HelpTip from '../components/HelpTip';
-import StreamSteps from '../components/StreamSteps';
 import { api, store } from '../lib/clients';
 import { streamGroupUrl } from '../lib/criblLinks';
 import { usePolled } from '../lib/hooks';
 import CacheDatasetsTab from './cleanup/CacheDatasetsTab';
-import { confirmDanger } from '../lib/confirm';
 
 /** Most runs read in full per refresh (newest first), to find what they created. */
 const MAX_RUN_READS = 60;
@@ -23,41 +21,12 @@ const ACTIVE = new Set<RunSummary['status']>(['running', 'paused', 'waiting_to_s
 const isActive = (r: Pick<Run, 'status'>) => ACTIVE.has(r.status);
 
 const TABS = [
-  { key: 'stream', name: 'Stream items' },
   { key: 'lake', name: 'Lake datasets' },
   { key: 'cache', name: 'Cache datasets' },
   { key: 'alerts', name: 'Alert searches' },
   { key: 'other', name: 'Other' },
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
-
-const STATUS: Record<StreamItem['status'], ['info' | 'warning' | 'default', string]> = {
-  in_use: ['info', 'In use'],
-  left_over: ['warning', 'Left over'],
-  reusable: ['default', 'Reusable Route'],
-};
-
-type ItemRow = {
-  /** Row key: group, kind and id. */
-  id: string;
-  name: string;
-  group: string;
-  kind: string;
-  status: StreamItem['status'];
-  run: string;
-  runId: string;
-  detail: string;
-  item: StreamItem;
-};
-
-const itemColumns = defineColumns<ItemRow>([
-  { id: 'name', label: 'Item', allowsHiding: false, allowsSorting: true },
-  { id: 'kind', label: 'Kind', allowsSorting: true },
-  { id: 'group', label: 'Worker Group', allowsSorting: true },
-  { id: 'status', label: 'Status', allowsSorting: true, render: (v) => <Pill variant="muted" appearance={STATUS[v as StreamItem['status']][0]}>{STATUS[v as StreamItem['status']][1]}</Pill> },
-  { id: 'run', label: 'Added by', allowsSorting: true, render: (v, r) => (r.runId ? <Link href={`/runs/${encodeURIComponent(r.runId)}`}>{String(v)}</Link> : String(v)) },
-  { id: 'detail', label: 'Detail', render: (v) => <Text variant="body-sm-normal">{String(v)}</Text> },
-]);
 
 type DatasetRow = {
   id: string;
@@ -123,23 +92,9 @@ async function loadInventory(): Promise<Inventory> {
  */
 export default function CleanupPage() {
   const { tab: raw } = useParams();
-  const tab: TabKey = (TABS.find((t) => t.key === raw)?.key ?? 'stream') as TabKey;
-  const needsInventory = tab === 'stream' || tab === 'lake' || tab === 'other';
+  const tab: TabKey = (TABS.find((t) => t.key === raw)?.key ?? 'lake') as TabKey;
+  const needsInventory = tab === 'lake' || tab === 'other';
   const { data, error, loading, refresh } = usePolled(() => (needsInventory ? loadInventory() : Promise.resolve(undefined)), 60_000, [needsInventory]);
-  const [busy, setBusy] = useState(false);
-  const [changed, setChanged] = useState<Map<string, string[]>>(new Map());
-
-  const rows: ItemRow[] = useMemo(() => (data?.groups ?? []).flatMap((g) => g.items.map((i) => ({
-    id: `${i.group}/${i.kind}/${i.id}`,
-    name: i.id,
-    group: i.group,
-    kind: i.kind === 'route' ? `Route${i.disabled ? ' (disabled)' : ''}` : i.kind === 'router' ? 'Output Router' : 'Cribl Lake Destination',
-    status: i.status,
-    run: i.runName ?? (i.status === 'reusable' ? 'Reusable (shared by runs)' : '—'),
-    runId: i.runId ?? '',
-    detail: i.blocked ?? (i.status === 'reusable' ? 'Later runs to the same Destinations use it. Delete it when no run needs it.' : i.kind === 'lake' ? `Writes to Lake dataset ${i.dataset ?? '?'}. Nothing sends to it.` : 'Nothing needs it.'),
-    item: i,
-  }))), [data]);
 
   const datasetRows: DatasetRow[] = useMemo(() => (data?.datasets ?? []).map((d) => {
     const exists = d.kind === 'search' || data!.lakeIds.has(d.id);
@@ -154,38 +109,13 @@ export default function CleanupPage() {
     };
   }), [data]);
 
-  const activeIds = (data?.summaries ?? []).filter((s) => ACTIVE.has(s.status)).map((s) => s.id);
-
-  const confirmDelete = (i: StreamItem) =>
-    confirmDanger({
-      title: `Delete ${streamItemLabel(i)}?`,
-      content: `In Worker Group ${i.group}, the app deletes ${streamItemLabel(i)} from Stream's working config. Nothing else changes.${i.status === 'reusable' ? ' Later runs to the same Destinations will add it again.' : ''}${i.kind === 'lake' ? ` The Lake dataset ${i.dataset ?? ''} and its events stay.` : ''} Afterwards, commit and deploy ${i.group} in Stream to make it live.`,
-      confirmButtonText: 'Delete',
-      onConfirm: async () => {
-        setBusy(true);
-        try {
-          const holder = `ui:${Date.now()}`;
-          await deleteStreamItem(api, i, activeIds, async (name, ttl) => ((await store.acquireLease(name, holder, ttl)) ? () => store.releaseLease(name, holder) : undefined));
-          setChanged((m) => new Map(m).set(i.group, [...new Set([...(m.get(i.group) ?? []), ...filesForDelete(i)])]));
-          Toast.success(`Deleted ${streamItemLabel(i)}. Commit and deploy ${i.group} in Stream to make it live.`);
-          await refresh();
-        } catch (e) {
-          Toast.error(`Could not delete: ${e instanceof Error ? e.message : String(e)}`);
-        } finally {
-          setBusy(false);
-        }
-      },
-    });
-
-  const pendingGroups = (data?.groups ?? []).filter((g) => g.pendingFiles.length || changed.has(g.group));
-
   return (
     <>
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Cleanup</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
           <div className="row">
-            <HelpTip placement="bottom" label="Cleanup" text="Everything the app may leave behind: its Stream Routes, Output Routers and Cribl Lake Destinations, the Lake datasets it created, cache datasets and alert searches. Nothing in Stream is committed or deployed from this page (commit and deploy in Stream afterwards), and the app never deletes a Lake dataset by itself." />
+            <HelpTip placement="bottom" label="Cleanup" text="What the app may leave behind outside Stream: the Lake datasets it created, cache datasets, alert searches and Sources it turned on. Its Stream objects are on the Stream map. The app never deletes a Lake dataset by itself." />
             {needsInventory && <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void refresh()} />}
           </div>
         }
@@ -196,54 +126,12 @@ export default function CleanupPage() {
         {error && <div className="span-12"><Alert appearance="danger" title="Could not read what the app left behind">{error}</Alert></div>}
         {needsInventory && loading && !data && <div className="span-12"><Spinner title="Reading Stream and Lake" /></div>}
 
-        {tab === 'stream' && data && (
-          <>
-            <div className="span-12">
-              <Text variant="body-sm-normal" color="subtle">
-                {'Routes, Output Routers and Cribl Lake Destinations named chunker_* in every Worker Group. Runs remove their own when they end; what is left here is from kept or disabled Routes, failed cleanups, reusable Routes or older versions. Deleting changes Stream’s working config only: commit and deploy the group afterwards.'}
-              </Text>
-            </div>
-            {pendingGroups.map((g) => (
-              <div key={g.group} className="span-12">
-                <Alert appearance="warning" title={`Your turn in Stream: commit and deploy ${g.group}`}>
-                  <div className="stack-sm">
-                    <Text variant="body-sm-normal">{`Worker Group ${g.group} has uncommitted changes to the files the app edits${changed.has(g.group) ? ', including what you just deleted' : ''}. They aren't live until you commit and deploy them.`}</Text>
-                    <StreamSteps group={g.group} variant="cleanup" files={[...new Set([...g.pendingFiles, ...(changed.get(g.group) ?? [])])]} />
-                  </div>
-                </Alert>
-              </div>
-            ))}
-            {data.groups.filter((g) => g.error).map((g) => (
-              <div key={g.group} className="span-12"><Alert appearance="danger" layout="inline" title={`Could not read Worker Group ${g.group}`}>{g.error}</Alert></div>
-            ))}
-            <div className="span-12">
-              {rows.length === 0 ? (
-                <EmptyState illustration="EmptyFolder" title="Nothing left in Stream" description="No Worker Group has a chunker_* Route, Output Router or Cribl Lake Destination." />
-              ) : (
-                <div className="table-scroll">
-                  <Table
-                    aria-label="Stream items"
-                    columns={itemColumns}
-                    items={rows}
-                    visibleColumns={['name', 'kind', 'group', 'status', 'run', 'detail']}
-                    density="compact"
-                    renderActionColumn={(r) => {
-                      const i = r.item;
-                      return i.blocked ? <span /> : <IconButton icon={Trash} aria-label={`Delete ${i.id}`} variant="tertiary" size="sm" disabled={busy} onClick={() => confirmDelete(i)} />;
-                    }}
-                  />
-                </div>
-              )}
-            </div>
-            <div className="span-12">
-              <Text variant="body-sm-normal" color="subtle">
-                {'Open a group in Stream: '}
-                {(data.groups.map((g) => g.group)).map((g, n) => <span key={g}>{n ? ', ' : ''}<Link href={streamGroupUrl(g)} isExternal>{g}</Link></span>)}
-              </Text>
-            </div>
-          </>
-        )}
-
+        <div className="span-12">
+          <Alert appearance="info" layout="inline" title="Stream objects are on the Stream map">
+            {'The app’s Collectors, Event Breaker rulesets, Routes, Output Routers and Cribl Lake Destinations, with what uses them and cleanup that commits and deploys only the app’s files, are on '}
+            <Link href="/stream/inventory">Stream map › Inventory</Link>.
+          </Alert>
+        </div>
         {tab === 'lake' && data && (
           <>
             <div className="span-12">

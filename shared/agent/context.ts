@@ -26,7 +26,8 @@ export function pageContext(pathname: string, note?: string): string {
   if (parts[0] === 'runs' && parts[1] === 'new') where = 'the New run page';
   else if (parts[0] === 'runs' && parts[1]) where = `the run page of run ${parts[1]}, ${parts[2] ?? 'chunks'} tab`;
   else if (parts[0] === 'explore' && parts[1]) where = `the dataset page of ${decodeURIComponent(parts[1])}`;
-  else if (parts[0] === 'cleanup') where = `the Cleanup page, ${parts[1] ?? 'stream'} tab`;
+  else if (parts[0] === 'cleanup') where = `the Cleanup page, ${parts[1] ?? 'lake'} tab`;
+  else if (parts[0] === 'stream') where = `the Stream map page, ${parts[1] ?? 'map'} tab`;
   else where = PAGES[parts[0]] ?? `the ${parts[0]} page`;
   return [`The user is on ${where}.`, note].filter(Boolean).join(' ');
 }
@@ -52,7 +53,7 @@ const PAGE_LINKS: Record<string, AppLink> = {
   cancel_search_job: { label: 'Search jobs', to: '/jobs' },
   search_logs: { label: 'Logs', to: '/logs' },
   get_health: { label: 'Health', to: '/health' },
-  stream_cleanup: { label: 'Cleanup', to: '/cleanup/stream' },
+  stream_cleanup: { label: 'Stream map', to: '/stream/inventory' },
 };
 
 /** Runs named in a tool's arguments or result, up to `max`, each as a link to its run page. */

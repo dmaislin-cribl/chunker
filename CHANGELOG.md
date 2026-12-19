@@ -3,6 +3,26 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.93
+
+- **Stream map.** A new page (menu **Stream map**) draws, per Worker Group, where the app's Collectors, Event Breaker
+  rulesets, Routes, Output Routers and Cribl Lake Destinations sit: Sources and Collectors, Event Breakers, Routes (top to
+  bottom), Pipelines and Destinations, with lines for what feeds what. The app's objects are in colour with a badge (in use,
+  due for cleanup, left over, kept, uncommitted, edited in Stream, on hold); everyone else's are greyed and read-only.
+  Select one for its file, what uses it, when and by which run it was last used, its config, and Remove or Keep.
+- **Inventory.** Every app object in every Worker Group in one table, with filters (due, left over, in use, edited in
+  Stream), Remove selected and Export CSV. It replaces Cleanup's Stream items tab.
+- **Cleanup without a full commit and deploy.** Removing opens a review of exactly which objects and files. The app then
+  commits only those files (`jobs.yml`, `breakers.yml`, `pipelines/route.yml`, `outputs.yml`) and deploys that one commit;
+  anything else uncommitted stays as it was. When someone else's change is in one of those files, or the group has commits
+  not deployed yet, that group waits on hold and nothing is written.
+- **Cleanup rules.** Settings > Stream cleanup: per type, remove after 7 days unused (the default for Collectors and
+  rulesets), remove once no run uses it, or keep (the default for Routes and Destinations, which runs already remove).
+  Rules act when you press **Clean up what is due** (the default), automatically every 10 minutes, or automatically in
+  quiet hours (UTC). Nothing in use, kept, or changed in Stream since the app saved it is removed by a rule.
+- **Put back.** A removed Collector, ruleset or Destination can be put back for 7 days (Stream map > Removed), committed
+  and deployed the same way. Every cleanup is in the history there.
+
 ## 1.3.92
 
 - **The app can make the ruleset.** In Event breaking, **Make a JSON Array ruleset** (or **Make chunker_json_array_records_eventtime**

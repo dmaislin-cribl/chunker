@@ -2,7 +2,7 @@
 // without Chunker, and what Chunker does about it. Plain data, tested in tests/pageIntros.test.ts.
 // Keep it honest: every claim here must match what the page and the engine really do.
 
-export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'health' | 'settings' | 'templates' | 'help';
+export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'help';
 
 export interface PageIntro {
   /** One line: the value of the page. */
@@ -64,9 +64,15 @@ export const PAGE_INTROS: Record<IntroId, PageIntro> = {
     without: 'When a run misbehaves, the evidence is spread over Cribl\'s search log, the app backend log, the notification log and the run\'s own activity, each with its own query and its own clock.',
     with: 'Here they are merged and filterable by run, area and level. You can see what a run searched, when an alert went out and what the engine was doing, side by side. Cribl adds its lines about a minute after they happen.',
   },
+  stream: {
+    title: 'See and tidy what Chunker set up in Stream',
+    value: 'The Stream map shows where Chunker\'s Collectors, Event Breaker rulesets, Routes and Destinations sit in each Worker Group, among everyone else\'s, with an inventory you can filter and export.',
+    without: 'Objects a run made stay in Stream after it ends. Finding them means opening every Worker Group, and removing one by hand means a commit and deploy that can take other people\'s pending changes along.',
+    with: 'Each object shows what uses it and when it was last used. Removing one commits only the file it lives in and deploys that commit; when someone else\'s change is in the way, it waits and writes nothing. Cleanup rules in Settings can do it for you, and a removed object can be put back for 7 days.',
+  },
   cleanup: {
     title: 'Leave the workspace as you found it',
-    value: 'Cleanup lists everything Chunker created in your workspace: Stream Routes and Destinations, Lake datasets, temporary cache datasets, alert searches and Sources it turned on.',
+    value: 'Cleanup lists what Chunker created outside Stream: Lake datasets, temporary cache datasets, alert searches and Sources it turned on. Its Stream objects are on the Stream map.',
     without: 'Long jobs leave things behind, and finding them later means knowing exactly what to look for. Deleting the wrong Route or dataset can break someone else\'s pipeline.',
     with: 'Each item shows the run it belongs to and whether anything still uses it. Chunker removes only its own objects (named chunker_), refuses anything still in use, and asks you to confirm before anything is deleted.',
   },

@@ -25,6 +25,8 @@ export interface EngineDeps {
   /** Names of other active runs whose Stream setup uses this Route (a reusable one), so cleanup
    * never disables or removes it under them. Without it, a reusable Route is only kept. */
   routeInUse?: (routeId: string, exceptRunId: string) => Promise<string[]>;
+  /** Records that the run uses these Stream objects (1.3.93, shared/streamObjects.ts), `saved` when the app just wrote one. Best effort. */
+  noteObjects?: (objs: Array<{ group: string; kind: 'collector' | 'ruleset' | 'route' | 'router' | 'lake'; id: string; saved?: boolean }>, run: Run) => Promise<unknown>;
   /** Records that an alert was queued for these saved searches, so idle ones can be deleted later. */
   markAlertSearches?: (savedIds: string[], at: number) => Promise<void>;
   /**

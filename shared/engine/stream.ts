@@ -174,6 +174,7 @@ export async function setupStreamRouting(run: Run, deps: EngineDeps): Promise<bo
                 delete s.error;
                 s.reused = true;
                 routingRetryDone(s);
+                await deps.noteObjects?.([{ group: s.group, kind: 'route', id: s.routeId }, ...(s.routerId ? [{ group: s.group, kind: 'router' as const, id: s.routerId }] : [])], run);
                 log(run, now, 'info', `Using the reusable Route ${s.routeId} already in Worker Group ${s.group} (${s.routerId ? `Output Router ${s.routerId} to ${s.outputs.join(', ')}` : `to ${s.outputs[0]}`}). Nothing changed in Stream and nothing was deployed.`);
                 continue;
               }
@@ -226,6 +227,8 @@ export async function setupStreamRouting(run: Run, deps: EngineDeps): Promise<bo
           if (s.routerId) await deps.api.putStreamOutput(s.group, buildRouter(s));
           const route = buildRoute(s, run.config.name);
           await changeRoutingTable(deps, s.group, (t) => withRoute(t, route), (t) => routeInPlace(t, route));
+          // 1.3.93: the Stream map's record of what this run uses.
+          await deps.noteObjects?.([{ group: s.group, kind: 'route', id: s.routeId }, ...(s.routerId ? [{ group: s.group, kind: 'router' as const, id: s.routerId }] : []), ...(s.createdOutputs ?? []).map((id) => ({ group: s.group, kind: 'lake' as const, id }))], run);
           const what = `${s.shared ? 'the reusable ' : ''}Route ${s.routeId} in Worker Group ${s.group} (${pipelineOf(s) === PASSTHRU ? 'passthru' : `Pipeline ${pipelineOf(s)}`} ${s.routerId ? `through Output Router ${s.routerId} to ${s.outputs.join(', ')}` : `to ${s.outputs[0]}`})`;
           // Nothing left to commit (everything was already in place and committed, perhaps by hand):
           // no hold, since there is nothing for the user to do here except maybe a deploy.

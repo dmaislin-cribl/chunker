@@ -335,7 +335,7 @@ export default function DocsPage() {
           Lake and S3 datasets offer <em>Migrate to Lakehouse</em>; datasets you created can be deleted. The <em>Partitions</em>
           column shows how each one is partitioned; sources coarser than an hour are marked <em>By day</em> and offer <em>Re-partition by hour</em>.
         </p>
-        <p>On Datasets, Search jobs and the Cleanup tabs, type in the filter box to show matching rows, use the pills to show one kind or status, and select a column header to sort by it (again to reverse).</p>
+        <p>On Datasets, Search jobs, the Cleanup tabs and the Stream map&apos;s Inventory, type in the filter box to show matching rows, use the pills to show one kind or status, and select a column header to sort by it (again to reverse).</p>
         <h3 id="page-search-jobs">Jobs and logs: Search jobs</h3>
         <p>
           The Search jobs tab of <em>Jobs and logs</em> (the menu item opens it; Logs is the other tab). <em>Started in this app</em> lists every search the app started: run chunks (the server-side engine&apos;s and your own),
@@ -366,12 +366,33 @@ export default function DocsPage() {
           time range, so these chunks never split or resize, and late recount is off. Only completed searches that history still keeps can be
           read, and Users and Editors see only searches they ran or that were shared with them.
         </p>
+        <h3 id="page-stream-map">Stream map</h3>
+        <p>
+          What the app made in Stream (1.3.93), and cleanup that commits and deploys only the app&apos;s files. <em>Map</em>: pick a Worker
+          Group to see its objects in five columns, <em>Sources and Collectors</em>, <em>Event Breakers</em>, <em>Routes (top to
+          bottom)</em>, <em>Pipelines</em> and <em>Destinations</em>, with lines for what feeds what. The app&apos;s Collectors, Event Breaker
+          rulesets, Routes, Output Routers and Cribl Lake Destinations (<code>chunker_*</code>) are in colour with a badge (<em>In use</em>,
+          <em> Due for cleanup</em>, <em>Left over</em>, <em>Kept</em>, <em>Uncommitted</em>, <em>Edited in Stream</em>, <em>On hold</em>);
+          everyone else&apos;s are greyed and can&apos;t be changed here. Select one for its details: file, what uses it, when and by which run it
+          was last used, its cleanup rule and its config, with <em>Remove…</em>, <em>Select for cleanup</em> and <em>Keep</em>.{' '}
+          <em>Inventory</em> lists every app object in every group, with filters (Due, Left over, In use, Edited in Stream), several at once
+          with <em>Remove selected</em>, and <em>Export CSV</em>. <em>Removed</em> keeps a copy of each removed Collector, ruleset and
+          Destination for 7 days with <em>Put back</em>, and the history of every cleanup.
+        </p>
+        <p>
+          Removing opens a review: per group, each object, the file it lives in and the one commit and deploy. The app re-checks each object,
+          deletes it, commits only <code>jobs.yml</code>, <code>breakers.yml</code>, <code>pipelines/route.yml</code> or{' '}
+          <code>outputs.yml</code> as needed, and deploys that commit; other uncommitted work stays as it is. When one of those files has
+          someone else&apos;s uncommitted change, or the group has commits not yet deployed, that group is <em>on hold</em> and nothing is
+          written there. Anything an active run uses, and a ruleset a Source or Collector outside the app uses, is left.{' '}
+          <em>Settings &gt; Stream cleanup</em> sets a rule per type (remove after 7 days unused, remove once no run uses it, or keep;
+          Collectors and rulesets after 7 days by default, Routes and Destinations kept, since runs remove their own) and when rules act:
+          when you press <em>Clean up what is due</em> (the default), automatically every 10 minutes, or automatically in quiet hours (UTC).
+          No rule removes an object that is kept or that someone changed in Stream since the app saved it.
+        </p>
         <h3 id="page-cleanup">Cleanup</h3>
         <p>
-          Everything the app may leave behind, in tabs. <em>Stream items</em> lists every <code>chunker_*</code> Route, Output
-          Router and Cribl Lake Destination in each Worker Group, with the run that added it and a status: <em>In use</em> (a running
-          run needs it, or something else sends to it), <em>Left over</em> or <em>Reusable Route</em>. Delete a left-over one after a
-          confirmation: the app changes only Stream&apos;s working config, then shows the commit and deploy steps for that group.
+          What the app may leave behind outside Stream, in tabs (its Stream objects are on the Stream map).
           <em> Lake datasets</em> lists the datasets the app created (behind Lake Destinations, export targets and{' '}
           <code>chunker_alerts</code>); the app never deletes them, and <em>Open in Datasets to delete</em> takes you to the
           dataset, where <em>Delete dataset</em> asks you to type its name. <em>Alert searches</em> lists the app&apos;s alert saved
@@ -1106,7 +1127,7 @@ export default function DocsPage() {
             deploy; kept after a run, later runs find it in place and start at once, with nothing to commit. If someone changed or disabled it, the next run puts it
             back. New run previews the Route (position, id, name, filter, Pipeline, output, Final) and says whether it is already in Stream. <em>When the run ends</em>
             you choose <em>Remove everything the run added</em> (recommended and the default since 1.3.79), disable it, or keep it for later runs to the same Destinations (a schedule, say; a new Lake dataset is a new Destination, so it gets a new Route anyway; runs saved before 1.3.79 keep it as they did); the app does so only when no other active
-            run uses it, and otherwise keeps it and logs why. A finished run&apos;s page also offers Remove or Disable, and the Cleanup page lists it.
+            run uses it, and otherwise keeps it and logs why. A finished run&apos;s page also offers Remove or Disable, and the Stream map lists it.
           </li>
           <li>
             <strong>Nothing is committed without you.</strong> The engine never commits or deploys; only your press after the review does. If you already committed the
@@ -1134,7 +1155,8 @@ export default function DocsPage() {
           stopped mid-setup still cleans up everything. A reusable Route is removed or disabled only when no other run uses it, and kept when
           that can&apos;t be checked. <em>Delete</em> on a run whose Stream items aren&apos;t cleaned up, or whose cleanup isn&apos;t committed and
           deployed, says so and asks again, and bulk delete on Runs skips those runs. The Cribl HTTP Source stays on after a run on purpose,
-          since other Routes may use it. The Cleanup page lists every <code>chunker_*</code> item left in each Worker Group.
+          since other Routes may use it. The Stream map lists every <code>chunker_*</code> object left in each Worker Group, and removes what
+          you choose (or what the cleanup rules make due) committing only its files.
         </p>
 
         <h3>Lakehouse engines and datasets</h3>

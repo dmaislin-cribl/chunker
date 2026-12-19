@@ -839,3 +839,32 @@ body.dark .chunk { --chunk-edge: #FFE9C7; --chunk-shadow: rgb(255 255 255 / 12%)
 .group-count.is-run { border-color: token('color.foreground.info.default'); }
 .group-count.is-off { border-color: token('color.border.neutral.default'); }
 .mono-line { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 520px; display: block; }
+
+/* Stream map (1.3.93, src/components/stream/StreamMapDiagram.tsx): the app's objects in colour, others greyed. */
+.smap { display: block; font-family: inherit; }
+.smap-col { fill: token('color.foreground.subtle'); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.smap-box { fill: token('color.background.panel.solid'); stroke: token('color.border.neutral.subtle'); stroke-width: 1; }
+.smap-label { fill: token('color.foreground.default'); font-size: 13px; font-weight: 600; }
+.smap-sub { fill: token('color.foreground.subtle'); font-size: 11px; }
+.smap-other { opacity: .7; }
+.smap-other .smap-box { fill: token('color.background.neutral.subtle'); stroke: token('color.border.neutral.default'); stroke-dasharray: none; }
+.smap-other .smap-label { font-weight: 400; }
+.smap-mine .smap-box { fill: token('color.background.accent.subtle'); stroke: token('color.border.accent.default'); stroke-width: 1.5; }
+.smap-mine { cursor: pointer; }
+.smap-mine:hover .smap-box { stroke: token('color.border.accent.strong'); stroke-width: 2; }
+.smap-mine:focus { outline: none; }
+.smap-mine:focus-visible .smap-box, .smap-open .smap-box { stroke: token('color.border.focus'); stroke-width: 2.5; }
+.smap-disabled .smap-box { stroke-dasharray: 4 3; }
+.smap-sel .smap-box { stroke: token('color.border.danger.default'); stroke-width: 2; }
+.smap-check { fill: token('color.background.danger.solid.default'); }
+.smap-edge { fill: none; stroke: token('color.border.neutral.default'); stroke-width: 1; opacity: .6; }
+.smap-edge-mine { stroke: token('color.border.accent.default'); stroke-width: 2; opacity: 1; }
+.smap-dot { stroke: none; }
+.smap-info { fill: token('color.background.info.solid.default'); }
+.smap-warning { fill: token('color.background.warning.solid.default'); }
+.smap-danger { fill: token('color.background.danger.solid.default'); }
+.smap-neutral { fill: token('color.border.neutral.strong'); }
+.kv-list { display: grid; grid-template-columns: max-content 1fr; gap: token('spacing.xs') token('spacing.md'); margin: 0; }
+.kv-list dt { color: token('color.foreground.subtle'); }
+.kv-list dd { margin: 0; overflow-wrap: anywhere; }
+.link-button { background: none; border: 0; padding: 0; font: inherit; text-align: start; cursor: pointer; }

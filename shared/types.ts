@@ -1031,6 +1031,14 @@ export interface Settings {
   sharingQuietMinutes?: number;
   sharingAskSeconds?: number;
   sharingFairShare?: boolean;
+  /** Stream cleanup (1.3.93, shared/streamObjects.ts): when cleanup rules act (press, auto, quiet hours UTC), and the rule per type. */
+  objectCleanupMode?: 'press' | 'auto' | 'quiet';
+  cleanupCollectors?: 'keep' | 'after_run' | 'unused';
+  cleanupRulesets?: 'keep' | 'after_run' | 'unused';
+  cleanupRoutes?: 'keep' | 'after_run' | 'unused';
+  cleanupUnusedDays?: number;
+  cleanupQuietStart?: number;
+  cleanupQuietEnd?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -1064,6 +1072,14 @@ export const DEFAULT_SETTINGS: Settings = {
   sharingQuietMinutes: 5,
   sharingAskSeconds: 30,
   sharingFairShare: true,
+  // Stream cleanup: the same as DEFAULT_CLEANUP in shared/streamObjects.ts (tests/streamObjects.test.ts checks).
+  objectCleanupMode: 'press',
+  cleanupCollectors: 'unused',
+  cleanupRulesets: 'unused',
+  cleanupRoutes: 'keep',
+  cleanupUnusedDays: 7,
+  cleanupQuietStart: 22,
+  cleanupQuietEnd: 6,
 };
 
 export { CACHE_DATASET_PREFIX } from './ids.js';

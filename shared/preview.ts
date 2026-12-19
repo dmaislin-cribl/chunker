@@ -188,6 +188,15 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
   cribl.userApproved = true; // the run page's Commit and deploy is a person's press
   cribl.planner = (job) => previewPlan(job, mem, cribl);
   cribl.stream.set('prod', newStreamGroup());
+  // 1.3.93, the Stream map: a few objects the app made earlier, among other people's.
+  const dg = cribl.stream.get('default')!;
+  const rs = { id: 'chunker_json_array_records_eventtime', lib: 'custom', tags: 'chunker', rules: [{ name: 'JSON Array Records', condition: 'true', type: 'json_array', jsonArrayField: 'Records', jsonTimeField: 'eventTime' }] };
+  cribl.breakerRulesets.push(rs);
+  dg.savedJobs.set('chunker_s3_acme-cloudtrail-archive_b1x2y3', { id: 'chunker_s3_acme-cloudtrail-archive_b1x2y3', type: 'collection', description: 'Saved by the Chunker app for Stream Replay (preview)', collector: { type: 's3', conf: { bucket: "'acme-cloudtrail-archive'", path: '/AWSLogs/', awsAuthenticationMethod: 'auto' } }, input: { type: 'collection', breakerRulesets: [rs.id], sendToRoutes: true } });
+  dg.savedJobs.set('nightly_s3_replay', { id: 'nightly_s3_replay', type: 'collection', collector: { type: 's3', conf: { bucket: "'ops-archive'" } }, input: { type: 'collection', breakerRulesets: ['AWS Ruleset'], sendToRoutes: false, output: 's3_archive', pipeline: 'main' } });
+  dg.inputs.set('in_s3_vpc', { id: 'in_s3_vpc', type: 's3', breakerRulesets: ['AWS Ruleset'], sendToRoutes: true });
+  dg.outputs.set('chunker_lake_old_replay', { id: 'chunker_lake_old_replay', type: 'cribl_lake', destPath: 'old_replay' });
+  dg.routes.routes.unshift({ id: 'chunker_r0ld_lake', name: 'Chunker: old replay', filter: "sc_route=='r0ld_lake'", pipeline: 'passthru', output: 'chunker_lake_old_replay', final: true, disabled: true });
 
   // Splunk Cloud, with the DDAA restore calls.
   providers.set(SPLUNK_PROVIDER_ID, splunkProviderBody(PREVIEW_SPLUNK_HOST, { kind: 'token', token: 'preview' }, true));

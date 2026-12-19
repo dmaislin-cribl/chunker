@@ -12,6 +12,7 @@ export const SETTINGS_PANELS = {
   lakeCache: ['lakeId', 'cacheRetentionDays', 'exportClause'],
   approval: ['approvalBytes', 'approvalSearchHours'],
   sharing: ['sharingMode', 'sharingBusyAt', 'sharingQuietMinutes', 'sharingAskSeconds', 'sharingFairShare'],
+  streamCleanup: ['objectCleanupMode', 'cleanupCollectors', 'cleanupRulesets', 'cleanupRoutes', 'cleanupUnusedDays', 'cleanupQuietStart', 'cleanupQuietEnd'],
 } as const satisfies Record<string, ReadonlyArray<keyof Settings>>;
 
 export type SettingsPanel = keyof typeof SETTINGS_PANELS;

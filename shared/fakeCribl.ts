@@ -141,6 +141,9 @@ export function newStreamGroup(): FakeStreamGroup {
 
 /** A commit of the app's own Collector (and, 1.3.92, its Event Breaker ruleset) only (Stream Replay), which the engine may commit and deploy. */
 const onlyJobs = (files: unknown) => Array.isArray(files) && files.length > 0 && files.every((f) => /\/(jobs|breakers)\.yml$/.test(String(f)));
+/** 1.3.93: Stream cleanup and Put back commit by themselves (Settings or a press on the Stream map), only the app's config files. */
+const isCleanupCommit = (b: { files?: unknown; message?: unknown }) => /^Chunker: (clean up|put back) /.test(String(b.message ?? '')) && Array.isArray(b.files) && b.files.length > 0 && b.files.every((f) => /\/(jobs|breakers|outputs)\.yml$|\/pipelines\/route\.yml$/.test(String(f)));
+const engineMayCommit = (b: { files?: unknown; message?: unknown }) => onlyJobs(b.files) || isCleanupCommit(b);
 
 export class FakeCribl {
   /** Orders commits across groups, for the git log dates. */
@@ -646,6 +649,7 @@ export class FakeCribl {
         GUARD_VIOLATIONS.push(`${method} ${path}: ${violation}`);
         return json({ message: `guard: ${violation}` }, 403);
       }
+      if (rest === '/system/inputs' && method === 'GET') return json({ count: g.inputs.size, items: [...g.inputs.entries()].map(([id, i]) => ({ id, ...i, status: { health: 'Green' } })) });
       const im2 = rest.match(/^\/system\/inputs\/([^/]+)$/);
       if (im2) {
         const id = decodeURIComponent(im2[1]);
@@ -674,6 +678,15 @@ export class FakeCribl {
         const id = decodeURIComponent(lb[1]);
         const i = this.breakerRulesets.findIndex((x) => (typeof x === 'string' ? x : x.id) === id);
         if (i < 0) return json({ status: 'error', message: 'not found' }, 404);
+        if (method === 'DELETE') {
+          if (!id.startsWith('chunker_')) {
+            GUARD_VIOLATIONS.push(`DELETE ${path}: ruleset ${id} is not the app's`);
+            return json({ message: 'guard: not an app ruleset' }, 403);
+          }
+          const [gone] = this.breakerRulesets.splice(i, 1);
+          g.pending.add(`${dir}/breakers.yml`);
+          return json({ count: 1, items: [gone] });
+        }
         if (method === 'PATCH') {
           if (!id.startsWith('chunker_')) {
             GUARD_VIOLATIONS.push(`PATCH ${path}: ruleset ${id} is not the app's`);
@@ -706,6 +719,12 @@ export class FakeCribl {
       if (lj) {
         const id = decodeURIComponent(lj[1]);
         if (!g.savedJobs.has(id)) return json({ status: 'error', message: 'not found' }, 404);
+        if (method === 'DELETE') {
+          const gone = g.savedJobs.get(id);
+          g.savedJobs.delete(id);
+          g.pending.add(`${dir}/jobs.yml`);
+          return json({ count: 1, items: [gone] });
+        }
         if (method === 'PATCH') {
           g.savedJobs.set(id, JSON.parse(body ?? '{}'));
           g.pending.add(`${dir}/jobs.yml`);
@@ -788,7 +807,7 @@ export class FakeCribl {
       if (rest === '/version' && method === 'GET') return json({ count: 0, items: this.groupLog(g) });
       if (rest === '/version/status' && method === 'GET') return json({ count: 1, items: [{ modified: [...g.pending], created: [], deleted: [], not_added: [], conflicted: [], renamed: [], staged: [], files: [] }] });
       if (rest === '/version/commit' && method === 'POST') {
-        if (!this.userApproved && !onlyJobs(JSON.parse(body ?? '{}').files)) GUARD_VIOLATIONS.push(`${method} ${path}: the engine must never commit (only a person, after review)`);
+        if (!this.userApproved && !engineMayCommit(JSON.parse(body ?? '{}'))) GUARD_VIOLATIONS.push(`${method} ${path}: the engine must never commit (only a person, after review)`);
         const b = JSON.parse(body ?? '{}');
         // Like Cribl: effective commits need the group named in the body.
         if (b.effective && !b.group) return json({ status: 'error', message: '"effective" param must be used with "group"' }, 400);
@@ -801,7 +820,7 @@ export class FakeCribl {
       return json({ count: 0, items: [...all, ...initial].sort((a, b) => b.at - a.at).map((x) => ({ ...x.e, refs: '' })) });
     }
     if (path === '/version/commit' && method === 'POST') {
-      if (!this.userApproved && !onlyJobs(JSON.parse(body ?? '{}').files)) GUARD_VIOLATIONS.push(`${method} ${path}: the engine must never commit (only a person, after review)`);
+      if (!this.userApproved && !engineMayCommit(JSON.parse(body ?? '{}'))) GUARD_VIOLATIONS.push(`${method} ${path}: the engine must never commit (only a person, after review)`);
       const b = JSON.parse(body ?? '{}');
       if (b.effective && !b.group) return json({ status: 'error', message: '"effective" param must be used with "group"' }, 400);
       const g = this.stream.get(String(b.group));
@@ -815,7 +834,7 @@ export class FakeCribl {
       if (dg[2] === 'deploy' && (method === 'POST' || method === 'PATCH')) {
         const v = JSON.parse(body ?? '{}').version;
         // Stream Replay may deploy exactly the commit of its own Collector (confirmed at Start in New run).
-        const jobsCommit = g.commits.find((c) => c.commit === v && onlyJobs(c.files));
+        const jobsCommit = g.commits.find((c) => c.commit === v && (onlyJobs(c.files) || isCleanupCommit(c)));
         if (!this.userApproved && !jobsCommit) GUARD_VIOLATIONS.push(`${method} ${path}: the engine must never deploy (only a person, after review)`);
         g.deploys.push({ version: v, method });
         g.deployed = v;

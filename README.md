@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.92/chunker-1.3.92.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.93/chunker-1.3.93.tgz
 ```
 
-That link installs version 1.3.92. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.93. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.92.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.93.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.92.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.93.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -170,7 +170,8 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
   * Re-run chunks from Validation: **Re-run** on a chunk, or **Re-run the chunks that need review**, after a dialog that says whether it delivers duplicates (Direct to Stream and exports do; Search only and an unsent Lake cache don't; a Lake cache already sent can't be re-run, so it offers a new run for the window). **Details** on a row shows everything recorded about the chunk, with its log.
   * Runs page totals (**Across all runs**): for the last 24 hours, 7 days, 30 days or all time, runs by delivery, data searched, events found and delivered, the source check, time covered, **run time** (how long the runs took start to finish by the clock, overlapping runs counted once, with the searches' time added up and how much parallel searches saved) and how many runs passed Validation.
   * Activity log for every run, downloadable as text for the whole run or one chunk.
-  * A Cleanup page (menu **Cleanup**) for everything the app may leave behind, in tabs: **Stream items** (its Routes, Output Routers and Cribl Lake Destinations in every Worker Group, with the run that added each and whether anything still uses it; delete a left-over one after a confirm, then commit and deploy), **Lake datasets** (the ones it created, each with **Open in Datasets to delete**; the app never deletes them), **Cache datasets**, **Alert searches** and **Other** (Cribl HTTP Sources a run turned on). See [Cleaning up](#cleaning-up).
+  * A **Stream map** (menu **Stream map**, 1.3.93) of what the app made in Stream: per Worker Group, its Collectors, Event Breaker rulesets, Routes, Output Routers and Cribl Lake Destinations drawn where they sit (Sources and Collectors → Event Breakers → Routes → Pipelines → Destinations) among everyone else's, greyed; an **Inventory** table across every group with filters and **Export CSV**; and cleanup that commits and deploys only the app's own files, by hand or by cleanup rules in Settings. See [The Stream map and Stream cleanup](#the-stream-map-and-stream-cleanup).
+  * A Cleanup page (menu **Cleanup**) for what the app may leave behind outside Stream, in tabs: **Lake datasets** (the ones it created, each with **Open in Datasets to delete**; the app never deletes them), **Cache datasets**, **Alert searches** and **Other** (Cribl HTTP Sources a run turned on). See [Cleaning up](#cleaning-up).
   * Its Cache datasets tab lists every cache dataset, including ones the older Search Chunker app left (`SearchChunker_RunCache_…`), with when it was created and when Lake retention removes it. Its status is In use, Waiting to send, Run stopped (the run ended before sending), Kept, Orphaned (no run owns it, or it should have been deleted after sending and wasn't, with the reason) or Deleting. Delete one or all orphans from there.
   * Built-in help: a Welcome page with an architecture diagram at start (until Don't show again), a Help page, a one-minute tour, and fast ? tips on every major area.
 * Intended users: Analysts and platform owners moving data out of Cribl Search, and anyone running a backfill.
@@ -212,6 +213,10 @@ Open **Settings** in the app. Every setting is optional and has a safe default.
 | Lake ID | No | Lake that cache datasets are created in | `default` | per-app |
 | Dataset retention | No | Days a cache dataset is kept if it is never deleted | 7 | per-app |
 | Operator that saves results | No | Appended to each chunk in Lake cache mode. `{dataset}` is replaced with the dataset name | `export to lake {dataset}` | per-app |
+| Stream cleanup: when rules act | No | **When you press it** on the Stream map, **Automatic** (one Worker Group every 10 minutes), or **Automatic in quiet hours** (UTC) | When you press it | per-app |
+| Stream cleanup: rule per type | No | Collectors, Event Breaker rulesets, and Routes and Destinations left over: remove after N days unused, remove once no run uses it, or keep | 7 days unused / 7 days unused / keep | per-app |
+| Stream cleanup: unused for | No | Days without a run before a rule removes an object | 7 | per-app |
+| Stream cleanup: quiet hours | No | UTC hours (from, until) when Automatic in quiet hours may act | 22 to 6 | per-app |
 
 ## How To Use
 
@@ -498,7 +503,7 @@ Open **Datasets** and choose a dataset. The list names each dataset's kind from 
 * **Send to Stream:** the app never commits; **Commit and deploy** on the run page commits only the files the run changed, after you review each file's diff. It refuses when it can't read the group's uncommitted changes, and when a file changed since you reviewed it (perhaps by someone else): nothing is committed then, and you review again.
 * **Stream Replay:** the app commits only the Collector's `jobs.yml` and deploys that commit. If the commit or deploy is cut off, the next pass finishes it instead of stopping.
 * Each Route, Output Router, Lake Destination and turned-on Source is recorded on the run before it is written, so a run interrupted mid-setup still cleans up all of it. A reusable Route is removed or disabled only when no other run uses it; if that can't be checked, it is kept.
-* **Delete** on a run whose Stream items aren't cleaned up yet (or whose cleanup isn't committed and deployed) says so and asks again; bulk delete on the Runs page skips those runs. The Cleanup page lists every `chunker_*` item left in each Worker Group.
+* **Delete** on a run whose Stream items aren't cleaned up yet (or whose cleanup isn't committed and deployed) says so and asks again; bulk delete on the Runs page skips those runs. The Stream map lists every `chunker_*` object left in each Worker Group.
 * The Cribl HTTP Source (`in_cribl_http`) stays on after a run, on purpose: other Routes may use it.
 
 Before Start, the confirmation lists exactly what the run changes in each Worker Group. Only one run changes a group's Routing table at a time; another run shows "Waiting for another Chunker run to finish changing …" until it is done. Each write is read back, and if someone saved Routes at the same moment, the app applies its Route again on top of their table.
@@ -509,12 +514,25 @@ Dialogs that only say the app is working (such as **Checking the Lake cache**) c
 
 The run page's **Stream routing** card shows the Route, Output Router, Lake Destinations, what you need to commit and deploy, and its cleanup, with **Clean up now** when a cleanup failed or a Route was kept. After the cleanup it lists what was removed (and whether that is live yet) and what was kept: for each Lake dataset the run created, **Kept: Lake dataset X holds the replayed events** with a link to open it in **Datasets**, where **Delete dataset** removes it after you type its name.
 
+### The Stream map and Stream cleanup
+
+**Stream map** (1.3.93) shows what the app made in Stream and lets you tidy it without a full commit and deploy.
+
+* **Map.** Pick a Worker Group. Its objects are drawn in five columns: **Sources and Collectors** → **Event Breakers** → **Routes (top to bottom)** → **Pipelines** → **Destinations**, with lines for what feeds what (a Source or Collector to its rulesets, a Route to its Pipeline and Destination, an Output Router to its Destinations, a Collector that skips the Routes to its Pipeline). The app's objects (`chunker_*`) are in colour, with a badge: *In use*, *Due for cleanup*, *Left over*, *Kept*, *Uncommitted*, *Edited in Stream* or *On hold*. Everyone else's are greyed and can't be changed here; **Only the app's objects and what they connect to** hides the rest. A column with more than 25 objects says how many it didn't draw. Select an app object (click, or Enter) for its details: Worker Group, file, what it is, what uses it, when it was last used and by which run, its cleanup rule and its config, with **Remove…**, **Select for cleanup** and **Keep (no rule removes it)**.
+* **Inventory.** Every app object in every Worker Group: type, group, status, last used (with the run), what its cleanup rule says (for example *Due in 5 days if no run uses it*) and notes (on hold, edited in Stream, uncommitted file, disabled, reusable). Filter by **Due**, **Left over**, **In use** or **Edited in Stream**, tick several and choose **Remove selected**, or **Export CSV**. Cleanup's old Stream items tab opens here.
+* **Removed.** A copy of each removed Collector, ruleset and Destination for 7 days, with **Put back**, and the history of every cleanup (who, which objects, which commit, deployed or not). Routes aren't kept: their place in the table may have changed, and a run adds its Route again when it needs one.
+
+**Removing commits only the app's files.** **Clean up what is due**, **Remove selected** and **Remove…** open a review: per Worker Group, each object, the file it lives in (`jobs.yml`, `breakers.yml`, `pipelines/route.yml`, `outputs.yml`), and the one commit and one deploy that follow. The app then re-checks each object (still there, still `chunker_*`, nothing uses it), deletes it, commits only those files and deploys that commit; other uncommitted work in the group stays as it is. Cribl commits whole files and deploys whole versions, so when one of those files has someone else's uncommitted change, or the group has commits not yet deployed (a deploy would make them live too), that group is **on hold**: nothing is written there, and the review says why. What sends is removed before what it sends to (Routes, then Output Routers and Lake Destinations, then Collectors, then rulesets), so a ruleset only the removed Collector used goes in the same cleanup. A ruleset a Source or a Collector outside the app uses, and anything an active run uses, is left.
+
+**Cleanup rules (Settings > Stream cleanup).** Per type: Collectors, Event Breaker rulesets, and Routes and Destinations left over. Each can be **Remove after N days unused** (7 by default), **Remove once no run uses it**, or **Keep until I remove it**. By default Collectors and rulesets go after 7 days unused, and Routes and Destinations are kept, because each run already removes its own when it ends. "Unused" counts from the end of the last run that used the object, or from when the app first saw it (objects made before 1.3.93 have no record yet). Nothing in use, kept or edited in Stream since the app saved it is ever removed by a rule. **When rules act:** **When you press it** (the default: the Stream map shows what is due and nothing happens until you press **Clean up what is due**), **Automatic** (the server-side engine cleans one Worker Group every 10 minutes, in turn), or **Automatic in quiet hours** (the same, only between the hours you set, UTC). Automatic cleanup follows the same holds and writes the reason on the object, so the map shows it.
+
+**Records.** When a run uses an object, the app notes it in its KV store (`streamobj/<group>/<kind>/<id>`: first seen, the last 10 runs that used it, Keep, and a fingerprint of the object as first seen). A different fingerprint later means someone changed it in Stream. Removed copies are kept under `streamobj-undo/`, with no field that looks like a credential, and history under `streamobj-history/`.
+
 ### Cleaning up
 
-The **Cleanup** page gathers what the app may leave behind:
+The **Cleanup** page gathers what the app may leave behind outside Stream (its Stream objects are on the [Stream map](#the-stream-map-and-stream-cleanup)):
 
-* **Stream items.** Every `chunker_*` Route, Output Router and Cribl Lake Destination in each Worker Group: *In use* (a running run needs it, or another Route or Output Router sends to it), *Left over* (nothing needs it: a kept or disabled Route, a failed cleanup, an older version) or *Reusable Route*. Delete a left-over one with the bin icon: the app names it, re-checks nothing sends to it, and changes only Stream's working config, so the page then shows the commit and deploy steps for that group. It never deletes anything an active run uses, or anything not named `chunker_*`.
-* **Lake datasets.** The Lake datasets behind Cribl Lake Destinations (they hold the replayed events), datasets runs exported to, and `chunker_alerts`. The app never deletes them: **Open in Datasets to delete** takes you to the dataset, where **Delete dataset** asks you to type its name. Cribl refuses while a Lake Destination still writes to it; delete that on Stream items first.
+* **Lake datasets.** The Lake datasets behind Cribl Lake Destinations (they hold the replayed events), datasets runs exported to, and `chunker_alerts`. The app never deletes them: **Open in Datasets to delete** takes you to the dataset, where **Delete dataset** asks you to type its name. Cribl refuses while a Lake Destination still writes to it; remove that on the Stream map first.
 * **Cache datasets**, **Alert searches** (moved from Health) and **Other** (Cribl HTTP Sources a run turned on, shown only, because other senders may use them).
 
 The old `/datasets` address opens the Cache datasets tab. QuickConnect is never used, because on `in_cribl_http` it would catch every sender's events.
@@ -560,7 +578,7 @@ Routing to Stream Destinations adds grants on each Worker Group:
 * **Change** only the app's own objects (`chunker_*`): the run's Route, its Output Router and Cribl Lake Destinations. It changes the Cribl HTTP Source only when you ask the run to turn it on. Cribl policies can't limit a path to an id prefix, so the Destinations grant covers every Destination in the group; the app's code refuses any id that isn't its own, and its tests fail if it ever tries.
 * **Commit and deploy only when you choose it.** For routing, the engine never commits or deploys: you do, in Stream or with **Review, commit and deploy** on the run page after seeing the diff. Stream Replay commits and deploys only the Collector it saved (below).
 
-Stream Replay runs Collectors in a Worker Group: it lists and reads saved Collectors (`GET /m/<group>/lib/jobs`, `/lib/jobs/*`), saves its own (`POST` and `PATCH`, only `chunker_*` ids, never with credentials), runs, reads and cancels Collector jobs (`POST /m/<group>/jobs`, `GET /m/<group>/jobs/*` and `.../errors`, `POST .../cancel`), reads the group's Event Breaker rulesets (`GET /m/<group>/lib/breakers`) and saves its own (`POST /lib/breakers`, `GET` and `PATCH /lib/breakers/*`, only `chunker_*` ids), captures a Preview run's events for Check a sample (`POST /m/<group>/system/capture`, read-only), and, only when it saved a Collector or ruleset, commits only those files (`jobs.yml`, `breakers.yml`) and deploys the group, the one case where the app commits and deploys without the Review dialog, because you chose it in New run. It refuses when the group holds someone else's changes the deploy would make live.
+Stream Replay runs Collectors in a Worker Group: it lists and reads saved Collectors (`GET /m/<group>/lib/jobs`, `/lib/jobs/*`), saves its own (`POST` and `PATCH`, only `chunker_*` ids, never with credentials), runs, reads and cancels Collector jobs (`POST /m/<group>/jobs`, `GET /m/<group>/jobs/*` and `.../errors`, `POST .../cancel`), reads the group's Event Breaker rulesets (`GET /m/<group>/lib/breakers`) and saves its own (`POST /lib/breakers`, `GET` and `PATCH /lib/breakers/*`, only `chunker_*` ids), captures a Preview run's events for Check a sample (`POST /m/<group>/system/capture`, read-only), and, only when it saved a Collector or ruleset, commits only those files (`jobs.yml`, `breakers.yml`) and deploys the group, because you chose it in New run. It waits on hold while the group holds someone else's changes the commit or deploy would take along. Stream cleanup (1.3.93) deletes only the app's own Collectors and rulesets (`DELETE /lib/jobs/*`, `/lib/breakers/*`), commits only their files and deploys that commit, after your press on the Stream map or by the cleanup rules you set in Settings; the Stream map lists the group's Sources (`GET /m/<group>/system/inputs`, read-only).
 
 The Stream capacity card reads, and never changes, Worker Groups: `GET /master/workers` (each Worker's processes and architecture) and `POST /system/metrics/query` (a group's bytes in and out and its Destinations' and Cribl HTTP Source's health; the POST only runs a query).
 
@@ -590,7 +608,10 @@ If an admin turns Strict mode on, the browser engine is limited to `policies.yml
 | GET, POST | `/m/default_search/search/jobs…` on `cribl_internal_logs` | **Logs** page: a search, as you, over Cribl's internal logs filtered to this app (`stats.appId`, `cid`, the alert channels) |
 | POST | `/ai/q/kql`, `/ai/q/agents/:agentId` | Ask Chunker: write KQL from plain English, and chat with the Cribl AI Copilot |
 | GET | `/products/stream/groups` | List Worker Groups for delivery |
+| GET | `/m/:group/system/inputs` | **Stream map**: list the group's Sources and their Event Breaker rulesets (read-only) |
 | GET, PATCH | `/m/:group/system/inputs/:id` | Check the Cribl HTTP Source `in_cribl_http`; turn it on only when you ask |
+| GET, POST, PATCH, DELETE | `/m/:group/lib/jobs`, `…/lib/jobs/:id` | Stream Replay: list and read Collectors, save the app's own; **delete only the app's own** (`chunker_*`) on Stream cleanup |
+| GET, POST, PATCH, DELETE | `/m/:group/lib/breakers`, `…/lib/breakers/:id` | Read Event Breaker rulesets, save the app's own; **delete only the app's own** when nothing uses it, on Stream cleanup |
 | GET, POST, PATCH, DELETE | `/m/:group/system/outputs`, `…/outputs/:id` | List Destinations; add the run's Output Router and Cribl Lake Destinations (`chunker_*`); delete only the app's Output Router |
 | GET | `/m/:group/pipelines`, `…/pipelines/:id` | List the group's Pipelines for the Route's Pipeline picker; check that the chosen Pipeline (`passthru` by default) exists |
 | GET, PATCH | `/m/:group/routes/default` | Add the run's Route at the top of the Routing table; later remove or disable only that Route |
@@ -767,7 +788,7 @@ From 1.3.57 the app is called **Chunker**, with the app ID `chunker` (it was `se
 2. Let Search Splitter's runs finish. Runs, schedules, templates and settings it saved don't carry over; export templates from Search Splitter's **Templates** page and import the file into Chunker.
 3. Uninstall Search Splitter.
 
-What Search Splitter left in your environment still shows in Chunker's **Cleanup**: its `search_splitter_*` Routes, Output Routers and Lake Destinations, and its `search_splitter_alert_*` saved searches. Chunker deletes them only when you ask. The `search_splitter_alerts` Lake dataset empties itself (30-day retention); delete it in Cribl Lake when you like. New objects are named `chunker_*`. Lake caches keep the `SearchChunker2_Cache_` prefix and still show as caches. Search history lists Chunker's searches under the user `chunker`.
+What Search Splitter left in your environment still shows in Chunker: its `search_splitter_*` Routes, Output Routers and Lake Destinations on the **Stream map**, and its `search_splitter_alert_*` saved searches on **Cleanup**. Chunker deletes them only when you ask. The `search_splitter_alerts` Lake dataset empties itself (30-day retention); delete it in Cribl Lake when you like. New objects are named `chunker_*`. Lake caches keep the `SearchChunker2_Cache_` prefix and still show as caches. Search history lists Chunker's searches under the user `chunker`.
 
 ### Open in Cribl Search
 Cribl's own pages refuse to be shown inside another page (`X-Frame-Options: DENY`), so they can't open inside the app. Inside the app, jobs open in the job viewer, which has the results, columns, events, fields, rerun and `$vt_results`. **Open in Cribl Search** opens the job's page (`/search/<job id>`) in a new browser tab. Older builds linked to a path relative to the app, which did not load.
@@ -869,7 +890,7 @@ shared/       TypeScript shared by the UI, the backend and the tests
   driver.ts     One engine pass over a run
   datasets.ts   Delete rules and Lake name conflicts
 src/          React UI built with the Capra design system
-  pages/        Runs, New run, Run detail, Schedules, Datasets, Search jobs, Cleanup, Settings, Help
+  pages/        Runs, New run, Run detail, Schedules, Datasets, Search jobs, Stream map, Cleanup, Settings, Help
   components/   Job viewer, timeline, Tour, HelpTip, SplunkPanel (Migrate from Splunk) and other shared pieces; flow/ has the animated diagrams
   lib/          API clients, app state, background searches, Cribl links
 tests/        Vitest suites, an in-memory Cribl (fakeCribl.ts), real Cribl responses (fixtures/), live tests (live/)
@@ -929,7 +950,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.92 |
+| Version | 1.3.93 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

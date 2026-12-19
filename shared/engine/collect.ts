@@ -99,8 +99,11 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
     const rsSame = !wantRs || sameRuleset(haveRs, wantRs);
     // 1.3.76: saved in an earlier pass of this run (the commit failed or the engine stopped) still needs committing.
     const resumeCommit = (!!s.saved || !!s.rulesetSaved) && !!have && sameCollector(have, want) && rsSame;
+    // 1.3.93: the Stream map's record of what this run uses (and what the app just saved).
+    const note = (savedJobs: boolean, savedRules: boolean) => deps.noteObjects?.([{ group: g, kind: 'collector', id, saved: savedJobs }, ...collectorRulesets(cfg.source).map((r) => ({ group: g, kind: 'ruleset' as const, id: r, saved: savedRules && r === wantRs?.id }))], run);
     if (have && sameCollector(have, want) && rsSame && !resumeCommit) {
       if (s.hold) endHold(run, s, now);
+      await note(false, false);
       ready(run, now, `Using Collector ${id}${wantRs ? ` and Event Breaker ruleset ${String(wantRs.id)}` : ''}, saved by an earlier run, in Worker Group ${g}${target(cfg)}. Nothing changed in Stream.`);
       return true;
     }
@@ -135,6 +138,7 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
         log(run, deps.now(), 'info', `${haveRs ? 'Updated' : 'Made'} Event Breaker ruleset ${String(wantRs.id)} in Worker Group ${g} (one event per item of ${spec!.arrayField}${spec!.timeField ? `, time from ${spec!.timeField}` : ''}).`);
       }
       if (jobsNow) await deps.api.saveCollector(g, want, !!have);
+      await note(jobsNow, rulesNow);
     }
     const after = await deps.api.versionStatus(g);
     // Only the app's own files (1.3.76, 1.3.92): never anything else that changed in the group meanwhile.

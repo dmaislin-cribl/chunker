@@ -3,6 +3,7 @@
 
 import type { CriblApi } from './api.js';
 import { markAlertSearches } from './alertCleanup.js';
+import { noteObjects } from './streamObjects.js';
 import { applyCommand, stepRun, type EngineDeps } from './engine.js';
 import { canDrive } from './migrate.js';
 import { needsEngine, SAVE_ERROR_PREFIX, summarize, type RunStore } from './store.js';
@@ -66,6 +67,7 @@ export async function driveRun(runId: string, opts: DriveOptions): Promise<Run |
     peers: opts.peers,
     checkpoint: (r) => opts.store.putRunDoc(r),
     markAlertSearches: (ids, at) => markAlertSearches(opts.store.kv, ids, at),
+    noteObjects: (objs, r) => noteObjects(opts.store.kv, objs, r, now()).catch(() => undefined),
     claimAlert: (rid, key, at, limit) => opts.store.claimAlert(rid, key, at, limit.max, limit.windowMs),
     routeInUse: (routeId, except) => opts.store.runsUsingRoute(routeId, except),
     lock: async (name, ttlMs) => {
