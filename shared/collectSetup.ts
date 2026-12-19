@@ -395,8 +395,8 @@ export function collectorGuide(g: GuideInput): GuideStep[] {
   if (appSaved && g.preflight) {
     const p = g.preflight;
     steps.push(p.uncommittedJobs.length || p.undeployed.length
-      ? { id: 'deploy', title: 'Commit and deploy at Start', state: 'blocked', text: `Start would stop here: ${p.uncommittedJobs.length ? `${g.group} has someone else's uncommitted Collector changes (${p.uncommittedJobs.join(', ')})` : `${g.group} has changes committed but not deployed (${p.undeployed.slice(0, 4).join(', ')}${p.undeployed.length > 4 ? '…' : ''}), and the deploy would make them live too`}. Commit or deploy them in Stream first, or have whoever made them do it.` }
-      : { id: 'deploy', title: 'Commit and deploy at Start', state: 'info', text: `At Start the app commits only its Collector (jobs.yml) and deploys ${g.group}, then waits for the group to run it. ${g.group} has nothing else pending, so it will go through.` });
+      ? { id: 'deploy', title: 'Commit and deploy at Start', state: 'todo', text: `The run would wait on hold here: ${p.uncommittedJobs.length ? `${g.group} has someone else's uncommitted changes in ${p.uncommittedJobs.join(', ')}, a file the app commits (Cribl commits whole files, so theirs would go along)` : `${g.group} has changes committed but not deployed (${p.undeployed.slice(0, 4).join(', ')}${p.undeployed.length > 4 ? '…' : ''}), and the deploy would make them live too`}. It carries on by itself once they are committed or deployed in Stream; or ask whoever made them first.` }
+      : { id: 'deploy', title: 'Commit and deploy at Start', state: 'info', text: `At Start the app commits only its own files (jobs.yml, and breakers.yml when it makes a ruleset) and deploys ${g.group}, then waits for the group to run it. Anything else uncommitted in ${g.group} stays as it is; nothing in the way now, so it will go through.` });
   }
   return steps;
 }

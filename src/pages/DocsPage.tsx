@@ -941,8 +941,11 @@ export default function DocsPage() {
           its rulesets and what to change in Stream. <em>Check a sample</em> runs the Collector in Preview over the first chunk, as
           Stream&apos;s Run &gt; Preview does: nothing is sent, and the app captures up to 200 events for 20 seconds, then stops the job. It
           says how many came back, flags events marked <code>__isBroken</code> (cut at the size limit) and events that still hold a whole
-          array of records. The app never creates or changes a ruleset: for a custom one, add it in Stream under Processing &gt; Knowledge
-          &gt; Event Breaker Rules, commit and deploy, then pick it.
+          array of records. For a custom split, <em>Make a JSON Array ruleset</em> has the app make one of its own
+          (<code>chunker_json_array_&lt;field&gt;</code>: each item of the array you name becomes one event, its time from the field you
+          name, for every file the Collector reads); the sample then says how many events it would make. Other rulesets of anyone&apos;s
+          are never changed; for other kinds, add one in Stream under Processing &gt; Knowledge &gt; Event Breaker Rules, commit and
+          deploy, then pick it.
         </p>
         <p>
           In <em>Destinations</em>, choose <em>Straight to a Destination</em> (any Destination in the group: Cribl Lake, Lakehouse, a SIEM,
@@ -952,11 +955,15 @@ export default function DocsPage() {
         <p>
           <strong>Commit and deploy.</strong> For a Lake dataset or an S3 bucket, at Start the app saves its own Collector
           (<code>chunker_lake_&lt;dataset&gt;</code> or <code>chunker_s3_&lt;bucket_path&gt;</code>; a later run for the
-          same data reuses it with nothing to write), commits only that change (<code>jobs.yml</code>) and deploys the group, then waits
-          until the group runs that version before the first chunk. This is the one place the app commits and deploys by itself, because
-          you chose it in New run. It stops first, writing nothing, when the group has someone else&apos;s uncommitted Collector changes,
-          or changes committed but not deployed that the deploy would make live too: deploy or revert those in Stream, then start again.
-          A saved Collector needs no commit or deploy. The Collector stays in the group for later runs.
+          same data and rulesets reuses it with nothing to write; other rulesets mean another Collector, so a run already using one is
+          never changed), and its ruleset when it makes one, then commits only those files (<code>jobs.yml</code>, and
+          <code>breakers.yml</code> for the ruleset) and deploys the group, and waits until the group runs that version before the first
+          chunk. Anything else uncommitted in the group (a colleague&apos;s Pipeline, a lookup) stays exactly as it was. This is the one
+          place the app commits and deploys by itself, because you chose it in New run. Cribl commits whole files and deploys whole
+          versions, so when someone else has uncommitted changes in one of those two files, or changes committed but not deployed that
+          the deploy would make live too, the run writes nothing and waits <em>on hold</em> (the run page and Runs say why), checks
+          again every 30 seconds, and carries on by itself once they are committed or deployed in Stream. Stop gives up. A saved
+          Collector needs no commit or deploy. The Collector and ruleset stay in the group for later runs.
         </p>
         <p>
           <strong>While it runs.</strong> The run page lists each chunk&apos;s Collector job and what it collected and sent. When the group

@@ -168,13 +168,13 @@ const SPEC_SCHEMA: Json = {
   required: ['earliest'],
   properties: {
     name: { type: 'string' },
-    query: { type: 'string', description: 'KQL, e.g. dataset="cribl_logs" | where level=="error". No time range, export or send: the app adds those.' },
+    query: { type: 'string', description: 'KQL, e.g. dataset="cribl_logs" | where level=="error". No time range, export or send (the app adds them).' },
     earliest: { type: 'string', description: 'ISO, epoch seconds, relative (-30d, -2w), or all (from the first event).' },
     latest: { type: 'string', description: 'Same formats; default now.' },
-    delivery: { type: 'string', enum: SPEC_DELIVERIES, description: 'search (results stay in Search), direct (send each chunk to Stream), lake (stage in Lake, verify, then deliver to one or more destinations), export-lake, export-search (write to a dataset you keep), collect (Stream Replay, a Collector in Stream; give collect, no query).' },
+    delivery: { type: 'string', enum: SPEC_DELIVERIES, description: 'search (results stay in Search), direct (send each chunk to Stream), lake (stage in Lake, verify, deliver to destinations), export-lake, export-search (write to a dataset you keep), collect (Stream Replay: give collect, no query).' },
     collect: {
       type: 'object',
-      description: 'Stream Replay. source: {kind saved, id}, {kind lake, dataset} or {kind s3, bucket, path?, region?, assumeRoleArn?, externalId?, breakerRulesets?} (no keys). output: a Destination; none = Routes.',
+      description: 'Stream Replay. source: {kind saved, id}, {kind lake, dataset} or {kind s3, bucket, path?, region?, assumeRoleArn?, externalId?, breakerRulesets?, newRuleset?: {arrayField, timeField?}} (no keys). output: Destination id; none = Routes.',
       properties: {
         group: { type: 'string' },
         source: { type: 'object', required: ['kind'] },

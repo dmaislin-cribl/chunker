@@ -912,6 +912,24 @@ export class CriblApi {
     return parseRulesets((await res.json())?.items);
   }
 
+  /** One Event Breaker ruleset as saved (undefined when the group has none of that id). */
+  async streamBreaker(group: string, id: string): Promise<Record<string, unknown> | undefined> {
+    const res = await this.call(this.gp(group, `/lib/breakers/${encodeURIComponent(id)}`));
+    if (res.status === 404) return undefined;
+    if (!res.ok) return toError(res);
+    return (await res.json())?.items?.[0];
+  }
+
+  /** Saves the app's own Event Breaker ruleset (1.3.92): creates it, or updates the one with the same id. Only `chunker_*` ids. */
+  async saveBreaker(group: string, ruleset: Record<string, unknown>, exists: boolean): Promise<void> {
+    assertAppId(ruleset.id, 'Event Breaker ruleset');
+    const init = { headers: { 'content-type': 'application/json' }, body: JSON.stringify(ruleset) };
+    const res = exists
+      ? await this.call(this.gp(group, `/lib/breakers/${encodeURIComponent(String(ruleset.id))}`), { method: 'PATCH', ...init })
+      : await this.call(this.gp(group, '/lib/breakers'), { method: 'POST', ...init });
+    if (!res.ok) return toError(res);
+  }
+
   /**
    * A live capture (POST /m/<group>/system/capture): a copy of the events passing one stage, for at
    * most `duration` seconds or `maxEvents` events. NDJSON back; Cribl reports a refused capture as an

@@ -3,6 +3,7 @@
 // run Collector jobs in Stream the way it runs searches.
 import { ApiError, type CriblApi } from '../api.js';
 import { collectErrorAdvice } from '../collectSetup.js';
+import { buildAppRuleset, collectorRulesets, isBreakersFile, sameRuleset } from '../breakers.js';
 import { buildCollector, collectStatus, collectorId, isJobsFile, runBody, sameCollector } from '../collect.js';
 import { DEPLOY_WAIT_MS, shortFiles, statusPaths, undeployedChanges } from '../streamRouting.js';
 import type { CollectConfig, Run } from '../types.js';
@@ -10,6 +11,26 @@ import { CREATE_RETRY_MS, type EngineDeps, backoffMs, errMessage, isTransient, l
 import { setFinal } from './step.js';
 
 class Refused extends Error {}
+
+/** On hold: how often the engine looks again at someone else's changes in the way (1.3.92). */
+export const COLLECT_HOLD_POLL_MS = 30_000;
+
+/** Waits for someone else's changes in Stream instead of failing the run; logged when the reason changes. */
+function hold(run: Run, s: NonNullable<Run['collect']>, now: number, why: string, holdFor: 'commit' | 'deploy'): false {
+  if (s.hold !== why) log(run, now, 'warn', `On hold: ${why} Checked again every ${COLLECT_HOLD_POLL_MS / 1000} seconds; Stop the run to give up.`);
+  s.hold = why;
+  s.holdFor = holdFor;
+  s.holdSince ??= now;
+  s.retryAt = now + COLLECT_HOLD_POLL_MS;
+  return false;
+}
+
+function endHold(run: Run, s: NonNullable<Run['collect']>, now: number): void {
+  log(run, now, 'info', 'No longer on hold: nothing of anyone else\'s is in the way in Stream now.');
+  delete s.hold;
+  delete s.holdSince;
+  delete s.holdFor;
+}
 
 /** Stream Replay runs whose Collector isn't ready yet. */
 export function collectPending(run: Run): boolean {
@@ -71,35 +92,60 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
       if (cloud?.provider === 'azure') throw new Refused(`Worker Group ${g} runs on Azure, and Azure-based Workers have no AWS identity, so the S3 Collector couldn't sign in with a role. Save an S3 Collector with access keys (or a secret) in Stream and choose A saved Collector, or use an AWS-based group.`);
     }
     const want = buildCollector(cfg.source, `Saved by the Chunker app for Stream Replay (first used by run ${run.config.name}).`);
+    // 1.3.92: the app's own Event Breaker ruleset, made with the Collector when the run asks for one.
+    const spec = cfg.source.kind === 's3' ? cfg.source.newRuleset : undefined;
+    const wantRs = spec ? buildAppRuleset(spec) : undefined;
+    const haveRs = wantRs ? await deps.api.streamBreaker(g, String(wantRs.id)) : undefined;
+    const rsSame = !wantRs || sameRuleset(haveRs, wantRs);
     // 1.3.76: saved in an earlier pass of this run (the commit failed or the engine stopped) still needs committing.
-    const resumeCommit = !!s.saved && !!have && sameCollector(have, want);
-    if (have && sameCollector(have, want) && !resumeCommit) {
-      ready(run, now, `Using Collector ${id}, saved by an earlier run, in Worker Group ${g}${target(cfg)}. Nothing changed in Stream.`);
+    const resumeCommit = (!!s.saved || !!s.rulesetSaved) && !!have && sameCollector(have, want) && rsSame;
+    if (have && sameCollector(have, want) && rsSame && !resumeCommit) {
+      if (s.hold) endHold(run, s, now);
+      ready(run, now, `Using Collector ${id}${wantRs ? ` and Event Breaker ruleset ${String(wantRs.id)}` : ''}, saved by an earlier run, in Worker Group ${g}${target(cfg)}. Nothing changed in Stream.`);
       return true;
     }
-    // Before writing: nothing of anyone else's may go live with the deploy, or sit in the same file.
+    // The files the app writes: jobs.yml for the Collector, breakers.yml for its ruleset. A file the app
+    // already wrote in an earlier pass of this run is its own to commit.
+    const writesJobs = !have || !sameCollector(have, want) || !!s.saved;
+    const writesRules = !rsSame || !!s.rulesetSaved;
+    const mine = (p: string) => (writesJobs && isJobsFile(p)) || (writesRules && isBreakersFile(p));
+    const wroteBefore = (p: string) => (!!s.saved && isJobsFile(p)) || (!!s.rulesetSaved && isBreakersFile(p));
+    // Before writing: nothing of anyone else's may go live with the deploy, or sit in a file the app commits.
+    // Cribl commits whole files and deploys whole versions, so the app waits (on hold) rather than take
+    // someone else's change along; everything else uncommitted in the group is left exactly as it is.
+    // The ruleset the Collector needs must go out with this deploy too, so pending ruleset changes count.
     const before = await deps.api.versionStatus(g);
     const theirs = (before ? statusPaths(before) : []).filter((p) => p.startsWith(`groups/${g}/`));
-    if (!resumeCommit && theirs.some(isJobsFile)) throw new Refused(`Worker Group ${g} has someone else's uncommitted Collector changes (${shortFiles(theirs.filter(isJobsFile), g)}). Commit or undo them in Stream, then start again: the app commits and deploys only its own Collector.`);
+    const shared = theirs.filter((p) => !wroteBefore(p) && (mine(p) || (!!wantRs && isBreakersFile(p))));
+    if (shared.length) return hold(run, s, now, `Worker Group ${g} has someone else's uncommitted changes in ${shortFiles(shared, g)}, the file${shared.length === 1 ? '' : 's'} the app would commit ${wantRs && writesJobs ? 'its Collector and Event Breaker ruleset' : wantRs ? 'its Event Breaker ruleset' : 'its Collector'} in. Cribl commits whole files, so committing now would take their change along. Commit or undo it in Stream and the run carries on by itself.`, 'commit');
     s.baseVersion = await deps.api.groupConfigVersion(g);
     const changed = s.baseVersion ? await deps.api.filesChangedSince(g, s.baseVersion).catch(() => undefined) : undefined;
     const others = undeployedChanges(g, changed, before);
-    if (others.length) throw new Refused(`Worker Group ${g} has changes committed but not deployed (${shortFiles(others, g)}). Deploying the Collector would make those live too, so the app didn't. Deploy or revert them in Stream, then start again.`);
+    if (others.length) return hold(run, s, now, `Worker Group ${g} has changes committed but not deployed (${shortFiles(others, g)}). A deploy makes every commit up to it live, so deploying the Collector would make those live too. Deploy or revert them in Stream and the run carries on by itself.`, 'deploy');
+    if (s.hold) endHold(run, s, now);
     if (!resumeCommit) {
       // Recorded and saved first, so a crash after the write still commits it on the next pass.
-      s.saved = true;
+      const rulesNow = !!wantRs && !rsSame;
+      const jobsNow = !have || !sameCollector(have, want);
+      if (rulesNow) s.rulesetSaved = true;
+      if (jobsNow) s.saved = true;
       await deps.checkpoint?.(run);
-      await deps.api.saveCollector(g, want, !!have);
+      if (wantRs && rulesNow) {
+        await deps.api.saveBreaker(g, wantRs, !!haveRs);
+        log(run, deps.now(), 'info', `${haveRs ? 'Updated' : 'Made'} Event Breaker ruleset ${String(wantRs.id)} in Worker Group ${g} (one event per item of ${spec!.arrayField}${spec!.timeField ? `, time from ${spec!.timeField}` : ''}).`);
+      }
+      if (jobsNow) await deps.api.saveCollector(g, want, !!have);
     }
     const after = await deps.api.versionStatus(g);
-    // Only the Collector's own file (1.3.76): never anything else that changed in the group meanwhile.
-    const ours = (after ? statusPaths(after) : []).filter((p) => p.startsWith(`groups/${g}/`) && isJobsFile(p) && (resumeCommit || !theirs.includes(p)));
-    log(run, deps.now(), 'info', `${have ? 'Updated' : 'Saved'} Collector ${id} in Worker Group ${g} (${cfg.source.kind === 'lake' ? `Cribl Lake dataset ${cfg.source.dataset}` : `S3 bucket ${cfg.source.bucket}${cfg.source.path ? `, path ${cfg.source.path}` : ''}, ${cfg.source.assumeRoleArn ? 'assuming the role you gave' : "with the Workers' IAM role"}`}).`);
+    // Only the app's own files (1.3.76, 1.3.92): never anything else that changed in the group meanwhile.
+    const ours = (after ? statusPaths(after) : []).filter((p) => p.startsWith(`groups/${g}/`) && mine(p) && (wroteBefore(p) || !theirs.includes(p)));
+    const leftAlone = (after ? statusPaths(after) : []).filter((p) => p.startsWith(`groups/${g}/`) && !ours.includes(p));
+    if (!resumeCommit && (!have || !sameCollector(have, want))) log(run, deps.now(), 'info', `${have ? 'Updated' : 'Saved'} Collector ${id} in Worker Group ${g} (${cfg.source.kind === 'lake' ? `Cribl Lake dataset ${cfg.source.dataset}` : `S3 bucket ${cfg.source.bucket}${cfg.source.path ? `, path ${cfg.source.path}` : ''}, ${cfg.source.assumeRoleArn ? 'assuming the role you gave' : "with the Workers' IAM role"}`}${collectorRulesets(cfg.source).length ? `, Event Breakers ${collectorRulesets(cfg.source).join(', ')}` : ''}).`);
     if (!ours.length) {
       ready(run, deps.now(), `Collector ${id} has nothing to commit in Worker Group ${g}; starting now.`);
       return true;
     }
-    const commit = await deps.api.commitFiles(g, ours, `Chunker: Collector ${id} for Stream Replay run ${run.config.name}`);
+    const commit = await deps.api.commitFiles(g, ours, `Chunker: ${writesJobs ? `Collector ${id}` : ''}${writesJobs && wantRs && writesRules ? ' and ' : ''}${wantRs && writesRules ? `Event Breaker ruleset ${String(wantRs.id)}` : ''} for Stream Replay run ${run.config.name}`);
     if (!commit) {
       ready(run, deps.now(), `Collector ${id} was already committed in Worker Group ${g}; starting now.`);
       return true;
@@ -111,7 +157,7 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
     delete s.error;
     delete s.errorSince;
     delete s.retries;
-    log(run, deps.now(), 'info', `Committed ${shortFiles(ours, g)} and deployed Worker Group ${g} (${commit.slice(0, 7)}). The run starts once the group runs it.`);
+    log(run, deps.now(), 'info', `Committed only ${shortFiles(ours, g)} and deployed Worker Group ${g} (${commit.slice(0, 7)}).${leftAlone.length ? ` Left ${leftAlone.length === 1 ? '1 other uncommitted file' : `${leftAlone.length} other uncommitted files`} in ${g} as ${leftAlone.length === 1 ? 'it was' : 'they were'} (${shortFiles(leftAlone.slice(0, 3), g)}${leftAlone.length > 3 ? ', …' : ''}).` : ''} The run starts once the group runs it.`);
     return false;
   } catch (e) {
     if (!(e instanceof Refused) && isTransient(e)) {

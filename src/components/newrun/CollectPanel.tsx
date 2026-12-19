@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 
 import { listedDataset } from '../../../shared/ids';
 import { collectorId } from '../../../shared/collect';
+import { appRulesetId } from '../../../shared/breakers';
 import { rulesetNote, s3SourceFrom, type SearchS3Source } from '../../../shared/collectSetup';
 import { PASSTHRU, pickableOutputs } from '../../../shared/streamRouting';
 import type { CollectConfig, CollectSource } from '../../../shared/types';
@@ -251,8 +252,8 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
       )}
 
       {app && ready && (
-        <Alert appearance="info" layout="inline" title="The app saves this Collector, then commits and deploys it">
-          {`At Start the app saves Collector ${id} in Worker Group ${value.group} (or reuses it when an earlier run saved the same one), commits only that change and deploys ${value.group}. It stops instead if ${value.group} has someone else's changes that a deploy would also make live. The Collector stays for later runs.`}
+        <Alert appearance="info" layout="inline" title={`The app saves this Collector${s.kind === 's3' && s.newRuleset ? ' and its ruleset' : ''}, then commits and deploys only those`}>
+          {`At Start the app saves Collector ${id}${s.kind === 's3' && s.newRuleset ? ` and Event Breaker ruleset ${appRulesetId(s.newRuleset)}` : ''} in Worker Group ${value.group} (or reuses what an earlier run saved the same way), commits only ${s.kind === 's3' && s.newRuleset ? 'their files (jobs.yml and breakers.yml)' : 'its file (jobs.yml)'} and deploys ${value.group}. Other uncommitted changes in ${value.group} are left as they are. Cribl commits whole files and deploys whole versions, so when someone else has uncommitted changes in those files, or commits not deployed yet, the run waits on hold instead of taking them along, and carries on by itself once they are committed or deployed. Picking other rulesets saves another Collector, so runs already using one are never changed. It stays for later runs.`}
         </Alert>
       )}
 

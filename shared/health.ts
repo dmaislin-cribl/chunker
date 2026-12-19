@@ -140,6 +140,7 @@ export function waitingReason(run: Run, now: number): string | undefined {
     if (s.awaiting === 'deploy') return `On hold: deploy Worker Group ${s.group} in Stream to start sending.`;
     if (s.error) return s.error;
   }
+  if (run.collect?.state === 'pending' && run.collect.hold) return `On hold: ${run.collect.hold}`;
   const cleanup = (run.streamSetup ?? []).find((s) => s.cleanupUncommitted && s.cleanup === 'completed');
   if (cleanup && run.status !== 'running' && run.status !== 'paused' && run.status !== 'waiting_to_send') return `Cleanup: commit and deploy Worker Group ${cleanup.group} in Stream to make the cleanup live.`;
   const parallel = run.config.delivery === 'collect' ? 'Collector runs' : 'parallel searches';

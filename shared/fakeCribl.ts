@@ -139,8 +139,8 @@ export function newStreamGroup(): FakeStreamGroup {
   };
 }
 
-/** A commit of the app's own Collector only (Stream Replay), which the engine may commit and deploy. */
-const onlyJobs = (files: unknown) => Array.isArray(files) && files.length > 0 && files.every((f) => /\/jobs\.yml$/.test(String(f)));
+/** A commit of the app's own Collector (and, 1.3.92, its Event Breaker ruleset) only (Stream Replay), which the engine may commit and deploy. */
+const onlyJobs = (files: unknown) => Array.isArray(files) && files.length > 0 && files.every((f) => /\/(jobs|breakers)\.yml$/.test(String(f)));
 
 export class FakeCribl {
   /** Orders commits across groups, for the git log dates. */
@@ -658,6 +658,33 @@ export class FakeCribl {
       }
       // Stream Replay: saved Collectors and Collector job runs.
       if (rest === '/lib/breakers' && method === 'GET') return json({ count: this.breakerRulesets.length, items: this.breakerRulesets.map((r) => (typeof r === 'string' ? { id: r, rules: [] } : { rules: [], ...r })) });
+      if (rest === '/lib/breakers' && method === 'POST') {
+        const r = JSON.parse(body ?? '{}');
+        if (!String(r.id ?? '').startsWith('chunker_')) {
+          GUARD_VIOLATIONS.push(`POST ${path}: ruleset ${r.id} is not the app's`);
+          return json({ message: 'guard: not an app ruleset' }, 403);
+        }
+        if (this.breakerRulesets.some((x) => (typeof x === 'string' ? x : x.id) === r.id)) return json({ status: 'error', message: `Ruleset ${r.id} already exists` }, 409);
+        this.breakerRulesets.push(r);
+        g.pending.add(`${dir}/breakers.yml`);
+        return json({ count: 1, items: [r] });
+      }
+      const lb = rest.match(/^\/lib\/breakers\/([^/]+)$/);
+      if (lb) {
+        const id = decodeURIComponent(lb[1]);
+        const i = this.breakerRulesets.findIndex((x) => (typeof x === 'string' ? x : x.id) === id);
+        if (i < 0) return json({ status: 'error', message: 'not found' }, 404);
+        if (method === 'PATCH') {
+          if (!id.startsWith('chunker_')) {
+            GUARD_VIOLATIONS.push(`PATCH ${path}: ruleset ${id} is not the app's`);
+            return json({ message: 'guard: not an app ruleset' }, 403);
+          }
+          this.breakerRulesets[i] = JSON.parse(body ?? '{}');
+          g.pending.add(`${dir}/breakers.yml`);
+        }
+        const r = this.breakerRulesets[i]!;
+        return json({ count: 1, items: [typeof r === 'string' ? { id: r, rules: [] } : r] });
+      }
       if (rest === '/system/capture' && method === 'POST') {
         const c = JSON.parse(body ?? '{}');
         this.captures.push(c);

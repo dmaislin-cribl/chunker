@@ -130,7 +130,10 @@ policies:
     actions: ['GET']
   # Event Breaker rulesets, so a Collector copied from a Cribl Search dataset breaks events the same way
   - object: '/m/*/lib/breakers'
-    actions: ['GET']
+    actions: ['GET', 'POST']
+  # The app's own ruleset (chunker_* only, 1.3.92): read it, and update it when its rule changed.
+  - object: '/m/*/lib/breakers/*'
+    actions: ['GET', 'PATCH']
   # The sample check before Start: a Preview run of the Collector (sends nothing) and a live capture of
   # its events before any pipeline, to see how the Event Breakers cut them. Read-only toward the config.
   - object: '/m/*/system/capture'

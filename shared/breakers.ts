@@ -10,6 +10,8 @@
 // changes a ruleset: that is the group's configuration, made in Stream under Processing > Knowledge >
 // Event Breaker Rules.
 
+import type { AppRulesetSpec, CollectSource } from './types.js';
+
 export interface BreakerRule {
   name: string;
   /** regex, json, json_array, csv, header, timestamp… */
@@ -134,7 +136,12 @@ export interface BreakerAdvice {
   text: string;
   /** Rulesets to add to the Collector (shown as one button). */
   add?: string[];
+  /** A ruleset the app can make for it instead (1.3.92), shown as a button. */
+  make?: AppRulesetSpec;
 }
+
+/** The ruleset to make for a kind of data, when one rule does it. */
+const MAKE: Partial<Record<DataKind, AppRulesetSpec>> = { cloudtrail: { arrayField: 'Records', timeField: 'eventTime' } };
 
 export interface AdviceInput extends DataHints {
   group: string;
@@ -144,6 +151,8 @@ export interface AdviceInput extends DataHints {
   rulesets?: BreakerRuleset[];
   /** A saved Collector: the app doesn't change it, so advice says what to change in Stream. */
   saved?: boolean;
+  /** The app already makes its own ruleset for this Collector: no further advice. */
+  making?: boolean;
 }
 
 /** Advice for the Collector's Event Breakers: which ruleset to pick, and what to watch for. */
@@ -159,11 +168,14 @@ export function breakerAdvice(a: AdviceInput): BreakerAdvice[] {
   const can = rulesetsFor(guess.kind, a.rulesets);
   const chosen = can.filter((r) => a.selected.includes(r.id));
   const ct = guess.kind === 'cloudtrail';
+  const make = a.saved || a.making ? undefined : MAKE[guess.kind];
+  if (a.making) return out;
   if (!can.length) {
     if (k.defaultOk) return out;
     out.push({
       level: 'warning',
-      text: `This looks like ${k.label} (from ${guess.why}), and ${a.group} has no Event Breaker ruleset for it. ${ct ? 'Each CloudTrail file is one JSON object whose Records array holds the events, so Stream\'s default would make one event per file (cut at 51,200 bytes) instead of one per record.' : ''} Add a ruleset with ${k.build} in ${RULESETS_PLACE} for ${a.group}, commit and deploy it, then pick it here.`.replace(/\s+/g, ' ').trim(),
+      text: `This looks like ${k.label} (from ${guess.why}), and ${a.group} has no Event Breaker ruleset for it. ${ct ? 'Each CloudTrail file is one JSON object whose Records array holds the events, so Stream\'s default would make one event per file (cut at 51,200 bytes) instead of one per record.' : ''} ${make ? `Let the app make one (${k.build}, saved and deployed with the Collector at Start), or add` : 'Add'} a ruleset with ${k.build} in ${RULESETS_PLACE} for ${a.group}, commit and deploy it, then pick it here.`.replace(/\s+/g, ' ').trim(),
+      ...(make ? { make } : {}),
     });
     return out;
   }
@@ -192,7 +204,8 @@ export function breakerAdvice(a: AdviceInput): BreakerAdvice[] {
       if (re && !re.test(where)) {
         out.push({
           level: 'info',
-          text: `${r.id}'s rule ${rule.name} applies only to files whose path matches ${m[0].slice(0, m[0].indexOf('.test'))} (its condition is ${cond}). AWS writes CloudTrail under AWSLogs/<account>/CloudTrail/, so that usually holds; if these files sit elsewhere, copy the ruleset in ${RULESETS_PLACE} with the condition true, and pick the copy. The sample check below shows which way it went.`,
+          text: `${r.id}'s rule ${rule.name} applies only to files whose path matches ${m[0].slice(0, m[0].indexOf('.test'))} (its condition is ${cond}). AWS writes CloudTrail under AWSLogs/<account>/CloudTrail/, so that usually holds; if these files sit elsewhere, ${make ? 'let the app make a ruleset whose rule applies to every file, or ' : ''}copy the ruleset in ${RULESETS_PLACE} with the condition true and pick the copy. The sample check below shows which way it went.`,
+          ...(make ? { make } : {}),
         });
       }
     }
@@ -283,4 +296,102 @@ export function sampleVerdict(events: Array<Record<string, unknown>>, ctx: { sel
   }
   if (!sawInternal && level === 'success') lines.push('Stream didn\'t include its internal fields in the capture, so cut events can\'t be told apart; the sizes above still say a lot.');
   return { events: n, broken, longest, array, sawInternal, level, headline, lines };
+}
+
+// ---- a ruleset the app makes (1.3.92) ----
+//
+// For data that needs a JSON Array split Stream's group doesn't have (or whose condition won't match),
+// the app can make its own ruleset with one rule: JSON Array on `arrayField`, condition `true`, the
+// timestamp from `timeField`. Shaped like Cribl's own AWS CloudTrail rule (live, 2026-12-19). Its id
+// starts with the app's prefix, so the app's write guards apply, and it is saved, committed and
+// deployed with the Collector at Start: only the app's own files, never anyone else's changes.
+
+const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30) || 'x';
+
+/** The id of the ruleset the app makes for a spec. */
+export function appRulesetId(spec: AppRulesetSpec): string {
+  return `chunker_json_array_${slug(spec.arrayField)}${spec.timeField ? `_${slug(spec.timeField)}` : ''}`;
+}
+
+/** Field names a JSON Array rule takes (plain names or dotted paths). */
+export const FIELD_NAME = /^[A-Za-z_][\w]*(\.[A-Za-z_][\w]*)*$/;
+
+export function rulesetSpecProblem(spec: AppRulesetSpec): string | undefined {
+  if (!FIELD_NAME.test(spec.arrayField)) return 'The array field must be a field name, like Records.';
+  if (spec.timeField && !FIELD_NAME.test(spec.timeField)) return 'The time field must be a field name, like eventTime.';
+  return undefined;
+}
+
+/** The ruleset body the app saves (POST/PATCH /m/<group>/lib/breakers). */
+export function buildAppRuleset(spec: AppRulesetSpec): Record<string, unknown> {
+  return {
+    id: appRulesetId(spec),
+    lib: 'custom',
+    description: `Made by the Chunker app for Stream Replay: one event per item of ${spec.arrayField}.`,
+    tags: 'chunker',
+    rules: [{
+      name: `JSON Array ${spec.arrayField}`,
+      condition: 'true',
+      type: 'json_array',
+      timestampAnchorRegex: '/^/',
+      timestamp: { type: 'auto', length: 150 },
+      timestampTimezone: 'utc',
+      maxEventBytes: DEFAULT_MAX_EVENT_BYTES,
+      jsonExtractAll: false,
+      eventBreakerRegex: '/[\\n\\r]+(?!\\s)/',
+      jsonArrayField: spec.arrayField,
+      ...(spec.timeField ? { jsonTimeField: spec.timeField } : {}),
+      disabled: false,
+    }],
+  };
+}
+
+/** The saved ruleset already does what the app wants (compares the rules, not descriptions). */
+export function sameRuleset(have: Record<string, unknown> | undefined, want: Record<string, unknown>): boolean {
+  if (!have) return false;
+  const key = (r: Record<string, unknown>) => JSON.stringify((Array.isArray(r.rules) ? (r.rules as Array<Record<string, unknown>>) : []).map((x) => [x.type, x.condition, x.jsonArrayField, x.jsonTimeField ?? null, x.maxEventBytes, x.disabled === true]));
+  return key(have) === key(want);
+}
+
+/** Stream's file for a group's rulesets. */
+export const isBreakersFile = (path: string) => /(^|\/)breakers\.yml$/.test(path);
+
+/** The rulesets on the Collector the app saves for an S3 source: its own first, then the picked ones. */
+export function collectorRulesets(source: CollectSource): string[] {
+  if (source.kind !== 's3') return [];
+  const own = source.newRuleset ? [appRulesetId(source.newRuleset)] : [];
+  return [...own, ...(source.breakerRulesets ?? []).filter((r) => !own.includes(r))];
+}
+
+/** A short hash for Collector ids (FNV-1a). */
+export function rulesHash(ids: string[]): string {
+  let h = 0x811c9dc5;
+  const t = ids.join('|');
+  for (let i = 0; i < t.length; i++) {
+    h ^= t.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(36).slice(0, 6);
+}
+
+/** What the ruleset the app would make does to the sample: the records one event held. */
+export function splitPreview(events: Array<Record<string, unknown>>, spec: AppRulesetSpec): number | undefined {
+  let n = 0;
+  let seen = false;
+  for (const e of events) {
+    if (typeof e._raw !== 'string') continue;
+    let v: unknown;
+    try {
+      v = JSON.parse(e._raw);
+    } catch {
+      continue;
+    }
+    let x: unknown = v;
+    for (const k of spec.arrayField.split('.')) x = x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined;
+    if (Array.isArray(x)) {
+      seen = true;
+      n += x.length;
+    }
+  }
+  return seen ? n : undefined;
 }

@@ -32,7 +32,7 @@ export type CollectSource =
    * AssumeRole ARN (with its External ID, which AWS treats as an identifier, not a secret). Never
    * access keys: the app stores no credentials. `fromDataset`: copied from this Cribl Search dataset
    * (shared/collectSetup.ts); '' while the user is still choosing one. */
-  | { kind: 's3'; bucket: string; path?: string; region?: string; assumeRoleArn?: string; externalId?: string; fromDataset?: string; breakerRulesets?: string[] };
+  | { kind: 's3'; bucket: string; path?: string; region?: string; assumeRoleArn?: string; externalId?: string; fromDataset?: string; breakerRulesets?: string[]; newRuleset?: AppRulesetSpec };
 
 export interface CollectConfig {
   group: string;
@@ -43,12 +43,27 @@ export interface CollectConfig {
 }
 
 /** Stream Replay setup: the Collector the chunks run, and the commit and deploy that make it live. */
+/** An Event Breaker ruleset the app makes for its Collector (1.3.92, shared/breakers.ts): one JSON Array rule. */
+export interface AppRulesetSpec {
+  /** The field that holds the records (CloudTrail: Records). */
+  arrayField: string;
+  /** A field of each record to take `_time` from (CloudTrail: eventTime). */
+  timeField?: string;
+}
+
 export interface CollectSetup {
   state: 'pending' | 'ready' | 'failed';
   /** The saved Collector each chunk runs (the user's, or the one the app saved). */
   jobId?: string;
   /** The app saved (or updated) the Collector for this run. */
   saved?: boolean;
+  /** The app saved (or updated) its Event Breaker ruleset for this run (1.3.92). */
+  rulesetSaved?: boolean;
+  /** Waiting for someone else's changes in Stream to be committed or deployed (1.3.92): why, and since when. */
+  hold?: string;
+  holdSince?: number;
+  /** What would end it: someone's commit (uncommitted changes in the app's files) or a deploy. */
+  holdFor?: 'commit' | 'deploy';
   /** The group's version before the app wrote anything, and the commit it deployed. */
   baseVersion?: string;
   commit?: string;

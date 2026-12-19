@@ -3,6 +3,22 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.92
+
+- **The app can make the ruleset.** In Event breaking, **Make a JSON Array ruleset** (or **Make chunker_json_array_records_eventtime**
+  in the CloudTrail suggestion, when the group has no ruleset for it or the files' path lacks `CloudTrail`) has the app make
+  one of its own. Each item of the array you name becomes one event, its time taken from the field you name, for every file
+  the Collector reads. The sample check says how many events it would make.
+- **Only the app's changes are committed and deployed.** At Start the app saves its Collector and ruleset, then commits only
+  their files (`jobs.yml`, `breakers.yml`) and deploys. Anything else uncommitted in the Worker Group, such as a colleague's
+  Pipeline or a lookup, is left exactly as it was, and the log names what was left.
+- **On hold instead of failing.** Cribl commits whole files and deploys whole versions. So when someone else has uncommitted
+  changes in one of those two files, or commits not deployed yet, the run writes nothing and waits on hold. The run page,
+  Runs and Needs attention say why. It checks again every 30 seconds and carries on by itself once those are committed or
+  deployed in Stream.
+- **Other rulesets, another Collector.** Picking other rulesets saves another Collector (its id ends `_b<hash>`), so a
+  Collector a run already uses is never changed under it.
+
 ## 1.3.91
 
 - **Event breaking for Stream Replay.** Under the source, **Event breaking** sets how the Collector cuts each file into

@@ -14,6 +14,7 @@
 // - POST /m/<group>/jobs/<id>/cancel, GET /m/<group>/jobs/<id>/errors (task errors). A 429 on
 //   create means the group's job limit is reached (docs.cribl.io Stream API, Jobs).
 import { EXTERNAL_ID, ROLE_ARN } from './collectSetup.js';
+import { collectorRulesets, rulesHash } from './breakers.js';
 import type { CollectConfig, CollectSource } from './types.js';
 
 export const COLLECTOR_PREFIX = 'chunker_';
@@ -22,7 +23,10 @@ export const COLLECTOR_PREFIX = 'chunker_';
 export function collectorId(source: CollectSource): string {
   if (source.kind === 'saved') return source.id;
   const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
-  return source.kind === 'lake' ? `${COLLECTOR_PREFIX}lake_${slug(source.dataset)}` : `${COLLECTOR_PREFIX}s3_${slug(`${source.bucket}_${source.path ?? ''}`)}`;
+  if (source.kind === 'lake') return `${COLLECTOR_PREFIX}lake_${slug(source.dataset)}`;
+  // 1.3.92: other rulesets, another Collector, so a change never alters a Collector another run uses.
+  const rules = collectorRulesets(source);
+  return `${COLLECTOR_PREFIX}s3_${slug(`${source.bucket}_${source.path ?? ''}`)}${rules.length ? `_b${rulesHash(rules)}` : ''}`;
 }
 
 /** Quotes a value as the JavaScript string expression Cribl's S3 bucket field expects. */
@@ -57,7 +61,7 @@ export function buildCollector(source: Exclude<CollectSource, { kind: 'saved' }>
     streamtags: ['chunker'],
     workerAffinity: false,
     collector,
-    input: { type: 'collection', staleChannelFlushMs: 10000, sendToRoutes: true, preprocess: { disabled: true }, throttleRatePerSec: '0', ...(source.kind === 's3' && source.breakerRulesets?.length ? { breakerRulesets: source.breakerRulesets } : {}) },
+    input: { type: 'collection', staleChannelFlushMs: 10000, sendToRoutes: true, preprocess: { disabled: true }, throttleRatePerSec: '0', ...(collectorRulesets(source).length ? { breakerRulesets: collectorRulesets(source) } : {}) },
   };
 }
 

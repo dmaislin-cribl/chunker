@@ -4,6 +4,7 @@
 import { Button, Link, Pill, Text, TextField, Toast } from '@capra/core';
 import { Copy, Reload } from '@capra/icons';
 import { useEffect, useMemo, useState } from 'react';
+import { isBreakersFile } from '../../../shared/breakers';
 import { buildCollector, isJobsFile } from '../../../shared/collect';
 import { collectorGuide, ROLE_ARN, savedS3, workerRoleArn, type AccessCheck, type CloudIdentity, type GroupCloud, type GuideState, type SavedS3, type SearchS3Source } from '../../../shared/collectSetup';
 import { readPreflight } from '../../../shared/streamRouting';
@@ -50,6 +51,7 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
   const [gen, setGen] = useState(0);
   const appSaved = s.kind !== 'saved';
   const savedId = s.kind === 'saved' ? s.id : '';
+  const makesRuleset = s.kind === 's3' && !!s.newRuleset;
 
   useEffect(() => {
     let live = true;
@@ -75,11 +77,11 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
   useEffect(() => {
     let live = true;
     setPreflight(undefined);
-    if (appSaved) readPreflight(api, g).then((p) => live && setPreflight({ uncommittedJobs: p.uncommitted.filter(isJobsFile).map((f) => f.slice(`groups/${g}/`.length)), undeployed: p.undeployed.map((f) => f.slice(`groups/${g}/`.length)) }), () => undefined);
+    if (appSaved) readPreflight(api, g).then((p) => live && setPreflight({ uncommittedJobs: p.uncommitted.filter((f) => isJobsFile(f) || (makesRuleset && isBreakersFile(f))).map((f) => f.slice(`groups/${g}/`.length)), undeployed: p.undeployed.map((f) => f.slice(`groups/${g}/`.length)) }), () => undefined);
     return () => {
       live = false;
     };
-  }, [g, appSaved, gen]);
+  }, [g, appSaved, gen, makesRuleset]);
 
   // A changed source or group makes an earlier check meaningless.
   const sourceKey = JSON.stringify(s);
@@ -93,7 +95,7 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
   const derived = id ? workerRoleArn(id, g) : undefined;
   const readsS3 = (s.kind === 's3' && !!s.bucket) || !!(saved?.id === savedId && saved.s3?.bucket);
   const showArn = readsS3 && cloud?.provider !== 'azure' && !cloud?.onPrem && !(saved?.s3 && /manual|secret/.test(saved.s3.method ?? ''));
-  const job = s.kind === 'saved' ? (saved?.id === savedId ? saved.job : undefined) : (s.kind === 's3' ? !!s.bucket : !!s.dataset) ? buildCollector(s, 'Check access (not saved)') : undefined;
+  const job = s.kind === 'saved' ? (saved?.id === savedId ? saved.job : undefined) : (s.kind === 's3' ? !!s.bucket : !!s.dataset) ? buildCollector(s.kind === 's3' ? { ...s, newRuleset: undefined } : s, 'Check access (not saved)') : undefined;
   const blocked = steps.some((x) => x.id === 'group' && x.state === 'blocked');
 
   const setArn = (v: string) => {

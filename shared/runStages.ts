@@ -5,6 +5,7 @@
 // arrival check, the late recount, cleanup) and drops the ones the run doesn't use, so the stage
 // track under the diagram matches the run exactly. Pure; tested in tests/runStages.test.ts.
 
+import { appRulesetId } from './breakers.js';
 import { collectorId } from './collect.js';
 import { arrivalApplies, arrivalState } from './arrival.js';
 import { leafChunks } from './chunking.js';
@@ -93,14 +94,17 @@ export function runStages(run: Run, steps: Record<FlowStepId, FlowStep>, validat
     const id = c?.jobId ?? (cfg.collect ? collectorId(cfg.collect.source) : 'the Collector');
     const g = cfg.collect?.group ?? 'default';
     const app = cfg.collect?.source.kind !== 'saved';
+    const src = cfg.collect?.source;
+    const rs = src?.kind === 's3' && src.newRuleset ? appRulesetId(src.newRuleset) : undefined;
     out.push({
       id: 'collector', title: 'Collector', step: 'data',
-      state: c?.state === 'failed' ? 'error' : c?.state === 'ready' ? 'done' : halted ? 'skipped' : started ? 'active' : 'idle',
+      state: c?.state === 'failed' ? 'error' : c?.state === 'ready' ? 'done' : halted ? 'skipped' : c?.hold ? 'waiting' : started ? 'active' : 'idle',
       detail: c?.state === 'failed' ? `Could not set up Collector ${id}: ${c.error ?? 'see Activity'}`
+        : c?.hold && c.state === 'pending' ? `On hold: ${c.hold}`
         : c?.state === 'ready' ? `Collector ${id} ready in ${g}${c.commit ? ` (deployed ${c.commit.slice(0, 7)})` : ''}`
           : c?.deployedAt ? `Deployed ${g}; waiting for its Workers to run the new version`
-            : app ? `Saves Collector ${id} in ${g}, commits only it and deploys ${g}` : `Checks Collector ${id} in ${g}`,
-      plan: app ? `saves Collector ${id} in ${g}, then commits and deploys it` : `uses Collector ${id} in ${g}`,
+            : app ? `Saves Collector ${id}${rs ? ` and Event Breaker ruleset ${rs}` : ''} in ${g}, commits only ${rs ? 'those' : 'it'} and deploys ${g}` : `Checks Collector ${id} in ${g}`,
+      plan: app ? `saves Collector ${id}${rs ? ` and Event Breaker ruleset ${rs}` : ''} in ${g}, then commits and deploys only ${rs ? 'those' : 'it'}` : `uses Collector ${id} in ${g}`,
     });
   }
 

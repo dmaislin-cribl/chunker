@@ -209,6 +209,9 @@ export function summarize(run: Run): RunSummary {
 
 function streamHoldOf(run: Run): Pick<RunSummary, 'streamHold' | 'streamCleanup'> {
   const hold = (run.streamSetup ?? []).flatMap((s) => (s.state === 'pending' && s.awaiting && run.status === 'running' ? [{ group: s.group, awaiting: s.awaiting }] : []));
+  // 1.3.92: a Stream Replay Collector waiting for someone else's commit or deploy.
+  const c = run.collect;
+  if (c?.state === 'pending' && c.hold && run.status === 'running' && run.config.collect) hold.push({ group: run.config.collect.group, awaiting: c.holdFor ?? 'commit' });
   const FIN = new Set<Run['status']>(['completed', 'completed_with_errors', 'failed', 'canceled']);
   const cleanup = FIN.has(run.status) ? [...new Set((run.streamSetup ?? []).filter((s) => s.cleanupUncommitted && s.cleanup === 'completed').map((s) => s.group))] : [];
   return { ...(hold.length ? { streamHold: hold } : {}), ...(cleanup.length ? { streamCleanup: cleanup } : {}) };

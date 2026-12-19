@@ -104,7 +104,7 @@ describe('Collector setup: the guide', () => {
     expect(ids({ ...g, cloud: { ...base.cloud!, provider: 'azure' } })[0]).toBe('group:blocked');
     expect(ids({ ...g, cloud: { ...base.cloud!, workers: 0 } })[0]).toBe('group:blocked');
     const blocked = collectorGuide({ ...g, preflight: { uncommittedJobs: [], undeployed: ['outputs.yml'] } }).find((s) => s.id === 'deploy')!;
-    expect(blocked).toMatchObject({ state: 'blocked', text: expect.stringMatching(/committed but not deployed \(outputs.yml\)/) });
+    expect(blocked).toMatchObject({ state: 'todo', text: expect.stringMatching(/wait on hold here: .*committed but not deployed \(outputs.yml\).*carries on by itself/) });
     // A saved S3 Collector with keys needs no AWS steps.
     const saved = collectorGuide({ ...base, collectors: [{ id: 'arch', type: 's3' }], source: { kind: 'saved', id: 'arch' }, saved: { bucket: 'acme', method: 'manual' } });
     expect(saved.map((s) => s.id)).toEqual(['group', 'collector', 'identity', 'check']);

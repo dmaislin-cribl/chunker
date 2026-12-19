@@ -3,7 +3,8 @@ import { CriblApi } from '../shared/api.ts';
 import { buildCollector, collectStatus, collectText, collectorId, readCollectStats, runBody, sameCollector } from '../shared/collect.ts';
 import { driveRun } from '../shared/driver.ts';
 import { createRun } from '../shared/runs.ts';
-import { KvStore, RunStore } from '../shared/store.ts';
+import { KvStore, RunStore, summarize } from '../shared/store.ts';
+import { waitingReason } from '../shared/health.ts';
 import type { CollectConfig, Run } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
@@ -108,23 +109,36 @@ describe('Stream Replay: the engine', () => {
     expect(t.g.commits).toHaveLength(1);
   });
 
-  it('refuses to deploy when someone else\'s committed changes would go live with it', async () => {
+  it('holds, instead of deploying, while someone else\'s committed changes would go live with it, and carries on once they are deployed', async () => {
     const t = setup({ group: 'default', source: { kind: 'lake', dataset: 'windows_xml' } });
     t.g.pending.add(`${DIR}/outputs.yml`);
-    t.cribl.userCommitAndDeploy('default', [`${DIR}/outputs.yml`], 'theirs', false);
+    const theirs = t.cribl.userCommitAndDeploy('default', [`${DIR}/outputs.yml`], 'theirs', false);
     await t.store.saveRun(t.run);
-    const r = await t.until(finished);
-    expect(r.status).toBe('failed');
-    expect(r.collect?.error).toMatch(/committed but not deployed \(.*outputs\.yml\).*Deploy or revert them in Stream/);
+    const held = await t.until((r) => !!r.collect?.hold);
+    expect(held.status).toBe('running');
+    expect(held.collect?.hold).toMatch(/committed but not deployed \(.*outputs\.yml\).*Deploy or revert them in Stream and the run carries on by itself/);
+    expect(held.log.some((l) => /^On hold: /.test(l.message))).toBe(true);
+    expect(summarize(held).streamHold).toEqual([{ group: 'default', awaiting: 'deploy' }]);
+    expect(waitingReason(held, 0)).toMatch(/^On hold: Worker Group default has changes committed but not deployed/);
+    for (let i = 0; i < 5; i++) { await t.until(() => true); t.tick(30_000); }
     expect(t.g.savedJobs.has('chunker_lake_windows_xml')).toBe(false);
     expect(t.g.deploys).toHaveLength(0);
+    t.cribl.userDeploy('default', String(theirs));
+    const r = await t.until((x) => x.collect?.state === 'ready');
+    expect(r.collect?.hold).toBeUndefined();
+    expect(r.log.some((l) => /No longer on hold/.test(l.message))).toBe(true);
+    expect(t.g.savedJobs.has('chunker_lake_windows_xml')).toBe(true);
   });
 
-  it('refuses when someone has uncommitted Collector changes, and when the Destination is missing', async () => {
+  it('holds while someone has uncommitted Collector changes; refuses when the Destination is missing', async () => {
     const a = setup({ group: 'default', source: { kind: 'lake', dataset: 'w' } });
     a.g.pending.add(`${DIR}/jobs.yml`);
     await a.store.saveRun(a.run);
-    expect((await a.until(finished)).collect?.error).toMatch(/someone else's uncommitted Collector changes/);
+    const held = await a.until((r) => !!r.collect?.hold);
+    expect(held.collect?.hold).toMatch(/someone else's uncommitted changes in .*jobs\.yml.*Cribl commits whole files/);
+    expect(a.g.savedJobs.has('chunker_lake_w')).toBe(false);
+    a.cribl.userCommitAndDeploy('default', [`${DIR}/jobs.yml`], 'theirs', true);
+    expect((await a.until((r) => r.collect?.state === 'ready')).collect?.hold).toBeUndefined();
     const b = setup({ group: 'default', source: { kind: 'saved', id: 'Windows' }, output: 'nope' });
     await b.store.saveRun(b.run);
     expect((await b.until(finished)).collect?.error).toBe('Worker Group default has no Destination nope.');
