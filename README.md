@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.99/chunker-1.3.99.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.100/chunker-1.3.100.tgz
 ```
 
-That link installs version 1.3.99. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.100. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.99.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.100.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.99.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.100.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -278,6 +278,7 @@ With **Tag events** on (the default), every event gets `sc_run` and `sc_try`. Af
 - **No event ID field given (1.3.75).** Chunker reads one event the failed attempt wrote and picks a field unique per event from it (such as `eventID`, `uuid` or `id`), saves it on the run and resumes as above; the Activity log says *Found eventID in the events the failed attempt wrote*. When no such field is there, the next attempt writes the chunk again in full and Validation reports the duplicates.
 - **Nothing written.** When the failed attempt wrote nothing, the next attempt is a plain one, with no join.
 - **Timed out twice.** A chunk that times out or is dropped twice is split in half by time before its next attempt, so each search reads less; both halves still write only the events not written yet.
+- **Out of memory (1.3.100).** A chunk whose search runs a Cribl Search worker out of memory (*Last few GCs … Mark-Compact …* in its error) is split in half by time at once, because the same window fails the same way again. Its halves split again if they run out of memory too, down to the smallest chunk size. This works for every delivery, not only exports. **Retry**, **Retry failed** and **Re-run failed** split chunks that failed for being too heavy in the same way, and the confirmation says so. A chunk that already finished re-runs at its own size.
 - **Counting.** Validation counts the parts of one chunk together.
 
 **What happens to duplicates.**
@@ -775,7 +776,7 @@ The server-side engine uses only the app's approved policies, not your role. The
 Only a Stop command marks chunks Stopped. Check the run's Activity tab for "Stopped by …". Older builds could apply a Stop that was sent just as a run finished when the run was later retried. Now a stop sent before the run was last started is ignored and logged.
 
 ### Export chunks fail with "Unable to connect to host" or time out
-Cribl Search dropped the search or it timed out, usually because several heavy exports ran at once or one chunk read too much. Keep **Wait for each chunk** on (Settings > Export pacing), and use **Adjust remaining chunks** or **Pacing** on the run page to make the remaining chunks smaller and the pause longer. Retries happen on their own: with tags on, the retried chunks write only the events the failed attempt didn't (Chunker finds an event ID field when none was given), and a chunk that times out twice is split in half (see Exporting to a Lake or Search dataset).
+Cribl Search dropped the search or it timed out, usually because several heavy exports ran at once or one chunk read too much. Keep **Wait for each chunk** on (Settings > Export pacing), and use **Adjust remaining chunks** or **Pacing** on the run page to make the remaining chunks smaller and the pause longer. Retries happen on their own: with tags on, the retried chunks write only the events the failed attempt didn't (Chunker finds an event ID field when none was given), and a chunk that times out twice, or runs a Search worker out of memory once, is split in half (see Exporting to a Lake or Search dataset). Failed chunks split the same way when you retry them.
 
 ### Export chunks show 0 events
 In older builds the count for export runs came from the job's send metrics, which are 0 for `export`. The app now adds up the `eventsOut` statistics each worker reports. Open the chunk's search job to see those statistics.
@@ -820,7 +821,7 @@ Cribl Search sometimes refuses to start a search with a bare *Forbidden*, or *Al
 
 - **Since 1.3.99** the app treats a 403 like throttling once Cribl has accepted the run's searches: the chunk waits and tries again, and the run log says *Cribl Search refused to start … though it accepted this run's searches before*. Only six refusals in a row fail a chunk, with a message saying it never started. A 403 on a run's very first search still fails at once, because that one is almost always a real permission problem.
 - **Chunks that failed this way before 1.3.99:** press **Re-run failed (N)** at the top of the run page. It works while the run is still going or paused. Chunks Cribl refused never wrote anything, so re-running them adds no duplicates, and the confirmation says so.
-- **To make it rarer**, use smaller chunks (**Pacing**). Out-of-memory failures (*Last few GCs …* in the chunk's error) mean a window holds too much for one search.
+- **To make it rarer**, use smaller chunks (**Pacing**). Out-of-memory failures (*Last few GCs …* in the chunk's error) mean a window holds too much for one search. Since 1.3.100 the app splits those chunks in half on its own, and **Re-run failed** splits the ones that already failed.
 
 ### Fewer searches run at once than Parallel searches at a time
 
@@ -962,7 +963,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.99 |
+| Version | 1.3.100 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

@@ -6,7 +6,7 @@ import { chunkTags } from './resume.js';
 import { ARRIVAL_SETTLE_MS, LAKE_ARRIVAL_MIN_SECONDS, arrivalApplies, arrivalState, arrivalWaitSeconds, describeArrival, stagedLakeOutputs, waitText } from './arrival.js';
 import { describeCheck, describeLate } from './countCheck.js';
 import { retrySafe, rowLimitApplies } from './limits.js';
-import { leafChunks } from './chunking.js';
+import { leafChunks, splitChunk } from './chunking.js';
 import { readOnlyQuery } from './jobs.js';
 import { exportCleanQuery } from './query.js';
 import type { Run } from './types.js';
@@ -389,6 +389,16 @@ export interface RerunAdvice {
  * was already sent can't be re-run in place: sending again would send every chunk twice.
  */
 export function rerunAdvice(run: Run, chunkIds: string[]): RerunAdvice {
+  const a = rerunAdviceAt(run, chunkIds);
+  if (!a.allowed) return a;
+  // 1.3.100: a chunk that failed for being too heavy runs as two halves (shared/engine/core.ts halveHeavy).
+  const halved = leafChunks(run.chunks).filter((c) => a.ids.includes(c.id) && c.status !== 'completed' && (c.heavy ?? 0) >= 2 && !c.part && !!splitChunk(c, run.config.minChunkSeconds));
+  if (!halved.length) return a;
+  const names = halved.length === 1 ? `${halved[0].id} failed for being too heavy for Cribl Search, so it runs` : `${halved.length} of them failed for being too heavy for Cribl Search, so they run`;
+  return { ...a, text: `${a.text} ${names} as two halves by time, each reading half the window.` };
+}
+
+function rerunAdviceAt(run: Run, chunkIds: string[]): RerunAdvice {
   const want = new Set(chunkIds);
   const pick = leafChunks(run.chunks).filter((c) => want.has(c.id) && (c.status === 'completed' || c.status === 'failed' || c.status === 'canceled'));
   const ids = pick.map((c) => c.id);

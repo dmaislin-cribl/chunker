@@ -4,25 +4,8 @@
 // the chunk is split into partitions that each skip their share.
 import { ApiError, isTerminalJobStatus } from '../api.js';
 import { RESUME_COUNT_TRIES, RESUME_SETTLE_MS, RIGHT_SLACK_SECONDS, partitionChunk, partsFor, resumable, resumeCountQuery, resumeSampleQuery, suggestKeyField } from '../resume.js';
-import { splitChunk } from '../chunking.js';
 import type { Chunk, Run } from '../types.js';
-import { type EngineDeps, clip, errMessage, log } from './core.js';
-
-/**
- * A chunk that timed out or was dropped twice is halved in time before its next attempt (1.3.75), so
- * each search reads less. Halves that skip earlier attempts count those again in their own window.
- */
-function halveHeavy(run: Run, c: Chunk, now: number): boolean {
-  if ((c.heavy ?? 0) < 2 || c.part) return false;
-  const halves = splitChunk(c, run.config.minChunkSeconds);
-  if (!halves) return false;
-  for (const h of halves) if (h.skipTags?.length) h.resume = {};
-  c.status = 'split';
-  c.completedAt = now;
-  run.chunks.splice(run.chunks.indexOf(c) + 1, 0, ...halves);
-  log(run, now, 'info', `Timed out or dropped by Cribl Search ${c.heavy} times, so it was split in half by time (${halves[0].id} and ${halves[1].id}); each half reads less.${halves.some((h) => h.skipTags?.length) ? ' Each still writes only the events not written yet.' : ''}`, c.id);
-  return true;
-}
+import { type EngineDeps, clip, errMessage, halveHeavy, log } from './core.js';
 
 function settled(run: Run, c: Chunk, n: number, now: number): void {
   delete c.resume;

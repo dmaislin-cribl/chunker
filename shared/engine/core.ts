@@ -4,6 +4,7 @@ import type { OtherSearches, SharingSettings } from '../sharing.js';
 import type { Chunk, EngineKind, LakeLayout, LakeSearchVersion, LogEntry, Run } from '../types.js';
 import { retrySafe } from '../limits.js';
 import { resumable } from '../resume.js';
+import { splitChunk } from '../chunking.js';
 
 export interface EngineDeps {
   api: CriblApi;
@@ -102,11 +103,47 @@ export function resetChunk(c: Chunk): void {
 /** A search Cribl dropped (Unable to connect to host) or that timed out: the chunk is too heavy for
  * Cribl Search right now (1.3.73, timeouts 1.3.75). */
 export function isHeavyFailure(reason: string): boolean {
-  return /unable to connect to host|internal_service_error|timed? ?out|timeout/i.test(reason);
+  return isOutOfMemory(reason) || /unable to connect to host|internal_service_error|timed? ?out|timeout/i.test(reason);
+}
+
+/** 1.3.100: a Search worker ran out of memory (live 2026-12-19, whole CloudTrail files): Cribl's job
+ * error is the worker's V8 heap dump ("Last few GCs … Mark-Compact … 2034 MB"). The same window
+ * fails the same way again, so one is enough to halve it. */
+export function isOutOfMemory(reason: string): boolean {
+  return /last few GCs|mark-compact|heap out of memory|javascript heap|out of memory|allocation failure|\bOOM\b/i.test(reason);
+}
+
+/** Counts a heavy failure on the chunk: an out-of-memory one counts as two. */
+export function noteHeavy(c: Chunk, reason: string): void {
+  if (!isHeavyFailure(reason)) return;
+  const oom = isOutOfMemory(reason);
+  c.heavy = Math.max((c.heavy ?? 0) + 1, oom ? 2 : 0);
+  if (oom) c.heavyOom = true;
+  else delete c.heavyOom;
+}
+
+/**
+ * A chunk that timed out or was dropped twice, or ran a Search worker out of memory once, is halved in
+ * time before its next attempt (1.3.75; out of memory and every delivery 1.3.100), so each search reads
+ * less. Halves that skip earlier attempts count those again in their own window. A resumed export's
+ * partition (c.part) and a history chunk are never halved; neither is a window under minChunkSeconds.
+ */
+export function halveHeavy(run: Run, c: Chunk, now: number, when = 'before its next attempt'): boolean {
+  if ((c.heavy ?? 0) < 2 || c.part) return false;
+  const halves = splitChunk(c, run.config.minChunkSeconds);
+  if (!halves) return false;
+  for (const h of halves) if (h.skipTags?.length) h.resume = {};
+  if (c.jobId) c.lastJobId = c.jobId;
+  c.status = 'split';
+  c.completedAt = now;
+  delete c.notBefore;
+  run.chunks.splice(run.chunks.indexOf(c) + 1, 0, ...halves);
+  const why = c.heavyOom ? 'Its search ran a Cribl Search worker out of memory' : `Timed out or dropped by Cribl Search ${c.heavy} times`;
+  log(run, now, 'info', `${why}, so it was split in half by time ${when} (${halves[0].id} and ${halves[1].id}); each half reads less.${halves.some((h) => h.skipTags?.length) ? ' Each still writes only the events not written yet.' : ''}`, c.id);
+  return true;
 }
 
 export function failMaybeWrote(run: Run, c: Chunk, now: number, reason: string): void {
-  if (isHeavyFailure(reason)) c.heavy = (c.heavy ?? 0) + 1;
   if (resumable(run.config) && c.cacheTag) {
     const tag = c.cacheTag;
     c.skipTags = [...new Set([...(c.skipTags ?? []), tag])];
@@ -130,6 +167,7 @@ export function failAttempt(run: Run, c: Chunk, now: number, reason: string, ret
   delete c.provisioning;
   delete c.provisionedMs;
   delete c.provisionCheckedAt;
+  noteHeavy(c, reason);
   if (retryable && c.attempts < maxAttempts) {
     // Migrate from Splunk, paged: a retry starts a new Splunk job, except after pages a delivery
     // can't take back (Direct to Stream, untagged exports): then it reads the same page again.
@@ -141,6 +179,9 @@ export function failAttempt(run: Run, c: Chunk, now: number, reason: string, ret
     c.notBefore = now + backoffMs(c.attempts, 2_000, 60_000);
     c.error = clip(`Attempt ${c.attempts} failed: ${reason} Retrying.`);
     log(run, now, 'warn', `Attempt ${c.attempts} failed: ${reason} Retrying.`, c.id);
+    // 1.3.100: a window too heavy for Cribl Search is halved instead of retried at the same size. A
+    // tagged export that may have written part of it counts that first (resume.ts halves it after).
+    if (!c.skipTags?.length) halveHeavy(run, c, now);
   } else {
     c.status = 'failed';
     c.error = clip(reason);

@@ -7,9 +7,9 @@ import { collectApi } from './collect.js';
 import { leafChunks, replanUnstarted } from '../chunking.js';
 import { needsEngine } from '../store.js';
 import { alertLimit, alertLimitText, describeTarget, normalizeRecipients, validateAlertLimit, validateNotify } from '../notify.js';
-import type { Command, NotifyTarget, Run } from '../types.js';
+import type { Chunk, Command, NotifyTarget, Run } from '../types.js';
 import { TERMINAL } from './chunks.js';
-import { type EngineDeps, clone, log, resetChunk } from './core.js';
+import { type EngineDeps, clone, halveHeavy, log, resetChunk } from './core.js';
 import { reactivateRouting, routingRetryDone, watchCleanup } from './stream.js';
 import { refreshCounts } from './refresh.js';
 import { skipChunks, stopRun } from './stop.js';
@@ -141,16 +141,19 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       // 1.3.80: chunks Stop cut off part-way stay canceled when the user chose so (they'd deliver twice).
       const leaveStopped = cmd.skipStopped && stopPickUp(run) === 'duplicates';
       let left = 0;
-      for (const c of run.chunks) {
+      const reset: Chunk[] = [];
+      for (const c of [...run.chunks]) {
         if (leaveStopped && c.status === 'canceled' && c.stoppedMidway !== undefined) {
           left++;
           continue;
         }
         if (c.status === 'failed' || c.status === 'canceled' || c.status === 'pending' || c.status === 'launching') {
           resetChunk(c);
+          reset.push(c);
           n++;
         }
       }
+      halveAll(run, reset, now);
       if (left) log(run, now, 'info', `Left ${left} ${left === 1 ? 'chunk' : 'chunks'} that Stop cut off part-way as stopped, so nothing ${left === 1 ? 'it' : 'they'} already delivered arrives twice. Re-run ${left === 1 ? 'it' : 'them'} from Validation when you're ready.`);
       if (run.cache) {
         // 'skipped' steps (an untagged export has nothing to verify) stay skipped.
@@ -178,6 +181,7 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       const failed = leafChunks(run.chunks).filter((c) => c.status === 'failed');
       if (!failed.length) break;
       for (const c of failed) resetChunk(c);
+      halveAll(run, failed, now);
       if (run.cache && run.cache.verify !== 'completed' && run.cache.verify !== 'skipped') {
         run.cache.verify = 'pending';
         delete run.cache.verifyCount;
@@ -207,12 +211,16 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
         log(run, now, 'warn', `Re-run of ${pick.map((c) => c.id).join(', ')} refused: this run's cache was already sent, and sending again would send every chunk twice. Start a new run for the window instead.`);
         break;
       }
+      const unfinished: Chunk[] = [];
       for (const c of pick) {
         if (c.jobId) c.lastJobId = c.jobId; // the earlier job stays openable and exportable
         const reruns = (c.reruns ?? 0) + (c.status === 'completed' ? 1 : 0);
+        if (c.status !== 'completed') unfinished.push(c);
         resetChunk(c);
         if (reruns) c.reruns = reruns;
       }
+      // A finished chunk runs again at its size; one that failed for being too heavy is halved.
+      halveAll(run, unfinished, now);
       if (run.cache && run.cache.verify !== 'skipped') {
         run.cache.verify = 'pending';
         delete run.cache.verifyCount;
@@ -370,4 +378,10 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
 /** The targets and recipients, for telling whether the Send alert dialog changed them. */
 function notifyKey(t: NotifyTarget[]): string {
   return JSON.stringify(t.map((x) => [x.id, x.type ?? '', normalizeRecipients(x.to)]));
+}
+
+/** 1.3.100: Retry, Retry failed and Re-run halve the chunks that failed for being too heavy for Cribl
+ * Search (out of memory once, or timed out or dropped twice), instead of running the same window again. */
+function halveAll(run: Run, chunks: Chunk[], now: number): void {
+  for (const c of chunks) if (c.status === 'pending') halveHeavy(run, c, now, 'for this retry');
 }

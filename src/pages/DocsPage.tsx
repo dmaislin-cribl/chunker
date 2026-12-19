@@ -119,8 +119,11 @@ export default function DocsPage() {
           Settings &gt; <em>Export pacing</em> has the defaults; New run (Expert, How it runs) and <em>Pacing</em> on the run page change
           them per run. Every export waits for each chunk unless the run turns it off, also Run again of an older run; turning it off
           is saved with the run. When Cribl drops a search or it times out, the run drops to one search at a time on its own, and a
-          chunk that times out twice is split in half by time before its next attempt. If chunks still fail, make them
-          smaller: a view that expands every record can be heavy even at 100,000 events.</p>
+          chunk that times out twice is split in half by time before its next attempt. A chunk whose search runs a Cribl Search
+          worker out of memory (<em>Last few GCs</em> in its error) is split in half at once, for any delivery, and its halves are
+          split again if they run out of memory too, down to the smallest chunk size. <em>Retry</em>, <em>Retry failed</em> and{' '}
+          <em>Re-run failed</em> split such chunks the same way instead of running the same window again. If chunks still fail, make
+          them smaller: a view that expands every record can be heavy even at 100,000 events.</p>
         <p id="export-resume"><strong>Resume a chunk that fails part-way.</strong> Lake can't delete events. With tags on and an{' '}
           <em>Event ID field</em> (a field unique per event, such as CloudTrail&apos;s <code>eventID</code>; Test query suggests one),
           Chunker counts what the failed attempt wrote, waits until two counts 30 seconds apart agree, and the next attempt writes

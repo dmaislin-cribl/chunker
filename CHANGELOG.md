@@ -3,6 +3,16 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.100
+
+- **Chunks too heavy for Cribl Search are split into smaller windows on their own.** When a chunk's search runs a Cribl
+  Search worker out of memory (*Last few GCs … Mark-Compact …* in its error), the app splits it in half by time at
+  once, because the same window fails the same way again. Seen live: 12-hour chunks of whole CloudTrail files. If the
+  halves run out of memory too, they are split again, down to the smallest chunk size. Timeouts and dropped searches
+  still split after two, and that now works for every delivery, not only exports.
+- **Retry, Retry failed and Re-run failed split heavy chunks too.** A chunk that failed for being too heavy runs again
+  as two halves instead of the same window, and the confirmation says so. A chunk that finished re-runs at its own size.
+
 ## 1.3.99
 
 - **Fix: chunks failed with "Forbidden (HTTP 403)" while Cribl Search was under strain.** Cribl sometimes refuses to

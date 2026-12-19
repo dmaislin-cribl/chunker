@@ -193,8 +193,11 @@ export interface Chunk {
   progress?: ChunkProgress;
   /** Times this chunk was canceled for making no progress, over its whole life. */
   stalls?: number;
-  /** 1.3.75: export attempts that timed out or that Cribl dropped; at 2 the chunk is halved in time before its next attempt. */
+  /** 1.3.75: export attempts that timed out or that Cribl dropped; at 2 the chunk is halved in time before its next attempt.
+   * 1.3.100: any delivery, and a Search worker running out of memory counts 2 at once, so one is enough. */
   heavy?: number;
+  /** 1.3.100: the last heavy failure was a Search worker out of memory. */
+  heavyOom?: boolean;
   /** What the finished search read, from its job metrics (totalMetrics bytesIn / eventsIn). */
   bytesRead?: number;
   eventsScanned?: number;
