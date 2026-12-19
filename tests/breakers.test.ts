@@ -4,7 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi, maskSecrets } from '../shared/api.ts';
 import { breakerAdvice, guessData, parseRulesets, rulesetsFor, rulesetSummary, sampleVerdict, sampleWindow, savedRulesets, unrollExample } from '../shared/breakers.ts';
-import { buildCollector } from '../shared/collect.ts';
+import { buildCollector, LAKE_RULESET, readCollectStats, runBody } from '../shared/collect.ts';
+import { jobLine } from '../shared/api.ts';
 import { FakeCribl } from './fakeCribl.ts';
 
 const LIVE_AWS = { id: 'AWS Ruleset', description: 'AWS', rules: [
@@ -112,6 +113,30 @@ describe('breakers: pure', () => {
     expect(sampleWindow('chunk', chunk, 10_000_000)).toEqual({ earliest: 100, latest: 200, label: 'The first chunk' });
     expect(sampleWindow('7d', chunk, 10_000_000)).toEqual({ earliest: 10_000_000 - 7 * 86_400, latest: 10_000_000, label: 'Last 7 days' });
     expect(sampleWindow('all', chunk, 10_000_000)).toEqual({ earliest: 0, latest: 10_000_000, label: 'All time' });
+  });
+
+  it('a Lake Collector with no ruleset runs with Cribl\'s ruleset; the saved job and other Collectors are left alone', () => {
+    // Live on demo (1.3.95): without it, all 14,400 events read were dropped by the time range.
+    const lake = { id: 'Windows', type: 'collection', collector: { type: 'cribl_lake', conf: { storageLocationId: 'cribl_lake', dataset: 'windows_xml' } }, input: { type: 'collection', sendToRoutes: true } };
+    const b = runBody(lake, {}, 1, 2, 'preview') as { input: { breakerRulesets?: string[] } };
+    expect(b.input.breakerRulesets).toEqual([LAKE_RULESET]);
+    expect((lake.input as { breakerRulesets?: string[] }).breakerRulesets).toBeUndefined();
+    const own = runBody({ ...lake, input: { type: 'collection', breakerRulesets: ['Mine'] } }, {}, 1, 2) as { input: { breakerRulesets?: string[] } };
+    expect(own.input.breakerRulesets).toEqual(['Mine']);
+    const s3 = runBody(buildCollector({ kind: 's3', bucket: 'b' }, 'x'), {}, 1, 2) as { input: { breakerRulesets?: string[] } };
+    expect(s3.input.breakerRulesets).toBeUndefined();
+    const app = runBody(buildCollector({ kind: 'lake', dataset: 'windows_xml' }, 'x'), {}, 1, 2) as { input: { breakerRulesets?: string[] } };
+    expect(app.input.breakerRulesets).toEqual([LAKE_RULESET]);
+  });
+
+  it('events read but all dropped by the time range: the stats, the log line and the verdict say so', () => {
+    const stats = readCollectStats({ collectedEvents: 0, discoveredEvents: 14400, filteredEvents: 14400, collectedBytes: 2264622, totalResults: 1227 });
+    expect(stats).toMatchObject({ events: 0, read: 14400, filtered: 14400 });
+    const job = { state: 'finished', tasks: { finished: 4, count: 4 }, ...stats };
+    expect(jobLine(job)).toContain('14,400 of 14,400 read dropped by the time range');
+    const v = sampleVerdict([], { selected: [], group: 'default', maxEvents: 200, job, windowLabel: 'all time' });
+    expect(v.headline).toBe('Events read, but all outside the window');
+    expect(v.lines.join(' ')).toMatch(/Cribl ruleset/);
   });
 
   it('the debug log hides anything named like a secret', () => {

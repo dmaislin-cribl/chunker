@@ -12,7 +12,7 @@ const ds = (id: string) => fx.datasets.find((d: { id: string }) => d.id === id);
 describe('Collector setup: live Cribl shapes', () => {
   it('reads files, events and bytes from real list and run jobs', () => {
     expect(readCollectStats(fx.listJobOk.stats)).toEqual({ discovered: 67 });
-    expect(readCollectStats(fx.runJobOk.stats)).toEqual({ events: 13255, bytes: 2818798, discovered: 67 });
+    expect(readCollectStats(fx.runJobOk.stats)).toEqual({ events: 13255, bytes: 2818798, discovered: 67, read: 27839, filtered: 14584 });
     expect(readCollectStats(fx.listJobFailed.stats)).toEqual({});
   });
 

@@ -3,6 +3,17 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.95
+
+- **Fix: Cribl Lake Collectors returned no events.** Lake stores Cribl's own NDJSON. A Lake Collector that names no Event
+  Breaker ruleset (the app's own `chunker_lake_<dataset>`, or one saved that way in Stream) broke it with Stream's default
+  rule: each event kept the whole Lake record and got the time it was read, so the run's time range dropped every one. That
+  affected Check a sample and Stream Replay runs alike. Those runs now use Cribl's built-in `Cribl` ruleset, which reads each
+  event's `_raw` and `_time`. Only the run changes; the saved Collector isn't edited, committed or deployed. Checked live: the
+  Windows Lake Collector's sample went from 0 of 14,400 events to 200 events from April in about 6 seconds.
+- **It says when the window dropped every event.** The sample check and its Debug log now show the events read and how many
+  the time range dropped, and an empty sample says "Events read, but all outside the window" with what to pick.
+
 ## 1.3.94
 
 - **Check a sample works.** Stream starts a Preview job paused, and the app never resumed it, so every sample read nothing

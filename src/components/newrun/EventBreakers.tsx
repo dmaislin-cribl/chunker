@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { appRulesetId, breakerAdvice, guessData, keepWholeText, RULESETS_PLACE, rulesetSpecProblem, rulesetSummary, sampleVerdict, sampleWindow, SAMPLE_WINDOWS, savedRulesets, splitPreview, type BreakerRuleset, type SampleVerdict, type SampleWindowKey } from '../../../shared/breakers';
 import { SAMPLE_EVENTS, SAMPLE_SECONDS, type SampleLogLine } from '../../../shared/api';
 import { collectErrorAdvice, savedS3 } from '../../../shared/collectSetup';
-import { buildCollector } from '../../../shared/collect';
+import { buildCollector, LAKE_RULESET, needsLakeRuleset } from '../../../shared/collect';
 import type { SearchS3Source } from '../../../shared/collectSetup';
 import type { AppRulesetSpec, CollectConfig, CollectSource } from '../../../shared/types';
 import { api } from '../../lib/clients';
@@ -133,7 +133,7 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
     try {
       const r = await api.sampleCollect(g, sampleJob, w.earliest, w.latest, { saved: s.kind === 'saved', onLog });
       const s3 = savedS3(sampleJob);
-      const verdict = sampleVerdict(r.events, { selected, group: g, maxEvents: SAMPLE_EVENTS, keepWhole: s.kind === 's3' && !!s.keepWhole, job: r.job, errors: r.errors, advice: collectErrorAdvice(r.errors ?? r.job?.reason, { group: g, bucket: s3?.bucket, roleArn: s3?.roleArn }), windowLabel: w.label.toLowerCase() });
+      const verdict = sampleVerdict(r.events, { selected: selected.length || !job || !needsLakeRuleset(job) ? selected : [LAKE_RULESET], group: g, maxEvents: SAMPLE_EVENTS, keepWhole: s.kind === 's3' && !!s.keepWhole, job: r.job, errors: r.errors, advice: collectErrorAdvice(r.errors ?? r.job?.reason, { group: g, bucket: s3?.bucket, roleArn: s3?.roleArn }), windowLabel: w.label.toLowerCase() });
       const split = making ? splitPreview(r.events, making) : undefined;
       setSample({ state: 'done', at: Date.now(), verdict, ...(split !== undefined ? { split } : {}), shown: r.events.slice(0, 3).map((e) => (typeof e._raw === 'string' ? e._raw : JSON.stringify(e)).slice(0, 400)) });
     } catch (e) {

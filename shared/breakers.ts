@@ -306,7 +306,7 @@ export interface SampleContext {
   group: string;
   maxEvents: number;
   /** The Preview job after the capture (shared/api.ts sampleCollect). */
-  job?: { state: string; tasks?: { failed?: number; inFlight?: number; finished?: number; count?: number }; events?: number; bytes?: number; discovered?: number; reason?: string };
+  job?: { state: string; tasks?: { failed?: number; inFlight?: number; finished?: number; count?: number }; events?: number; bytes?: number; discovered?: number; read?: number; filtered?: number; reason?: string };
   /** The job's task errors, as text. */
   errors?: string;
   /** What to do about the errors (collectErrorAdvice), when known. */
@@ -334,6 +334,9 @@ function noEvents(ctx: SampleContext): Pick<SampleVerdict, 'level' | 'headline' 
   }
   if (j && j.discovered === 0 && (j.state === 'finished' || (j.tasks?.inFlight ?? 0) === 0)) {
     return { level: 'warning', headline: `No files in ${win}`, lines: [`The Preview job found no files to read in ${win}. Pick a wider window under Sample window (All time reads from the oldest file), or check the path.`] };
+  }
+  if (j && (j.filtered ?? 0) > 0 && !j.events) {
+    return { level: 'warning', headline: 'Events read, but all outside the window', lines: [`The breakers made ${(j.read ?? j.filtered ?? 0).toLocaleString('en-US')} events and Stream dropped ${(j.filtered ?? 0).toLocaleString('en-US')} of them as outside ${win}. That happens when the ruleset doesn't read each event's own time, so it gets the time it was read. Pick a ruleset that sets _time (Cribl's own NDJSON, what Lake writes, needs the Cribl ruleset; the app adds it for Lake Collectors that name none).`] };
   }
   if (j && (j.bytes ?? 0) > 0) {
     return { level: 'warning', headline: 'Files read, but no events yet', lines: [`The Preview job read ${(j.bytes ?? 0).toLocaleString('en-US')} bytes${j.discovered ? ` from ${j.discovered.toLocaleString('en-US')} files` : ''}${j.events !== undefined ? ` and reported ${j.events.toLocaleString('en-US')} events` : ''}, but none reached the capture in time. Check again, or open the Debug log to see each step.`] };

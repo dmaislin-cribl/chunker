@@ -65,6 +65,16 @@ export function buildCollector(source: Exclude<CollectSource, { kind: 'saved' }>
   };
 }
 
+/** Cribl's built-in ruleset for its own NDJSON (what Lake writes): unpacks each record's _raw and _time. */
+export const LAKE_RULESET = 'Cribl';
+
+/** A Lake Collector that names no ruleset, so a run would stamp every event with the time it was read. */
+export function needsLakeRuleset(job: Record<string, unknown>): boolean {
+  if ((job.collector as { type?: string } | undefined)?.type !== 'cribl_lake') return false;
+  const r = (job.input as { breakerRulesets?: unknown } | undefined)?.breakerRulesets;
+  return !Array.isArray(r) || r.length === 0;
+}
+
 /** Whether a saved Collector already reads what `want` would (same type and conf), so nothing needs writing. */
 export function sameCollector(have: Record<string, unknown> | undefined, want: Record<string, unknown>): boolean {
   const a = have?.collector as { type?: string; conf?: Record<string, unknown> } | undefined;
@@ -81,6 +91,11 @@ export function sameCollector(have: Record<string, unknown> | undefined, want: R
 export function runBody(job: Record<string, unknown>, cfg: Pick<CollectConfig, 'output' | 'pipeline'>, earliest: number, latest: number, mode: 'run' | 'list' | 'preview' = 'run'): Record<string, unknown> {
   const { history: _h, savedState: _s, ...rest } = job;
   const input = { ...(job.input as Record<string, unknown> | undefined) };
+  // 1.3.95, live on demo: a Lake Collector with no ruleset breaks Lake's NDJSON with Stream's default
+  // rule, so each event keeps the whole record and gets the time it was read; the run's time range
+  // then filters every one (discoveredEvents == filteredEvents, 0 collected). Cribl's own `Cribl`
+  // ruleset unpacks _raw and _time. Only this run's body changes; the saved Collector is untouched.
+  if (needsLakeRuleset(job)) input.breakerRulesets = [LAKE_RULESET];
   if (cfg.output) {
     input.sendToRoutes = false;
     input.output = cfg.output;
@@ -95,6 +110,9 @@ export interface CollectJobInfo {
   /** Numbers Stream reports for the job, when it does (events and bytes collected). */
   events?: number;
   bytes?: number;
+  /** Events the breakers made (`discoveredEvents`) and those the run's time range dropped (`filteredEvents`). */
+  read?: number;
+  filtered?: number;
   /** A list-mode run: the files discovery found, when Stream reports it. */
   discovered?: number;
   reason?: string;
@@ -106,9 +124,11 @@ export interface CollectJobInfo {
  * dropped by the time range), and both modes report `totalResults` (files found) and `estimatedSize`
  * (their bytes). Other names are guessed at as a fallback.
  */
-export function readCollectStats(stats: Record<string, unknown> | undefined): { events?: number; bytes?: number; discovered?: number } {
-  const out: { events?: number; bytes?: number; discovered?: number } = {};
+export function readCollectStats(stats: Record<string, unknown> | undefined): { events?: number; bytes?: number; discovered?: number; read?: number; filtered?: number } {
+  const out: { events?: number; bytes?: number; discovered?: number; read?: number; filtered?: number } = {};
   const n = (k: string) => (typeof stats?.[k] === 'number' ? (stats[k] as number) : undefined);
+  out.read = n('discoveredEvents');
+  out.filtered = n('filteredEvents');
   out.events = n('collectedEvents');
   out.bytes = n('collectedBytes');
   out.discovered = n('totalResults');
@@ -124,7 +144,7 @@ export function readCollectStats(stats: Record<string, unknown> | undefined): { 
     }
   };
   walk(stats, '');
-  for (const k of ['events', 'bytes', 'discovered'] as const) if (out[k] === undefined) delete out[k];
+  for (const k of ['events', 'bytes', 'discovered', 'read', 'filtered'] as const) if (out[k] === undefined) delete out[k];
   return out;
 }
 

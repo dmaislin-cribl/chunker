@@ -965,7 +965,9 @@ export default function DocsPage() {
           chunk, the last 24 hours, 7 or 30 days, or all time. It says how many came back, flags events Stream cut at the size limit
           (<code>__truncatedBytes</code>) and events that still hold a whole array of records. An empty sample says why, from the job&apos;s
           own report: Stream&apos;s error and what to change (an AWS role the Workers can&apos;t assume, though Cribl Search can), no files in
-          the window, or files read but no events yet. The <em>Debug log</em> lists each call and Stream&apos;s answer (secrets and
+          the window, events read but all outside the window (their own time wasn&apos;t read), or files read but no events yet. A Cribl Lake
+          Collector that names no ruleset runs with Cribl&apos;s own <code>Cribl</code> ruleset, which reads each event&apos;s <code>_raw</code> and{' '}
+          <code>_time</code> from Lake&apos;s files (1.3.95); without it every event got the time it was read and the run&apos;s window dropped them all. The <em>Debug log</em> lists each call and Stream&apos;s answer (secrets and
           External IDs hidden), with Copy. For records in an array, choose <em>One event per record</em> (split at ingest) or{' '}
           <em>Keep each file whole</em> (Cribl&apos;s default breaking) to compare the two in Lake or Lakehouse; kept whole, the panel gives
           the Search query that unrolls it with <code>mv-expand</code>, and Stream&apos;s default rule cuts events at 51,200 bytes. For a custom split, <em>Make a JSON Array ruleset</em> has the app make one of its own

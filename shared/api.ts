@@ -10,7 +10,7 @@ import { cpusOf, type SearchLimits } from './searchCapacity.js';
 import { capacityOf, ingestOf, type GroupLoad, type GroupSize, type OutputHealth } from './streamLoad.js';
 import type { LakeLayout, LakeSearchVersion } from './types.js';
 import type { GitStatus, RoutesTable } from './streamRouting.js';
-import { readCollectStats, runBody, type CollectJobInfo } from './collect.js';
+import { LAKE_RULESET, needsLakeRuleset, readCollectStats, runBody, type CollectJobInfo } from './collect.js';
 import { parseRulesets, type BreakerRuleset } from './breakers.js';
 import { collectErrorAdvice, identityFromEnv, savedS3, searchS3Source, type AccessCheck, type CloudIdentity, type GroupCloud, type SearchS3Source } from './collectSetup.js';
 import { APP_PREFIX, assertAppId, CRIBL_HTTP_ID, isAlertSearchId } from './ids.js';
@@ -44,6 +44,7 @@ export function jobLine(i: CollectJobInfo): string {
   if (i.discovered !== undefined) parts.push(`${i.discovered.toLocaleString('en-US')} files found`);
   if (i.bytes !== undefined) parts.push(`${i.bytes.toLocaleString('en-US')} bytes read`);
   if (i.events !== undefined) parts.push(`${i.events.toLocaleString('en-US')} events`);
+  if (i.filtered) parts.push(`${i.filtered.toLocaleString('en-US')} of ${(i.read ?? i.filtered).toLocaleString('en-US')} read dropped by the time range`);
   if (i.reason) parts.push(`reason: ${i.reason}`);
   return parts.join(', ');
 }
@@ -1091,6 +1092,7 @@ export class CriblApi {
     const body = runBody(job, {}, earliest, latest, 'preview');
     (body.run as Record<string, unknown>).capture = { duration, maxEvents, level: 0 };
     if (!opts.saved) delete body.id;
+    if (needsLakeRuleset(job)) note('job', `The Lake Collector names no ruleset, so this run uses ${LAKE_RULESET} (Cribl's own NDJSON), which reads each event's _raw and _time.`);
     note('job', `POST /m/${group}/jobs ${JSON.stringify(maskSecrets(body))}`);
     let jobId: string;
     try {
