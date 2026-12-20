@@ -111,7 +111,10 @@ describe('preview mode: a made-up Cribl where everything is set up', () => {
     seedPreview(cribl, providers, mem);
     restore(cribl, providers, mem, snap);
     const store = new RunStore(new KvStore(previewRouter(cribl, providers, () => undefined), '/api/v1'));
-    expect((await store.summaries()).length).toBe(1);
+    // The run just made, plus the finished showcase run preview seeds for the Flow tab (1.3.112).
+    const ids = (await store.summaries()).map((s) => s.id);
+    expect(ids).toHaveLength(2);
+    expect(ids).toContain('preview_flow_run');
     expect(cribl.seq).toBe(t.cribl.seq);
   });
 

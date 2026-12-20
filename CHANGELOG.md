@@ -3,6 +3,20 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.112
+
+- **Flow tab: watch a run move.** Every run page has a **Flow** tab with pictures that share one clock: live while
+  the run goes, and for a finished run a time-lapse with **Play**, **Pause**, a scrub bar and a replay length (20 s,
+  1 min, 3 min or real time).
+  - **River of time** (3D, three.js): each chunk is a block as tall as the events it found, lit by its state.
+    Particles rise from running chunks into Cribl Search and stream on to the destination; retries circle their chunk
+    and failures spark red. Drag to turn, scroll to zoom, point at a block for its numbers.
+  - **Search lanes**, **Events per second**, **Events across the time range** and **Event flow** (a Sankey of where
+    every event went), drawn with ECharts in Capra's chart colours.
+  - **Architecture**: the run's path through Cribl, drawn with React Flow and laid out by ELK.
+  - Each picture has a text label with its figures for screen readers; reduced motion gives a still scene; the tab's code loads only when opened.
+- Preview mode has a finished run to play back: **Firewall week to Lake** (28 chunks, 4 lanes, a retry and a failure).
+
 ## 1.3.111
 
 - **Run archive: redo any test, even after its run was deleted.** Deleting a run now keeps a copy of it

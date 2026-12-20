@@ -262,6 +262,37 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
   };
   cribl.kv.set(`${ARCHIVE_DOC}${archived.id}`, JSON.stringify(archived));
   cribl.kv.set(`${ARCHIVE_SUM}${archived.id}`, JSON.stringify(archiveRow(summarize(archived), { at: (end + 2 * day) * 1000 + 3_600_000, by: 'preview user', why: 'deleted', chunks: archived.chunks.length })));
+  // 1.3.112: a finished week-long export with real-looking timings (4 searches at a time, one retry,
+  // one failure), so the run page's Flow tab has something to play back in preview.
+  const showStart = (end + 2 * day) * 1000 + 3_600_000;
+  const show = createRun({
+    name: 'Firewall week to Lake', query: 'dataset="firewall_logs"', earliest: end - 7 * day, latest: end,
+    chunkSeconds: 6 * 3600, chunkLabel: '6 hours', order: 'oldest', concurrency: 4, delivery: 'export', rowLimit: 50_000, autoSplit: true,
+    minChunkSeconds: 60, retries: 3, jobTimeoutMinutes: 60, timeZone: 'utc', extraFields: [],
+    export: { kind: 'lake', datasetId: 'firewall_archive', lakeId: 'default', tag: true, tee: false },
+  }, 'backend', 'preview_flow_run', showStart);
+  const lanes = [showStart, showStart, showStart, showStart];
+  const showChunks = show.chunks.map((c, i) => {
+    const lane = lanes.indexOf(Math.min(...lanes));
+    const begin = lanes[lane]! + 1_500;
+    // Busy afternoons, quiet nights: a day/night swell in the events, and the time a search takes.
+    const hour = ((c.earliest / 3600) % 24 + 24) % 24;
+    const swell = 0.55 + 0.45 * Math.sin(((hour - 6) / 24) * 2 * Math.PI);
+    const events = Math.round(180_000 * swell + ((i * 7919) % 40_000));
+    const failed = i === 17;
+    const retried = i === 9;
+    const took = Math.round(20_000 + events / 9 + ((i * 3571) % 9_000)) * (retried ? 2 : 1);
+    lanes[lane] = begin + took;
+    return {
+      ...c, status: failed ? ('failed' as const) : ('completed' as const), launchedAt: begin - 800, startedAt: begin, completedAt: begin + took,
+      attempts: retried ? 2 : failed ? 4 : 1, tries: retried ? 2 : failed ? 4 : 1,
+      eventCount: failed ? undefined : events, writtenCount: failed ? undefined : events,
+      error: failed ? 'Search ran out of memory (preview)' : undefined,
+    };
+  });
+  const showRun = { ...show, status: 'completed_with_errors' as const, startedAt: showStart, finishedAt: Math.max(...lanes) + 2_000, updatedAt: Math.max(...lanes) + 2_000, chunks: showChunks };
+  cribl.kv.set(`runs/doc/${showRun.id}`, JSON.stringify(showRun));
+  cribl.kv.set(`runs/sum/${showRun.id}`, JSON.stringify(summarize(showRun)));
   cribl.engines.set('preview_engine', { id: 'preview_engine', tierSize: 'small', status: 'ready', polls: 0 });
   cribl.notificationTargetList = [
     { id: 'system_email', type: 'smtp' },

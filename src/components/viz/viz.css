@@ -1,0 +1,39 @@
+/* 1.3.112 visualizations. Canvas renderers can't read CSS variables, so status colours are read from these
+   swatches with getComputedStyle (vizTheme.ts), which resolves Capra's tokens for the current mode. */
+.viz-swatches { position: absolute; inline-size: 0; block-size: 0; overflow: hidden; pointer-events: none; }
+.viz-sw-done { color: token('color.background.success.solid.default'); }
+.viz-sw-running { color: token('color.background.brand.solid.default'); }
+.viz-sw-failed { color: token('color.background.danger.solid.default'); }
+.viz-sw-warning { color: token('color.background.warning.solid.default'); }
+.viz-sw-waiting { color: token('color.border.neutral.strong'); }
+.viz-sw-info { color: token('color.background.info.solid.default'); }
+.viz-sw-text { color: token('color.foreground.default'); }
+.viz-sw-subtle { color: token('color.foreground.subtle'); }
+.viz-sw-surface { color: token('color.background.panel.solid'); }
+.viz-sw-line { color: token('color.border.neutral.default'); }
+
+.viz-stage { position: relative; inline-size: 100%; border-radius: token('radius.lg'); overflow: hidden; background: token('color.background.panel.solid'); border: 1px solid token('color.border.neutral.default'); }
+.viz-stage canvas { display: block; }
+.viz-river { block-size: 26rem; }
+.viz-chart { inline-size: 100%; block-size: 18rem; }
+.viz-chart.tall { block-size: 24rem; }
+.viz-legend { display: flex; flex-wrap: wrap; gap: token('spacing.md'); align-items: center; }
+.viz-key { display: inline-flex; gap: token('spacing.xs'); align-items: center; }
+.viz-dot { inline-size: 0.625rem; block-size: 0.625rem; border-radius: 50%; display: inline-block; }
+.viz-overlay { position: absolute; inset-block-start: token('spacing.md'); inset-inline-start: token('spacing.md'); pointer-events: none; display: flex; flex-direction: column; gap: token('spacing.xs'); }
+.viz-tip { position: absolute; pointer-events: none; padding: token('spacing.xs') token('spacing.sm'); border-radius: token('radius.md'); background: token('color.background.panel.solid'); border: 1px solid token('color.border.neutral.default'); box-shadow: token('shadow.medium.down'); max-inline-size: 18rem; z-index: 2; }
+.viz-controls { display: flex; gap: token('spacing.sm'); align-items: center; flex-wrap: wrap; }
+.viz-controls input[type=range] { flex: 1 1 16rem; accent-color: token('color.background.brand.solid.default'); }
+.viz-arch { block-size: 22rem; }
+.viz-arch.tall { block-size: 36rem; }
+.viz-node { padding: token('spacing.sm') token('spacing.md'); border-radius: token('radius.md'); background: token('color.background.panel.solid'); border: 1px solid token('color.border.neutral.strong'); min-inline-size: 10rem; max-inline-size: 15rem; display: flex; gap: token('spacing.sm'); align-items: flex-start; }
+.viz-node.active { border-color: token('color.border.accent.strong'); box-shadow: 0 0 0 3px token('color.background.accent.subtle'); }
+.viz-node-icon { flex: none; inline-size: 1.75rem; block-size: 1.75rem; border-radius: token('radius.md'); display: grid; place-items: center; background: token('color.background.neutral.subtle'); }
+.viz-node-text { display: flex; flex-direction: column; min-inline-size: 0; }
+.viz-node-text > * { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .viz-node.active { box-shadow: none; } }
+/* The River of time sits on a fixed night stage (it is a light show in either mode); its labels use the
+   dark chart theme's text colour from @capra/theme/visualizations. */
+.viz-river-dark { background: #0b0d12; border-color: #1d2533; }
+.viz-river-label { position: absolute; pointer-events: none; color: #edeef0; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.02em; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+.viz-river-label.static { position: static; }

@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.111/chunker-1.3.111.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.112/chunker-1.3.112.tgz
 ```
 
-That link installs version 1.3.111. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.112. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.111.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.112.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.111.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.112.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -177,6 +177,7 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
   * Delete datasets. Lakehouse datasets and Cribl Lake datasets you created can be deleted from **Datasets**, after you type the dataset name (the copy button beside the prompt copies it, so you can paste it in; 1.3.80). `main`, the engine metrics datasets, built-in Lake datasets, federated datasets and datasets a run is writing to can't be deleted: a dataset a running or paused run is sending to (its export, Lake cache or any destination) shows **In use** in the list and **This dataset is in use** on its page, with Delete dataset turned off until the run is stopped or finishes. Dataset lists leave out Cribl's own `cribl_internal_logs` and `cribl_lookups` (1.3.80). The Generic HTTP API datasets the app made under its old name, Search Splitter (`search_splitter_splunk_job` and the like), have **Delete dataset** too (1.3.81): that removes only the dataset's definition in Cribl Search; nothing is stored in them and nothing in Splunk changes.
   * Delete runs. Use the trashcan on a run's row, or select runs on the Runs page and choose **Delete runs** (the run page's **⋯** menu has **Delete run** too), optionally also deleting their search jobs from Cribl Search history. Running runs can't be deleted. A copy of each deleted run is kept in the run archive (below).
   * Run archive (1.3.111). **Archive** at the top of Runs lists a copy of every run deleted in the app: its settings, time range, chunks, counts, errors, Stream setup and activity (no events; runs hold no sign-ins). **Run again** opens New run with its settings over the same range; the **⋯** menu has **Restore to Runs** (it comes back as it ended and nothing starts by itself; a run deleted while still going comes back canceled, so **Retry** picks up its unfinished chunks), **Download report**, **Save as template**, **Export** and **Delete from archive**. **Export** writes a JSON file of the archive (or the selected runs) to keep a backup outside Cribl; **Import** takes one into the archive here or in another organization. By default the newest 500 are kept for 90 days (**Settings > Run archive**, where it can be turned off). Runs a schedule or a continuous copy removes are not archived. A template keeps settings under a name to start new runs from; the archive keeps what a particular run did, so you can redo or compare that test. Chunker can list archived runs and run one again.
+  * Flow tab (1.3.112). Every run has a **Flow** tab that draws it as pictures sharing one clock: live while it runs, and for a finished run a time-lapse with **Play**, **Pause**, a scrub bar and a replay length. The **River of time** is a 3D scene (three.js): each chunk is a block as tall as its events, lit by its state; particles rise from running chunks into Cribl Search and on to the destination, retries circle their chunk and failures spark. Drag to turn, scroll to zoom, point at a block for its numbers. Below it: **Search lanes**, **Events per second**, **Events across the time range**, **Event flow** (a Sankey) and **Architecture** (the run's path through Cribl, drawn with React Flow and ELK). Charts use ECharts with Capra's chart colours; each picture has a text label with its figures for screen readers, and reduced motion gives a still scene. Preview mode has a finished run to play back (Firewall week to Lake).
   * Pause, Resume, Stop, Retry unfinished, and Deliver (Send to Stream on older Lake cache runs) from any browser, at any time.
   * Validation tab: one verdict for the run (**No dropped data found**, **Some evidence needs review** or **Not fully verified**) with chunks verified and events counted, sent and dropped; the run-wide checks (coverage, completion, row limit, dropped events, and the source and late-data recounts when on); a **Chunk by chunk** table with each chunk's verdict and reason; **First and last events** for any chunk (two read-only searches of its window that check its events fall inside it); and **Refresh counts from Cribl**, which reads missing figures from the chunks' search jobs again.
   * Re-run chunks from Validation: **Re-run** on a chunk, or **Re-run the chunks that need review**, after a dialog that says whether it delivers duplicates (Direct to Stream and exports do; Search only and an unsent Lake cache don't; a Lake cache already sent can't be re-run, so it offers a new run for the window). **Details** on a row shows everything recorded about the chunk, with its log.
@@ -977,7 +978,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.111 |
+| Version | 1.3.112 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

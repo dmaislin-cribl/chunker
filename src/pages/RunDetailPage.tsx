@@ -6,7 +6,7 @@ import { waitProgress } from '../../shared/progress';
 import { waitingToStart } from '../../shared/stagger';
 import { Alert, Link, Breadcrumb, Breadcrumbs, Button, IconButton, Menu, Modal, PageHeader, Spinner, TabNav, Text, Toast } from '@capra/core';
 import { Copy, Download, Ellipsis, Pause, Play, Reload, Stream } from '@capra/icons';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { leafChunks } from '../../shared/chunking';
 
@@ -33,6 +33,8 @@ import RunResultsTab from '../components/RunResultsTab';
 import ExportResultsModal from '../components/ExportResultsModal';
 import { runExportCandidates, type ExportCandidate } from '../../shared/resultsExport';
 import ValidationTab from '../components/ValidationTab';
+// The Flow tab carries three.js, ECharts and React Flow: loaded only when it is opened.
+const FlowTab = lazy(() => import('../components/run/FlowTab'));
 import { EnginePill, RunStatusPill } from '../components/common';
 import { deleteRun, driveAgain, forceStop, moveRun, runJobIds, runSaveError, sendCommand, streamLeftoverText } from '../lib/actions';
 import type { SaveError } from '../../shared/driver';
@@ -164,7 +166,7 @@ export default function RunDetailPage() {
     return () => { live = false; };
   }, [loading, run, error, id, navigate]);
 
-  const tab = pathname.endsWith('/validation') ? 'validation' : pathname.endsWith('/activity') ? 'activity' : pathname.endsWith('/results') ? 'results' : 'chunks';
+  const tab = pathname.endsWith('/flow') ? 'flow' : pathname.endsWith('/validation') ? 'validation' : pathname.endsWith('/activity') ? 'activity' : pathname.endsWith('/results') ? 'results' : 'chunks';
 
   if (loading && !run) return <div className="content"><div className="span-12"><Spinner title="Loading run" /></div></div>;
   if (!run) {
@@ -408,6 +410,7 @@ export default function RunDetailPage() {
 
   const tabs = [
     { key: 'chunks', name: `Chunks (${leaves.length})`, href: `/runs/${run.id}` },
+    { key: 'flow', name: 'Flow', href: `/runs/${run.id}/flow` },
     { key: 'results', name: 'Results', href: `/runs/${run.id}/results` },
     { key: 'validation', name: 'Validation', href: `/runs/${run.id}/validation` },
     { key: 'activity', name: 'Activity', href: `/runs/${run.id}/activity` },
@@ -733,6 +736,7 @@ export default function RunDetailPage() {
         {tab === 'validation' && <ValidationTab run={run} />}
         {tab === 'activity' && <ActivityTab run={run} />}
         {tab === 'results' && <RunResultsTab run={run} />}
+        {tab === 'flow' && <Suspense fallback={<div className="span-12"><Spinner /></div>}><FlowTab run={run} /></Suspense>}
 
         {/* Below the tabs: what doesn't need you now, then the diagram (the tiles above sum it up). */}
         {run.lateCheck && <div className="span-12"><LateDataCard run={run} /></div>}

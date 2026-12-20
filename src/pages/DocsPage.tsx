@@ -295,6 +295,17 @@ export default function DocsPage() {
           goes through, in order, with only the ones it uses: Restore from DDAA, Approval, Stream Route, Search the chunks, Validate (or Fill and
           check the cache; for Stream Replay, Collector and Run the Collectors instead of the search), Wait for Deliver, Deliver, Lake arrival check, Late recount, Notify and Clean up. Each says its state, and the ones that
           need a person say so. New run&apos;s preview and Welcome&apos;s example show the same track for the settings you chose.
+        <p>
+          The <strong>Flow</strong> tab (1.3.112) draws the run as pictures that share one clock. A run that is going shows now; a
+          finished one plays back as a time-lapse with <em>Play</em>, <em>Pause</em>, a scrub bar and a replay length (20 seconds to real time).
+          The <em>River of time</em> is a 3D scene: each chunk is a block as tall as the events it found, lit by its state; while a chunk
+          searches, particles rise from it into Cribl Search and stream on to the destination, retries circle their chunk and a failure
+          sparks red. Drag to turn it, scroll to zoom, point at a block for its numbers. Below it: <em>Search lanes</em> (each search on the
+          lane it ran in, chunks still to come as faint bars), <em>Events per second</em>, <em>Events across the time range</em> (grey where no
+          finished chunk covers it yet), <em>Event flow</em> (where every event went, as a Sankey) and <em>Architecture</em> (the run&apos;s path
+          through Cribl). Each picture has a text label with its figures for screen readers, and the legend under the scene counts each state. With reduced motion on, the scene is still. The tab&apos;s code loads
+          only when you open it.
+        </p>
          The chunk table lists the chunks top to bottom in the run&apos;s order
           (newest or oldest first), running ones in their place, with Chunk in each chunk&apos;s pose beside its status. Point at a segment of the timeline for a card
           with Chunk, its state and window. Run status shows Chunk cheering when every chunk is done and the totals match, and sheepish
