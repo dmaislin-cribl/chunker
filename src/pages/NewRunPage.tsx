@@ -18,14 +18,12 @@ import {
   RadioTile,
   SelectField,
   Step,
-  Table,
   Stepper,
   Text,
   TextArea,
   TextField,
   Toast,
   Tooltip,
-  defineColumns,
   ToggleButtonGroup,
   type Key,
 } from '@capra/core';
@@ -34,14 +32,14 @@ import { suggestEventTime } from '../../shared/eventTime';
 import { Bookmark, ClockOutlined, Copilot, CopyOutlined, Database, Lakehouse, Lightbulb, Play, Plus, Search, Stream, Table as TableIcon, Trash, Upload } from '@capra/icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { HISTORY_LIMITS_TEXT, asHistoryRun, historyChunks, historySummary } from '../../shared/historySource';
-import { PROVISIONING_TEXT, ProvisioningError, type LakeDataset, type LakehouseEngine, type Provisioning, type SearchDataset, type WorkerGroup } from '../../shared/api';
-import { chunkLabel, countChunks, planChunks, toSeconds, type ChunkUnit } from '../../shared/chunking';
+import { asHistoryRun, historyChunks } from '../../shared/historySource';
+import { PROVISIONING_TEXT, ProvisioningError, type LakeDataset, type LakehouseEngine, type SearchDataset, type WorkerGroup } from '../../shared/api';
+import { countChunks, planChunks, toSeconds, type ChunkUnit } from '../../shared/chunking';
 import { chunkLimit, TOO_MANY_CHUNKS } from '../../shared/chunkLimit';
 import { writeClipboard } from '../lib/clipboard';
 import { CUSTOM_URL_GROUP, checkQuery, fillTimeTokens, hasTimeTokens, httpTimeAdvice, HTTP_DATASET_TYPE, previewQuery, trimTrailingPipe, validateExportTarget, validateSendTarget, withDatasets, datasetsInQuery } from '../../shared/query';
-import { DEFAULT_WRITE_FACTOR, FULL_COUNT_MAX_SECONDS, chunkOptions, chunkPresets, evaluateChunkSize, estimateFromSamples, fmtBytes, fromWindowSamples, looksSparse, NO_OBJECTS_NOTE, objectsWindowNote, sizeForEvents, fmtEstimate, sampleWindows, sizeAdjective, stepChunkSize, suggestChunking, type Estimate, type PresetId, type Sample, type SuggestInput } from '../../shared/suggest';
-import { measureWindow, recheckSparse } from '../lib/measure';
+import { DEFAULT_WRITE_FACTOR, FULL_COUNT_MAX_SECONDS, chunkOptions, chunkPresets, evaluateChunkSize, fmtBytes, sizeForEvents, fmtEstimate, sizeAdjective, stepChunkSize, suggestChunking, type Estimate, type PresetId, type Sample, type SuggestInput } from '../../shared/suggest';
+import { measureWindow } from '../lib/measure';
 import StreamChangesList from '../components/newrun/StreamChangesList';
 import StreamSteps from '../components/StreamSteps';
 import { LATE_RECOUNT_MAX_MINUTES } from '../../shared/countCheck';
@@ -49,11 +47,11 @@ import { LAKE_ARRIVAL_MAX_SECONDS, LAKE_ARRIVAL_MIN_SECONDS, arrivalDelayText, a
 import { rowLimitApplies } from '../../shared/limits';
 import { suggestKeyField, validateKeyField } from '../../shared/resume';
 import { lakeNameConflict } from '../../shared/datasets';
-import { cacheDatasetId, newRunId, validateSetup, withDatasetSuffix, type SetupIssue } from '../../shared/runs';
+import { newRunId, validateSetup, withDatasetSuffix, type SetupIssue } from '../../shared/runs';
 import { DEFAULT_SETTINGS, ENGINE_SIZE_INFO, type AlertEvent, type CacheDestination, type CollectConfig, type ChunkOrder, type EngineSize, type DeliveryMode, type EngineKind, type ExportKind, type EventTimeUnit, type ExtraField, type LakeFormat, type LakeSearchVersion, type HistorySource, type NotifyTarget, type RunAlert, type RunConfig, type StreamRouting, type TimeZoneMode } from '../../shared/types';
 import { listedDataset } from '../../shared/ids';
 import EngineBanner from '../components/EngineBanner';
-import LakehouseTarget, { NEW_ENGINE } from '../components/LakehouseTarget';
+import LakehouseTarget from '../components/LakehouseTarget';
 import FieldsDrawer from '../components/FieldsDrawer';
 import ScheduleModal from '../components/ScheduleModal';
 import CopyModal from '../components/CopyModal';
@@ -67,7 +65,7 @@ import LakeLayoutFields from '../components/newrun/LakeLayoutFields';
 import StillNeeded from '../components/newrun/StillNeeded';
 import { PendingEntries } from '../components/newrun/pending';
 import { partitionAdvice, partitionSeconds } from '../../shared/partitions';
-import RunAlertPanel, { alertFrom } from '../components/RunAlertPanel';
+import RunAlertPanel from '../components/RunAlertPanel';
 import { alertEvents, alertWhenText, describeTarget } from '../../shared/notify';
 import ChunkQueriesDrawer from '../components/ChunkQueriesDrawer';
 import DestinationsPanel from '../components/newrun/DestinationsPanel';
@@ -79,20 +77,16 @@ import { scanConfig } from '../../shared/secrets';
 import { approvalReasons, costPreview, fmtHours, fmtTB, streamCopies } from '../../shared/cost';
 import { findOverlaps, splitIntoParts } from '../../shared/runs';
 import { deliveryTarget } from '../../shared/store';
-import { describeObjects, objectsQuery, parseObjects, type ObjectsSummary } from '../../shared/objects';
-import { allTimeBlocked, allTimeRange, findExtent, METHOD_TEXT, trimStart, type DataExtent, findingText } from '../../shared/dataExtent';
+import { describeObjects, type ObjectsSummary } from '../../shared/objects';
+import { allTimeBlocked, allTimeRange, METHOD_TEXT, trimStart, type DataExtent, findingText } from '../../shared/dataExtent';
 import FirstEventStatus from '../components/FirstEventStatus';
-import { bucketCheckable, extentOf, objectsExtentQuery, objectsWindow, parseExtent, rangeAdvice, rangeAdviceText, type ObjectsExtent } from '../../shared/objectsRange';
-import type { RunSummary } from '../../shared/types';
+import { bucketCheckable, extentOf, rangeAdvice, rangeAdviceText } from '../../shared/objectsRange';
 import type { Schedule } from '../../shared/schedules';
 import { DEFAULT_TAG_FIELD, suggestTags } from '../../shared/tags';
 import { capacityOf } from '../../shared/stagger';
 import { capacityText, concurrencyMax, FALLBACK_MAX, overCapacityText } from '../../shared/searchCapacity';
 import { appMemberIds, useSearchCapacity } from '../lib/useSearchCapacity';
 import { effectiveResultsLimit, groupFor, type UsageGroup } from '../../shared/usageGroups';
-
-/** Events per search when sizing chunks by events (1.3.76: 50,000, Cribl's default results limit). */
-const DEFAULT_TARGET_EVENTS = 50_000;
 import BillyDrawer from '../components/BillyDrawer';
 import { CollectSourcePanel, CollectTargetPanel, DEFAULT_COLLECT } from '../components/newrun/CollectPanel';
 import { collectorId, validateCollect, validateCollectTarget } from '../../shared/collect';
@@ -102,10 +96,9 @@ import { queryTips } from '../../shared/optimize';
 import { chunkToSeconds, type AdvisorContext, type Recommendation } from '../../shared/billy';
 import { projectedFields } from '../../shared/schema';
 import { datasetSource } from '../../shared/datasetKinds';
-import { providerAdvice, stampedWithWindowEnd, type HttpProvider } from '../../shared/httpProvider';
+import { providerAdvice, stampedWithWindowEnd } from '../../shared/httpProvider';
 import { startPartRuns, startRun } from '../lib/actions';
 import { api, store } from '../lib/clients';
-import { LOAD_CHECK_JOBS, otherSearches } from '../../shared/searchLoad';
 import { currentUser } from '../lib/env';
 import { approachAdvice, type Advice } from '../../shared/advice';
 import ApproachAdvice from '../components/newrun/ApproachAdvice';
@@ -128,62 +121,25 @@ import VendorPanel, { vendorDraftFrom, vendorDraftParts, type VendorDraft } from
 import { CUSTOM_ID, resolve as resolveVendor, vendorById } from '../../shared/vendors';
 import DraftPreview from '../components/flow/DraftPreview';
 import { flowSources, type FlowStepId } from '../../shared/flowModel';
-import StartOptions, { DEFAULT_START, REFRESH_SECONDS, runStartOf, startLine, type StartChoice } from '../components/newrun/StartOptions';
+import StartOptions, { DEFAULT_START, runStartOf, startLine, type StartChoice } from '../components/newrun/StartOptions';
 import { usePageNote } from '../lib/pageNote';
 import { PlanRow, EstimateSummary, ChunkOptionsTable, destinationText, LakeVersionField, QueryTips, DELIVERY_LABEL, type DeliveryChoice } from '../components/newrun/parts';
 import { useHeight } from '../lib/useWidth';
 import { shownInPreview } from '../lib/preview';
 import { errMsg } from '../../shared/text';
-
-const nowSec = () => Math.floor(Date.now() / 1000);
-/** A range ending closer to now than this gets a late-data warning. */
-const SETTLE_SECONDS = 5 * 60;
-
-/** Expresses a saved chunk size in the largest unit that divides it evenly. */
-function splitChunkSize(seconds: number): { amount: number; unit: ChunkUnit } {
-  if (seconds % 86_400 === 0) return { amount: seconds / 86_400, unit: 'days' };
-  if (seconds % 3600 === 0) return { amount: seconds / 3600, unit: 'hours' };
-  return { amount: Math.max(1, Math.round(seconds / 60)), unit: 'minutes' };
-}
-
-const UNITS = [
-  { id: 'minutes', label: 'Minutes' },
-  { id: 'hours', label: 'Hours' },
-  { id: 'days', label: 'Days' },
-];
+import { DEFAULT_TARGET_EVENTS, SETTLE_SECONDS, UNITS, nowSec, splitChunkSize, type TestResult } from './newRun/constants';
+import FormSection from '../components/newrun/FormSection';
+import HistoryPanel from '../components/newrun/HistoryPanel';
+import { useRunningSummaries } from '../lib/newRun/useRunningSummaries';
+import { useHttpProviders } from '../lib/newRun/useHttpProviders';
+import { useBucketExtent } from '../lib/newRun/useBucketExtent';
+import { useDataExtent } from '../lib/newRun/useDataExtent';
+import { buildRunConfig } from '../lib/newRun/buildConfig';
+import { estimateRange, startListing } from '../lib/newRun/estimate';
 
 export type { NewRunState } from '../lib/templates';
 
 /** The Delivery radio: four modes, with export split by destination. */
-
-interface TestResult {
-  state: 'running' | 'done' | 'error';
-  /** An all-time test (1.3.61): up to testN events, unsorted. */
-  all?: boolean;
-  message?: string;
-  rows?: Record<string, unknown>[];
-  total?: number;
-  ms?: number;
-  /** The window searched and, with {{earliest}}/{{latest}}, the query as it ran. */
-  window?: string;
-  filled?: string;
-  /** Generic HTTP: every event came back stamped with the window's end (no time of its own). */
-  stamped?: boolean;
-  /** 1.3.103: the Cribl Search test's window and the one dataset it read, for the event size check. */
-  range?: { earliest: number; latest: number };
-  dataset?: string;
-  /** While running: Cribl Search is provisioning compute for the test. */
-  provisioning?: Provisioning;
-}
-
-type HistoryRow = { id: string; chunk: string; window: string; from: string; remove?: () => void };
-const HISTORY_COLUMNS = defineColumns<HistoryRow>([
-  { id: 'chunk', label: 'Chunk' },
-  { id: 'id', label: 'Search job', render: (v) => <code>{String(v)}</code> },
-  { id: 'window', label: 'Window' },
-  { id: 'from', label: 'From' },
-  { id: 'remove', label: '', render: (v) => (typeof v === 'function' ? <Button size="sm" variant="secondary" onClick={v as () => void}>Remove</Button> : null) },
-]);
 
 export default function NewRunPage() {
   const navigate = useNavigate();
@@ -320,7 +276,6 @@ export default function NewRunPage() {
   const [alertNotify, setAlertNotify] = useState<NotifyTarget[]>(from?.alert?.notify ?? []);
   const [ackSecrets, setAckSecrets] = useState(false);
   const [ackOverlap, setAckOverlap] = useState(false);
-  const [summaries, setSummaries] = useState<RunSummary[]>();
   const [queriesOpen, setQueriesOpen] = useState(false);
   const [storage, setStorage] = useState<{ key: string; s?: ObjectsSummary; error?: string }>();
   const [editing, setEditing] = useState<Schedule>();
@@ -440,32 +395,8 @@ export default function NewRunPage() {
       api.listEngines().then(setEngines, (e: unknown) => setEnginesError(errMsg(e)));
   }, [delivery, exportKind, lakeDatasets, searchDatasets, settings.lakeId, engines, enginesError, destinations]);
 
-  // Running runs, for How it runs: read again every REFRESH_SECONDS while that step shows, and on Refresh.
-  const [summariesAt, setSummariesAt] = useState<number>();
-  const [summariesBusy, setSummariesBusy] = useState(false);
-  // And what else Cribl Search is running (Search history, newest LOAD_CHECK_JOBS): searches not this
-  // app's, less those of this app's runs that run in the browser (they are the user's own searches).
-  const [outside, setOutside] = useState<number>();
-  const refreshSummaries = () => {
-    setSummariesBusy(true);
-    Promise.all([store.summaries(), api.listJobs({ limit: LOAD_CHECK_JOBS }).catch(() => undefined)])
-      .then(([s, jobs]) => {
-        setSummaries(s);
-        setSummariesAt(Date.now());
-        if (jobs) {
-          const inBrowser = s.filter((x) => x.status === 'running' && x.engine === 'browser').reduce((n, x) => n + (x.running ?? 0), 0);
-          setOutside(Math.max(0, otherSearches(jobs.items, new Set()).outside - inBrowser));
-        }
-      })
-      .catch(() => setSummaries((s) => s ?? []))
-      .finally(() => setSummariesBusy(false));
-  };
   const watchingRuns = view === 'form' || wstep === 1;
-  useEffect(() => {
-    if (!watchingRuns) return;
-    const t = window.setInterval(() => { if (document.visibilityState === 'visible') refreshSummaries(); }, REFRESH_SECONDS * 1000);
-    return () => window.clearInterval(t);
-  }, [watchingRuns]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { summaries, summariesAt, summariesBusy, outside, refreshSummaries } = useRunningSummaries(watchingRuns);
   useEffect(() => {
     refreshSummaries();
     if (initial.scheduleId) store.getSchedule(initial.scheduleId).then(setEditing, () => undefined);
@@ -578,87 +509,14 @@ export default function NewRunPage() {
   const keyField = (keyPick ?? keySuggestion ?? '').trim();
   const keyProblem = keyField ? validateKeyField(keyField) : undefined;
   const collecting = delivery === 'collect';
-  const baseConfig: RunConfig = {
-    name: name.trim() || `Run ${new Date().toLocaleString()}`,
-    // Stream Replay: a Collector reads the data in Stream, so there is no query (nor fields or tags to add to it).
-    query: collecting ? '' : query,
-    earliest: earliest ?? 0,
-    latest: latest ?? 0,
-    chunkSeconds,
-    chunkLabel: chunkLabel(chunkAmount, unit),
-    order,
-    concurrency,
-    delivery,
-    send: delivery === 'direct' ? { group, url: group === CUSTOM_URL_GROUP ? url : undefined, tee, routing } : undefined,
-    collect: collecting ? collect : undefined,
-    export:
-      delivery === 'export'
-        ? {
-            kind: exportKind,
-            datasetId: exportDataset.trim(),
-            lakeId: exportKind === 'lake' ? settings.lakeId : undefined,
-            create:
-              exportKind === 'lake'
-                ? exportCreate
-                  ? { retentionDays: exportRetention, searchVersion: lakeVersion, suffix: exportSuffix || undefined, format: lakeFormat }
-                  : undefined
-                : lhMode === 'new'
-                  ? {
-                      retentionDays: exportRetention,
-                      engineId: (engineChoice === NEW_ENGINE ? newEngineId : engineChoice).trim(),
-                      newEngine: engineChoice === NEW_ENGINE ? { tierSize: newEngineSize } : undefined,
-                      suffix: exportSuffix || undefined,
-                    }
-                  : undefined,
-            tag: exportTag,
-            tee: exportTee,
-            keyField: exportTag && keyField ? keyField : undefined,
-          }
-        : undefined,
-    lake:
-      delivery === 'lake'
-        ? {
-            lakeId: settings.lakeId,
-            datasetId: cacheDatasetId(runIdPreview),
-            retentionDays: settings.cacheRetentionDays,
-            exportClause: settings.exportClause,
-            tee,
-            searchVersion: lakeVersion,
-            deleteAfterSend: deleteAfter,
-            autoSend,
-            destinations: destinations.map((d) => (d.kind === 'stream' && d.send?.group !== CUSTOM_URL_GROUP ? { ...d, send: { group: d.send?.group ?? 'default', tee: false, routing: d.send?.routing } } : d)),
-          }
-        : undefined,
-    rowLimit,
-    sourceLimit: httpSource && !splunkPaged && sourceLimit > 0 ? sourceLimit : undefined,
-    ...(splunkCfg ? { splunk: splunkCfg } : {}),
-    ...(vendorParts ? { vendor: vendorParts.config } : {}),
-    autoSplit: autoSplit && delivery === 'search',
-    minChunkSeconds: 60,
-    retries,
-    jobTimeoutMinutes: timeoutMin,
-    timeZone: tz,
-    extraFields: collecting ? [] : fields.filter((f) => f.name.trim()),
-    tags: !collecting && tagsOn && tagTemplates.length ? { field: tagField.trim(), templates: tagTemplates, values: [] } : undefined,
-    eventTime: !collecting && eventTimeOn && eventField.trim() ? { field: eventField.trim(), unit: eventUnit, ...(eventZone ? { zoneMinutes: eventZone } : {}), ...(eventKeepSource ? { keepSource: true } : {}) } : undefined,
-    maxResults,
-    targetEvents: sizeBy === 'events' ? targetEvents : undefined,
-    adaptive: adaptive || undefined,
-    // Stall detection reads Search job metrics; a Collector job has none, so it is off for Stream Replay.
-    stallMinutes: !collecting && stallMin > 0 ? stallMin : undefined,
-    tuneConcurrency: tune || undefined,
-    control: tune ? 'auto' : 'manual',
-    noSharing: !collecting && noSharing ? true : undefined,
-    streamPressure: streamPressure ? undefined : false,
-    launchGapSeconds: launchGap > 0 ? launchGap : undefined,
-    // Exports store an explicit false when turned off: unset means one at a time (shared/pacing.ts).
-    waitForEach: delivery === 'export' ? waitForEach : waitForEach || undefined,
-    pauseSeconds: waitForEach ? pauseSeconds : undefined,
-    alert: alertFrom(alertEvs, delivery === 'lake', alertNotify, alertCadence),
-    stageMessages: stageMsgs,
-    verifyCounts: (!collecting && verifyCounts) || undefined,
-    lateRecountMinutes: lateRecount > 0 ? lateRecount : undefined,
-  };
+  const baseConfig: RunConfig = buildRunConfig({
+    name, collecting, query, earliest, latest, chunkSeconds, chunkAmount, unit, order, concurrency, delivery, group, url, tee, routing, collect,
+    exportKind, exportDataset, settings, exportCreate, exportRetention, lakeVersion, exportSuffix, lakeFormat, lhMode, engineChoice, newEngineId,
+    newEngineSize, exportTag, exportTee, keyField, runIdPreview, deleteAfter, autoSend, destinations, rowLimit, httpSource, splunkPaged, sourceLimit,
+    splunkCfg, vendorParts, autoSplit, retries, timeoutMin, tz, fields, tagsOn, tagTemplates, tagField, eventTimeOn, eventField, eventUnit, eventZone,
+    eventKeepSource, maxResults, sizeBy, targetEvents, adaptive, stallMin, tune, noSharing, streamPressure, launchGap, waitForEach, pauseSeconds,
+    alertEvs, alertNotify, alertCadence, stageMsgs, verifyCounts, lateRecount,
+  });
   const config = hist ? asHistoryRun(baseConfig, hist.jobs, hist.from) : baseConfig;
   // Only runs routed to a Cribl Lake Destination carry the Lake arrival settings.
   const stagedLake = stagedLakeOutputs(config);
@@ -677,15 +535,7 @@ export default function NewRunPage() {
   // Generic HTTP API datasets don't get the time range (SEARCH-15283); others need no advice.
   const queryHttp = useMemo(() => (hist ? [] : (searchDatasets ?? []).filter((d) => d.type === HTTP_DATASET_TYPE && queryDatasets.includes(d.id))), [hist, searchDatasets, queryDatasets]);
   // Generic HTTP providers' endpoints, read once each, so the advice can name the API's own arguments.
-  const [providers, setProviders] = useState<Record<string, HttpProvider | null>>({});
-  useEffect(() => {
-    for (const d of queryHttp) {
-      if (!d.provider || d.provider in providers) continue;
-      const id = d.provider;
-      setProviders((p) => ({ ...p, [id]: null }));
-      api.httpProvider(id).then((pv) => pv && setProviders((p) => ({ ...p, [id]: pv })), () => undefined);
-    }
-  }, [queryHttp]); // eslint-disable-line react-hooks/exhaustive-deps
+  const providers = useHttpProviders(queryHttp);
   const provAdvice = useMemo(() => {
     for (const d of queryHttp) {
       const pv = d.provider ? providers[d.provider] : undefined;
@@ -891,27 +741,8 @@ export default function NewRunPage() {
   const bucketOk = !splunkCfg && !vendorOn && !collecting && !hist && bucketCheckable(queryDatasets.map((id) => searchDatasets?.find((d) => d.id === id)?.type));
   const storageNow = storage?.s && earliest !== undefined && latest !== undefined && storage.key === `${query}|${earliest}|${latest}` ? storage.s : undefined;
   const inRange = bucketOk && storageNow ? extentOf(storageNow) : undefined;
-  const [bucketAll, setBucketAll] = useState<{ key: string; x?: ObjectsExtent; running?: boolean }>();
   const bucketKey = inRange && !inRange.objects ? `${query}|${earliest}|${latest}` : undefined;
-  useEffect(() => {
-    if (!bucketKey) return;
-    let current = true;
-    setBucketAll({ key: bucketKey, running: true });
-    void (async () => {
-      let id = '';
-      try {
-        id = await api.createJob(objectsExtentQuery(queryDatasets), 0, Math.floor(Date.now() / 1000));
-        const done = await api.waitForJob(id, { timeoutMs: 300_000, isCurrent: () => current });
-        if (!done) return void api.cancelJob(id).catch(() => undefined);
-        const res = await api.results(id, 1);
-        if (current) setBucketAll({ key: bucketKey, x: parseExtent(res.rows[0]) });
-      } catch {
-        if (id) void api.cancelJob(id).catch(() => undefined);
-        if (current) setBucketAll({ key: bucketKey });
-      }
-    })();
-    return () => { current = false; };
-  }, [bucketKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bucketAll = useBucketExtent(bucketKey, queryDatasets);
   const bucketAdvice = inRange && earliest !== undefined && latest !== undefined
     ? rangeAdvice(inRange, bucketAll?.key === bucketKey ? bucketAll?.x : undefined, earliest, latest, Math.floor(Date.now() / 1000),
       (x) => fromInputValue(`${toInputValue(x, tz).slice(0, 10)}T00:00`, tz) ?? Math.floor(x / 86_400) * 86_400, SETTLE_SECONDS)
@@ -927,41 +758,12 @@ export default function NewRunPage() {
     ? 'All time is for Cribl Lake, Lakehouse and bucket datasets.'
     : !searchDatasets ? 'Loading datasets…' : extentSets.length < queryDatasets.length ? 'Some datasets in the query aren\'t in the list.' : allTimeBlocked(extentSets);
   const extentKey = !allTimeWhy ? [...queryDatasets].sort().join(',') : undefined;
-  const [extent, setExtent] = useState<{ key: string; x?: DataExtent; running?: boolean; error?: string; since?: number; stopped?: boolean }>();
-  const extentNow = extentKey && extent?.key === extentKey ? extent : undefined;
-  const findGen = useRef(0);
-  const findCtl = useRef<AbortController | undefined>(undefined);
-  /** The first-event find; `current` is false when it was stopped or replaced, so nothing is applied. */
-  const runFind = async (key: string, allowSearch: boolean): Promise<{ x?: DataExtent; current: boolean }> => {
-    const my = ++findGen.current;
-    findCtl.current?.abort();
-    const ctl = new AbortController();
-    findCtl.current = ctl;
-    setExtent({ key, running: true, since: Date.now() });
-    try {
-      const x = await findExtent(api, extentSets, { allowSearch, timeoutMs: 300_000, signal: ctl.signal });
-      if (my !== findGen.current) return { current: false };
-      setExtent({ key, x });
-      return { x, current: true };
-    } catch (e) {
-      if (my !== findGen.current || ctl.signal.aborted) return { current: false };
-      setExtent({ key, error: errMsg(e) });
-      return { current: false };
-    }
-  };
+  const { extentNow, runFind, stopFind: endFind } = useDataExtent(extentKey, extentSets);
   // 1.3.96: Stop, or picking any other range while it runs, ends the find at once (its search is
   // cancelled in Cribl) and drops All time, so the range picked stays.
   const stopFind = () => {
-    if (!extent?.running) return;
-    findGen.current++;
-    findCtl.current?.abort();
-    setWantAllTime(false);
-    setExtent({ key: extent.key, stopped: true });
+    if (endFind()) setWantAllTime(false);
   };
-  useEffect(() => () => findCtl.current?.abort(), []);
-  useEffect(() => {
-    if (extentKey) void runFind(extentKey, false);
-  }, [extentKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const settledEnd = () => Math.floor((nowSec() - SETTLE_SECONDS) / 60) * 60;
   const applyAllTime = (x: DataExtent | undefined) => {
     const r = x && allTimeRange(x, settledEnd());
@@ -1023,88 +825,10 @@ export default function NewRunPage() {
       return setEstimate({ sampled: false, key });
     }
     setSuggesting(true);
-    const range = latest - earliest;
-    const sampled = range > FULL_COUNT_MAX_SECONDS;
-    // Storage objects (Lake, S3 and other object stores): a listing, no data read, so run it alongside.
-    const dsIds = splunkCfg || vendorOn ? [] : datasetsInQuery(query).filter((d) => !d.includes('*'));
-    // The listing is kept as a promise: sparse samples on a bucket use it instead of counting the whole range.
-    let listing: Promise<ObjectsSummary | undefined> = Promise.resolve(undefined);
-    if (dsIds.length) {
-      setStorage({ key });
-      listing = api
-        .runAndWait(objectsQuery(dsIds), earliest, latest, 100, 300_000, 1000, sizing.signal) // a bucket of a million objects takes about two minutes to list
-        .then((r) => { const s = parseObjects(r.rows, dsIds); if (my === sizeGen.current) setStorage({ key, s }); return s; })
-        .catch((e: unknown) => { if (my === sizeGen.current) setStorage({ key, error: errMsg(e) }); return undefined; });
-    } else setStorage(undefined);
+    const isCurrent = () => my === sizeGen.current;
+    const listing = startListing({ query, earliest, latest, key, splunkCfg, vendorOn, signal: sizing.signal, isCurrent, onStorage: setStorage });
     try {
-      const windows = sampled ? sampleWindows(earliest, latest) : [{ earliest, latest }];
-      const samples: Sample[] = [];
-      const errors: string[] = [];
-      const queue = [...windows];
-      await Promise.all(
-        Array.from({ length: Math.min(3, queue.length) }, async () => {
-          for (let w = queue.shift(); w; w = queue.shift()) {
-            try {
-              samples.push(await measure(w.earliest, w.latest, my));
-            } catch (e) {
-              errors.push(errMsg(e));
-            }
-          }
-        }),
-      );
-      if (my !== sizeGen.current) return;
-      const enough = sampled ? samples.length >= 2 : samples.length === 1;
-      let est = enough ? estimateFromSamples(samples, range) : undefined;
-      // Every sample empty (1.3.62): count the whole selected range, so the estimate always reflects it,
-      // sparse or not. If the count can't finish, one search that stops at the first event says whether
-      // there is anything; if that fails too, the estimate is dropped (sized by time), never "no events".
-      let emptyNote: string | undefined;
-      // Sparse samples (all or most empty): count the whole selected range instead (1.3.62).
-      // On a bucket (S3, Azure Blob, GCS, Security Lake; 1.3.70) the object listing says where the data
-      // can be, so the whole range is never counted: a count over months of a Dataset view with mv-expand
-      // can take thousands of CPU seconds and still fail. No objects: nothing to count. Objects in part
-      // of the range: six samples again, only there.
-      let bucketDone = false;
-      if (sampled && est && looksSparse(samples) && !splunkCfg && bucketOk) {
-        const listed = await listing;
-        if (my !== sizeGen.current) return;
-        const x = listed ? extentOf(listed) : undefined;
-        const w = x ? objectsWindow(x, earliest, latest) : undefined;
-        if (x && !x.objects) {
-          est = { ...est, events: 0, rate: 0, bytes: 0, peak: 1, coverage: 1 };
-          emptyNote = NO_OBJECTS_NOTE;
-          bucketDone = true;
-        } else if (w) {
-          const again: Sample[] = [];
-          const q2 = sampleWindows(w.earliest, w.latest);
-          await Promise.all(Array.from({ length: 3 }, async () => {
-            for (let s2 = q2.shift(); s2; s2 = q2.shift()) {
-              try { again.push(await measure(s2.earliest, s2.latest, my)); } catch { /* a failed sample is left out */ }
-            }
-          }));
-          if (my !== sizeGen.current) return;
-          const e2 = again.length >= 2 ? fromWindowSamples(again, w.latest - w.earliest, range) : undefined;
-          if (e2) {
-            est = e2;
-            emptyNote = objectsWindowNote(e2.events, fmtTime(w.earliest, tz).slice(0, 16), fmtTime(w.latest, tz).slice(0, 16));
-            bucketDone = true;
-          }
-        }
-      }
-      if (sampled && est && looksSparse(samples) && !splunkCfg && !bucketDone) {
-        const r = await recheckSparse(api, query, earliest, latest, est, () => my === sizeGen.current);
-        if (my !== sizeGen.current) return;
-        est = r.est;
-        emptyNote = r.note;
-      }
-      setEstimate({
-        est,
-        sampled,
-        key,
-        note: emptyNote ?? (est
-          ? errors.length ? `${errors.length} of ${windows.length} samples failed, so the estimate is less certain.` : undefined
-          : `Couldn't count events (${errors[0] ?? 'no result'}), so this is based on the time range only.`),
-      });
+      await estimateRange({ query, earliest, latest, key, splunkCfg, bucketOk, tz, listing, isCurrent, measure: (e, l) => measure(e, l, my), onEstimate: setEstimate });
     } finally {
       if (my === sizeGen.current) setSuggesting(false);
     }
@@ -1828,33 +1552,8 @@ export default function NewRunPage() {
             </div>
     </>
   );
-  const histJobs = hist ? historyChunks(hist) : [];
   const historyPanel = hist && (
-    <div className="panel stack-md">
-      <HelpHeading help={`${HISTORY_LIMITS_TEXT} Users and Editors can only read searches they ran or that were shared with them; the server-side engine reads as the app.`}>Searches from Search history</HelpHeading>
-      <Text variant="body-sm-normal">{historySummary(hist)}</Text>
-      <div className="table-scroll">
-        <Table
-          aria-label="Saved searches to send"
-          columns={HISTORY_COLUMNS}
-          items={histJobs.slice(0, 200).map((c) => ({
-            id: c.sourceJobId!,
-            chunk: c.id,
-            window: `${fmtTime(c.earliest, tz)} to ${fmtTime(c.latest, tz).slice(11)}`,
-            from: hist.jobs.find((x) => x.jobId === c.sourceJobId)?.label ?? '—',
-            remove: histJobs.length > 1 ? () => setHist({ ...hist, jobs: hist.jobs.filter((x) => x.jobId !== c.sourceJobId) }) : undefined,
-          }))}
-          visibleColumns={['chunk', 'id', 'window', 'from', 'remove']}
-          density="compact"
-        />
-      </div>
-      {histJobs.length > 200 && <Text variant="body-sm-normal" color="subtle">{`And ${fmtNum(histJobs.length - 200)} more.`}</Text>}
-      <Alert appearance="info" layout="inline" title="Nothing is searched again">{HISTORY_LIMITS_TEXT}</Alert>
-      <div className="row-tight">
-        <Button size="sm" variant="secondary" onClick={() => { setHist(undefined); if (choice === 'search') setChoice('direct'); }}>Search the data instead</Button>
-        <Text variant="body-sm-normal" color="subtle">Drops these searches and lets you write a query and time range.</Text>
-      </div>
-    </div>
+    <HistoryPanel hist={hist} tz={tz} onChange={setHist} onSearchInstead={() => { setHist(undefined); if (choice === 'search') setChoice('direct'); }} />
   );
   const historyTimePanel = hist && (
     <div className="panel stack-md">
@@ -2778,18 +2477,5 @@ export default function NewRunPage() {
       </div>
       {view === 'wizard' && wizardNav}
     </PendingEntries.Provider>
-  );
-}
-
-/** A section heading on the one-page form, numbered and coloured like the wizard's steps. */
-function FormSection({ n, step, title, text }: { n: number; step: FlowStepId; title: string; text: string }) {
-  return (
-    <div className="form-section-head">
-      <span className={`flow-steps-n wizard-n fs-${step}`} aria-hidden="true">{n}</span>
-      <div className="stack-xs">
-        <h2 className="form-section-title"><Text variant="heading-sm">{title}</Text></h2>
-        <Text variant="body-sm-normal" color="subtle">{text}</Text>
-      </div>
-    </div>
   );
 }

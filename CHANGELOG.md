@@ -3,6 +3,16 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.109
+
+- **Code split into smaller files. Nothing you see changes.**
+  - **New run** (2,795 lines): settings, history, data range and chunk-size estimate code now sits in its own files.
+    The page's four steps were compared with 1.3.108 in preview and read the same.
+  - **The Cribl API client**: one class per area (search jobs, Stream, Lake and datasets, Ask Chunker), still used
+    as one.
+  - **Chunker's tool list**: one file per kind of tool. The catalog Chunker sees is byte for byte the same as in 1.3.108.
+  - **Shared types**: one file per area.
+
 ## 1.3.108
 
 - **Running chunks show about how far they've got.** A running chunk's Duration reads, for example, *6s · about 60%*.
