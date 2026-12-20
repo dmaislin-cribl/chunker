@@ -15,6 +15,7 @@
 //   schedules/next/<id>/<epoch s>    marker: the schedule's next start (listed by every engine tick)
 //   templates/<id>                   RunTemplate (shared/templates.ts)
 
+import { lineageEntries, lineageKey, lineagePrefix, type LineageEntry } from './lineage.js';
 import { isPacked, packDoc, partKey, partPrefix, unpackDoc } from './runDoc.js';
 import { sharingText } from './sharing.js';
 import { datasetsWrittenBy } from './datasets.js';
@@ -424,6 +425,39 @@ export class RunStore {
       const other: EngineKind = run.engine === 'backend' ? 'browser' : 'backend';
       await this.kv.delete(`active/${other}/${run.id}`);
     }
+    // 1.3.110: the time range an ended run wrote into each dataset (shared/lineage.ts). Best effort:
+    // a failed write never fails the save, and an unchanged record is not written again.
+    await this.saveLineage(run).catch(() => undefined);
+  }
+
+  private readonly lineageWritten = new Map<string, string>();
+
+  /** Writes the run's lineage records (one per dataset it wrote); nothing while it is still going. */
+  async saveLineage(run: Run): Promise<void> {
+    for (const e of lineageEntries(run)) {
+      const key = lineageKey(e.datasetId, e.runId);
+      const json = JSON.stringify(e);
+      if (this.lineageWritten.get(key) === json) continue;
+      await this.kv.put(key, e);
+      this.lineageWritten.set(key, json);
+    }
+  }
+
+  /** Every lineage record of a dataset, newest first. Kept after the runs are deleted. */
+  async lineage(datasetId: string): Promise<LineageEntry[]> {
+    const keys = await this.kv.keys(lineagePrefix(datasetId));
+    const out: LineageEntry[] = [];
+    for (const k of keys.slice(0, 200)) {
+      const e = await this.kv.get<LineageEntry>(k).catch(() => undefined);
+      if (e && e.datasetId === datasetId) out.push(e);
+    }
+    return out.sort((a, b) => b.finishedAt - a.finishedAt);
+  }
+
+  /** Forgets one run's record for a dataset (New run's Forget). */
+  async deleteLineage(datasetId: string, runId: string): Promise<void> {
+    await this.kv.delete(lineageKey(datasetId, runId));
+    this.lineageWritten.delete(lineageKey(datasetId, runId));
   }
 
   async activeRunIds(engine: EngineKind): Promise<string[]> {

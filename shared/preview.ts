@@ -6,6 +6,7 @@
 // the DDAA restore calls, searches return believable events, and counts always add up, because a
 // window's count is floor(rate x end) - floor(rate x start), so chunks sum to the whole range.
 
+import { lineageKey, type LineageEntry } from './lineage.js';
 import { FakeCribl, newStreamGroup, type FakeJob, type JobPlan } from './fakeCribl.js';
 import { SPLUNK_PROVIDER_ID, connectionRoles, splunkDatasetBody, splunkDatasetId, splunkProviderBody } from './splunkSetup.js';
 import { VENDORS, providerId, vendorDatasetBodies, vendorProviderBody } from './vendors.js';
@@ -234,6 +235,18 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
     { id: 'cloudtrail_expanded', description: 'CloudTrail, one event per record (made up)', query: 'dataset="cloudtrail_archive" | project-away _raw | mv-expand Records | extract type=JSON source=Records | project-away Records' },
   ];
   for (const id of ['firewall_logs', 'web_access', 'dns_logs', 'windows_security', 'okta_auth', 'archive_2025']) cribl.datasets.set(id, { id, rows: new Map() });
+  // 1.3.110: an earlier run copied a week of sign-ins into okta_auth (one chunk failed), so New run
+  // shows the dataset's lineage when okta_auth is the source.
+  const day = 86_400;
+  const end = Math.floor(Date.now() / 1000 / day) * day - 3 * day;
+  const lineage: LineageEntry = {
+    datasetId: 'okta_auth', kind: 'lake', runId: 'preview_lineage_run', runName: 'Okta archive to Lake', status: 'completed_with_errors',
+    finishedAt: (end + day) * 1000, earliest: end - 7 * day, latest: end,
+    spans: [{ earliest: end - 7 * day, latest: end - 4 * day }, { earliest: end - 3 * day, latest: end }], missing: 1, tagged: true, retried: 1_240,
+    cleanQuery: `dataset="okta_auth" | where sc_run == "preview_lineage_run" | where sc_try !in ("preview_lineage_run.c3.t1")`,
+    query: 'dataset="okta_archive"',
+  };
+  cribl.kv.set(lineageKey(lineage.datasetId, lineage.runId), JSON.stringify(lineage));
   cribl.engines.set('preview_engine', { id: 'preview_engine', tierSize: 'small', status: 'ready', polls: 0 });
   cribl.notificationTargetList = [
     { id: 'system_email', type: 'smtp' },

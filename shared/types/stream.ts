@@ -50,6 +50,9 @@ export interface CollectSetup {
   baseVersion?: string;
   commit?: string;
   deployedAt?: number;
+  /** 1.3.110: the Workers' settle check after the deploy: first seen settled, and what is still not. */
+  settledAt?: number;
+  settleWhy?: string;
   error?: string;
   /** Transient errors: when to try again, and since when it has been failing. */
   retryAt?: number;

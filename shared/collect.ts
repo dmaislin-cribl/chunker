@@ -163,8 +163,33 @@ export function collectStatus(info: CollectJobInfo): string {
   }
 }
 
+/**
+ * 1.3.110: after the app's own deploy, the first chunk waits until the group's Workers have settled.
+ * Live (demo, 2026-12-20): the group reported the new version 12 s after the deploy, the first chunk
+ * started, and 6 of its 82 tasks failed with "worker … has down processes" while the Workers restarted;
+ * a re-run a few minutes later worked. So: at least WORKERS_SETTLE_MIN_MS after the deploy, every
+ * connected Worker healthy and on the new version, on two checks WORKERS_STEADY_MS apart.
+ */
+export const WORKERS_SETTLE_MIN_MS = 30_000;
+export const WORKERS_STEADY_MS = 20_000;
+
+/** Whether the group's Workers run `commit` and are healthy; `why` says what is still not, in words. */
+export function workersSettled(workers: Array<{ id: string; status: string; version?: string }>, commit: string): { ok: boolean; why?: string } {
+  if (!workers.length) return { ok: false, why: 'no Worker is connected' };
+  const same = (v?: string) => !!v && (v.startsWith(commit) || commit.startsWith(v));
+  const old = workers.filter((w) => w.version !== undefined && !same(w.version));
+  const sick = workers.filter((w) => w.status !== 'healthy');
+  if (!old.length && !sick.length) return { ok: true };
+  const parts = [
+    old.length ? `${old.length} of ${workers.length} Workers still run an older version` : '',
+    sick.length ? `${sick.length} of ${workers.length} Workers are not healthy (${[...new Set(sick.map((w) => w.status))].join(', ')})` : '',
+  ].filter(Boolean);
+  return { ok: false, why: parts.join('; ') };
+}
+
 /** Files a saved Collector lives in, for telling them apart in the group's git status. */
-export const isJobsFile = (path: string) => /(^|\/)jobs\.yml$/.test(path);
+// 1.3.110: only local/cribl/jobs.yml, where Stream saves Collectors (see isBreakersFile).
+export const isJobsFile = (path: string) => /(^|\/)local\/cribl\/jobs\.yml$/.test(path);
 
 /** Where a Stream Replay run reads and sends, in one line. */
 export function collectText(cfg: CollectConfig | undefined): string {

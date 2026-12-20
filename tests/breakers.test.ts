@@ -9,7 +9,7 @@ import { jobLine } from '../shared/api.ts';
 import { FakeCribl } from './fakeCribl.ts';
 
 const LIVE_AWS = { id: 'AWS Ruleset', description: 'AWS', rules: [
-  { name: 'AWS CloudTrail', type: 'json_array', condition: '/CloudTrail/.test(source)', jsonArrayField: 'Records', timestampAnchorRegex: '/^/' },
+  { name: 'AWS CloudTrail', type: 'json_array', condition: '/CloudTrail/.test(source)', jsonArrayField: 'Records', maxEventBytes: 51200, timestampAnchorRegex: '/^/' },
   { name: 'AWS VPC Flow', type: 'regex', condition: "sourcetype=='aws:vpcflow'" },
 ] };
 
@@ -17,7 +17,7 @@ describe('breakers: pure', () => {
   it('reads the rulesets as Stream lists them', () => {
     const r = parseRulesets([LIVE_AWS, { id: 'Cribl', rules: [{ name: 'ndjson', type: 'json', disabled: true }] }, { nope: 1 }]);
     expect(r.map((x) => x.id)).toEqual(['AWS Ruleset', 'Cribl']);
-    expect(r[0]!.rules[0]).toEqual({ name: 'AWS CloudTrail', type: 'json_array', condition: '/CloudTrail/.test(source)', jsonArrayField: 'Records' });
+    expect(r[0]!.rules[0]).toEqual({ name: 'AWS CloudTrail', type: 'json_array', condition: '/CloudTrail/.test(source)', jsonArrayField: 'Records', maxEventBytes: 51200 });
     expect(rulesetSummary(r[0]!)).toBe('2 rules: AWS CloudTrail, AWS VPC Flow');
     expect(rulesetSummary(r[1]!)).toBe('No rules');
     expect(parseRulesets(undefined)).toEqual([]);
@@ -31,21 +31,34 @@ describe('breakers: pure', () => {
     expect(guessData({ path: '/firewall/' })).toBeUndefined();
   });
 
-  it('suggests the AWS Ruleset for CloudTrail when none is picked, and says nothing once it is', () => {
+  it('suggests the AWS Ruleset for CloudTrail when none is picked, then warns about its 51,200-byte record limit (1.3.110)', () => {
     const rulesets = parseRulesets([LIVE_AWS, { id: 'Cribl Search', rules: [{ name: 'x', type: 'json' }] }]);
     expect(rulesetsFor('cloudtrail', rulesets).map((r) => r.id)).toEqual(['AWS Ruleset']);
     const a = breakerAdvice({ group: 'default', selected: [], rulesets, bucket: 'trail', path: '/AWSLogs/1/CloudTrail/' });
     expect(a).toHaveLength(1);
-    expect(a[0]).toMatchObject({ level: 'warning', add: ['AWS Ruleset'] });
+    expect(a[0]).toMatchObject({ level: 'warning', add: ['AWS Ruleset'], make: { arrayField: 'Records' } });
+    expect(a[0]!.text).toMatch(/Let the app make its own ruleset.*cuts records over 51,200 bytes/);
     expect(a[0]!.text).toMatch(/Records array holds the events/);
-    expect(breakerAdvice({ group: 'default', selected: ['AWS Ruleset'], rulesets, bucket: 'trail', path: '/AWSLogs/1/CloudTrail/' })).toEqual([]);
+    const picked = breakerAdvice({ group: 'default', selected: ['AWS Ruleset'], rulesets, bucket: 'trail', path: '/AWSLogs/1/CloudTrail/' });
+    expect(picked).toHaveLength(1);
+    expect(picked[0]).toMatchObject({ level: 'warning', make: { arrayField: 'Records', timeField: 'eventTime' } });
+    expect(picked[0]!.text).toMatch(/cuts any record over 51,200 bytes.*134,217,728.*can't be edited/);
+    // A copy at Stream's highest limit: nothing to say.
+    const big = parseRulesets([{ id: 'CloudTrail big', rules: [{ name: 'AWS CloudTrail', type: 'json_array', condition: 'true', jsonArrayField: 'Records', maxEventBytes: 134217728 }] }]);
+    expect(breakerAdvice({ group: 'default', selected: ['CloudTrail big'], rulesets: big, bucket: 'trail', path: '/AWSLogs/1/CloudTrail/' })).toEqual([]);
+    // The app's own ruleset at the old limit: it is raised at Start.
+    const old = parseRulesets([{ id: 'chunker_json_array_records_eventtime', rules: [{ name: 'JSON Array Records', type: 'json_array', condition: 'true', jsonArrayField: 'Records', maxEventBytes: 51200 }] }]);
+    const mine = breakerAdvice({ group: 'default', selected: ['chunker_json_array_records_eventtime'], rulesets: old, bucket: 'trail', path: '/AWSLogs/1/CloudTrail/' });
+    expect(mine[0]!.text).toMatch(/saves it again with 134,217,728/);
+    expect(mine[0]!.make).toBeUndefined();
   });
 
   it('says when the CloudTrail rule\'s condition may not match the files', () => {
     const rulesets = parseRulesets([LIVE_AWS]);
     const a = breakerAdvice({ group: 'default', selected: ['AWS Ruleset'], rulesets, bucket: 'audit', path: '/trail/', name: 'cloudtrail_archive' });
-    expect(a).toHaveLength(1);
-    expect(a[0]!.text).toMatch(/applies only to files whose path matches \/CloudTrail\//);
+    expect(a).toHaveLength(2);
+    expect(a[0]!.text).toMatch(/cuts any record over 51,200 bytes/);
+    expect(a[1]!.text).toMatch(/applies only to files whose path matches \/CloudTrail\//);
   });
 
   it('warns when the group has no ruleset for it, and points at Stream', () => {
@@ -211,5 +224,18 @@ describe('breakers: sample check', () => {
   it('a refused capture throws instead of reading as no events', async () => {
     const { api } = setup();
     await expect(api.captureEvents('default', { filter: 'true', duration: 1, maxEvents: 20_000 })).rejects.toThrow(/refused the capture: should be <= 10000/);
+  });
+});
+
+describe('record limits (1.3.110)', () => {
+  it('uses the picked rule\'s limit to tell cut records from whole ones', async () => {
+    const { ruleLimit, sampleVerdict, parseRulesets: parse } = await import('../shared/breakers');
+    const rs = parse([{ id: 'AWS Ruleset', rules: [{ name: 'AWS CloudTrail', type: 'json_array', jsonArrayField: 'Records', maxEventBytes: 51200 }] }]);
+    expect(ruleLimit(['AWS Ruleset'], rs)).toBe(51200);
+    expect(ruleLimit([], rs, true)).toBe(134217728);
+    expect(ruleLimit([], rs)).toBeUndefined();
+    const whole = { _raw: JSON.stringify({ eventName: 'PutBucketPolicy', p: 'x'.repeat(60_000) }), __isBroken: true };
+    expect(sampleVerdict([whole], { selected: ['chunker_json_array_records_eventtime'], group: 'default', maxEvents: 20, limit: 134217728 }).broken).toBe(0);
+    expect(sampleVerdict([whole], { selected: ['x'], group: 'default', maxEvents: 20 }).broken).toBe(1);
   });
 });

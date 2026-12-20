@@ -3,6 +3,36 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.110
+
+- **New run knows what an earlier run copied into a dataset.**
+  - When a run that writes to a Cribl Lake or Lakehouse dataset ends, the app keeps a small record: the run, and the
+    time range it wrote in full (failed chunks left out). The record stays after the run is deleted.
+  - Pick that dataset as the source of a new run (for example, Lake to Lakehouse) and the time range is set to what
+    the dataset holds, with **Undo**. The notice names the run, says when chunks didn't finish and the gap they
+    left, and offers **Leave out retried attempts** when retried attempts left extra events.
+  - A copy of a run keeps its own time range; the notice then offers **Use this time range**.
+  - Ask Chunker: `plan_run` returns the same record as `lineage`.
+- **Stream Replay never cuts a CloudTrail record.**
+  - The app's own JSON Array ruleset now allows 134,217,728 bytes per record, Stream's highest. No record can be
+    bigger than its file, so none can be cut. A copy saved by an earlier version is saved again at Start.
+  - Picking a ruleset whose JSON Array rule allows less now shows a warning with **Let the app make it**. Cribl's
+    `AWS Ruleset` is one: its CloudTrail rule cuts records over 51,200 bytes, and Cribl's own rulesets can't be
+    edited.
+  - The sample check judges cut records against the picked rule's own limit.
+- **Fix: Stream Replay no longer waits on Cribl's own files.** After a Cribl upgrade, a group can have uncommitted
+  changes in Cribl's shipped `default/cribl/breakers.yml` or `jobs.yml`. The run treated them as someone else's
+  changes to its files and stayed On hold. Only the group's `local/cribl/` files, where the Collector and ruleset are
+  saved, count now.
+- **Stream Replay waits for the Workers after its own deploy.** A deploy restarts the Workers' processes, and the
+  first chunk of the live test, started 12 seconds after the deploy, lost tasks ("worker … has down processes").
+  The first chunk now waits until every connected Worker is healthy and runs the new version: two checks 20 seconds
+  apart, at least 30 seconds after the deploy. The run page says what it is waiting for. After 3 minutes it starts
+  anyway, with a warning.
+- **Checked live on demo:** a CloudTrail run of 3 one-hour chunks to `devnull`, end to end. The app made its ruleset
+  (134,217,728 bytes per record, read back from Stream), saved the Collector, committed only those two files and
+  deployed. The chunks sent 8,372, 10,179 and 6,889 records. Sampled records were whole, with none cut.
+
 ## 1.3.109
 
 - **Code split into smaller files. Nothing you see changes.**

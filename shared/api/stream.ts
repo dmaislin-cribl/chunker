@@ -13,6 +13,14 @@ import { SAMPLE_EVENTS, SAMPLE_SECONDS, type SampleLogLine, type SampleResult, j
 import { CHANGED_LOG_WINDOW, MAX_CHANGED_COMMITS, diffLines, sameCommit, gitDate, filePaths } from './util.js';
 import { CriblBase } from './base.js';
 
+/** One connected Worker of a group (groupWorkers). */
+export interface GroupWorker {
+  id: string;
+  status: string;
+  version?: string;
+  processes: number;
+}
+
 export class CriblStream extends CriblBase {
   // ---- Stream Replay: a Worker Group's size and load (shared/streamLoad.ts) ----------------------
 
@@ -41,6 +49,24 @@ export class CriblStream extends CriblBase {
       arm: workers.length > 0 && workers.every((w: { arm: boolean }) => w.arm),
       capacity: capacityOf(workers),
     };
+  }
+
+  /**
+   * 1.3.110: each connected Worker of a group, for the settle check after the app's own deploy
+   * (shared/collect.ts workersSettled). Live (demo, 2026-12-20): `status` "healthy", the config version
+   * at `info.cribl.config.version` (7 characters, as configVersion), `connectionStatus` "connected".
+   */
+  async groupWorkers(group: string): Promise<GroupWorker[]> {
+    const res = await this.call('/master/workers');
+    if (!res.ok) return toError(res);
+    return (((await res.json())?.items ?? []) as Array<Record<string, any>>)
+      .filter((w) => w.group === group && !w.disconnected && w.status !== 'shutting down')
+      .map((w) => ({
+        id: String(w.id ?? ''),
+        status: String(w.status ?? 'unknown'),
+        ...(typeof w.info?.cribl?.config?.version === 'string' ? { version: w.info.cribl.config.version as string } : {}),
+        processes: Math.max(1, Number(w.workerProcesses ?? 1)),
+      }));
   }
 
   /** A Worker Group's throughput and its Destinations' and Cribl HTTP Source's health over the last `seconds`. */

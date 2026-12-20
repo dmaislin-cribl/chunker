@@ -134,6 +134,8 @@ import { useRunningSummaries } from '../lib/newRun/useRunningSummaries';
 import { useHttpProviders } from '../lib/newRun/useHttpProviders';
 import { useBucketExtent } from '../lib/newRun/useBucketExtent';
 import { useDataExtent } from '../lib/newRun/useDataExtent';
+import { useLineage } from '../lib/newRun/useLineage';
+import { LineageNotice } from '../components/newrun/LineageNotice';
 import { buildRunConfig } from '../lib/newRun/buildConfig';
 import { estimateRange, startListing } from '../lib/newRun/estimate';
 
@@ -803,6 +805,27 @@ export default function NewRunPage() {
     setStartText(toInputSeconds(start, tz));
     setTrimmed({ from: was, to: start, key: trimKey });
   }, [trimKey, extentNow?.x]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 1.3.110: the range earlier runs wrote into this dataset (shared/lineage.ts). A new run (not a copy)
+  // that reads one dataset an earlier run filled starts with that range, once per dataset, with Undo.
+  const lineageId = !splunkCfg && !vendorOn && !collecting && !hist && queryDatasets.length === 1 ? queryDataset : undefined;
+  const lineage = useLineage(lineageId);
+  const lineageDone = useRef(new Set<string>());
+  const [lineageUndo, setLineageUndo] = useState<{ datasetId: string; start: string; end: string }>();
+  const applyLineage = (s: NonNullable<typeof lineage>) => {
+    stopFind();
+    setWantAllTime(false);
+    setStartText(toInputSeconds(s.earliest, tz));
+    setEndText(toInputSeconds(s.latest, tz));
+    setSettledNote(false);
+    setQuickKey(undefined);
+    setTrimmed(undefined);
+  };
+  useEffect(() => {
+    if (!lineage || from || lineageDone.current.has(lineage.datasetId)) return;
+    lineageDone.current.add(lineage.datasetId);
+    setLineageUndo({ datasetId: lineage.datasetId, start: startText, end: endText });
+    applyLineage(lineage);
+  }, [lineage]); // eslint-disable-line react-hooks/exhaustive-deps
   // The app's own searches that size the run: the estimate (samples or a count), the object listing and
   // the all-time listing. How it runs says so while they run, and reads the free searches again after.
   const listingRunning = !!storage && !storage.s && !storage.error && storage.key === `${query}|${earliest}|${latest}`;
@@ -1226,6 +1249,12 @@ export default function NewRunPage() {
                 found={extentNow.x} stopped={!!extentNow.stopped} needsSearch={!extentNow.running && !extentNow.error && !extentNow.x && !extentNow.stopped} error={extentNow.error}
                 fmt={(t) => fmtTime(t, tz).slice(0, 16)} onStop={stopFind}
                 onSearch={() => { if (extentKey) void runFind(extentKey, true); }} />
+            )}
+            {lineage && (
+              <LineageNotice s={lineage} tz={tz} earliest={earliest} latest={latest} query={query}
+                undo={lineageUndo?.datasetId === lineage.datasetId ? () => { setStartText(lineageUndo.start); setEndText(lineageUndo.end); setLineageUndo(undefined); } : undefined}
+                onUse={() => { applyLineage(lineage); setLineageUndo(undefined); }}
+                onQuery={(q) => { setQuery(q); Toast.success('Query updated. It reads only the final attempt of each chunk.'); }} />
             )}
             {trimmed && earliest === trimmed.to && (
               <Alert appearance="info" layout="inline" title="Starts at the data's first event"

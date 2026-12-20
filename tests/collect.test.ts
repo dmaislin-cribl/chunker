@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { buildCollector, collectStatus, collectText, collectorId, readCollectStats, runBody, sameCollector } from '../shared/collect.ts';
+import { buildCollector, collectStatus, collectText, collectorId, readCollectStats, runBody, sameCollector, workersSettled } from '../shared/collect.ts';
 import { driveRun } from '../shared/driver.ts';
 import { createRun } from '../shared/runs.ts';
 import { KvStore, RunStore, summarize } from '../shared/store.ts';
@@ -128,6 +128,49 @@ describe('Stream Replay: the engine', () => {
     expect(r.collect?.hold).toBeUndefined();
     expect(r.log.some((l) => /No longer on hold/.test(l.message))).toBe(true);
     expect(t.g.savedJobs.has('chunker_lake_windows_xml')).toBe(true);
+  });
+
+  it('waits for the Workers to settle after its own deploy before the first chunk (1.3.110, live on demo)', async () => {
+    const t = setup({ group: 'default', source: { kind: 'lake', dataset: 'windows_xml' }, output: 'devnull' });
+    t.cribl.streamWorkers.default = [{ processes: 3, arm: true, status: 'unhealthy' }, { processes: 3, arm: true }];
+    await t.store.saveRun(t.run);
+    const waiting = await t.until((r) => !!r.collect?.settleWhy);
+    expect(waiting.collect?.state).toBe('pending');
+    expect(waitingReason(waiting, 0)).toMatch(/^Waiting for Worker Group default to settle after the app's deploy: 1 of 2 Workers are not healthy/);
+    expect(waiting.log.some((l) => /Waiting for Worker Group default to settle after the deploy: 1 of 2 Workers are not healthy \(unhealthy\)/.test(l.message))).toBe(true);
+    for (let i = 0; i < 3; i++) await t.until(() => true);
+    expect(t.g.collectRuns.size).toBe(0);
+    t.cribl.streamWorkers.default = [{ processes: 3, arm: true }, { processes: 3, arm: true }];
+    const ready = await t.until((r) => r.collect?.state === 'ready');
+    expect(ready.log.some((l) => /every Worker is healthy on the new version/.test(l.message))).toBe(true);
+    const deployedAt = ready.collect!.deployedAt!;
+    const at = ready.log.find((l) => /every Worker is healthy/.test(l.message))!.at;
+    expect(at - deployedAt).toBeGreaterThanOrEqual(30_000);
+  });
+
+  it('starts anyway, with a warning, when the Workers have not settled after 3 minutes', async () => {
+    const t = setup({ group: 'default', source: { kind: 'lake', dataset: 'windows_xml' }, output: 'devnull' });
+    t.cribl.streamWorkers.default = [{ processes: 3, arm: true, status: 'unhealthy' }];
+    await t.store.saveRun(t.run);
+    const r = await t.until((x) => x.collect?.state === 'ready', 40);
+    expect(r.log.some((l) => l.level === 'warn' && /but after 3 minutes 1 of 1 Workers are not healthy.*Starting anyway/.test(l.message))).toBe(true);
+  });
+
+  it('workersSettled: healthy and on the deployed commit, every one', () => {
+    expect(workersSettled([{ id: 'a', status: 'healthy', version: 'abc1234' }], 'abc1234def')).toEqual({ ok: true });
+    expect(workersSettled([{ id: 'a', status: 'healthy', version: '0000000' }, { id: 'b', status: 'healthy', version: 'abc1234' }], 'abc1234').why).toBe('1 of 2 Workers still run an older version');
+    expect(workersSettled([], 'abc').why).toBe('no Worker is connected');
+  });
+
+  it('is not held by Cribl\'s own shipped files left uncommitted after an upgrade (1.3.110, live on demo)', async () => {
+    const t = setup({ group: 'default', source: { kind: 's3', bucket: 'trail', path: '/AWSLogs/', newRuleset: { arrayField: 'Records', timeField: 'eventTime' } }, output: 'devnull' });
+    for (const f of ['breakers.yml', 'jobs.yml', 'limits.yml']) t.g.pending.add(`groups/default/default/cribl/${f}`);
+    await t.store.saveRun(t.run);
+    const r = await t.until((x) => x.collect?.state === 'ready' || !!x.collect?.hold);
+    expect(r.collect?.hold).toBeUndefined();
+    expect(t.g.commits).toHaveLength(1);
+    expect(t.g.commits[0].files.every((f: string) => f.startsWith(`${DIR}/`))).toBe(true);
+    for (const f of ['breakers.yml', 'jobs.yml', 'limits.yml']) expect(t.g.pending.has(`groups/default/default/cribl/${f}`)).toBe(true);
   });
 
   it('holds while someone has uncommitted Collector changes; refuses when the Destination is missing', async () => {

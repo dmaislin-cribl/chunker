@@ -5,7 +5,7 @@
 // Read-only toward Stream: the app never creates or changes a ruleset.
 import { Alert, Button, Collapse, Link, Radio, RadioGroup, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
 import { useEffect, useMemo, useState } from 'react';
-import { appRulesetId, breakerAdvice, guessData, keepWholeText, RULESETS_PLACE, rulesetSpecProblem, rulesetSummary, sampleVerdict, sampleWindow, SAMPLE_WINDOWS, savedRulesets, splitPreview, type BreakerRuleset, type SampleVerdict, type SampleWindowKey } from '../../../shared/breakers';
+import { appRulesetId, ruleLimit, breakerAdvice, guessData, keepWholeText, RULESETS_PLACE, rulesetSpecProblem, rulesetSummary, sampleVerdict, sampleWindow, SAMPLE_WINDOWS, savedRulesets, splitPreview, type BreakerRuleset, type SampleVerdict, type SampleWindowKey } from '../../../shared/breakers';
 import { SAMPLE_EVENTS, SAMPLE_SECONDS, type SampleLogLine } from '../../../shared/api';
 import { collectErrorAdvice, savedS3 } from '../../../shared/collectSetup';
 import { buildCollector, LAKE_RULESET, needsLakeRuleset } from '../../../shared/collect';
@@ -134,7 +134,7 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
     try {
       const r = await api.sampleCollect(g, sampleJob, w.earliest, w.latest, { saved: s.kind === 'saved', onLog });
       const s3 = savedS3(sampleJob);
-      const verdict = sampleVerdict(r.events, { selected: selected.length || !job || !needsLakeRuleset(job) ? selected : [LAKE_RULESET], group: g, maxEvents: SAMPLE_EVENTS, keepWhole: s.kind === 's3' && !!s.keepWhole, job: r.job, errors: r.errors, advice: collectErrorAdvice(r.errors ?? r.job?.reason, { group: g, bucket: s3?.bucket, roleArn: s3?.roleArn }), windowLabel: w.label.toLowerCase() });
+      const verdict = sampleVerdict(r.events, { selected: selected.length || !job || !needsLakeRuleset(job) ? selected : [LAKE_RULESET], group: g, maxEvents: SAMPLE_EVENTS, keepWhole: s.kind === 's3' && !!s.keepWhole, job: r.job, errors: r.errors, advice: collectErrorAdvice(r.errors ?? r.job?.reason, { group: g, bucket: s3?.bucket, roleArn: s3?.roleArn }), windowLabel: w.label.toLowerCase(), limit: s.kind === 's3' ? ruleLimit(selected, list, !!making) : undefined });
       const split = making ? splitPreview(r.events, making) : undefined;
       setSample({ state: 'done', at: Date.now(), verdict, ...(split !== undefined ? { split } : {}), shown: r.events.slice(0, 3).map((e) => (typeof e._raw === 'string' ? e._raw : JSON.stringify(e)).slice(0, 400)) });
     } catch (e) {
@@ -199,8 +199,9 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
             <span>{a.text}</span>
             {(a.add || a.make) && (
               <div className="row-tight">
-                {a.add && <Button size="sm" variant="secondary" onClick={() => setRules([...selected, ...a.add!])}>{`Use ${a.add.join(', ')}`}</Button>}
-                {a.make && <Button size="sm" variant={a.add ? 'tertiary' : 'secondary'} onClick={() => setMaking(a.make)}>{`Make ${appRulesetId(a.make)}`}</Button>}
+                {a.make && a.preferMake && <Button size="sm" variant="secondary" onClick={() => setMaking(a.make)}>{`Make ${appRulesetId(a.make)}`}</Button>}
+                {a.add && <Button size="sm" variant={a.preferMake ? 'tertiary' : 'secondary'} onClick={() => setRules([...selected, ...a.add!])}>{`Use ${a.add.join(', ')}`}</Button>}
+                {a.make && !a.preferMake && <Button size="sm" variant={a.add ? 'tertiary' : 'secondary'} onClick={() => setMaking(a.make)}>{`Make ${appRulesetId(a.make)}`}</Button>}
               </div>
             )}
           </div>

@@ -37,7 +37,7 @@ describe('the app\'s own ruleset: pure', () => {
   it('names it, builds it like Cribl\'s CloudTrail rule with condition true, and checks the fields', () => {
     expect(appRulesetId(CT)).toBe('chunker_json_array_records_eventtime');
     const r = buildAppRuleset(CT);
-    expect(r).toMatchObject({ id: 'chunker_json_array_records_eventtime', lib: 'custom', rules: [{ type: 'json_array', condition: 'true', jsonArrayField: 'Records', jsonTimeField: 'eventTime', maxEventBytes: 51200, eventBreakerRegex: '/[\\n\\r]+(?!\\s)/' }] });
+    expect(r).toMatchObject({ id: 'chunker_json_array_records_eventtime', lib: 'custom', rules: [{ type: 'json_array', condition: 'true', jsonArrayField: 'Records', jsonTimeField: 'eventTime', maxEventBytes: 134217728, eventBreakerRegex: '/[\\n\\r]+(?!\\s)/' }] });
     expect(sameRuleset(r, buildAppRuleset(CT))).toBe(true);
     expect(sameRuleset(r, buildAppRuleset({ arrayField: 'Records' }))).toBe(false);
     expect(rulesetSpecProblem({ arrayField: 'a b' })).toMatch(/field name/);

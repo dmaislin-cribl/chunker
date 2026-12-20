@@ -963,7 +963,11 @@ export default function DocsPage() {
           rulesets under <em>Event breaking</em> (each shows its rules; Stream tries them in the order picked). AWS CloudTrail files are one
           JSON object whose <code>Records</code> array holds the events: when the path, the dataset name or a Search Datatype says
           CloudTrail, the app suggests <code>AWS Ruleset</code>, whose JSON Array rule on <code>Records</code> makes one event per record
-          (its condition needs <code>CloudTrail</code> in the file&apos;s path, which AWS&apos;s own layout has). For a saved Collector it shows
+          (its condition needs <code>CloudTrail</code> in the file&apos;s path, which AWS&apos;s own layout has). That rule cuts any record over
+          51,200 bytes, and Cribl&apos;s own rulesets can&apos;t be edited, so the app says so once it is picked (1.3.110). A JSON Array rule
+          applies its limit to each record, and no record is bigger than its file, so the app&apos;s own ruleset allows
+          134,217,728 bytes (Stream&apos;s highest) per record: no record is ever cut. Choose <em>Let the app make it</em>, or copy the
+          ruleset in Stream, set the rule&apos;s Max event bytes to 134,217,728 and pick the copy. For a saved Collector it shows
           its rulesets and what to change in Stream. <em>Check a sample</em> runs the Collector in Preview, as
           Stream&apos;s Run &gt; Preview does: nothing is sent. Stream starts a Preview job paused, so the app starts a capture, resumes
           the job, keeps up to 200 events for at most 20 seconds and stops once the job has ended. <em>Sample window</em> picks the first
@@ -991,7 +995,7 @@ export default function DocsPage() {
           (<code>chunker_lake_&lt;dataset&gt;</code> or <code>chunker_s3_&lt;bucket_path&gt;</code>; a later run for the
           same data and rulesets reuses it with nothing to write; other rulesets mean another Collector, so a run already using one is
           never changed), and its ruleset when it makes one, then commits only those files (<code>jobs.yml</code>, and
-          <code>breakers.yml</code> for the ruleset) and deploys the group, and waits until the group runs that version before the first
+          <code>breakers.yml</code> for the ruleset) and deploys the group, and waits until the group runs that version and every Worker is healthy on it (1.3.110) before the first
           chunk. Anything else uncommitted in the group (a colleague&apos;s Pipeline, a lookup) stays exactly as it was. This is the one
           place the app commits and deploys by itself, because you chose it in New run. Cribl commits whole files and deploys whole
           versions, so when someone else has uncommitted changes in one of those two files, or changes committed but not deployed that
@@ -1519,6 +1523,19 @@ export default function DocsPage() {
             find, and so does picking any other range while it runs: its search is cancelled in Cribl Search and the range you picked
             stays (1.3.96). A Lakehouse dataset without statistics, or Lake objects in custom folders, can&apos;t say without a search:
             <em>Find it with a search</em> reads every event&apos;s time once.</li>
+          <li id="workers-settle"><strong>Waiting for the Workers after a deploy (1.3.110).</strong> When Stream Replay saves its
+            Collector, it commits and deploys the Worker Group, and the deploy restarts the Workers&apos; processes. A chunk started
+            then loses tasks (<em>worker … has down processes</em>). So before the first chunk the app waits until every connected
+            Worker is healthy and runs the new version, on two checks 20 seconds apart and at least 30 seconds after the deploy. The
+            run page says what it is waiting for. After 3 minutes it starts anyway, with a warning.</li>
+          <li id="lineage"><strong>What an earlier run copied into a dataset (1.3.110).</strong> When a run that writes to a Cribl
+            Lake or Lakehouse dataset ends, the app keeps a small record in its own store: the run and the time range it wrote in
+            full (chunks that failed are left out). The record stays after the run is deleted. When a new run reads that one dataset,
+            for example to move a Lake dataset on to Lakehouse, New run sets the time range to what the dataset holds and says so
+            under the time range, with <em>Undo</em>. It names the run, says how much of the range wasn&apos;t written (re-run the
+            failed chunks of that run first to fill it), and offers <em>Leave out retried attempts</em>, which reads only the
+            final attempt of each chunk, when retried attempts left extra events. A copy of a run keeps its own range and offers
+            <em>Use this time range</em> instead.</li>
           <li id="skip-chunks"><strong>Stop or skip one chunk.</strong> While a run goes, the Chunks table has <em>Skip</em> beside each
             waiting chunk and <em>Stop</em> beside each running one; <em>Stop or skip shown</em> does it for every unfinished chunk the
             filter shows (type a date in Filter chunks to pick a stretch, such as windows with no data). The rest of the run carries

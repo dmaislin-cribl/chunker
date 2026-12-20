@@ -11,22 +11,38 @@ import { capacityText, concurrencyMax, readCapacity } from '../../searchCapacity
 import { DEFAULT_STAGGER_MINUTES } from '../../stagger.js';
 import { observedRate, sizeForEvents } from '../../suggest.js';
 import { engineSizingGuide, recommendEngineSize } from '../../engineSizing.js';
-import { ENGINE_ID } from '../../query.js';
+import { ENGINE_ID, datasetsInQuery } from '../../query.js';
+import { lineageSuggestion } from '../../lineage.js';
 import { ENGINE_SIZES, ENGINE_SIZE_INFO, type EngineSize } from '../../types.js';
 import type { Settings } from '../../types.js';
 import { configFromSpec, parseChunk, parseTime, type RunSpec } from '../spec.js';
 import { confirmFirst, deps, fail, isOutcome, iso, loadRun, nowMs, ok, str } from '../kit.js';
-import { type Json, type AgentTool, destination, configSummary } from './types.js';
+import { type Json, type AgentTool, type ToolContext, destination, configSummary } from './types.js';
 import { SPEC_SCHEMA, PLAN_PROPS, PLAN_ID_PROP, withPlan, planRun, planTemplate, planRunAgain, startPlanned, planResult } from './plan.js';
 import { COMMAND_TOOLS, commandTool } from './commands.js';
 import { SETTINGS_RANGES, SETTINGS_TEXT, SCHEDULE_PROPS, nextHour, scheduleView, buildSchedule, scheduleLines } from './schedules.js';
+
+/** 1.3.110: what earlier runs wrote into a one-dataset query's dataset (shared/lineage.ts). */
+async function sourceLineage(ctx: ToolContext, query: string | undefined): Promise<Json | undefined> {
+  const ids = query ? datasetsInQuery(query) : [];
+  if (ids.length !== 1) return undefined;
+  const s = lineageSuggestion(ids[0]!, await ctx.store.lineage(ids[0]!).catch(() => []));
+  if (!s) return undefined;
+  return {
+    datasetId: s.datasetId, earliest: iso(s.earliest), latest: iso(s.latest),
+    runs: s.entries.slice(0, 5).map((e) => ({ runId: e.runId, name: e.runName, status: e.status, finishedAt: iso(Math.floor(e.finishedAt / 1000)) })),
+    ...(s.missing ? { chunksNotWritten: s.missing } : {}),
+    ...(s.gapSeconds ? { gapSeconds: s.gapSeconds } : {}),
+    ...(s.cleanQuery ? { cleanQuery: s.cleanQuery } : {}),
+  };
+}
 
 /** Planning and the tools that change something, after READ_TOOLS in the catalog. */
 export const WRITE_TOOLS: AgentTool[] = [
   {
     name: 'plan_run',
     title: 'Plan a run (no changes)',
-    description: 'Check a run before starting it: problems, warnings, an event estimate (counts or samples the range with small searches), the recommended chunk size, expected cost, whether it needs approval, possible secrets and earlier runs that delivered the same range. Returns startRunArgs for start_run.',
+    description: 'Check a run before starting: problems, warnings, an event estimate (small count or sample searches), recommended chunk size, cost, approval, possible secrets, earlier runs over the same range, and lineage (the range earlier runs wrote to the source dataset). Returns startRunArgs for start_run.',
     readOnly: true,
     inputSchema: { type: 'object', required: ['spec'], properties: PLAN_PROPS },
     async run(ctx, args) {
@@ -34,6 +50,8 @@ export const WRITE_TOOLS: AgentTool[] = [
       if (isOutcome(p)) return p;
       const plan = planResult(p);
       let result: Json = plan;
+      const lineage = await sourceLineage(ctx, p.spec.query);
+      if (lineage) result = { ...result, lineage };
       if (ctx.plans) {
         const planId = `plan_${ctx.plans.size + 1}`;
         ctx.plans.set(planId, p.spec);

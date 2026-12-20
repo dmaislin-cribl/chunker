@@ -141,6 +141,7 @@ export function waitingReason(run: Run, now: number): string | undefined {
     if (s.error) return s.error;
   }
   if (run.collect?.state === 'pending' && run.collect.hold) return `On hold: ${run.collect.hold}`;
+  if (run.collect?.state === 'pending' && run.collect.deployedAt) return `Waiting for Worker Group ${run.config.collect?.group} to settle after the app's deploy${run.collect.settleWhy ? `: ${run.collect.settleWhy}` : ''}. The first chunk starts once every Worker is healthy on the new version (at most 3 minutes).`;
   const cleanup = (run.streamSetup ?? []).find((s) => s.cleanupUncommitted && s.cleanup === 'completed');
   if (cleanup && run.status !== 'running' && run.status !== 'paused' && run.status !== 'waiting_to_send') return `Cleanup: commit and deploy Worker Group ${cleanup.group} in Stream to make the cleanup live.`;
   const parallel = run.config.delivery === 'collect' ? 'Collector runs' : 'parallel searches';

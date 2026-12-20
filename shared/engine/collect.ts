@@ -4,7 +4,7 @@
 import { ApiError, type CriblApi } from '../api.js';
 import { collectErrorAdvice } from '../collectSetup.js';
 import { buildAppRuleset, collectorRulesets, isBreakersFile, sameRuleset } from '../breakers.js';
-import { buildCollector, collectStatus, collectorId, isJobsFile, runBody, sameCollector } from '../collect.js';
+import { WORKERS_SETTLE_MIN_MS, WORKERS_STEADY_MS, buildCollector, collectStatus, collectorId, isJobsFile, runBody, sameCollector, workersSettled } from '../collect.js';
 import { DEPLOY_WAIT_MS, shortFiles, statusPaths, undeployedChanges } from '../streamRouting.js';
 import type { CollectConfig, Run } from '../types.js';
 import { CREATE_RETRY_MS, type EngineDeps, backoffMs, errMessage, isTransient, log, permissionHint } from './core.js';
@@ -65,12 +65,33 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
     }
     if (s.deployedAt) {
       const live = await deps.api.groupConfigVersion(g);
-      if (sameVersion(live, s.commit)) {
-        ready(run, now, `Worker Group ${g} is running Collector ${s.jobId}.`);
-      } else if (now - s.deployedAt > DEPLOY_WAIT_MS) {
-        ready(run, now, `Worker Group ${g} has not reported version ${s.commit?.slice(0, 7)} after ${DEPLOY_WAIT_MS / 60_000} minutes (it reports ${live ?? 'nothing'}). Starting anyway.`, 'warn');
+      const late = now - s.deployedAt > DEPLOY_WAIT_MS;
+      if (!sameVersion(live, s.commit)) {
+        if (late) ready(run, now, `Worker Group ${g} has not reported version ${s.commit?.slice(0, 7)} after ${DEPLOY_WAIT_MS / 60_000} minutes (it reports ${live ?? 'nothing'}). Starting anyway.`, 'warn');
+        return (s.state as string) === 'ready';
       }
-      return (s.state as string) === 'ready';
+      // 1.3.110: the Workers restart their processes after a deploy; a chunk started then loses tasks.
+      const w = await deps.api.groupWorkers(g).then((ws) => workersSettled(ws, s.commit!), () => undefined);
+      if (w && !w.ok) {
+        delete s.settledAt;
+        if (late) {
+          ready(run, now, `Worker Group ${g} runs version ${s.commit?.slice(0, 7)}, but after ${DEPLOY_WAIT_MS / 60_000} minutes ${w.why}. Starting anyway; a chunk whose tasks fail can be re-run.`, 'warn');
+          return true;
+        }
+        if (s.settleWhy !== w.why) log(run, now, 'info', `Waiting for Worker Group ${g} to settle after the deploy: ${w.why}.`);
+        s.settleWhy = w.why;
+        return false;
+      }
+      // Settled (or the Workers can't be read: then only the minimum wait).
+      s.settledAt ??= now;
+      const steady = !w || now - s.settledAt >= WORKERS_STEADY_MS;
+      if ((steady && now - s.deployedAt >= WORKERS_SETTLE_MIN_MS) || late) {
+        delete s.settledAt;
+        delete s.settleWhy;
+        ready(run, now, `Worker Group ${g} is running Collector ${s.jobId}${w ? ', and every Worker is healthy on the new version' : ' (its Workers could not be read, so the app waited the minimum after the deploy)'}.`);
+        return true;
+      }
+      return false;
     }
     // Where the events go must exist first.
     if (cfg.output) {

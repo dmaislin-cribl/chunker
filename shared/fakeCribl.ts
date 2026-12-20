@@ -234,7 +234,7 @@ export class FakeCribl {
     { id: 'Cribl Search', rules: [{ name: 'Cribl Search', type: 'json', condition: 'true' }] },
     // As the live AWS Ruleset (Cribl.Cloud, 2026-12-18): CloudTrail is a JSON Array on Records for sources with CloudTrail in them.
     { id: 'AWS Ruleset', description: 'AWS', rules: [
-      { name: 'AWS CloudTrail', type: 'json_array', condition: '/CloudTrail/.test(source)', jsonArrayField: 'Records' },
+      { name: 'AWS CloudTrail', type: 'json_array', condition: '/CloudTrail/.test(source)', jsonArrayField: 'Records', maxEventBytes: 51200 },
       { name: 'AWS VPC Flow', type: 'regex', condition: "sourcetype=='aws:vpcflow'" },
       { name: 'AWS ALB', type: 'regex', condition: "sourcetype=='aws:alb'" },
       { name: 'AWS Cloudfront Web', type: 'header', condition: "sourcetype=='aws:cloudfront:web'" },
@@ -249,7 +249,7 @@ export class FakeCribl {
    * ids that report backpressure; `metricsStatus` answers the metrics query with that status instead. */
   /** Each group's cloud (`cloud.provider` in /products/stream/groups); aws unless set. */
   groupCloudProvider: Record<string, string> = {};
-  streamWorkers: Record<string, Array<{ processes: number; arm: boolean }>> = { default: [{ processes: 3, arm: true }, { processes: 3, arm: true }], prod: [{ processes: 4, arm: false }] };
+  streamWorkers: Record<string, Array<{ processes: number; arm: boolean; status?: string }>> = { default: [{ processes: 3, arm: true }, { processes: 3, arm: true }], prod: [{ processes: 4, arm: false }] };
   streamLoad: Record<string, { inBytes: number; outBytes: number; pressure: string[]; sourceHealth?: number }> = { default: { inBytes: 1.5e9, outBytes: 1.5e9, pressure: [] } };
   metricsStatus?: number;
   /** Lake: how many verify polls a newly exported count stays invisible for (data settling). */
@@ -895,7 +895,7 @@ export class FakeCribl {
     }
     if (path === '/products/stream/groups') return json({ items: [{ id: 'default', provisioned: true, estimatedIngestRate: 1024, onPrem: false, cloud: { provider: this.groupCloudProvider.default ?? 'aws', region: 'us-west-2' } }, { id: 'prod', name: 'Prod', onPrem: false, provisioned: true, cloud: { provider: this.groupCloudProvider.prod ?? 'aws', region: 'us-east-1' } }, { id: 'edge', isFleet: true }] });
     if (path === '/master/workers' && method === 'GET') {
-      const items = Object.entries(this.streamWorkers).flatMap(([group, ws]) => ws.map((w, i) => ({ id: `${group}-w${i}`, group, status: 'healthy', workerProcesses: w.processes, info: { architecture: w.arm ? 'arm64' : 'x64', cpus: w.processes + 1, env: { CRIBL_WORKSPACE_NAME: 'main', CRIBL_CLOUD_TENANT_CONFIG: `s3://tenant-config-fake/${FAKE_CRIBL_ACCOUNT}/fake-org/main`, CRIBL_CLOUD_PROVIDER: 'aws' } } })));
+      const items = Object.entries(this.streamWorkers).flatMap(([group, ws]) => ws.map((w, i) => ({ id: `${group}-w${i}`, group, status: w.status ?? 'healthy', workerProcesses: w.processes, info: { architecture: w.arm ? 'arm64' : 'x64', cpus: w.processes + 1, cribl: { config: { version: this.stream.get(group)?.previous ?? this.stream.get(group)?.deployed?.slice(0, 7) ?? 'fake000' } }, env: { CRIBL_WORKSPACE_NAME: 'main', CRIBL_CLOUD_TENANT_CONFIG: `s3://tenant-config-fake/${FAKE_CRIBL_ACCOUNT}/fake-org/main`, CRIBL_CLOUD_PROVIDER: 'aws' } } })));
       return json({ items, count: items.length });
     }
     if (path === '/system/metrics/query' && method === 'POST') {

@@ -8,8 +8,8 @@
 // Pure, for tests: the rulesets as Stream lists them (GET /m/<group>/lib/breakers), a guess at what
 // the data is from its path, dataset name and Search Datatypes, advice on which ruleset to pick, and
 // a verdict on a sample of captured events (shared/api.ts sampleCollect). The app never creates or
-// changes a ruleset: that is the group's configuration, made in Stream under Processing > Knowledge >
-// Event Breaker Rules.
+// changes anyone else's ruleset: that is the group's configuration, made in Stream under Processing >
+// Knowledge > Event Breaker Rules. It only makes its own (chunker_json_array_*, below).
 
 import type { AppRulesetSpec, CollectSource } from './types.js';
 
@@ -21,6 +21,8 @@ export interface BreakerRule {
   condition?: string;
   /** json_array: the field that holds the array. */
   jsonArrayField?: string;
+  /** The rule's size limit in bytes; missing = Stream's default, 51,200. For json_array, per record. */
+  maxEventBytes?: number;
   disabled?: boolean;
 }
 
@@ -32,6 +34,14 @@ export interface BreakerRuleset {
 
 /** Stream's default event size limit (System Default Rule), in bytes. */
 export const DEFAULT_MAX_EVENT_BYTES = 51_200;
+
+/**
+ * 1.3.110: the limit on the app's own JSON Array rule, Stream's highest (docs: "about 128 MB").
+ * A JSON Array rule applies its limit to each record (live 2026-12-20: Cribl's CloudTrail rule at
+ * 51,200 bytes gave whole 1-2 KB records from multi-MB files), and no record can be bigger than its
+ * file, so at this limit no record is ever cut.
+ */
+export const RECORD_MAX_EVENT_BYTES = 134_217_728;
 
 /** Where Stream keeps the rulesets, for the advice text. */
 export const RULESETS_PLACE = 'Stream > Processing > Knowledge > Event Breaker Rules';
@@ -50,6 +60,7 @@ export function parseRulesets(items: unknown): BreakerRuleset[] {
       ...(str(r?.type) ? { type: str(r.type) } : {}),
       ...(str(r?.condition) ? { condition: str(r.condition) } : {}),
       ...(str(r?.jsonArrayField) ? { jsonArrayField: str(r.jsonArrayField) } : {}),
+      ...(typeof r?.maxEventBytes === 'number' && r.maxEventBytes > 0 ? { maxEventBytes: r.maxEventBytes } : {}),
       ...(r?.disabled === true ? { disabled: true } : {}),
     }));
     out.push({ id, ...(str(it.description) ? { description: str(it.description) } : {}), rules });
@@ -139,6 +150,8 @@ export interface BreakerAdvice {
   add?: string[];
   /** A ruleset the app can make for it instead (1.3.92), shown as a button. */
   make?: AppRulesetSpec;
+  /** 1.3.110: making it is the better choice (the group's ruleset cuts records), so it comes first. */
+  preferMake?: boolean;
 }
 
 /** The ruleset to make for a kind of data, when one rule does it. */
@@ -205,12 +218,36 @@ export function breakerAdvice(a: AdviceInput): BreakerAdvice[] {
   }
   if (!chosen.length) {
     const best = can[0]!;
-    const how = a.saved ? `Collector ${a.name ?? ''} has no ruleset that does. Add ${best.id} to its Event Breakers in Stream (Data > Sources > Collectors), or pick it when the app saves the Collector.`.replace(/ +/g, ' ') : `Pick ${best.id}, which ${a.group} has.`;
+    const bestRule = best.rules.find((x) => !x.disabled && k.rule(x) && x.type === 'json_array');
+    const bestLimit = bestRule ? (bestRule.maxEventBytes ?? DEFAULT_MAX_EVENT_BYTES) : undefined;
+    const small = make && bestLimit !== undefined && bestLimit < RECORD_MAX_EVENT_BYTES;
+    const how = a.saved
+      ? `Collector ${a.name ?? ''} has no ruleset that does. Add ${best.id} to its Event Breakers in Stream (Data > Sources > Collectors), or pick it when the app saves the Collector.`.replace(/ +/g, ' ')
+      : small
+        ? `Let the app make its own ruleset, which allows ${RECORD_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes (Stream's highest) per record so no record is ever cut, or pick ${best.id}, which ${a.group} has but which cuts records over ${bestLimit!.toLocaleString('en-US')} bytes.`
+        : `Pick ${best.id}, which ${a.group} has.`;
     out.push({
       level: ct ? 'warning' : 'info',
       text: `This looks like ${k.label} (from ${guess.why}). ${ct ? 'Each CloudTrail file is one JSON object whose Records array holds the events: without a JSON Array rule on Records, Stream makes one event per file (cut at 51,200 bytes). ' : ''}${how}`,
       ...(a.saved ? {} : { add: [best.id] }),
+      ...(small ? { make, preferMake: true } : {}),
     });
+  }
+  // 1.3.110: a JSON Array rule below Stream's highest limit cuts any record bigger than it. Cribl's
+  // own rulesets can't be edited, so the fix is the app's ruleset (no record ever cut) or a copy.
+  for (const r of chosen) {
+    const rule = r.rules.find((x) => !x.disabled && k.rule(x) && x.type === 'json_array');
+    const limit = rule ? (rule.maxEventBytes ?? DEFAULT_MAX_EVENT_BYTES) : undefined;
+    if (rule && limit! < RECORD_MAX_EVENT_BYTES) {
+      const mine = r.id.startsWith('chunker_');
+      out.push({
+        level: 'warning',
+        text: mine
+          ? `${r.id} cuts any record over ${limit!.toLocaleString('en-US')} bytes. At Start the app saves it again with ${RECORD_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes, Stream's highest, so no record can be cut.`
+          : `${r.id}'s rule ${rule.name} cuts any record over ${limit!.toLocaleString('en-US')} bytes (its Max event bytes). ${make ? `To make sure no record is ever cut, let the app make its own ruleset, which allows ${RECORD_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes (Stream's highest) per record, or` : 'To make sure no record is ever cut,'} copy the ruleset in ${RULESETS_PLACE}${r.id === 'AWS Ruleset' || /^(Cribl|AWS|Azure|Apache|Bro|Cisco|CSV)\b/.test(r.id) ? ' (Cribl\'s own rulesets can\'t be edited)' : ''}, set the rule's Max event bytes to ${RECORD_MAX_EVENT_BYTES.toLocaleString('en-US')} and pick the copy.`,
+        ...(make && !mine ? { make } : {}),
+      });
+    }
   }
   // A rule that only applies when its condition matches: Cribl's CloudTrail rule tests the source.
   for (const r of chosen.length ? chosen : can.slice(0, 1)) {
@@ -315,6 +352,15 @@ export interface SampleContext {
   windowLabel?: string;
   /** The user keeps arrays whole on purpose (AdviceInput.keepWhole): an array inside an event is expected. */
   keepWhole?: boolean;
+  /** 1.3.110: the size limit of the rule that breaks these events (ruleLimit); missing = Stream's default. */
+  limit?: number;
+}
+
+/** The lowest Max event bytes among the picked rulesets' JSON Array rules (the app's own: Stream's highest). */
+export function ruleLimit(selected: string[], rulesets: BreakerRuleset[] | undefined, making?: boolean): number | undefined {
+  if (making) return RECORD_MAX_EVENT_BYTES;
+  const rules = selected.flatMap((id) => rulesets?.find((r) => r.id === id)?.rules ?? []).filter((x) => !x.disabled && x.type === 'json_array');
+  return rules.length ? Math.min(...rules.map((x) => x.maxEventBytes ?? DEFAULT_MAX_EVENT_BYTES)) : undefined;
 }
 
 /**
@@ -354,7 +400,7 @@ export function sampleVerdict(events: Array<Record<string, unknown>>, ctx: Sampl
     if ('__isBroken' in e || '__truncatedBytes' in e) sawInternal = true;
     // 1.3.94: __isBroken true is a normal, fully broken event (Cribl source); only a truncation means cut.
     const rawBytes = typeof e._raw === 'string' ? bytes(e._raw) : 0;
-    if ((typeof e.__truncatedBytes === 'number' && e.__truncatedBytes > 0) || (e.__isBroken === true && rawBytes >= DEFAULT_MAX_EVENT_BYTES)) broken++;
+    if ((typeof e.__truncatedBytes === 'number' && e.__truncatedBytes > 0) || (e.__isBroken === true && rawBytes >= (ctx.limit ?? DEFAULT_MAX_EVENT_BYTES))) broken++;
     const raw = typeof e._raw === 'string' ? e._raw : undefined;
     if (raw !== undefined) {
       longest = Math.max(longest, bytes(raw));
@@ -380,8 +426,8 @@ export function sampleVerdict(events: Array<Record<string, unknown>>, ctx: Sampl
   }
   if (broken) {
     if (level === 'success' || level === 'info') { level = 'warning'; headline = 'Some events were cut'; }
-    lines.push(`${broken.toLocaleString('en-US')} event${broken === 1 ? ' was' : 's were'} longer than the ruleset's size limit and cut (Stream marks them __truncatedBytes). Stream's default limit is ${DEFAULT_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes; raise Max event bytes on the rule, or break the file differently.`);
-  } else if (!array && longest >= DEFAULT_MAX_EVENT_BYTES * 0.98) {
+    lines.push(`${broken.toLocaleString('en-US')} event${broken === 1 ? ' was' : 's were'} longer than the ruleset's size limit and cut (Stream marks them __truncatedBytes). ${ctx.limit ? `The rule's limit is ${ctx.limit.toLocaleString('en-US')} bytes` : `Stream's default limit is ${DEFAULT_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes`}; raise Max event bytes on the rule (up to ${RECORD_MAX_EVENT_BYTES.toLocaleString('en-US')}), or break the file differently.`);
+  } else if (!array && !ctx.limit && longest >= DEFAULT_MAX_EVENT_BYTES * 0.98) {
     if (level === 'success') { level = 'warning'; headline = 'Events reach the size limit'; }
     lines.push(`The longest event is at Stream's default limit of ${DEFAULT_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes, which usually means it was cut.`);
   }
@@ -427,7 +473,7 @@ export function buildAppRuleset(spec: AppRulesetSpec): Record<string, unknown> {
       timestampAnchorRegex: '/^/',
       timestamp: { type: 'auto', length: 150 },
       timestampTimezone: 'utc',
-      maxEventBytes: DEFAULT_MAX_EVENT_BYTES,
+      maxEventBytes: RECORD_MAX_EVENT_BYTES,
       jsonExtractAll: false,
       eventBreakerRegex: '/[\\n\\r]+(?!\\s)/',
       jsonArrayField: spec.arrayField,
@@ -445,7 +491,10 @@ export function sameRuleset(have: Record<string, unknown> | undefined, want: Rec
 }
 
 /** Stream's file for a group's rulesets. */
-export const isBreakersFile = (path: string) => /(^|\/)breakers\.yml$/.test(path);
+// 1.3.110: only the group's own local file, where Stream saves custom rulesets. Cribl's shipped
+// default/cribl/breakers.yml can be uncommitted after an upgrade (live on demo, 2026-12-20); it is
+// another file, so it never holds a run or goes into the app's commit.
+export const isBreakersFile = (path: string) => /(^|\/)local\/cribl\/breakers\.yml$/.test(path);
 
 /** The rulesets on the Collector the app saves for an S3 source: its own first, then the picked ones. */
 export function collectorRulesets(source: CollectSource): string[] {
