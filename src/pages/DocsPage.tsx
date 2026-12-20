@@ -189,6 +189,19 @@ export default function DocsPage() {
           (copy or download) and <em>Import</em> takes that JSON in another organization, adding each as a new template. Templates are
           shared by everyone who uses the app here, and an export includes extra fields and URLs as saved, so check them before sharing.
         </p>
+        <h3 id="page-archive">Run archive (from Runs)</h3>
+        <p>
+          <em>Archive</em> at the top of Runs (1.3.111) lists a copy of every run deleted in the app: its settings, time range, chunks,
+          counts, errors, Stream setup and activity. No events are kept, and runs hold no sign-ins. <em>Run again</em> opens New run with
+          its settings over the same range. The <em>…</em> menu has <em>Restore to Runs</em> (the run comes back as it ended and nothing
+          starts by itself; one deleted while still going comes back canceled, so <em>Retry</em> picks up its unfinished chunks),{' '}
+          <em>Download report</em>, <em>Save as template</em>, <em>Export</em> and <em>Delete from archive</em>. <em>Export</em> downloads
+          the archive (or the selected runs) as a JSON file, a backup you can keep outside Cribl; <em>Import</em> adds such a file to the
+          archive, here or in another organization, and nothing runs until you restore or run one again. A template keeps settings under
+          a name; the archive keeps what one run did, so you can redo or compare that test. <em>Settings &gt; Run archive</em> turns it
+          off or sets how many to keep (the newest 500 by default) and for how long (90 days). Runs a schedule or a continuous copy
+          removes are not archived.
+        </p>
         <h3 id="page-health">Health</h3>
         <p>
           Whether the server-side engine is working: when it last did work, how many runs are waiting, its Cribl API calls, errors and
@@ -389,8 +402,11 @@ export default function DocsPage() {
           someone else&apos;s uncommitted change, or the group has commits not yet deployed, that group is <em>on hold</em> and nothing is
           written there. Anything an active run uses, and a ruleset a Source or Collector outside the app uses, is left.{' '}
           <em>Settings &gt; Stream cleanup</em> sets a rule per type (remove after 7 days unused, remove once no run uses it, or keep;
-          Collectors and rulesets after 7 days by default, Routes and Destinations kept, since runs remove their own) and when rules act:
-          when you press <em>Clean up what is due</em> (the default), automatically every 10 minutes, or automatically in quiet hours (UTC).
+          by default since 1.3.111 Collectors go after 7 days unused and rulesets, Routes and Destinations are kept: one ruleset serves
+          every run with the same settings, and runs remove their own Routes) and when rules act: when you press <em>Clean up what is
+          due</em>, automatically every 10 minutes, or automatically in quiet hours (the default, 22:00 to 06:00 UTC). Each removal
+          deploys the group, which restarts its Workers&apos; processes, so quiet hours keep that out of the busy day. Settings saved
+          before 1.3.111 keep their values; Reset on the panel takes the new defaults.
           No rule removes an object that is kept or that someone changed in Stream since the app saved it.
         </p>
         <h3 id="page-cleanup">Cleanup</h3>

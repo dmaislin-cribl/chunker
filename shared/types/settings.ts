@@ -53,6 +53,10 @@ export interface Settings {
   cleanupUnusedDays?: number;
   cleanupQuietStart?: number;
   cleanupQuietEnd?: number;
+  /** Run archive (1.3.111, shared/archive.ts): keep a copy of each deleted run, the newest archiveKeep for archiveDays. */
+  archiveRuns?: boolean;
+  archiveKeep?: number;
+  archiveDays?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -88,11 +92,15 @@ export const DEFAULT_SETTINGS: Settings = {
   sharingAskSeconds: 30,
   sharingFairShare: true,
   // Stream cleanup: the same as DEFAULT_CLEANUP in shared/streamObjects.ts (tests/streamObjects.test.ts checks).
-  objectCleanupMode: 'press',
+  objectCleanupMode: 'quiet',
   cleanupCollectors: 'unused',
-  cleanupRulesets: 'unused',
+  cleanupRulesets: 'keep',
   cleanupRoutes: 'keep',
   cleanupUnusedDays: 7,
   cleanupQuietStart: 22,
   cleanupQuietEnd: 6,
+  // Run archive: the same as archiveSettings({}) in shared/archive.ts (tests/archive.test.ts checks).
+  archiveRuns: true,
+  archiveKeep: 500,
+  archiveDays: 90,
 };

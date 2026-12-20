@@ -382,12 +382,14 @@ export default function RunDetailPage() {
   const confirmDeleteRun = () =>
     confirmDanger({
       title: 'Delete this run?',
-      content: `"${run.config.name}" is removed from the app. Nothing in Cribl Search, Lake or your destinations is deleted.${streamLeft.length ? ` ${streamLeftoverText(streamLeft)} ${deleteAnyway ? 'Deleting it leaves that in Stream: remove it afterwards on Cleanup, Stream.' : 'Delete waits until that is done, so nothing the run added stays in Stream.'}` : ''}${cacheLeft ? ' Its cache dataset is kept; delete it from Cache datasets.' : ''}${deleteAnyway ? ' It still looks active, but its engine hasn\'t been able to save it, so deleting it is what stops it: no engine drives it afterwards and it sends no more alerts. Searches it already started finish in Cribl Search; Stop them there if needed.' : ''}`,
+      content: `"${run.config.name}" is removed from the app, and a copy is kept in the run archive (Runs, Archive) unless Settings turn it off. Nothing in Cribl Search, Lake or your destinations is deleted.${streamLeft.length ? ` ${streamLeftoverText(streamLeft)} ${deleteAnyway ? 'Deleting it leaves that in Stream: remove it afterwards on Cleanup, Stream.' : 'Delete waits until that is done, so nothing the run added stays in Stream.'}` : ''}${cacheLeft ? ' Its cache dataset is kept; delete it from Cache datasets.' : ''}${deleteAnyway ? ' It still looks active, but its engine hasn\'t been able to save it, so deleting it is what stops it: no engine drives it afterwards and it sends no more alerts. Searches it already started finish in Cribl Search; Stop them there if needed.' : ''}`,
       confirmButtonText: 'Delete run',
       onConfirm: async () => {
         try {
-          const left = await deleteRun(run, { force: deleteAnyway });
-          if (left.length) Toast.warning(`Deleted. ${streamLeftoverText(left)} Remove it on Cleanup, Stream.`);
+          const { left, archived } = await deleteRun(run, { force: deleteAnyway });
+          const kept = archived ? ' A copy is in the run archive.' : '';
+          if (left.length) Toast.warning(`Deleted.${kept} ${streamLeftoverText(left)} Remove it on the Stream map.`);
+          else if (archived) Toast.success(`Deleted "${run.config.name}".${kept}`);
           navigate('/');
         } catch (e) {
           Toast.error(`Delete run failed: ${errMsg(e)}`);

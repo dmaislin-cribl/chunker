@@ -3,6 +3,29 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.111
+
+- **Run archive: redo any test, even after its run was deleted.** Deleting a run now keeps a copy of it
+  under **Archive** at the top of Runs: its settings, time range, chunks, counts, errors, Stream setup and
+  activity (no events, no sign-ins). From there, **Run again** over the same range or a new one, **Restore to
+  Runs**, **Download report**, **Save as template**, or **Export** the archive as a JSON file to keep a backup
+  outside Cribl and **Import** it here or elsewhere. By default the newest 500 are kept for 90 days (Settings >
+  Run archive, where it can be turned off). Runs a schedule or a continuous copy removes are not archived.
+  Ask Chunker can list archived runs and run one again.
+- **Stream cleanup defaults to quiet hours, and keeps rulesets.** Every cleanup commits and deploys the
+  Worker Group, and a deploy restarts its Workers' processes. New installs now clean up by themselves
+  between 22:00 and 06:00 UTC (Settings > Stream cleanup), so a group's leftovers go in one deploy when little
+  runs. Collectors still go after 7 days unused. The app's Event Breaker rulesets are kept: one serves every
+  run with the same settings, so the next run needs no extra deploy. Settings saved earlier keep their values;
+  Reset on the Stream cleanup panel takes the new defaults.
+- **Fix: Cribl's shipped files no longer hold a cleanup.** A Route or Destination cleanup waited forever when
+  `default/cribl/pipelines/route.yml` or `default/cribl/outputs.yml` was uncommitted, as happens after a Cribl
+  upgrade. Only the group's `local/cribl` files count now, as for Collectors and rulesets in 1.3.110.
+- **Ask Chunker knows the 1.3.110 features.** When plan_run finds what earlier runs wrote into a dataset,
+  Chunker offers that time range (and mentions its gaps and the query that leaves out retried attempts). For
+  CloudTrail in Stream Replay it makes the app's own ruleset (`Records`, `eventTime`), whose records can be
+  128 MB, instead of AWS Ruleset, which cuts them at 51,200 bytes.
+
 ## 1.3.110
 
 - **New run knows what an earlier run copied into a dataset.**

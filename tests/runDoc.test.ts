@@ -58,7 +58,9 @@ describe('run documents over 100 KiB (1.3.82)', () => {
     expect([...cribl.kv.keys()].filter((k) => k.startsWith(partPrefix('rbig')))).toEqual([]);
     expect((await store(cribl).getRun('rbig'))?.chunks.length).toBe(10);
     await fresh.deleteRun('rbig');
-    expect([...cribl.kv.keys()].filter((k) => k.includes('rbig'))).toEqual([]);
+    // 1.3.111: only the run archive's copy is left (tests/archive.test.ts).
+    expect([...cribl.kv.keys()].filter((k) => k.includes('rbig') && !k.startsWith('archive/'))).toEqual([]);
+    expect((await fresh.getArchived('rbig'))?.chunks.length).toBe(10);
   });
 
   it('refuses a plain value over 100 KiB with a clear message, without calling the store', async () => {

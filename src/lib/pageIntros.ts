@@ -2,7 +2,7 @@
 // without Chunker, and what Chunker does about it. Plain data, tested in tests/pageIntros.test.ts.
 // Keep it honest: every claim here must match what the page and the engine really do.
 
-export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'help';
+export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help';
 
 export interface PageIntro {
   /** One line: the value of the page. */
@@ -87,6 +87,13 @@ export const PAGE_INTROS: Record<IntroId, PageIntro> = {
     value: 'Settings holds the defaults New run starts from and the limits every run is checked against.',
     without: 'Every workspace has its own limits: how many searches a user may run at once, how many results a search keeps, how many jobs Search history holds. Getting one wrong means runs that queue for hours, or lose rows without saying so.',
     with: 'Many limits are read from Cribl itself, so runs stay inside what your workspace allows, and New run warns before a run would cross one. Search sharing makes big runs give way when colleagues, dashboards or scheduled searches need room, and take it back when they are done. Each panel can be reset to the app\'s defaults, or everything at once.',
+  },
+  archive: {
+    title: 'Redo any test, even after its run was deleted',
+    value: 'Every run deleted in the app leaves a copy here: its settings, time range, chunks, counts, errors, Stream setup and activity.',
+    without: 'Once a test run is deleted, its exact settings and outcome are gone. Redoing it means rebuilding it from memory, and comparing the new result with the old one is guesswork.',
+    with: 'Run it again over the same range or a new one, put it back on the Runs page, download its report, or save it as a template. Export the archive as a file to keep a backup outside Cribl or move tests to another organization.',
+    how: 'The copies are kept in the app\'s KV store: by default the newest 500 for 90 days (Settings > Run archive). No events are kept, and runs hold no sign-ins. Runs a schedule or a continuous copy removes are not archived.',
   },
   templates: {
     title: 'Do a careful job the same way every time',

@@ -13,6 +13,7 @@ export const SETTINGS_PANELS = {
   approval: ['approvalBytes', 'approvalSearchHours'],
   sharing: ['runControl', 'sharingMode', 'sharingBusyAt', 'sharingQuietMinutes', 'sharingAskSeconds', 'sharingFairShare'],
   streamCleanup: ['objectCleanupMode', 'cleanupCollectors', 'cleanupRulesets', 'cleanupRoutes', 'cleanupUnusedDays', 'cleanupQuietStart', 'cleanupQuietEnd'],
+  runArchive: ['archiveRuns', 'archiveKeep', 'archiveDays'],
 } as const satisfies Record<string, ReadonlyArray<keyof Settings>>;
 
 export type SettingsPanel = keyof typeof SETTINGS_PANELS;

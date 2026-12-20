@@ -22,7 +22,7 @@ import {
   Spinner,
   IconButton,
 } from '@capra/core';
-import { BellOutlined, Copy, Database, Lakehouse, PartitionOutlined, Play, Plus, Search, Stream, Trash, Upload } from '@capra/icons';
+import { BellOutlined, BoxArchive, Copy, Database, Lakehouse, PartitionOutlined, Play, Plus, Search, Stream, Trash, Upload } from '@capra/icons';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Selection } from 'react-aria-components';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -41,7 +41,7 @@ import RunTotals from '../components/RunTotals';
 import { sendCommand, streamLeftoverText } from '../lib/actions';
 import { streamLeftovers } from '../../shared/streamRouting';
 import { api, store } from '../lib/clients';
-import { currentUserKey } from '../lib/env';
+import { currentUser, currentUserKey } from '../lib/env';
 import { fmtAgo, fmtNum, fmtTime } from '../lib/format';
 import { useRuns } from '../lib/hooks';
 import { TEMPLATES, runAgainState, type TemplateId } from '../lib/templates';
@@ -400,7 +400,7 @@ export default function RunsPage() {
     <>
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Runs</Breadcrumb></Breadcrumbs></PageCrumbs>}
-        actions={<div className="row-tight"><HelpTip placement="bottom" label="Runs" text="Every run the app has started. A run splits one query over a long time range into chunks and runs them on Cribl. Open one to follow it, or start a new one." /><ButtonLink href="/runs/new" variant="primary" leadingIcon={Plus}>New run</ButtonLink></div>}
+        actions={<div className="row-tight"><HelpTip placement="bottom" label="Runs" text="Every run the app has started. A run splits one query over a long time range into chunks and runs them on Cribl. Open one to follow it, or start a new one." /><ButtonLink href="/archive" variant="secondary" leadingIcon={BoxArchive}>Archive</ButtonLink><ButtonLink href="/runs/new" variant="primary" leadingIcon={Plus}>New run</ButtonLink></div>}
       />
       {retrying && (
         <RetryStoppedModal run={retrying} unfinished={leafChunks(retrying.chunks).filter((c) => c.status !== 'completed').length} onClose={() => setRetrying(undefined)}
@@ -578,7 +578,9 @@ function DeleteRunsModal({ runs, onClose, onDone }: { runs: RunSummary[]; onClos
   async function go() {
     setBusy(true);
     let deleted = 0;
+    let archived = 0;
     let jobs = 0;
+    const by = (await currentUser()) ?? undefined;
     const failures: string[] = [];
     for (const [i, r] of runs.entries()) {
       setProgress(`Deleting ${i + 1} of ${runs.length}…`);
@@ -605,14 +607,14 @@ function DeleteRunsModal({ runs, onClose, onDone }: { runs: RunSummary[]; onClos
             }
           }
         }
-        await store.deleteRun(r.id);
+        if ((await store.deleteRun(r.id, { by })).archived) archived++;
         deleted++;
       } catch (e) {
         failures.push(`"${r.name}": ${errMsg(e)}`);
       }
     }
     setBusy(false);
-    if (deleted) Toast.success(`Deleted ${deleted} ${deleted === 1 ? 'run' : 'runs'}${alsoJobs ? ` and ${jobs} search ${jobs === 1 ? 'job' : 'jobs'}` : ''}.`);
+    if (deleted) Toast.success(`Deleted ${deleted} ${deleted === 1 ? 'run' : 'runs'}${alsoJobs ? ` and ${jobs} search ${jobs === 1 ? 'job' : 'jobs'}` : ''}.${archived ? ` ${archived === deleted ? (deleted === 1 ? 'A copy is' : 'Copies are') : `Copies of ${archived} are`} in the run archive.` : ''}`);
     if (failures.length) Toast.error(`Not deleted: ${failures.join('; ')}`);
     onDone();
   }
@@ -632,7 +634,7 @@ function DeleteRunsModal({ runs, onClose, onDone }: { runs: RunSummary[]; onClos
       }
     >
       <div className="stack-md">
-        <Text>{`${names} will be removed from the app: their chunks, activity and results summary. Data they already wrote to Lake, Lakehouse or Stream is not touched, and Lake cache datasets stay listed under Cache datasets.`}</Text>
+        <Text>{`${names} will be removed from the app: their chunks, activity and results summary. Data they already wrote to Lake, Lakehouse or Stream is not touched, and Lake cache datasets stay listed under Cache datasets. A copy of each is kept in the run archive (Archive, at the top of Runs) unless Settings turn it off, so you can restore it or run it again.`}</Text>
         <Checkbox checked={alsoJobs} onChange={(e) => setAlsoJobs(e.target.checked)}>
           Also delete their search jobs from Cribl Search history (the last attempt of each chunk)
         </Checkbox>

@@ -123,7 +123,7 @@ async function fireCopy(store: RunStore, s: Schedule & { copy: CopySpec }, at: n
   await store.saveSchedule(next, prev);
   for (const id of step.prune) {
     const r = await store.getRun(id).catch(() => undefined);
-    if (!r || ['completed', 'completed_with_errors', 'failed', 'canceled'].includes(r.status)) await store.deleteRun(id).catch(() => undefined);
+    if (!r || ['completed', 'completed_with_errors', 'failed', 'canceled'].includes(r.status)) await store.deleteRun(id, { archive: false }).catch(() => undefined);
   }
   if (step.alertBehind && opts.notify) await opts.notify(behindMessage(next, next.copy.behindWindows ?? step.behind, at)).catch(() => undefined);
 }

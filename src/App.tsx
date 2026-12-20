@@ -28,6 +28,7 @@ const JobsPage = lazy(() => import('./pages/JobsPage'));
 const SchedulesPage = lazy(() => import('./pages/SchedulesPage'));
 const CopiesPage = lazy(() => import('./pages/CopiesPage'));
 const TemplatesPage = lazy(() => import('./pages/TemplatesPage'));
+const ArchivePage = lazy(() => import('./pages/ArchivePage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 
 declare module '@capra/core' {
@@ -72,7 +73,7 @@ export default function App() {
   const [askOpen, setAskOpen] = useState(false);
   useWelcomeOnStart();
   const page = pathname === '/runs/new' ? 'New run' : pathname.startsWith('/runs/') ? `run ${pathname.split('/')[2]}` : pathname === '/' ? 'Runs' : pathname === '/welcome' ? 'Welcome' : pathname.slice(1).split('/')[0];
-  const is = (p: string) => (p === '/' ? pathname === '/' || pathname.startsWith('/runs/') && pathname !== '/runs/new' : pathname.startsWith(p));
+  const is = (p: string) => (p === '/' ? pathname === '/' || pathname.startsWith('/runs/') && pathname !== '/runs/new' || pathname.startsWith('/archive') : pathname.startsWith(p));
 
   return (
     <RouterProvider navigate={navigate} useHref={useAppHref}>
@@ -130,6 +131,7 @@ export default function App() {
               <Route path="/schedules" element={<SchedulesPage />} />
               <Route path="/copies" element={<CopiesPage />} />
               <Route path="/templates" element={<TemplatesPage />} />
+              <Route path="/archive" element={<ArchivePage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/health" element={<HealthPage />} />
               <Route path="/logs" element={<LogsPage />} />

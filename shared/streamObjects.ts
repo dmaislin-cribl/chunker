@@ -52,8 +52,10 @@ export const ruleClass = (k: ObjKind): RuleClass => (k === 'collector' ? 'collec
 export function isKindFile(kind: ObjKind, path: string): boolean {
   if (kind === 'collector') return isJobsFile(path);
   if (kind === 'ruleset') return isBreakersFile(path);
-  if (kind === 'route') return /(^|\/)pipelines\/route\.yml$/.test(path);
-  return /(^|\/)outputs\.yml$/.test(path);
+  // 1.3.110 fix (as isJobsFile): only the group's local file. Cribl's shipped default/cribl/*.yml can be
+  // uncommitted after an upgrade (live on demo, 2026-12-20); it is not the app's and must not hold a cleanup.
+  if (kind === 'route') return /(^|\/)local\/cribl\/pipelines\/route\.yml$/.test(path);
+  return /(^|\/)local\/cribl\/outputs\.yml$/.test(path);
 }
 export const KIND_FILE: Record<ObjKind, string> = { collector: 'jobs.yml', ruleset: 'breakers.yml', route: 'pipelines/route.yml', router: 'outputs.yml', lake: 'outputs.yml' };
 
@@ -69,7 +71,10 @@ export interface CleanupSettings {
   quietEnd: number;
 }
 
-export const DEFAULT_CLEANUP: CleanupSettings = { mode: 'press', rules: { collectors: 'unused', rulesets: 'unused', routes: 'keep' }, days: 7, quietStart: 22, quietEnd: 6 };
+// 1.3.111: removals deploy the group, and a deploy restarts its Workers' processes (live, 2026-12-20), so
+// leftovers go together in one deploy during quiet hours, and the app's rulesets (made once, reused by
+// every run) are kept.
+export const DEFAULT_CLEANUP: CleanupSettings = { mode: 'quiet', rules: { collectors: 'unused', rulesets: 'keep', routes: 'keep' }, days: 7, quietStart: 22, quietEnd: 6 };
 
 const RULES: CleanupRule[] = ['keep', 'after_run', 'unused'];
 export function cleanupSettings(s: Partial<Settings>): CleanupSettings {

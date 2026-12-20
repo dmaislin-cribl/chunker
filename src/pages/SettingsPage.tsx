@@ -197,10 +197,10 @@ export default function SettingsPage() {
 
         <div className="span-12 panel stack-md" id="stream-cleanup">
           {head('streamCleanup', 'Stream cleanup', <HelpHeading help="What happens to the Collectors, Event Breaker rulesets, Routes and Destinations the app made in Stream once no run uses them. A cleanup removes them, commits only the files they live in (jobs.yml, breakers.yml, pipelines/route.yml, outputs.yml) and deploys that commit. It waits, writing nothing, while someone else's change is in one of those files or the group has commits not yet deployed. Objects changed in Stream since the app saved them, kept ones and anything in use are never removed by a rule. See and remove them yourself on the Stream map.">Stream cleanup</HelpHeading>)}
-          <RadioGroup name="objectCleanupMode" aria-label="When cleanup rules act" layout="horizontal" FORCE__className="tile-grid" value={s.objectCleanupMode ?? 'press'} onChange={(e) => set('objectCleanupMode', e.target.value as 'press' | 'auto' | 'quiet')}>
-            <RadioTile value="press" description="The Stream map shows what is due; nothing is removed, committed or deployed until you press Clean up." FORCE__className="tile-even">When you press it (default)</RadioTile>
+          <RadioGroup name="objectCleanupMode" aria-label="When cleanup rules act" layout="horizontal" FORCE__className="tile-grid" value={s.objectCleanupMode ?? 'quiet'} onChange={(e) => set('objectCleanupMode', e.target.value as 'press' | 'auto' | 'quiet')}>
+            <RadioTile value="press" description="The Stream map shows what is due; nothing is removed, committed or deployed until you press Clean up." FORCE__className="tile-even">When you press it</RadioTile>
             <RadioTile value="auto" description="The server-side engine removes what is due by itself, one Worker Group every 10 minutes, and commits and deploys only those files." FORCE__className="tile-even">Automatic</RadioTile>
-            <RadioTile value="quiet" description="As Automatic, but only between the hours below (UTC), when a deploy disturbs least." FORCE__className="tile-even">Automatic in quiet hours</RadioTile>
+            <RadioTile value="quiet" description="As Automatic, but only between the hours below (UTC), when a deploy disturbs least. Each sweep removes what is due in one Worker Group with one deploy." FORCE__className="tile-even">Automatic in quiet hours (default)</RadioTile>
           </RadioGroup>
           {(() => {
             const rule = (k: 'cleanupCollectors' | 'cleanupRulesets' | 'cleanupRoutes', label: string, d: 'keep' | 'unused') => (
@@ -209,7 +209,7 @@ export default function SettingsPage() {
             );
             return (
               <>
-                <div className="field-pair">{rule('cleanupCollectors', 'Collectors', 'unused')}{rule('cleanupRulesets', 'Event Breaker rulesets', 'unused')}</div>
+                <div className="field-pair">{rule('cleanupCollectors', 'Collectors', 'unused')}{rule('cleanupRulesets', 'Event Breaker rulesets', 'keep')}</div>
                 <div className="field-pair">
                   {rule('cleanupRoutes', 'Routes and Destinations left over', 'keep')}
                   <NumberField label="Unused for (days)" min={1} max={365} value={s.cleanupUnusedDays ?? 7} onChange={num('cleanupUnusedDays', 1, 365)} helperText="Counted from the end of the last run that used it (or from when the app first saw it)." />
@@ -221,7 +221,16 @@ export default function SettingsPage() {
               </>
             );
           })()}
-          <Text variant="body-sm-normal" color="subtle">Routes and Destinations are kept by default: each run already removes its own when it ends, as its Stream setup says. Rules act only for objects the app made (chunker_*).</Text>
+          <Text variant="body-sm-normal" color="subtle">Event Breaker rulesets are kept by default: one ruleset serves every run with the same settings, so keeping it saves a deploy (and a Worker restart) at the next run. Routes and Destinations are kept by default too: each run already removes its own when it ends, as its Stream setup says. Rules act only for objects the app made (chunker_*).</Text>
+        </div>
+
+        <div className="span-12 panel stack-md" id="run-archive">
+          {head('runArchive', 'Run archive', <HelpHeading help="When a run is deleted in the app, a copy of it is kept on the Runs page's Archive: its settings, time range, chunks, counts, errors, Stream setup and activity. No events are kept, and runs hold no sign-ins. From there you can run it again, restore it, download its report, save it as a template, or export the archive as a file. Runs a schedule or a continuous copy removes are not archived.">Run archive</HelpHeading>)}
+          <Checkbox checked={s.archiveRuns !== false} onChange={(e) => set('archiveRuns', e.target.checked)}>Keep a copy of each run deleted in the app</Checkbox>
+          <div className="field-pair">
+            <NumberField label="Keep the newest" min={1} max={5000} value={s.archiveKeep ?? 500} onChange={num('archiveKeep', 1, 5000)} disabled={s.archiveRuns === false} helperText="Archived runs; older ones go first." />
+            <NumberField label="Keep for (days)" min={1} max={3650} value={s.archiveDays ?? 90} onChange={num('archiveDays', 1, 3650)} disabled={s.archiveRuns === false} helperText="Counted from when the run was deleted." />
+          </div>
         </div>
 
         <div className="span-12 row-end">

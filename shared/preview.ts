@@ -6,7 +6,10 @@
 // the DDAA restore calls, searches return believable events, and counts always add up, because a
 // window's count is floor(rate x end) - floor(rate x start), so chunks sum to the whole range.
 
+import { ARCHIVE_DOC, ARCHIVE_SUM, archiveRow } from './archive.js';
 import { lineageKey, type LineageEntry } from './lineage.js';
+import { createRun } from './runs.js';
+import { summarize } from './store.js';
 import { FakeCribl, newStreamGroup, type FakeJob, type JobPlan } from './fakeCribl.js';
 import { SPLUNK_PROVIDER_ID, connectionRoles, splunkDatasetBody, splunkDatasetId, splunkProviderBody } from './splunkSetup.js';
 import { VENDORS, providerId, vendorDatasetBodies, vendorProviderBody } from './vendors.js';
@@ -247,6 +250,18 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
     query: 'dataset="okta_archive"',
   };
   cribl.kv.set(lineageKey(lineage.datasetId, lineage.runId), JSON.stringify(lineage));
+  // 1.3.111: a deleted test run in the run archive, so Runs > Archive has one to run again or restore.
+  const test = createRun({
+    name: 'Firewall test: one day of denies', query: 'dataset="firewall_logs" | where action == "deny"', earliest: end - day, latest: end,
+    chunkSeconds: 3600, chunkLabel: '1 hour', order: 'oldest', concurrency: 2, delivery: 'search', rowLimit: 50_000, autoSplit: true,
+    minChunkSeconds: 60, retries: 3, jobTimeoutMinutes: 60, timeZone: 'utc', extraFields: [],
+  }, 'backend', 'preview_archived_run', (end + 2 * day) * 1000);
+  const archived = {
+    ...test, status: 'completed' as const, finishedAt: (end + 2 * day) * 1000 + 600_000,
+    chunks: test.chunks.map((c, i) => ({ ...c, status: 'completed' as const, eventCount: 4_000 + ((i * 7919) % 900) })),
+  };
+  cribl.kv.set(`${ARCHIVE_DOC}${archived.id}`, JSON.stringify(archived));
+  cribl.kv.set(`${ARCHIVE_SUM}${archived.id}`, JSON.stringify(archiveRow(summarize(archived), { at: (end + 2 * day) * 1000 + 3_600_000, by: 'preview user', why: 'deleted', chunks: archived.chunks.length })));
   cribl.engines.set('preview_engine', { id: 'preview_engine', tierSize: 'small', status: 'ready', polls: 0 });
   cribl.notificationTargetList = [
     { id: 'system_email', type: 'smtp' },

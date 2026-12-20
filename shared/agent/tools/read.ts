@@ -63,14 +63,14 @@ export const READ_TOOLS: AgentTool[] = [
   {
     name: 'list_runs',
     title: 'List runs',
-    description: 'Runs, newest first, with status and progress.',
+    description: 'Runs, newest first, with status and progress; archived: deleted runs in the archive (run_again takes the runId).',
     readOnly: true,
-    inputSchema: { type: 'object', properties: { status: { type: 'string', description: 'Only runs with this status (running, paused, waiting_to_send, completed, completed_with_errors, failed, canceled).' }, limit: { type: 'number', description: 'Default 25.' } } },
+    inputSchema: { type: 'object', properties: { archived: { type: 'boolean' }, status: { type: 'string', description: 'Only runs with this status (running, paused, waiting_to_send, completed, completed_with_errors, failed, canceled).' }, limit: { type: 'number', description: 'Default 25.' } } },
     async run(ctx, args) {
-      const all = (await ctx.store.summaries()).sort((a, b) => b.updatedAt - a.updatedAt);
+      const all = args.archived === true ? await ctx.store.archived() : (await ctx.store.summaries()).sort((a, b) => b.updatedAt - a.updatedAt);
       const want = str(args.status);
       const rows = all.filter((s) => !want || s.status === want).slice(0, typeof args.limit === 'number' ? args.limit : 25);
-      return ok(rows.map((s) => ({ runId: s.id, name: s.name, status: s.status, delivery: s.delivery, target: s.target, from: iso(s.earliest), to: iso(s.latest), chunks: `${s.done}/${s.total} done${s.failed ? `, ${s.failed} failed` : ''}`, events: s.events, part: s.part ? `${s.part.n} of ${s.part.of}` : undefined, updated: new Date(s.updatedAt).toISOString() })));
+      return ok(rows.map((s) => ({ runId: s.id, name: s.name, status: s.status, delivery: s.delivery, target: s.target, from: iso(s.earliest), to: iso(s.latest), chunks: `${s.done}/${s.total} done${s.failed ? `, ${s.failed} failed` : ''}`, events: s.events, part: s.part ? `${s.part.n} of ${s.part.of}` : undefined, updated: new Date(s.updatedAt).toISOString(), ...('archivedAt' in s ? { archived: new Date(s.archivedAt as number).toISOString() } : {}) })));
     },
   },
   {

@@ -131,6 +131,20 @@ describe('run tools', () => {
     expect(r.config).toMatchObject({ name: 'fw again', query: 'dataset="logs" | where level="error"', delivery: 'direct', earliest: 1_000 });
     expect(r.id).not.toBe('r1');
   });
+
+  it('1.3.111: list_runs archived lists deleted runs, and run_again redoes one from the archive', async () => {
+    const t = setup('backend');
+    await t.store.saveRun(finishedRun({ name: 'old test' }, 'gone1'));
+    await t.store.deleteRun('gone1', { by: 'tester', now: NOW });
+    expect(ok(await callTool(t.ctx, 'list_runs', {}))).toEqual([]);
+    const kept = ok(await callTool(t.ctx, 'list_runs', { archived: true }));
+    expect(kept).toMatchObject([{ runId: 'gone1', name: 'old test', archived: new Date(NOW).toISOString() }]);
+    const done = ok(await callTool(t.ctx, 'run_again', { runId: 'gone1', name: 'redo', acknowledgeOverlap: true }, true));
+    const r = (await t.store.getRun(done.runId))!;
+    expect(r.config).toMatchObject({ name: 'redo', delivery: 'direct', earliest: 1_000 });
+    expect((await t.store.archived()).map((x) => x.id)).toEqual(['gone1']);
+    expect(await callTool(t.ctx, 'run_again', { runId: 'nope' })).toMatchObject({ status: 'error', error: expect.stringMatching(/No run with id nope/) });
+  });
 });
 
 describe('search job tools', () => {

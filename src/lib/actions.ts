@@ -126,14 +126,14 @@ export async function forceStop(run: Run): Promise<{ run: Run; notStopped: strin
 }
 
 /** Deletes a run. `force`: it still looks active, but its engine can't save it (or has gone quiet), so deleting is the way to stop it. */
-export async function deleteRun(run: Run, opts: { force?: boolean } = {}): Promise<string[]> {
+export async function deleteRun(run: Run, opts: { force?: boolean } = {}): Promise<{ left: string[]; archived: boolean }> {
   if (needsEngine(run) && !opts.force) throw new Error('Stop the run before deleting it.');
   // 1.3.76: a run whose Stream cleanup isn't finished keeps it on its run page; deleting it would leave
   // its Route, Output Router or Lake Destinations in Stream. Force (a run no engine can save) still goes.
   const left = streamLeftovers(run);
   if (left.length && !opts.force) throw new Error(`${streamLeftoverText(left)} Delete it once that is done: the run page shows its cleanup and Commit and deploy.`);
-  await store.deleteRun(run.id);
-  return left;
+  const { archived } = await store.deleteRun(run.id, { by: (await currentUser()) ?? undefined });
+  return { left, archived };
 }
 
 /** "Route X in Worker Group G isn't cleaned up yet." for one or more leftovers. */

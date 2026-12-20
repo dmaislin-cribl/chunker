@@ -14,13 +14,17 @@
 //   schedules/doc/<id>               Schedule
 //   schedules/next/<id>/<epoch s>    marker: the schedule's next start (listed by every engine tick)
 //   templates/<id>                   RunTemplate (shared/templates.ts)
+//   archive/sum/<runId>              ArchivedRun: a deleted run's row (shared/archive.ts, 1.3.111)
+//   archive/doc/<runId>, archive/part/<runId>/<gen>/<n>   the deleted run's document, packed as runs/doc
 
+import { ARCHIVE_DOC, ARCHIVE_SUM, archivePartKey, archivePartPrefix, archiveRow, archiveSettings, prunable, restoredRun, type ArchiveSettings, type ArchivedRun } from './archive.js';
 import { lineageEntries, lineageKey, lineagePrefix, type LineageEntry } from './lineage.js';
 import { isPacked, packDoc, partKey, partPrefix, unpackDoc } from './runDoc.js';
 import { sharingText } from './sharing.js';
 import { datasetsWrittenBy } from './datasets.js';
 import type { Diagnosis } from './flow.js';
 import { ApiError, type CallBudget, type FetchFn } from './api.js';
+import { errMsg } from './text.js';
 import { leafChunks } from './chunking.js';
 import { runStats } from './runStats.js';
 import { destinationKey } from './deliver.js';
@@ -491,7 +495,31 @@ export class RunStore {
     return out.sort((a, b) => b.createdAt - a.createdAt);
   }
 
-  async deleteRun(id: string): Promise<void> {
+  /**
+   * Deletes a run. 1.3.111: first keeps a copy in the run archive (Settings > Run archive; shared/archive.ts),
+   * unless `archive` is false (runs a schedule or continuous copy prunes). When the copy can't be written,
+   * nothing is deleted; a run whose document can't be read is deleted without one.
+   */
+  async deleteRun(id: string, opts: { archive?: boolean; by?: string; now?: number } = {}): Promise<{ archived: boolean }> {
+    let archived = false;
+    if (opts.archive !== false) {
+      const cfg = archiveSettings(await this.settings().catch(() => ({})));
+      const run = cfg.enabled ? await this.getRun(id).catch(() => undefined) : undefined;
+      if (run) {
+        try {
+          await this.archiveRun(run, { by: opts.by, why: 'deleted', now: opts.now });
+        } catch (e) {
+          throw new Error(`Could not keep a copy of "${run.config.name}" in the run archive (${errMsg(e)}), so it was not deleted. Try again, or turn the archive off in Settings > Run archive.`);
+        }
+        archived = true;
+        await this.pruneArchive(opts.now ?? Date.now(), cfg).catch(() => 0);
+      }
+    }
+    await this.removeRun(id);
+    return { archived };
+  }
+
+  private async removeRun(id: string): Promise<void> {
     for (const c of await this.kv.keys(`cmd/${id}/`)) await this.kv.delete(c);
     for (const k of await this.kv.keys(`${ALERT_LEDGER_PREFIX}${id}/`).catch(() => [] as string[])) await this.kv.delete(k).catch(() => undefined);
     await this.kv.delete(`${SAVE_ERROR_PREFIX}${id}`).catch(() => undefined);
@@ -502,6 +530,77 @@ export class RunStore {
     for (const k of await this.kv.keys(partPrefix(id)).catch(() => [] as string[])) await this.kv.delete(k).catch(() => undefined);
     this.runParts.delete(id);
     await this.kv.delete(`diag/${id}`);
+  }
+
+  // ---- Run archive (1.3.111, shared/archive.ts) ----
+
+  /** Keeps a copy of the run: the whole document, packed as runs are, and a row for the list. */
+  async archiveRun(run: Run, p: { by?: string; why?: ArchivedRun['why']; now?: number } = {}): Promise<void> {
+    const now = p.now ?? Date.now();
+    const gen = `${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const { head, parts } = packDoc(run, gen);
+    const old = await this.kv.keys(archivePartPrefix(run.id)).catch(() => [] as string[]);
+    for (const [i, part] of parts.entries()) await this.kv.put(archivePartKey(run.id, gen, i + 1), part);
+    await this.kv.put(`${ARCHIVE_DOC}${run.id}`, head);
+    await this.kv.put(`${ARCHIVE_SUM}${run.id}`, archiveRow(summarize(run), { at: now, by: p.by, why: p.why ?? 'deleted', chunks: run.chunks.length }));
+    for (const k of old) if (!k.startsWith(`${archivePartPrefix(run.id)}${gen}/`)) await this.kv.delete(k).catch(() => undefined);
+  }
+
+  /** The archive's rows, newest first. */
+  async archived(): Promise<ArchivedRun[]> {
+    const keys = await this.kv.keys(ARCHIVE_SUM);
+    const out: ArchivedRun[] = [];
+    const queue = [...keys];
+    await Promise.all(
+      Array.from({ length: Math.min(8, queue.length) }, async () => {
+        for (let k = queue.shift(); k; k = queue.shift()) {
+          const r = await this.kv.get<ArchivedRun>(k).catch(() => undefined);
+          if (r?.id) out.push(r);
+        }
+      }),
+    );
+    return out.sort((a, b) => b.archivedAt - a.archivedAt);
+  }
+
+  /** An archived run's whole document. */
+  async getArchived(id: string): Promise<Run | undefined> {
+    const head = await this.kv.get<unknown>(`${ARCHIVE_DOC}${id}`);
+    if (!head) return undefined;
+    if (!isPacked(head)) return migrateRun(head as Run).doc;
+    const rest: string[] = [];
+    if (head.parts > 1 && head.gen) {
+      for (let n = 1; n < head.parts; n++) {
+        const part = await this.kv.get<string>(archivePartKey(id, head.gen, n));
+        if (typeof part !== 'string') throw new ApiError(500, `Archived run "${id}" is stored in parts and part ${n} is missing.`);
+        rest.push(part);
+      }
+    }
+    return migrateRun(unpackDoc<Run>(head, rest)).doc;
+  }
+
+  async deleteArchived(id: string): Promise<void> {
+    await this.kv.delete(`${ARCHIVE_SUM}${id}`);
+    await this.kv.delete(`${ARCHIVE_DOC}${id}`);
+    for (const k of await this.kv.keys(archivePartPrefix(id)).catch(() => [] as string[])) await this.kv.delete(k).catch(() => undefined);
+  }
+
+  /** Drops archived runs past the limits (Settings > Run archive). Returns how many. */
+  async pruneArchive(now = Date.now(), cfg?: ArchiveSettings): Promise<number> {
+    const c = cfg ?? archiveSettings(await this.settings());
+    const ids = prunable(await this.archived(), now, c);
+    for (const id of ids) await this.deleteArchived(id);
+    return ids.length;
+  }
+
+  /** Puts an archived run back on the Runs page, ended and needing no engine (restoredRun), and takes it out of the archive. */
+  async restoreArchived(id: string, p: { by?: string; now?: number } = {}): Promise<Run> {
+    const run = await this.getArchived(id);
+    if (!run) throw new Error('That run is no longer in the archive.');
+    if (await this.kv.get(`runs/sum/${id}`)) throw new Error(`"${run.config.name}" is already on the Runs page.`);
+    const back = restoredRun(run, p.now ?? Date.now(), p.by);
+    await this.saveRun(back, { wasActive: false });
+    await this.deleteArchived(id);
+    return back;
   }
 
   /** The latest Diagnose slowness result for a run (shared/flow.ts). */

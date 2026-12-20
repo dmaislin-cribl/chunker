@@ -49,7 +49,7 @@ export const SPEC_SCHEMA: Json = {
     delivery: { type: 'string', enum: SPEC_DELIVERIES, description: 'search (results stay in Search), direct (send each chunk to Stream), lake (stage in Lake, verify, deliver to destinations), export-lake, export-search (write to a dataset you keep), collect (Stream Replay: give collect, no query).' },
     collect: {
       type: 'object',
-      description: 'Stream Replay. source: {kind saved, id}, {kind lake, dataset} or {kind s3, bucket, path?, region?, assumeRoleArn?, externalId?, breakerRulesets?, newRuleset?: {arrayField, timeField?}} (no keys). output: Destination id; none = Routes.',
+      description: 'Stream Replay. source: {kind saved, id}, {kind lake, dataset} or {kind s3, bucket, path?, region?, assumeRoleArn?, externalId?, breakerRulesets?, newRuleset?: {arrayField, timeField?}} (no keys). CloudTrail: newRuleset {arrayField Records, timeField eventTime}. output: Destination id; none = Routes.',
       properties: {
         group: { type: 'string' },
         source: { type: 'object', required: ['kind'] },
@@ -65,10 +65,10 @@ export const SPEC_SCHEMA: Json = {
     tee: { type: 'boolean', description: 'Keep results in Search history too (direct, lake, exports). Default true.' },
     sendGroup: { type: 'string', description: 'direct/lake: Worker Group id (list_worker_groups).' },
     sendUrl: { type: 'string', description: 'direct/lake: URL of a Cribl HTTP Source instead, e.g. https://10.0.0.5:10200. Not Splunk HEC. Needs the Search Admin role.' },
-    routeTo: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'Route the events to these Stream Destinations (list_stream_destinations): the run adds one passthru Route at the top of the Routing table matching only its events (several: through one Output Router). The app never commits or deploys: the run holds until the user commits and deploys the group (run page Review, commit and deploy, or Stream), then starts. At the end the app removes what it added, which needs another commit and deploy. Leave out to let Stream decide.' },
+    routeTo: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'Route the events to these Stream Destinations (list_stream_destinations): the run adds one passthru Route at the top of the Routing table matching only its events (several: through one Output Router). The app never commits or deploys: the run holds until the user does (run page or Stream), then starts. At the end the app removes what it added (another commit and deploy). Leave out to let Stream decide.' },
     routeCleanup: { type: 'string', enum: ['remove', 'disable', 'keep'], description: 'routeTo: what happens to the Route when the run ends, reusable or not. Default remove.' },
     enableSource: { type: 'boolean', description: 'routeTo: turn the group\'s Cribl HTTP Source in_cribl_http on if it is off (only with the user\'s agreement).' },
-    routeReuse: { type: 'boolean', description: 'routeTo: true (default): one Route per Worker Group, Destination set and Pipeline, shared by runs there; with routeCleanup keep, later runs start with no commit and deploy. false: a Route just for this run.' },
+    routeReuse: { type: 'boolean', description: 'routeTo: true (default): one Route per group, Destinations and Pipeline, shared by runs; with routeCleanup keep, later runs need no commit or deploy. false: a Route for this run.' },
     routeToLake: { type: 'array', maxItems: 5, items: { type: 'object', required: ['dataset'], properties: { dataset: { type: 'string' }, createDataset: { type: 'boolean' }, retentionDays: { type: 'number' }, lakeVersion: { type: 'string', enum: ['v1', 'v2'] } } }, description: 'Route the events into Cribl Lake datasets through Stream: the run creates a Cribl Lake Destination chunker_lake_<dataset> for each (and the dataset first if createDataset), and routes to it alongside any routeTo. Lakehouse: route to an existing cribl_search_engine Destination with routeTo.' },
     routePipeline: { type: 'string', description: 'routeTo: Pipeline id in the Worker Group (pipelines from list_stream_destinations) the Route sends through. Default passthru (events unchanged). Part of a reusable Route\'s identity.' },
     manualRouting: { type: 'boolean', description: 'The user sets up Stream; the events still carry sc_route so a Route can match them.' },
@@ -86,7 +86,7 @@ export const SPEC_SCHEMA: Json = {
           routeTo: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'stream: route to these Stream Destinations, as spec.routeTo (one Route, held until the user commits and deploys).' },
           routeCleanup: { type: 'string', enum: ['remove', 'disable', 'keep'], description: 'routeTo: what happens to the Route when the run ends, reusable or not. Default remove.' },
           enableSource: { type: 'boolean', description: 'routeTo: turn the group\'s Cribl HTTP Source in_cribl_http on if it is off (only with the user\'s agreement).' },
-          routeReuse: { type: 'boolean', description: 'routeTo: true (default): one Route per Worker Group, Destination set and Pipeline, shared by runs there; with routeCleanup keep, later runs start with no commit and deploy. false: a Route just for this run.' },
+          routeReuse: { type: 'boolean', description: 'routeTo: true (default): one Route per group, Destinations and Pipeline, shared by runs; with routeCleanup keep, later runs need no commit or deploy. false: a Route for this run.' },
           routeToLake: { type: 'array', maxItems: 5, items: { type: 'object', required: ['dataset'], properties: { dataset: { type: 'string' }, createDataset: { type: 'boolean' }, retentionDays: { type: 'number' }, lakeVersion: { type: 'string', enum: ['v1', 'v2'] } } }, description: 'Route the events into Cribl Lake datasets through Stream: the run creates a Cribl Lake Destination chunker_lake_<dataset> for each (and the dataset first if createDataset), and routes to it alongside any routeTo. Lakehouse: route to an existing cribl_search_engine Destination with routeTo.' },
           routePipeline: { type: 'string', description: 'routeTo: Pipeline id in the Worker Group (pipelines from list_stream_destinations) the Route sends through. Default passthru (events unchanged). Part of a reusable Route\'s identity.' },
           manualRouting: { type: 'boolean', description: 'The user sets up Stream; the events still carry sc_route so a Route can match them.' },
@@ -162,7 +162,7 @@ export const SPEC_SCHEMA: Json = {
     alertLimitMinutes: { type: 'integer', minimum: 5, maximum: 10080, description: 'Minutes (default 60).' },
     alertLimitFinishCounts: { type: 'boolean', description: 'Finish alert counts too (default false).' },
     verifyCounts: { type: 'boolean', description: 'After the run, count each chunk again and compare with what was delivered (exact for Lake and tagged exports). One count search per chunk.' },
-    checkLakeArrival: { type: 'boolean', description: 'Only for runs routed to a Cribl Lake Destination through Stream. Default true: after the last send, wait for Stream to close its staged files (lakeArrivalWaitSeconds), then count the run\'s events in each Lake dataset and compare with what was sent. Adds at least 5 minutes before the run is fully verified; tell the user.' },
+    checkLakeArrival: { type: 'boolean', description: 'Only for runs routed to a Cribl Lake Destination through Stream. Default true: after the last send, wait for Stream to close its staged files (lakeArrivalWaitSeconds), then count the run\'s events in each Lake dataset and compare with what was sent. Adds 5+ minutes; tell the user.' },
     lakeArrivalWaitSeconds: { type: 'integer', minimum: 300, maximum: 3600, description: 'Seconds to wait after the last send before counting in Lake. At least 300 (Stream\'s default Max file open time for a Lake Destination, the default); the app waits longer by itself if the Destination keeps files open longer.' },
     lateRecountMinutes: { type: 'integer', minimum: 0, maximum: 10080, description: 'Minutes after the run to recount each chunk and report late data (nothing is resent). 0 = off.' },
     alertTargets: {
@@ -523,7 +523,10 @@ export async function planTemplate(ctx: ToolContext, args: Json): Promise<Plan |
 
 /** run_again: an earlier run's settings as a template, over the same range unless earliest/latest are given. */
 export async function planRunAgain(ctx: ToolContext, args: Json): Promise<Plan | ToolOutcome> {
-  const run = await loadRun(ctx, args);
+  // 1.3.111: a deleted run is read from the run archive (list_runs archived: true).
+  const id = str(args.runId);
+  const kept = id && !(await ctx.store.getRun(id)) ? await ctx.store.getArchived(id).catch(() => undefined) : undefined;
+  const run = kept ?? (await loadRun(ctx, args));
   if (isOutcome(run)) return run;
   const t = templateFromConfig(run.config, { name: run.config.name, now: nowMs(ctx) });
   return planFromTemplate(ctx, t, args, { earliest: run.config.earliest, latest: run.config.latest });

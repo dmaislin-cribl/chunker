@@ -8,7 +8,7 @@ import { driveRun } from '../shared/driver.ts';
 import { createRun } from '../shared/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import {
-  DEFAULT_CLEANUP, type ObjRecord, UNDO_PREFIX, activeUses, cleanupGroup, cleanupSettings, confHash, dueFor, groupMap, inQuietHours, inventoryCsv, inventoryOf,
+  DEFAULT_CLEANUP, type ObjRecord, UNDO_PREFIX, activeUses, cleanupGroup, cleanupSettings, confHash, dueFor, groupMap, inQuietHours, inventoryCsv, inventoryOf, isKindFile,
   readGroup, readRecords, recordKey, restoreObject, runUses, sweepStreamObjects, touchRecord, undoCopy, type UndoEntry,
 } from '../shared/streamObjects.ts';
 import { DEFAULT_SETTINGS, type CollectConfig, type Run } from '../shared/types.ts';
@@ -68,7 +68,9 @@ describe('cleanup rules: pure', () => {
     expect(dueFor({ ...base, edited: true }, DEFAULT_CLEANUP, now).why).toMatch(/Changed in Stream/);
     expect(dueFor({ ...base, kind: 'route' }, DEFAULT_CLEANUP, now).due).toBe(false);
     expect(dueFor({ ...base, lastUsed: now }, { ...DEFAULT_CLEANUP, rules: { ...DEFAULT_CLEANUP.rules, collectors: 'after_run' } }, now).due).toBe(true);
-    expect(dueFor({ kind: 'ruleset', status: 'left_over' }, DEFAULT_CLEANUP, now).why).toBe('Not used yet.');
+    // 1.3.111: the app's rulesets are kept by default (reused by every run; a removal costs a deploy).
+    expect(dueFor({ kind: 'ruleset', status: 'left_over', lastUsed: now - 30 * DAY }, DEFAULT_CLEANUP, now)).toMatchObject({ due: false, why: 'Kept until you remove it (Settings).' });
+    expect(dueFor({ kind: 'ruleset', status: 'left_over' }, { ...DEFAULT_CLEANUP, rules: { ...DEFAULT_CLEANUP.rules, rulesets: 'unused' } }, now).why).toBe('Not used yet.');
   });
 
   it('hashes ignore key order and status; records keep runs newest first; undo copies drop anything like a credential', () => {
@@ -192,10 +194,38 @@ describe('cleanup commits and deploys only the app\'s files', () => {
   });
 });
 
-describe('the backend sweep', () => {
-  it('does nothing on press only (the default), and acts by itself when Settings say Automatic', async () => {
+describe('which files are the app\'s', () => {
+  it('matches only the group\'s local files, never Cribl\'s shipped default/cribl copies (1.3.111)', () => {
+    const g = 'groups/default';
+    expect(isKindFile('collector', `${g}/local/cribl/jobs.yml`)).toBe(true);
+    expect(isKindFile('ruleset', `${g}/local/cribl/breakers.yml`)).toBe(true);
+    expect(isKindFile('route', `${g}/local/cribl/pipelines/route.yml`)).toBe(true);
+    expect(isKindFile('router', `${g}/local/cribl/outputs.yml`)).toBe(true);
+    for (const kind of ['collector', 'ruleset', 'route', 'router', 'lake'] as const) {
+      for (const f of ['jobs.yml', 'breakers.yml', 'pipelines/route.yml', 'outputs.yml']) expect(isKindFile(kind, `${g}/default/cribl/${f}`)).toBe(false);
+    }
+    expect(isKindFile('route', `${g}/local/cribl/packs/x/pipelines/route.yml`)).toBe(false);
+  });
+
+  it('a shipped default/cribl/outputs.yml left uncommitted does not hold a cleanup', async () => {
     const t = setup();
     await t.finish();
+    t.g.pending.add('groups/default/default/cribl/outputs.yml');
+    t.g.pending.add('groups/default/default/cribl/pipelines/route.yml');
+    await t.store.saveSettings({ ...(await t.store.settings()), objectCleanupMode: 'auto' });
+    const res = await sweepStreamObjects(t.api, t.store, t.t.clock + 8 * DAY, 100);
+    expect(res).toMatchObject({ removed: [{ kind: 'collector', id: JOB }] });
+    expect(res).not.toHaveProperty('holdFor');
+  });
+});
+
+describe('the backend sweep', () => {
+  it('is Automatic in quiet hours by default, does nothing on press only, and acts by itself when Settings say Automatic', async () => {
+    expect(DEFAULT_CLEANUP).toMatchObject({ mode: 'quiet', quietStart: 22, quietEnd: 6, rules: { collectors: 'unused', rulesets: 'keep', routes: 'keep' } });
+    const t = setup();
+    await t.finish();
+    expect(await sweepStreamObjects(t.api, t.store, Date.UTC(2026, 11, 20, 12), 100)).toEqual({ skipped: 'outside quiet hours' });
+    await t.store.saveSettings({ ...(await t.store.settings()), objectCleanupMode: 'press' });
     expect(await sweepStreamObjects(t.api, t.store, t.t.clock + 8 * DAY, 100)).toEqual({ skipped: 'on press only' });
     await t.store.saveSettings({ ...(await t.store.settings()), objectCleanupMode: 'quiet', cleanupQuietStart: 1, cleanupQuietEnd: 2 });
     const noon = Date.UTC(2026, 11, 20, 12);
@@ -204,7 +234,11 @@ describe('the backend sweep', () => {
     const res = await sweepStreamObjects(t.api, t.store, t.t.clock + 8 * DAY, 100);
     expect(res).toMatchObject({ group: 'default', removed: [{ kind: 'collector', id: JOB }] });
     expect(t.g.commits.at(-1)!.files).toEqual([`${DIR}/jobs.yml`]);
-    // The ruleset was in use by the Collector at that sweep; the next one removes it.
+    // The ruleset is kept by default, so the next sweep leaves it.
+    expect(await sweepStreamObjects(t.api, t.store, t.t.clock + 8 * DAY, 100)).toMatchObject({ removed: [] });
+    expect(t.cribl.breakerRulesets.some((r) => (typeof r === 'string' ? r : r.id) === RS)).toBe(true);
+    // With the rule set to remove unused rulesets, the next sweep removes it.
+    await t.store.saveSettings({ ...(await t.store.settings()), cleanupRulesets: 'unused' });
     const again = await sweepStreamObjects(t.api, t.store, t.t.clock + 8 * DAY, 100);
     expect(again).toMatchObject({ removed: [{ kind: 'ruleset', id: RS }] });
   });
