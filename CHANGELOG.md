@@ -3,6 +3,19 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.115
+
+- **Always know where you are.** Every move between New run's steps (Next, Previous, Change, Go to step, a click in the preview diagram) puts the step's header just below the pinned bar and moves the focus there; screen readers hear "Step 2 of 3: Processing". Each step opens with its title, one sentence on what it decides (worded for the goal you picked) and **Chosen so far** with **Change** for each earlier step. The bottom bar says where you are (Step 2 of 3 · Processing · 1 to fix). Measured before: from the bottom of the first step, Next looked dead on 8 of 10 goals, because the reason it was blocked sat under the pinned header.
+- A blocked **Next** shows why at the top of the step and puts you on the first field to fix; the stepper ticks a step only when it is complete. Sub-sections inside a step no longer carry their own numbers (Connect to Splunk, What to copy, Restore from DDAA).
+- Opening another page starts at its top. On a run's page, clicking a step in the live diagram, a chunk in the timeline or a status tile opens its tab just below the header instead of off screen. Dialogs that check before saving (New notification target, Create Collector, Continuous Copy, Schedule) scroll to what needs fixing, and to the review before you confirm.
+- **The Tour walks the real screens.** Each step opens its page, dims the rest around what it points at (the menu, New run's goals, the three steps, the preview diagram, the bottom bar, Ask Chunker, Help) and puts a short card beside it: Step N of M, Back, Next, Skip tour, Esc. In preview mode it fills in a Stream Replay run and opens a made-up run's status, tabs and live diagram.
+- **Ask Chunker guides you the same way**: New run's three steps, one question at a time with a few choices from your workspace and a one-line recap after each step, then the plan. New tool **Open the plan in New run** (`open_in_new_run`) opens New run filled in at the step to check; nothing starts until you press Start run. The drawer opens on goals (Replay S3 or Lake data through Stream, Copy a dataset to Lakehouse, Send search matches to Stream, Schedule a daily run).
+- Docs describe New run's three steps everywhere (some places still said four).
+
+- Check a sample, when the app is making its own Event Breaker ruleset: the sample runs without it (it isn't in Stream until Start), and now says so. Events dropped as outside the window, a whole Records array or cuts at 51,200 bytes are explained as what the ruleset fixes, not as a ruleset to pick.
+- **Test with the new ruleset**: after you confirm, saves only the app's ruleset, commits only `breakers.yml`, deploys, waits for every Worker, and checks the sample with it (retrying while Workers restart after the deploy). Keep it for Start or **Remove** it (commits and deploys `breakers.yml` again). Holds, writing nothing, when someone else has a change in `breakers.yml` or undeployed commits.
+- **Ignore event time**: the sample window ends an hour from now, so events stamped with the time they were read come through; the result says how many got the read time instead of their own. Checked live on CloudTrail: 1,205 of 1,435 events dropped without it, 1 with it, and 159 to 166 of 200 captured (two runs) had the read time.
+
 ## 1.3.113
 
 - **Create Collector.** Save a Collector in Cribl Stream to reuse in any Stream Replay, from New run (beside the

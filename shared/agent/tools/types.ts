@@ -25,6 +25,8 @@ export interface ToolContext {
    * whole spec, so Billy's tool list doesn't repeat the spec schema four times.
    */
   plans?: Map<string, RunSpec>;
+  /** The app's own chat only (1.3.115): opens New run filled in with `from` at wizard step `step` (0-2). */
+  ui?: { openNewRun(state: { from: RunConfig; step: number }): void };
   /** The app's id as the platform gives it (window.CRIBL_APP_ID), to tell this app's search jobs apart. */
   appId?: string;
 }

@@ -45,8 +45,10 @@ export interface NewRunState {
   template?: TemplateId;
   /** Open with "Migrate from another tool" picked, so the next choice is the tool. */
   migrate?: boolean;
-  /** Start from an existing run's settings ("Run again"). */
+  /** Start from an existing run's settings ("Run again", or a plan Ask Chunker opened). */
   from?: RunConfig;
+  /** Open at this wizard step (0 Sources, 1 Processing, 2 Destinations): Ask Chunker's open_in_new_run. */
+  step?: number;
   /** Editing this schedule's run settings: Schedule… updates it instead of making a new one. */
   scheduleId?: string;
   /** Send searches already in Search history to a destination (Export results > Send to a destination). */

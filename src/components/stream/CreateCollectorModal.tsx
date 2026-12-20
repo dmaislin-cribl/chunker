@@ -3,6 +3,7 @@
 // datasets), an S3 bucket, or a Cribl Lake dataset. Commits and deploys only its own files on the press;
 // the dialog lists exactly what that does first. Never access keys.
 import { Alert, Button, Modal, Radio, RadioGroup, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
+import { showInModal } from '../../lib/stepFlow';
 import { useEffect, useMemo, useState } from 'react';
 import { listedDataset } from '../../../shared/ids';
 import { createCollector, createProblems, describeCreate, namedCollectorId, providerAuthText, sourceFromProvider, type CreateCollectorSpec, type CreateResult, type S3Provider } from '../../../shared/collectorCreate';
@@ -93,7 +94,7 @@ export default function CreateCollectorModal({ isOpen, onClose, group: group0, g
 
   async function create() {
     setTried(true);
-    if (problems.length) return;
+    if (problems.length) { showInModal('[data-step-problems]', `${problems.length} ${problems.length === 1 ? 'thing' : 'things'} to fix.`); return; }
     setSaving(true);
     try {
       const holder = `create-${Date.now().toString(36)}`;
@@ -226,9 +227,9 @@ export default function CreateCollectorModal({ isOpen, onClose, group: group0, g
           </Alert>
         )}
         {tried && problems.length > 0 && (
-          <Alert appearance="danger" layout="inline" title="Before it can be created">
+          <div data-step-problems><Alert appearance="danger" layout="inline" title="Before it can be created">
             <ul className="tight-list">{problems.map((p) => <li key={p}><Text variant="body-sm-normal">{p}</Text></li>)}</ul>
-          </Alert>
+          </Alert></div>
         )}
         {!problems.length && (
           <Alert appearance="info" layout="inline" title="Create does this">

@@ -1,4 +1,5 @@
 import { Alert, Button, Checkbox, Modal, NumberField, Radio, RadioGroup, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
+import { showInModal } from '../lib/stepFlow';
 import { useEffect, useMemo, useState } from 'react';
 import { ALERT_EVENT_ORDER, alertEventLabel, alertEvents, alertFor, describeTarget } from '../../shared/notify';
 import {
@@ -123,7 +124,7 @@ export default function CopyModal({ isOpen, onClose, config: runConfig, settings
 
   async function save() {
     setSubmitted(true);
-    if (problems.length) return;
+    if (problems.length) { showInModal('[data-step-problems]', `${problems.length} ${problems.length === 1 ? 'thing' : 'things'} to fix.`); return; }
     setSaving(true);
     try {
       const now = Date.now();
@@ -224,9 +225,9 @@ export default function CopyModal({ isOpen, onClose, config: runConfig, settings
         </div>
         <Text variant="body-sm-normal" color="subtle">A failed or stopped window is copied again by the next run, so nothing is skipped; Continuous Copy shows every window and lets you pause, resume or skip one. Deleting a copy never deletes what it copied.</Text>
         {submitted && problems.length > 0 && (
-          <Alert appearance="danger" layout="inline" title="Fix these before saving">
+          <div data-step-problems><Alert appearance="danger" layout="inline" title="Fix these before saving">
             <ul className="tight-list">{problems.map((p) => <li key={p}>{p}</li>)}</ul>
-          </Alert>
+          </Alert></div>
         )}
       </div>
     </Modal>

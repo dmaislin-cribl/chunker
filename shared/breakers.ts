@@ -329,13 +329,23 @@ export const SAMPLE_WINDOWS: Array<{ key: SampleWindowKey; label: string; descri
 ];
 const WINDOW_SECONDS: Record<Exclude<SampleWindowKey, 'chunk' | 'all'>, number> = { '24h': 86_400, '7d': 7 * 86_400, '30d': 30 * 86_400 };
 
+/**
+ * 1.3.115 Ignore event time: the window ends this far in the future, so events stamped with the time
+ * they were read (a ruleset that doesn't read their own time) still pass Stream's time filter. Live on
+ * demo (1.3.95): with latest in the future every such event came through.
+ */
+export const IGNORE_TIME_AHEAD_SECONDS = 3600;
+
 /** The [earliest, latest) a sample reads, in seconds. All time starts at 0, which Stream takes as the epoch (live, 2026-12-19). */
-export function sampleWindow(key: SampleWindowKey, firstChunk: { earliest: number; latest: number }, nowSec: number): { earliest: number; latest: number; label: string } {
+export function sampleWindow(key: SampleWindowKey, firstChunk: { earliest: number; latest: number }, nowSec: number, ignoreTime = false): { earliest: number; latest: number; label: string } {
   const label = SAMPLE_WINDOWS.find((w) => w.key === key)?.label ?? 'The first chunk';
-  if (key === 'chunk') return { ...firstChunk, label };
-  if (key === 'all') return { earliest: 0, latest: nowSec, label };
-  return { earliest: nowSec - WINDOW_SECONDS[key], latest: nowSec, label };
+  const w = key === 'chunk' ? { ...firstChunk } : key === 'all' ? { earliest: 0, latest: nowSec } : { earliest: nowSec - WINDOW_SECONDS[key], latest: nowSec };
+  if (!ignoreTime) return { ...w, label };
+  return { earliest: w.earliest, latest: nowSec + IGNORE_TIME_AHEAD_SECONDS, label: `${label}, ignoring event time` };
 }
+
+/** Text that says a Worker was restarting its processes (right after a deploy; live on demo, 2026-12-20). */
+export const isRestarting = (text?: string) => /down processes|connection with worker .*lost/i.test(text ?? '');
 
 /** What the sample check knows besides the events: the rules picked, and the Preview job's own report. */
 export interface SampleContext {
@@ -354,6 +364,10 @@ export interface SampleContext {
   keepWhole?: boolean;
   /** 1.3.110: the size limit of the rule that breaks these events (ruleLimit); missing = Stream's default. */
   limit?: number;
+  /** 1.3.115: the ruleset Start makes, when this sample ran without it (it isn't in Stream yet). */
+  making?: AppRulesetSpec;
+  /** 1.3.115 Ignore event time: when the sample started (seconds); events with _time from then on got the time they were read. */
+  readSince?: number;
 }
 
 /** The lowest Max event bytes among the picked rulesets' JSON Array rules (the app's own: Stream's highest). */
@@ -381,8 +395,15 @@ function noEvents(ctx: SampleContext): Pick<SampleVerdict, 'level' | 'headline' 
   if (j && j.discovered === 0 && (j.state === 'finished' || (j.tasks?.inFlight ?? 0) === 0)) {
     return { level: 'warning', headline: `No files in ${win}`, lines: [`The Preview job found no files to read in ${win}. Pick a wider window under Sample window (All time reads from the oldest file), or check the path.`] };
   }
+  if (j && (j.filtered ?? 0) > 0 && !j.events && ctx.making) {
+    const id = appRulesetId(ctx.making);
+    return { level: 'info', headline: `The sample ran without ${id}`, lines: [
+      `Stream made ${(j.read ?? j.filtered ?? 0).toLocaleString('en-US')} events and dropped ${(j.filtered ?? 0).toLocaleString('en-US')} of them as outside ${win}. Without ${id}, which isn't in Stream until Start saves and deploys it, each event got the time it was read, after the window.`,
+      `${id} ${ctx.making.timeField ? `takes each event's time from ${ctx.making.timeField}` : 'looks for a time at the start of each item'}, so the run keeps them. To see it work now, press Test with the new ruleset; to see what breaking makes without it, turn on Ignore event time.`,
+    ] };
+  }
   if (j && (j.filtered ?? 0) > 0 && !j.events) {
-    return { level: 'warning', headline: 'Events read, but all outside the window', lines: [`The breakers made ${(j.read ?? j.filtered ?? 0).toLocaleString('en-US')} events and Stream dropped ${(j.filtered ?? 0).toLocaleString('en-US')} of them as outside ${win}. That happens when the ruleset doesn't read each event's own time, so it gets the time it was read. Pick a ruleset that sets _time (Cribl's own NDJSON, what Lake writes, needs the Cribl ruleset; the app adds it for Lake Collectors that name none).`] };
+    return { level: 'warning', headline: 'Events read, but all outside the window', lines: [`The breakers made ${(j.read ?? j.filtered ?? 0).toLocaleString('en-US')} events and Stream dropped ${(j.filtered ?? 0).toLocaleString('en-US')} of them as outside ${win}. That happens when the ruleset doesn't read each event's own time, so it gets the time it was read. Pick a ruleset that sets _time (Cribl's own NDJSON, what Lake writes, needs the Cribl ruleset; the app adds it for Lake Collectors that name none), or turn on Ignore event time to see the events anyway.`] };
   }
   if (j && (j.bytes ?? 0) > 0) {
     return { level: 'warning', headline: 'Files read, but no events yet', lines: [`The Preview job read ${(j.bytes ?? 0).toLocaleString('en-US')} bytes${j.discovered ? ` from ${j.discovered.toLocaleString('en-US')} files` : ''}${j.events !== undefined ? ` and reported ${j.events.toLocaleString('en-US')} events` : ''}, but none reached the capture in time. Check again, or open the Debug log to see each step.`] };
@@ -415,7 +436,13 @@ export function sampleVerdict(events: Array<Record<string, unknown>>, ctx: Sampl
   lines.push(`${n.toLocaleString('en-US')} event${n === 1 ? '' : 's'} captured${n >= ctx.maxEvents ? ' (the most it takes)' : ''}, broken with ${rules}. The longest is ${longest.toLocaleString('en-US')} bytes.`);
   let level: SampleVerdict['level'] = 'success';
   let headline = 'Events look right';
-  if (array && ctx.keepWhole) {
+  const own = ctx.making ? appRulesetId(ctx.making) : undefined;
+  if (array && ctx.making && array.field === ctx.making.arrayField) {
+    // 1.3.115: the sample ran without the app's ruleset (not in Stream yet), so the array is expected.
+    level = 'info';
+    headline = `Without ${own}, each event holds the ${array.field} array`;
+    lines.push(`As expected: this sample ran without ${own}, which isn't in Stream until Start saves it. It makes one event per item of ${array.field}${array.count ? ` (here up to ${array.count.toLocaleString('en-US')} per file)` : ''}. Test with the new ruleset checks it for real.`);
+  } else if (array && ctx.keepWhole) {
     level = 'info';
     headline = `Each event holds its ${array.field} array, as chosen`;
     lines.push(`At least one event is a whole object with a ${array.field} array${array.count ? ` of ${array.count.toLocaleString('en-US')} records` : ''} inside, which is what keeping it whole means. In Cribl Search, ${unrollExample(array.field)} gives one row per item.`);
@@ -424,12 +451,21 @@ export function sampleVerdict(events: Array<Record<string, unknown>>, ctx: Sampl
     headline = `Each event holds a ${array.field} array`;
     lines.push(`At least one event is a whole JSON object with a ${array.field} array${array.count ? ` of ${array.count.toLocaleString('en-US')} records` : ''} inside, so the records weren't split into their own events. Pick a ruleset with a JSON Array rule on ${array.field} (Cribl's AWS Ruleset does this for CloudTrail's Records), or add one in ${RULESETS_PLACE} for ${ctx.group}.`);
   }
-  if (broken) {
+  if (broken && own) {
+    lines.push(`${broken.toLocaleString('en-US')} event${broken === 1 ? ' was' : 's were'} cut by Stream's default rule at ${DEFAULT_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes. ${own} allows up to ${RECORD_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes per record.`);
+  } else if (broken) {
     if (level === 'success' || level === 'info') { level = 'warning'; headline = 'Some events were cut'; }
     lines.push(`${broken.toLocaleString('en-US')} event${broken === 1 ? ' was' : 's were'} longer than the ruleset's size limit and cut (Stream marks them __truncatedBytes). ${ctx.limit ? `The rule's limit is ${ctx.limit.toLocaleString('en-US')} bytes` : `Stream's default limit is ${DEFAULT_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes`}; raise Max event bytes on the rule (up to ${RECORD_MAX_EVENT_BYTES.toLocaleString('en-US')}), or break the file differently.`);
   } else if (!array && !ctx.limit && longest >= DEFAULT_MAX_EVENT_BYTES * 0.98) {
     if (level === 'success') { level = 'warning'; headline = 'Events reach the size limit'; }
     lines.push(`The longest event is at Stream's default limit of ${DEFAULT_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes, which usually means it was cut.`);
+  }
+  if (ctx.readSince !== undefined) {
+    const late = events.filter((e) => typeof e._time === 'number' && e._time >= ctx.readSince!).length;
+    if (late) {
+      if (level === 'success') { level = 'warning'; headline = 'Events got the time they were read'; }
+      lines.push(`${late === n ? 'Every event' : `${late.toLocaleString('en-US')} of ${n.toLocaleString('en-US')} events`} got the time ${late === 1 ? 'it was' : 'they were'} read, not ${late === 1 ? 'its' : 'their'} own: ${ctx.making ? `this sample ran without ${appRulesetId(ctx.making)}, which ${ctx.making.timeField ? `takes the time from ${ctx.making.timeField}` : 'looks for a time in each item'}` : 'the ruleset doesn\'t read it'}. A run drops such events as outside its chunks.`);
+    } else lines.push('Each event kept its own time (none got the time it was read).');
   }
   if (!sawInternal && level === 'success') lines.push('Stream didn\'t include its internal fields in the capture, so cut events can\'t be told apart; the sizes above still say a lot.');
   return { events: n, broken, longest, array, sawInternal, level, headline, lines };

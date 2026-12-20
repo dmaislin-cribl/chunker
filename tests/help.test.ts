@@ -30,14 +30,36 @@ describe('per-user preferences', () => {
 });
 
 describe('tour content', () => {
-  it('has steps that each say something and point at real pages', async () => {
-    const { TOUR_STEPS } = await import('../src/components/Tour.tsx').catch(() => ({ TOUR_STEPS: undefined }));
-    if (!TOUR_STEPS) return; // UI module needs a DOM; covered by the browser check
-    const routes = ['/', '/runs/new', '/explore', '/jobs', '/datasets', '/settings', '/docs', '/schedules', '/templates', '/health'];
+  it('walks real pages and points at elements that exist in the code', async () => {
+    const { TOUR_STEPS, TOUR_PREVIEW_RUN, tourStepsFor } = await import('../src/lib/tourSteps.ts');
+    const src = import.meta.glob(['../src/**/*.tsx', '../shared/preview.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const code = Object.values(src).join('\n');
+    const app = src['../src/App.tsx']!;
+    const routes = ['/', '/runs/new', TOUR_PREVIEW_RUN];
+    expect(new Set(TOUR_STEPS.map((s) => s.id)).size).toBe(TOUR_STEPS.length);
     for (const s of TOUR_STEPS) {
-      expect(s.body.length).toBeGreaterThan(0);
-      if (s.to) expect(routes).toContain(s.to);
+      expect(s.body.length, s.id).toBeGreaterThan(0);
+      for (const p of s.body) expect(p.length, s.id).toBeLessThan(330); // short: Help has the detail
+      if (s.route) expect(routes, s.id).toContain(s.route);
+      if (s.target) expect(code, `data-tour="${s.target}"`).toContain(`data-tour="${s.target}"`);
+      if (s.menuItem) expect(app, s.menuItem).toContain(`label="${s.menuItem}"`);
+      if (s.goal || s.wizardStep !== undefined) expect(s.route, s.id).toBe('/runs/new');
     }
+    expect(src['../shared/preview.ts']).toContain(`'${TOUR_PREVIEW_RUN.split('/').pop()}'`);
+    // Preview walks a run's page; real data skips it and never picks a goal.
+    expect(tourStepsFor(true).some((s) => s.route === TOUR_PREVIEW_RUN)).toBe(true);
+    expect(tourStepsFor(false).some((s) => s.route === TOUR_PREVIEW_RUN)).toBe(false);
+  });
+
+  it('puts the card beside the target when it fits, else below, else centered', async () => {
+    const { cardPlacement } = await import('../src/lib/tourSteps.ts');
+    const view = { width: 1440, height: 900 }, card = { width: 400, height: 260 };
+    expect(cardPlacement({ top: 100, left: 0, width: 240, height: 700 }, view, card).side).toBe('right');
+    expect(cardPlacement({ top: 100, left: 1100, width: 300, height: 40 }, view, card).side).toBe('left');
+    expect(cardPlacement({ top: 100, left: 100, width: 1300, height: 60 }, view, card)).toMatchObject({ side: 'below', top: 176 });
+    expect(cardPlacement(undefined, view, card)).toEqual({ side: 'center', top: 320, left: 520 });
+    const big = cardPlacement({ top: 80, left: 60, width: 1360, height: 800 }, view, card);
+    expect(big.top + card.height).toBeLessThanOrEqual(view.height);
   });
 });
 

@@ -1,4 +1,5 @@
 import { Alert, Button, Modal, NumberField, PasswordField, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
+import { showInModal } from '../lib/stepFlow';
 import { useEffect, useState } from 'react';
 import { describeTargetForm, TARGET_TYPE_INFO, targetBody, validateTargetForm, type TargetForm, type TargetType } from '../../shared/notifyTargets';
 import { api } from '../lib/clients';
@@ -47,9 +48,10 @@ export default function CreateTargetModal({ isOpen, onClose, onCreated, existing
 
   async function create() {
     setTried(true);
-    if (problems.length) return;
+    if (problems.length) { showInModal('[data-step-problems]', `${problems.length} ${problems.length === 1 ? 'thing' : 'things'} to fix.`); return; }
     if (!confirming) {
       setConfirming(true);
+      showInModal('[data-step-review]', 'Review: create this notification target?');
       return;
     }
     setSaving(true);
@@ -85,9 +87,9 @@ export default function CreateTargetModal({ isOpen, onClose, onCreated, existing
     >
       <div className="stack-md">
         {confirming ? (
-          <Alert appearance="warning" layout="inline" title="Create this notification target?">
+          <div data-step-review><Alert appearance="warning" layout="inline" title="Create this notification target?">
             <ul className="tight-list">{describeTargetForm(f).map((l) => <li key={l}>{l}</li>)}</ul>
-          </Alert>
+          </Alert></div>
         ) : (
           <>
             <div className="field-pair">
@@ -159,9 +161,9 @@ export default function CreateTargetModal({ isOpen, onClose, onCreated, existing
             )}
 
             {tried && problems.length > 0 && (
-              <Alert appearance="danger" layout="inline" title="Fix these first">
+              <div data-step-problems><Alert appearance="danger" layout="inline" title="Fix these first">
                 <ul className="tight-list">{problems.map((p) => <li key={p}>{p}</li>)}</ul>
-              </Alert>
+              </Alert></div>
             )}
             <Text variant="body-sm-normal" color="subtle">Secrets go straight to Cribl and are never saved in the app. Creating targets usually needs an admin role in Cribl.</Text>
           </>

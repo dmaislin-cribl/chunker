@@ -59,7 +59,7 @@ export default function DocsPage() {
           going when you close the browser, and can deliver their events to Stream, a Lake cache, or a Lake or Lakehouse dataset.
         </p>
         <p>
-          New here? <em>Welcome</em>, at the top of the menu, shows what the app is for (the app opens on it until you choose <em>Don&apos;t show again</em>, then on <em>New run</em>; choose <em>Show at startup</em> in the same place, or tick <em>Show this page when the app starts</em> at its foot, to bring it back), with an interactive example run you can change. <a href="#how-it-flows">How each delivery moves data</a> below has an animated diagram for every delivery; pick its size (S, M, L, Full width), drag the width slider beside them for any size between, or choose <em>Minimize</em>, and the app remembers it. On New run, Welcome and a run's page, <em>Pop out</em> moves the diagram into its own window that keeps updating; <em>Back to the app</em>, or closing that window, puts it back (allow pop-ups for your Cribl page if nothing opens). Choose <em>Take the tour</em> above, or <em>Tour</em> in the menu, for a walkthrough of each page. Point at any small <strong>?</strong> in the app
+          New here? <em>Welcome</em>, at the top of the menu, shows what the app is for (the app opens on it until you choose <em>Don&apos;t show again</em>, then on <em>New run</em>; choose <em>Show at startup</em> in the same place, or tick <em>Show this page when the app starts</em> at its foot, to bring it back), with an interactive example run you can change. <a href="#how-it-flows">How each delivery moves data</a> below has an animated diagram for every delivery; pick its size (S, M, L, Full width), drag the width slider beside them for any size between, or choose <em>Minimize</em>, and the app remembers it. On New run, Welcome and a run's page, <em>Pop out</em> moves the diagram into its own window that keeps updating; <em>Back to the app</em>, or closing that window, puts it back (allow pop-ups for your Cribl page if nothing opens). Choose <em>Take the tour</em> above, or <em>Tour</em> in the menu, for a walk through the real screens: each step opens its page, dims the rest around what it points at and puts a short card beside it (<em>Back</em>, <em>Next</em>, <em>Skip tour</em>; Esc ends it). In preview mode it fills in a Stream Replay run and opens a made-up run&apos;s page. Moving between New run&apos;s steps always puts the step&apos;s header just below the pinned bar, with the keyboard focus on it; a blocked <em>Next</em> shows why at the top of the step and puts you on the first field to fix. Point at any small <strong>?</strong> in the app
           to see what that area does.
         </p>
 
@@ -1017,7 +1017,13 @@ export default function DocsPage() {
           <em>Keep each file whole</em> (Cribl&apos;s default breaking) to compare the two in Lake or Lakehouse; kept whole, the panel gives
           the Search query that unrolls it with <code>mv-expand</code>, and Stream&apos;s default rule cuts events at 51,200 bytes. For a custom split, <em>Make a JSON Array ruleset</em> has the app make one of its own
           (<code>chunker_json_array_&lt;field&gt;</code>: each item of the array you name becomes one event, its time from the field you
-          name, for every file the Collector reads); the sample then says how many events it would make. Other rulesets of anyone&apos;s
+          name, for every file the Collector reads); the sample then says how many events it would make. The sample runs without that ruleset, since Workers only run deployed rulesets, and says
+          when what it got is what the ruleset fixes: the array still whole, records cut at 51,200 bytes, or every event dropped
+          because each got the time it was read (1.3.115). <em>Test with the new ruleset</em>, after you confirm, saves only that
+          ruleset, commits only <code>breakers.yml</code>, deploys, waits for every Worker and checks the sample with it; then keep it
+          (Start uses it as it is) or <em>Remove</em> it, which commits and deploys <code>breakers.yml</code> again. Someone else&apos;s change
+          in <code>breakers.yml</code>, or undeployed commits, hold it with nothing written. <em>Ignore event time</em> ends the sample
+          window an hour from now, so events stamped with the time they were read come through, and says how many got it. Other rulesets of anyone&apos;s
           are never changed; for other kinds, add one in Stream under Processing &gt; Knowledge &gt; Event Breaker Rules, commit and
           deploy, then pick it.
         </p>
@@ -1306,7 +1312,7 @@ export default function DocsPage() {
           Same three steps as Splunk. <strong>1. Connect</strong> (once): the address, region or site and a key. The app lists what it
           will create and waits for you: one Generic HTTP API provider, <code>chunker_&lt;tool&gt;</code>, and one dataset per kind
           of data. Keys stay in the provider in Cribl; the app keeps no copy. <strong>2. What to copy</strong>: the kind of data and a
-          query in the tool&apos;s own language; the app builds the KQL query from it (read-only in the Data step). <strong>Where it lands</strong>
+          query in the tool&apos;s own language; the app builds the KQL query from it (read-only in the Sources step). <strong>Where it lands</strong>
           is step 3. Each chunk asks for its own window and keeps each event&apos;s own time. Chunks are sized under each API&apos;s limit per
           call (Exabeam 3,000; Elastic 10,000; Datadog logs 5,000; XSIAM alerts 100) and a chunk that reaches it is flagged and split where
           that is safe.
@@ -1639,6 +1645,12 @@ export default function DocsPage() {
         <ul>
           <li>list and explain runs, and read their reports, chunk queries, single chunks, logs and Validation checks;</li>
           <li>plan a run with an estimate and the recommended chunk size, then start it, or run an earlier run again;</li>
+          <li>
+            guide you through a new run in New run&apos;s three steps (Sources, Processing, Destinations): one question at a time, with a few
+            choices from your workspace and a one-line recap after each step. Then it starts the run, or opens it in New run filled in at the
+            step to check (<em>Open the plan in New run</em>; nothing starts until you press <em>Start run</em>). The drawer opens on goals such
+            as <em>Replay S3 or Lake data through Stream</em> and <em>Copy a dataset to Lakehouse</em>;
+          </li>
           <li>
             pause, resume, resize, retry or stop a run, re-run chosen chunks (the card says when that sends duplicates), refresh counts, clean
             up a finished run&apos;s Stream Routes, and deliver a Lake cache (or redeliver only its failed batches);

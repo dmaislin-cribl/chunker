@@ -4,6 +4,7 @@ import { confirmText } from '../../shared/alertConfirm';
 import { maxChunksOf } from '../../shared/chunkLimit';
 import { waitProgress } from '../../shared/progress';
 import { waitingToStart } from '../../shared/stagger';
+import { announce, revealAtTop, revealIfHidden } from '../lib/stepFlow';
 import { Alert, Link, Breadcrumb, Breadcrumbs, Button, IconButton, Menu, Modal, PageHeader, Spinner, TabNav, Text, Toast } from '@capra/core';
 import { Copy, Download, Ellipsis, Pause, Play, Reload, Stream } from '@capra/icons';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -207,7 +208,8 @@ export default function RunDetailPage() {
   const done = stats.completed;
   /** One click deeper from a Run status tile: a tab, or a card further down the page. */
   const openTarget = (t: OverviewTarget) => {
-    const scroll = (id: string) => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    // 1.3.115: lands below the pinned preview banner, like every other jump in the app.
+    const scroll = (id: string) => setTimeout(() => revealAtTop(document.getElementById(id)), 50);
     if (t === 'stream' || t === 'flow') return scroll(`run-${t}`);
     if (t === 'cache') { if (tab !== 'chunks') navigate(`/runs/${run.id}`); return scroll('run-cache'); }
     navigate(`/runs/${run.id}${t === 'chunks' ? '' : `/${t}`}`);
@@ -457,7 +459,7 @@ export default function RunDetailPage() {
             </Menu>
           </div>
         }
-        navigation={<TabNav aria-label="Run sections" activeKey={tab} items={tabs} />}
+        navigation={<div data-tour="run-tabs"><TabNav aria-label="Run sections" activeKey={tab} items={tabs} /></div>}
       />
       {retryStoppedOpen && (
         <RetryStoppedModal run={run} unfinished={unfinished} onClose={() => setRetryStoppedOpen(false)}
@@ -715,7 +717,7 @@ export default function RunDetailPage() {
               </div>
             </Alert>
           )}
-          <RunOverview run={run} next={next} onOpen={openTarget} />
+          <div data-tour="run-status"><RunOverview run={run} next={next} onOpen={openTarget} /></div>
         </div>
         <RunProgressDialog run={run} />
         {run.config.splunk?.restore && (
@@ -729,7 +731,7 @@ export default function RunDetailPage() {
           </div>
         ) : null}
         <div className="span-12 panel" id="run-detail">
-          <RunTimeline run={run} selected={segment} onSelect={(sg) => { setSegment(sg); if (sg && tab !== 'chunks') navigate(`/runs/${run.id}`); }} />
+          <RunTimeline run={run} selected={segment} onSelect={(sg) => { setSegment(sg); if (sg && tab !== 'chunks') navigate(`/runs/${run.id}`); if (sg) setTimeout(() => revealIfHidden(document.getElementById('run-detail')), 60); }} />
         </div>
 
         {tab === 'chunks' && <ChunksTab run={run} segment={segment} onClearSegment={() => setSegment(undefined)} />}
@@ -745,8 +747,15 @@ export default function RunDetailPage() {
             <StreamRoutingCard run={run} busy={busy === 'Clean up the Stream Route'} onCleanup={(mode) => act('Clean up the Stream Route', () => sendCommand(run, 'cleanupStream', mode ? { cleanupMode: mode } : {}), 'Cleanup requested. The engine does it within a minute.')} onCheckCleanup={() => act('Check the Stream cleanup', () => sendCommand(run, 'checkCleanup'), 'The app checks Stream within a minute.')} />
           </div>
         ) : null}
-        <div className="span-12" id="run-flow">
-          <LiveFlow run={run} onOpen={(step) => navigate(`/runs/${run.id}${step === 'check' ? '/validation' : step === 'notify' || step === 'data' || step === 'plan' ? '/activity' : step === 'deliver' && run.config.delivery === 'search' ? '/results' : ''}`)} />
+        <div className="span-12" id="run-flow" data-tour="run-flow">
+          <LiveFlow run={run} onOpen={(step) => {
+            // The diagram sits at the bottom: open the step's tab and bring it into view (it used to change off screen).
+            const to = step === 'check' ? 'validation' : step === 'notify' || step === 'data' || step === 'plan' ? 'activity' : step === 'deliver' && run.config.delivery === 'search' ? 'results' : 'chunks';
+            navigate(`/runs/${run.id}${to === 'chunks' ? '' : `/${to}`}`);
+            // Twice: a longer tab (Chunks) may still be rendering at the first pass, capping the scroll.
+            for (const ms of [60, 400]) setTimeout(() => revealAtTop(document.getElementById('run-detail')), ms);
+            setTimeout(() => { announce(`Showing ${to === 'chunks' ? 'Chunks' : to.charAt(0).toUpperCase() + to.slice(1)}.`); }, 60);
+          }} />
         </div>
       </div>
     </>

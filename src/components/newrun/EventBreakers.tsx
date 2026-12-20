@@ -2,16 +2,20 @@
 // Breaker rulesets for a Collector the app saves, see which a saved Collector uses, get a suggestion
 // for data like CloudTrail (one JSON object with a Records array per file), and check a sample before
 // Start: a Preview run, which sends nothing, captured before any pipeline (shared/api.ts sampleCollect).
-// Read-only toward Stream: the app never creates or changes a ruleset.
-import { Alert, Button, Collapse, Link, Radio, RadioGroup, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
+// Read-only toward Stream, except Test with the new ruleset (1.3.115): on the user's confirmed press it
+// saves the app's own ruleset, commits only breakers.yml and deploys, so the sample can use it.
+import { Alert, Button, Checkbox, Collapse, Link, Modal, Radio, RadioGroup, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
 import { useEffect, useMemo, useState } from 'react';
-import { appRulesetId, ruleLimit, breakerAdvice, guessData, keepWholeText, RULESETS_PLACE, rulesetSpecProblem, rulesetSummary, sampleVerdict, sampleWindow, SAMPLE_WINDOWS, savedRulesets, splitPreview, type BreakerRuleset, type SampleVerdict, type SampleWindowKey } from '../../../shared/breakers';
+import { appRulesetId, isRestarting, ruleLimit, breakerAdvice, guessData, keepWholeText, RULESETS_PLACE, rulesetSpecProblem, rulesetSummary, sampleVerdict, sampleWindow, SAMPLE_WINDOWS, savedRulesets, splitPreview, type BreakerRuleset, type SampleVerdict, type SampleWindowKey } from '../../../shared/breakers';
 import { SAMPLE_EVENTS, SAMPLE_SECONDS, type SampleLogLine } from '../../../shared/api';
 import { collectErrorAdvice, savedS3 } from '../../../shared/collectSetup';
 import { buildCollector, LAKE_RULESET, needsLakeRuleset } from '../../../shared/collect';
 import type { SearchS3Source } from '../../../shared/collectSetup';
 import type { AppRulesetSpec, CollectConfig, CollectSource } from '../../../shared/types';
-import { api } from '../../lib/clients';
+import { api, store } from '../../lib/clients';
+import { currentUser } from '../../lib/env';
+import { describeSampleRuleset, saveSampleRuleset, waitGroupLive } from '../../../shared/sampleRuleset';
+import { cleanupGroup, type CleanupCtx } from '../../../shared/streamObjects';
 import { streamGroupUrl } from '../../lib/criblLinks';
 import { writeClipboard } from '../../lib/clipboard';
 import { errMsg } from '../../../shared/text';
@@ -35,7 +39,7 @@ interface Props {
   window: { earliest: number; latest: number };
 }
 
-type Sample = { state: 'running' } | { state: 'done'; at: number; verdict: SampleVerdict; shown: string[]; split?: number } | { state: 'failed'; at: number; message: string };
+type Sample = { state: 'running' } | { state: 'done'; at: number; verdict: SampleVerdict; shown: string[]; split?: number; withRuleset?: string } | { state: 'failed'; at: number; message: string };
 
 export default function EventBreakers({ value, onSource, fromSearch, window: win }: Props) {
   const g = value.group;
@@ -46,6 +50,10 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
   const [sample, setSample] = useState<Sample>();
   const [winKey, setWinKey] = useState<SampleWindowKey>('chunk');
   const [log, setLog] = useState<SampleLogLine[]>([]);
+  const [ignoreTime, setIgnoreTime] = useState(false);
+  const [confirmTest, setConfirmTest] = useState(false);
+  const [tested, setTested] = useState<{ group: string; id: string; commit?: string }>();
+  const [removing, setRemoving] = useState(false);
   const savedId = s.kind === 'saved' ? s.id : '';
 
   useEffect(() => {
@@ -120,25 +128,96 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
   // works out what it would do to the events (splitPreview).
   const sampleJob = s.kind === 'saved' ? job : buildCollector(s.kind === 's3' ? { ...s, newRuleset: undefined } : s, 'Sample check (not saved)');
   const timeTokens = s.kind === 's3' ? /\$\{_time:/.test(s.path ?? '') : /\$\{_time:/.test(String((job?.collector as any)?.conf?.path ?? ''));
-  const runSample = async () => {
-    if (!sampleJob) return;
-    const w = sampleWindow(winKey, win, Math.floor(Date.now() / 1000));
+  const ctxFor = async (): Promise<CleanupCtx> => {
+    const holder = `sample-${Date.now().toString(36)}`;
+    return {
+      kv: store.kv, by: (await currentUser()) ?? 'user', now: () => Date.now(),
+      lock: async (n, ttl) => ((await store.acquireLease(n, holder, ttl)) ? () => store.releaseLease(n, holder) : undefined),
+    };
+  };
+  /** withRuleset: the app's ruleset is in Stream now (Test with the new ruleset), so the sample uses it. */
+  const runSample = async (opts: { withRuleset?: string; keepLog?: SampleLogLine[] } = {}) => {
+    const job0 = opts.withRuleset && s.kind === 's3' ? buildCollector({ ...s, newRuleset: undefined, breakerRulesets: [opts.withRuleset, ...selected.filter((r) => r !== opts.withRuleset)] }, 'Sample check (not saved)') : sampleJob;
+    if (!job0) return;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const w = sampleWindow(winKey, win, nowSec, ignoreTime);
     setSample({ state: 'running' });
-    setLog([]);
-    const lines: SampleLogLine[] = [];
+    const lines: SampleLogLine[] = [...(opts.keepLog ?? [])];
+    setLog([...lines]);
     const onLog = (l: SampleLogLine) => {
       lines.push(l);
       setLog([...lines]);
     };
     onLog({ ms: 0, step: 'window', text: `${w.label}: ${new Date(w.earliest * 1000).toISOString()} to ${new Date(w.latest * 1000).toISOString()} (earliest ${w.earliest}, latest ${w.latest}).`, level: 'info' });
     try {
-      const r = await api.sampleCollect(g, sampleJob, w.earliest, w.latest, { saved: s.kind === 'saved', onLog });
-      const s3 = savedS3(sampleJob);
-      const verdict = sampleVerdict(r.events, { selected: selected.length || !job || !needsLakeRuleset(job) ? selected : [LAKE_RULESET], group: g, maxEvents: SAMPLE_EVENTS, keepWhole: s.kind === 's3' && !!s.keepWhole, job: r.job, errors: r.errors, advice: collectErrorAdvice(r.errors ?? r.job?.reason, { group: g, bucket: s3?.bucket, roleArn: s3?.roleArn }), windowLabel: w.label.toLowerCase(), limit: s.kind === 's3' ? ruleLimit(selected, list, !!making) : undefined });
-      const split = making ? splitPreview(r.events, making) : undefined;
-      setSample({ state: 'done', at: Date.now(), verdict, ...(split !== undefined ? { split } : {}), shown: r.events.slice(0, 3).map((e) => (typeof e._raw === 'string' ? e._raw : JSON.stringify(e)).slice(0, 400)) });
+      // Right after a deploy the Workers restart their processes, and a Preview then fails with
+      // "down processes" (live on demo, 2026-12-20): try again a few times.
+      let r = await api.sampleCollect(g, job0, w.earliest, w.latest, { saved: s.kind === 'saved', onLog });
+      for (let i = 0; i < 3 && opts.withRuleset && !r.events.length && isRestarting(r.errors ?? r.job?.reason); i++) {
+        onLog({ ms: 0, step: 'retry', text: 'A Worker is restarting after the deploy; trying again in 20 seconds.', level: 'warn' });
+        await new Promise((res) => setTimeout(res, 20_000));
+        r = await api.sampleCollect(g, job0, w.earliest, w.latest, { saved: false, onLog });
+      }
+      const s3 = savedS3(job0);
+      const used = opts.withRuleset ? [opts.withRuleset, ...selected.filter((x) => x !== opts.withRuleset)] : selected;
+      const verdict = sampleVerdict(r.events, {
+        selected: used.length || !job || !needsLakeRuleset(job) ? used : [LAKE_RULESET], group: g, maxEvents: SAMPLE_EVENTS, keepWhole: s.kind === 's3' && !!s.keepWhole, job: r.job, errors: r.errors,
+        advice: collectErrorAdvice(r.errors ?? r.job?.reason, { group: g, bucket: s3?.bucket, roleArn: s3?.roleArn }), windowLabel: w.label.toLowerCase(), limit: s.kind === 's3' ? ruleLimit(selected, list, !!making) : undefined,
+        ...(making && !opts.withRuleset ? { making } : {}), ...(ignoreTime ? { readSince: nowSec - 60 } : {}),
+      });
+      const split = making && !opts.withRuleset ? splitPreview(r.events, making) : undefined;
+      setSample({ state: 'done', at: Date.now(), verdict, ...(split !== undefined && r.events.length ? { split } : {}), ...(opts.withRuleset ? { withRuleset: opts.withRuleset } : {}), shown: r.events.slice(0, 3).map((e) => (typeof e._raw === 'string' ? e._raw : JSON.stringify(e)).slice(0, 400)) });
     } catch (e) {
       setSample({ state: 'failed', at: Date.now(), message: errMsg(e) });
+    }
+  };
+  const testWithRuleset = async () => {
+    if (!making) return;
+    setConfirmTest(false);
+    setSample({ state: 'running' });
+    const t0 = Date.now();
+    const lines: SampleLogLine[] = [];
+    const say = (step: string, text: string, level: SampleLogLine['level'] = 'info') => {
+      lines.push({ ms: Date.now() - t0, step, text, level });
+      setLog([...lines]);
+    };
+    say('ruleset', `Saving ${appRulesetId(making)} in ${g}, then committing only breakers.yml and deploying.`);
+    const r = await saveSampleRuleset(api, g, making, await ctxFor());
+    if (r.error || r.hold) {
+      say('ruleset', r.error ?? r.hold!, r.error ? 'error' : 'warn');
+      setSample({ state: 'failed', at: Date.now(), message: r.hold ? `Nothing was saved. ${r.hold}` : `Could not save the ruleset: ${r.error}` });
+      return;
+    }
+    if (r.already) say('ruleset', `${g} already has ${r.id} as the app would make it: nothing to save or deploy.`);
+    else {
+      say('commit', `Committed ${r.commit ?? '(nothing)'} with ${(r.files ?? []).join(', ') || 'no files'}; left alone: ${(r.leftAlone ?? []).length} other uncommitted file${(r.leftAlone ?? []).length === 1 ? '' : 's'}.`);
+      if (!r.commit || !r.deployed) {
+        setSample({ state: 'failed', at: Date.now(), message: `The ruleset is saved but ${r.commit ? 'was not deployed' : 'nothing was committed'}, so the Workers don't have it yet. Commit and deploy ${g} in Stream, then check a sample again.` });
+        return;
+      }
+      say('deploy', `Deployed ${r.commit} to ${g}; waiting for every Worker to run it.`);
+      const up = await waitGroupLive(api, g, r.commit, { onWhy: (why) => say('workers', why) });
+      say('workers', up.ok ? `Every Worker runs ${r.commit} (${up.seconds} s).` : `After ${up.seconds} s: ${up.why}. Checking the sample anyway.`, up.ok ? 'info' : 'warn');
+    }
+    setTested({ group: g, id: r.id, commit: r.commit });
+    await runSample({ withRuleset: r.id, keepLog: lines });
+  };
+  const removeTested = async () => {
+    if (!tested) return;
+    setRemoving(true);
+    try {
+      const c = await cleanupGroup(api, tested.group, [{ kind: 'ruleset', id: tested.id }], new Map(), await ctxFor());
+      if (c.error) Toast.error(`Could not remove ${tested.id}: ${c.error}`);
+      else if (c.hold) Toast.warning(`Nothing was removed. ${c.hold}`);
+      else if (!c.removed.length) Toast.info(`${tested.id} was not removed: ${(c.skipped[0]?.why ?? 'it is in use').replace(/\.+$/, '')}.`);
+      else {
+        Toast.success(c.deployed ? `Removed ${tested.id}, committed ${(c.files ?? []).join(', ')} and deployed ${tested.group}.` : `Removed ${tested.id}.`);
+        setTested(undefined);
+      }
+    } catch (e) {
+      Toast.error(`Could not remove ${tested.id}: ${errMsg(e)}`);
+    } finally {
+      setRemoving(false);
     }
   };
   const logText = log.map((l) => `+${(l.ms / 1000).toFixed(1)}s  ${l.step.padEnd(8)}${l.level === 'info' ? '' : ` [${l.level}]`}  ${l.text}`).join('\n');
@@ -214,25 +293,55 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
             items={SAMPLE_WINDOWS.map((o) => ({ id: o.key, label: o.label, description: o.description }))}
             value={winKey}
             onChange={(k: Key | null) => k && setWinKey(String(k) as SampleWindowKey)}
-            helperText={winKey === 'all' && timeTokens ? 'All time: the path has time folders, so Stream lists them from the oldest. On a big bucket that takes a while; the sample still stops after 20 seconds.' : 'The time range the Preview reads. Widen it when the first chunk has no files.'}
+            helperText={ignoreTime ? `Reads the files in this window, and keeps events whatever their time (the window ends an hour from now)${timeTokens ? ', so Stream lists every time folder up to now' : ''}.` : winKey === 'all' && timeTokens ? 'All time: the path has time folders, so Stream lists them from the oldest. On a big bucket that takes a while; the sample still stops after 20 seconds.' : 'The time range the Preview reads. Widen it when the first chunk has no files.'}
           />
         </div>
         <div className="row-tight">
           <Button size="sm" variant="secondary" pending={sample?.state === 'running'} disabled={!sampleJob} onClick={() => void runSample()}>Check a sample</Button>
+          {making && !makingProblem && s.kind === 's3' && <Button size="sm" variant="tertiary" disabled={sample?.state === 'running'} onClick={() => setConfirmTest(true)}>Test with the new ruleset…</Button>}
           <Button size="sm" variant="tertiary" onClick={() => setGen((n) => n + 1)}>Reload rulesets</Button>
           <Link href={streamGroupUrl(g)} isExternal>{`Open ${g} in Stream`}</Link>
         </div>
       </div>
+      <Checkbox checked={ignoreTime} onChange={(e) => setIgnoreTime(e.target.checked)}>Ignore event time: keep events stamped with the time they were read, to see what the breakers make</Checkbox>
       <Text variant="body-sm-normal" color="subtle">{`Check a sample runs the Collector in Preview over the sample window, as Stream's Run > Preview does: it sends nothing anywhere. The app starts a capture, resumes the job (Stream starts Preview jobs paused), keeps up to ${SAMPLE_EVENTS} events for at most ${SAMPLE_SECONDS} seconds, then stops the job.`}</Text>
       {sample?.state === 'failed' && <Alert appearance="danger" layout="inline" title="The sample check didn't run">{sample.message}</Alert>}
       {sample?.state === 'done' && (
         <Alert appearance={sample.verdict.level} layout="inline" title={sample.verdict.headline}>
           <div className="stack-xs">
             {sample.verdict.lines.map((l) => <span key={l}>{l}</span>)}
-            {making && sample.split !== undefined && <span>{`The ruleset the app makes at Start isn't in Stream yet, so this sample ran without it. With it, these would be ${sample.split.toLocaleString('en-US')} events, one per item of ${making.arrayField}.`}</span>}
+            {sample.withRuleset && <span>{`This sample used ${sample.withRuleset}, saved and deployed in ${g} for it.`}</span>}
+            {making && !sample.withRuleset && sample.split !== undefined && <span>{`The ruleset the app makes at Start isn't in Stream yet, so this sample ran without it. With it, these would be ${sample.split.toLocaleString('en-US')} events, one per item of ${making.arrayField}.`}</span>}
             {sample.shown.map((t, i) => <div key={i} className="mono" tabIndex={0} role="region" aria-label={`Sample event ${i + 1}`}>{t}{t.length >= 400 ? '…' : ''}</div>)}
           </div>
         </Alert>
+      )}
+      {tested && tested.group === g && sample?.state !== 'running' && (
+        <Alert appearance="info" layout="inline" title={`${tested.id} is in ${g}`}>
+          <div className="stack-xs">
+            <span>{`Saved for the sample check${tested.commit ? ` (commit ${tested.commit.slice(0, 7)})` : ''}. Keep it and Start uses it as it is, with nothing more to save for it; or remove it, which commits only breakers.yml and deploys ${g} again.`}</span>
+            <div><Button size="sm" variant="secondary" pending={removing} onClick={() => void removeTested()}>{`Remove ${tested.id}`}</Button></div>
+          </div>
+        </Alert>
+      )}
+      {making && (
+        <Modal
+          isOpen={confirmTest}
+          title="Test with the new ruleset"
+          onIsOpenChange={(o) => !o && setConfirmTest(false)}
+          onClose={() => setConfirmTest(false)}
+          footer={
+            <Modal.FooterActions>
+              <Button variant="secondary" onClick={() => setConfirmTest(false)}>Cancel</Button>
+              <Button variant="primary" onClick={() => void testWithRuleset()}>{`Save, deploy and check`}</Button>
+            </Modal.FooterActions>
+          }
+        >
+          <div className="stack-sm">
+            <Text variant="body-md-normal">{`The Workers only run deployed rulesets, so ${appRulesetId(making)} has to be in ${g} before a sample can use it. This does:`}</Text>
+            <ul className="tight-list">{describeSampleRuleset(g, making).map((l) => <li key={l}><Text variant="body-sm-normal">{l}</Text></li>)}</ul>
+          </div>
+        </Modal>
       )}
       {log.length > 0 && (
         <Collapse

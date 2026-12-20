@@ -217,7 +217,7 @@ export default function VendorPanel({ goal, draft, onChange, datasets, showError
       )}
 
       <div className="stack-sm">
-        <Text variant="body-md-semibold">{`1. Connect to ${vendor.backends.length > 1 ? backend.label.replace(/ \(.*\)$/, '') : vendor.name}`}</Text>
+        <Text variant="body-md-semibold">{`Connect to ${vendor.backends.length > 1 ? backend.label.replace(/ \(.*\)$/, '') : vendor.name}`}</Text>
         {customForm}
         {hasConnection && !editing ? (
           <Alert layout="inline" appearance="success">
@@ -234,7 +234,7 @@ export default function VendorPanel({ goal, draft, onChange, datasets, showError
 
       {stream && (
         <div className="stack-sm">
-          <Text variant="body-md-semibold">2. What to copy</Text>
+          <Text variant="body-md-semibold">What to copy</Text>
           {stream.query
             ? <Text variant="body-sm-normal" color="subtle">{`Type the ${stream.query.label.toLowerCase()} in the Search box below (Simple). ${stream.query.help}`}</Text>
             : <Text variant="body-sm-normal" color="subtle">This kind of data takes no query: each chunk copies everything in its window.</Text>}

@@ -370,7 +370,7 @@ export default function SplunkPanel({ draft, onChange, datasets, showErrors, onD
       ) : (
         <>
           {!setupFolded && <div className="stack-sm">
-            <Text variant="body-md-semibold">1. Connect to Splunk</Text>
+            <Text variant="body-md-semibold">Connect to Splunk</Text>
             {draft.ownDatasets ? (
               <Text variant="body-sm-normal" color="subtle">Using your own Generic HTTP datasets (Advanced, below).</Text>
             ) : hasConnection && !editing ? (
@@ -388,7 +388,7 @@ export default function SplunkPanel({ draft, onChange, datasets, showErrors, onD
           </div>}
 
           <div className="stack-sm">
-            <Text variant="body-md-semibold">{setupFolded ? 'What to copy' : '2. What to copy'}</Text>
+            <Text variant="body-md-semibold">What to copy</Text>
             {!draft.ownSpl ? (
               <>
                 <SelectField

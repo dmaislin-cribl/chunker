@@ -3,6 +3,7 @@ import { Lightbulb, Plus } from '@capra/icons';
 import { BillyTitle } from './ChunkMascot';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import type { NewRunState } from '../lib/templates';
 import { newUuid } from '../../shared/api';
 import { CHAT_AGENTS } from '../../shared/billy';
 import { pageContext, toolLinks, type AppLink } from '../../shared/agent/context';
@@ -37,13 +38,13 @@ type Turn =
 /** "What happened since" is offered when the user was away at least this long. */
 const AWAY_MS = 30 * 60_000;
 
+/** 1.3.115: goals, not tasks. Each walks New run's three steps one question at a time (the briefing says how). */
 const STARTERS = [
+  { label: 'Replay S3 or Lake data through Stream', prompt: 'I want to replay archived data through Cribl Stream (Stream Replay). Guide me one step at a time, starting with where the data is.' },
+  { label: 'Copy a dataset to Lakehouse', prompt: 'I want to copy a Lake dataset into a Lakehouse dataset. Guide me one step at a time, starting with which dataset.' },
+  { label: 'Send search matches to Stream', prompt: 'I want to search a dataset over a long range and send what matches to a Stream Worker Group. Guide me one step at a time, starting with the data.' },
+  { label: 'Schedule a daily run', prompt: 'I want a run that sends yesterday\'s data somewhere every day. Guide me one step at a time.' },
   { label: 'What is running right now?', prompt: 'What runs are going right now, and how far along are they?' },
-  { label: 'Is everything healthy?', prompt: 'Is the app healthy? Check the engine, API errors, runs waiting on someone and the search queue.' },
-  { label: 'Stream Replay', prompt: 'Help me replay the last 30 days of archived data from S3 or a Lake dataset with a Stream Collector. Check the Worker Group has room first.' },
-  { label: 'Send to Stream', prompt: 'Help me search the last 30 days of a dataset and send what matches to a Stream Worker Group. Check the group has room first.' },
-  { label: 'Migrate to Lakehouse', prompt: 'Help me migrate a Lake dataset into a new Lakehouse dataset. Which engine size do I need?' },
-  { label: 'Schedule a daily run', prompt: 'Set up a schedule that sends yesterday\'s data to Stream every day.' },
   { label: 'Why did a run fail?', prompt: 'Look at my most recent failed run and tell me why it failed and what to do.' },
 ];
 
@@ -126,7 +127,7 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
     return new AgentLoop({
       transport: new FallbackTransport(native, text),
       readOnly: (name) => findTool(name)?.readOnly ?? true,
-      runTool: async (name, args, confirm) => callTool({ ...(await toolContext()), plans: plans.current, appId: APP_ID }, name, args, confirm),
+      runTool: async (name, args, confirm) => callTool({ ...(await toolContext()), plans: plans.current, appId: APP_ID, ui: { openNewRun: (s) => navigate('/runs/new', { state: { from: s.from, step: s.step } satisfies NewRunState }) } }, name, args, confirm),
       onEvent: (e) => {
         if (e.type === 'status') setBusy(e.text);
         else if (e.type === 'turn' && e.calls.length) setBusy(`Running ${[...new Set(e.calls.map((c) => titleOf(c.name)))].join(', ')}…`);

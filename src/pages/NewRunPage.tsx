@@ -62,7 +62,7 @@ import EventTagsPanel from '../components/EventTagsPanel';
 import EventTimePanel from '../components/newrun/EventTimePanel';
 import EventSizeCheck from '../components/newrun/EventSizeCheck';
 import LakeLayoutFields from '../components/newrun/LakeLayoutFields';
-import StillNeeded from '../components/newrun/StillNeeded';
+import StillNeeded, { type StillNeededIssue } from '../components/newrun/StillNeeded';
 import { PendingEntries } from '../components/newrun/pending';
 import { partitionAdvice, partitionSeconds } from '../../shared/partitions';
 import RunAlertPanel from '../components/RunAlertPanel';
@@ -89,7 +89,7 @@ import { appMemberIds, useSearchCapacity } from '../lib/useSearchCapacity';
 import { effectiveResultsLimit, groupFor, type UsageGroup } from '../../shared/usageGroups';
 import BillyDrawer from '../components/BillyDrawer';
 import { CollectSourcePanel, CollectTargetPanel, DEFAULT_COLLECT } from '../components/newrun/CollectPanel';
-import { collectorId, validateCollect, validateCollectTarget } from '../../shared/collect';
+import { validateCollect, validateCollectTarget } from '../../shared/collect';
 import StreamCapacity from '../components/newrun/StreamCapacity';
 import { cachedFieldNames } from '../components/FieldsDrawer';
 import { queryTips } from '../../shared/optimize';
@@ -99,6 +99,7 @@ import { datasetSource } from '../../shared/datasetKinds';
 import { providerAdvice, stampedWithWindowEnd } from '../../shared/httpProvider';
 import { startPartRuns, startRun } from '../lib/actions';
 import { api, store } from '../lib/clients';
+import { announce, firstProblem, focusQuietly, revealAtTop, stepAnnouncement, stepPosition } from '../lib/stepFlow';
 import { currentUser } from '../lib/env';
 import { approachAdvice, type Advice } from '../../shared/advice';
 import ApproachAdvice from '../components/newrun/ApproachAdvice';
@@ -333,11 +334,13 @@ export default function NewRunPage() {
   const [savedMode] = useMode();
   const [modePick, setMode] = useState<'easy' | 'expert' | undefined>(undefined);
   const mode = modePick ?? savedMode;
-  const [wstep, setWstep] = useState(0);
+  const [wstep, setWstep] = useState(() => Math.min(2, Math.max(0, Math.round(initial.step ?? 0))));
   // The furthest wizard step reached: the preview draws later steps as not chosen yet.
   const [reached, setReached] = useState(0);
   useEffect(() => setReached((r) => Math.max(r, wstep)), [wstep]);
   const wizardTop = useRef<HTMLDivElement>(null);
+  /** The step's own header (title, what it decides, what's chosen so far): where every step change lands. */
+  const stepHead = useRef<HTMLDivElement>(null);
   // The page header (and, step by step, the stepper) stay pinned at the top; its height places the
   // pinned Summary column below it and gives each step at least the window's height, so the step's
   // button bar (pinned at the bottom) sits in the same place on every step (1.3.60).
@@ -2053,10 +2056,28 @@ export default function NewRunPage() {
   // ---- Step-by-step wizard (Capra Setup template: Stepper, then one section per step).
   const WIZARD: Array<{ title: string; flow: FlowStepId; intro: string }> = [
     { title: 'Sources', flow: 'data', intro: collecting ? 'Where the data comes from: the Worker Group, the Collector that reads it in Stream, and the time range. Each chunk is one Collector run over its own window.' : splunkOn ? 'Where the data comes from: connect to Splunk once, pick the indexes to copy and the time range, then check it with Test query.' : vendorOn ? `Where the data comes from: connect to ${vendorName ?? 'the tool'} once, write the query in its own language and pick the time range, then check it with Test query.` : 'Where the data comes from: the datasets, the time range and the query each chunk runs. Check it with Test query.' },
-    { title: 'Processing', flow: 'plan', intro: 'How the work is split and checked: the chunks, how many searches run at once, when it starts, and how the app proves every event arrived.' },
-    { title: 'Destinations', flow: 'deliver', intro: 'Where the events go and who hears about it, then review everything and start.' },
+    { title: 'Processing', flow: 'plan', intro: collecting ? 'How the replay is split: one Collector run per chunk of time, how many run at once, and how the app checks what each run sent.' : hist ? 'How the saved searches are run: how many at once, retries and limits.' : 'How the work is split and checked: the chunks, how many searches run at once, when it starts, and how the app proves every event arrived.' },
+    { title: 'Destinations', flow: 'deliver', intro: collecting ? 'Where the Worker Group sends the events (one Destination, or the group\'s own Routes) and who hears about it. Then review everything and start.' : 'Where the events go and who hears about it. Then review everything and start.' },
   ];
   const stepOfFlow: Record<FlowStepId, number> = { data: 0, plan: 1, run: 1, check: 1, deliver: 2, notify: 2 };
+  /**
+   * 1.3.115: every step change lands the same way: the step's header just below the pinned header,
+   * focus on it, and the live region says where you are. A blocked Next shows why inside the step
+   * and focuses the first thing to fix, instead of looking dead.
+   */
+  const placeStep = (problem: boolean) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const p = problem ? firstProblem(wizardTop.current) : undefined;
+    if (p) {
+      // Show why (the step's list) with the field under it when both fit; else the field itself.
+      const list = wizardTop.current?.querySelector('[data-step-problems]');
+      const fits = list && p.getBoundingClientRect().bottom - list.getBoundingClientRect().top < window.innerHeight - 260;
+      revealAtTop(fits ? list : p, 16);
+      focusQuietly(p);
+      return;
+    }
+    revealAtTop(stepHead.current);
+    focusQuietly(stepHead.current);
+  }));
   const goStep = (i: number) => {
     // Forward only past steps that are filled in properly: stop at the first one that isn't.
     if (i > wstep) {
@@ -2064,29 +2085,45 @@ export default function NewRunPage() {
       if (stuck !== undefined) {
         setWstep(stuck);
         setTriedStep(stuck);
-        requestAnimationFrame(() => document.querySelector('.still-needed')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+        announce(stepAnnouncement(stuck, WIZARD.length, WIZARD[stuck].title, Math.max(1, stepIssues(stuck).length)));
+        placeStep(true);
         return;
       }
     }
-    setWstep(Math.max(0, Math.min(WIZARD.length - 1, i)));
-    // Open the new step at its top at once (no smooth scroll while it draws), and only when its top
-    // is above the pinned header; a step already in view doesn't move.
-    requestAnimationFrame(() => {
-      const el = wizardTop.current;
-      if (!el) return;
-      const top = el.getBoundingClientRect().top;
-      if (top < topH) window.scrollTo({ top: Math.max(0, window.scrollY + top - topH - 8), behavior: 'auto' });
-    });
+    const to = Math.max(0, Math.min(WIZARD.length - 1, i));
+    setWstep(to);
+    announce(stepAnnouncement(to, WIZARD.length, WIZARD[to].title));
+    placeStep(false);
   };
+  // The Tour shows a step without checking it (it only looks; nothing is tried or marked to fix).
+  useEffect(() => {
+    const on = (e: Event) => { const n = Number((e as CustomEvent).detail); if (n >= 0 && n < WIZARD.length) { setView('wizard'); setWstep(n); } };
+    window.addEventListener('chunker-tour-step', on);
+    return () => window.removeEventListener('chunker-tour-step', on);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const goStepRef = useRef(goStep);
+  goStepRef.current = goStep;
   // Stable, so the memoized preview doesn't redraw on every page render.
+  // A click on the diagram (at the bottom of the page) moves the step like Next does, so it lands in view.
   const onPreviewSelect = useCallback((f: FlowStepId) => {
-    setWstep(stepOfFlow[f]);
+    goStepRef.current(stepOfFlow[f]);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const stepOk = [queryOk, timeOk, deliveryOk && !errors.length];
   /** Step k still has something to fill in (its own problems, or its section isn't complete). */
   function stepBlocked(k: number): boolean {
     return setupIssues.some((x) => x.step === k) || (k < WIZARD.length - 1 && !stepOk[k]);
   }
+  /** What blocks step k, always with words: a section that isn't complete gets its own line (1.3.115). */
+  function stepIssues(k: number): StillNeededIssue[] {
+    const own = setupIssues.filter((x) => x.step === k);
+    if (own.length || k >= WIZARD.length - 1 || stepOk[k]) return own;
+    const text = k === 0
+      ? collecting ? 'Choose where the data comes from: a saved Collector, a Cribl Lake dataset, an S3 bucket or a Cribl Search dataset.' : hist ? 'Pick the saved searches to run.' : 'Choose the data and enter the query each chunk runs.'
+      : 'Set the time range and the chunk size.';
+    return [{ step: k, message: text }];
+  }
+  /** A step counts as done only when nothing blocks it (it used to show done as soon as you passed it). */
+  const stepDone = (k: number) => (k < WIZARD.length - 1 ? !stepBlocked(k) : stepOk[k] && !setupIssues.some((x) => x.step === k));
   // Migrations name the source (Splunk: index=fw), not the app's connection dataset.
   const sourceSub = splunkOn || vendorOn ? flowSources(config) : undefined;
   const stepSub = [
@@ -2098,7 +2135,7 @@ export default function NewRunPage() {
     <Stepper aria-label="Run setup">
       {WIZARD.map((w, i) => (
         <Step key={w.title} title={w.title} subtitle={stepSub[i]}
-          variant={i === wstep ? 'current' : stepOk[i] && (i < wstep || submitted) ? 'complete' : submitted && !stepOk[i] ? 'blocked' : i < wstep ? 'complete' : 'waiting'} />
+          variant={i === wstep ? 'current' : stepDone(i) && (i < wstep || submitted) ? 'complete' : (submitted || triedStep === i) && !stepDone(i) ? 'blocked' : 'waiting'} />
       ))}
     </Stepper>
   );
@@ -2163,8 +2200,14 @@ export default function NewRunPage() {
       <Collapse title="Advanced: time for each event (partition time)" headingLevel={2}>{eventTimePanel}</Collapse>
     </div>
   );
+  const blockedHere = triedStep === wstep && stepBlocked(wstep);
   const wizardBody = (
     <div className="stack-lg">
+      {blockedHere && (
+        <div data-step-problems tabIndex={-1}>
+          <StillNeeded issues={stepIssues(wstep)} steps={WIZARD} current={wstep} blocking />
+        </div>
+      )}
       {wstep === 0 && (hist ? historyPanel : collecting ? collectSourcePanel : <>{searchPanel}{eventTimeSource}</>)}
       {wstep === 1 && (
         <>
@@ -2218,8 +2261,11 @@ export default function NewRunPage() {
   // The step's buttons: one bar pinned to the bottom of the window, below everything, so it stays in
   // view however long the step is or wherever the page is scrolled (1.3.60).
   const wizardNav = (
-      <div className="wizard-nav wizard-bar" ref={barRef}>
-        <div>{wstep > 0 && <Button variant="secondary" onClick={() => goStep(wstep - 1)}>Previous</Button>}</div>
+      <div className="wizard-nav wizard-bar" data-tour="wizard-bar" ref={barRef}>
+        <div className="wizard-where">
+          {wstep > 0 && <Button variant="secondary" onClick={() => goStep(wstep - 1)}>Previous</Button>}
+          <Text variant="body-sm-normal" color="subtle">{stepPosition(wstep, WIZARD.length, WIZARD[wstep].title, blockedHere || submitted ? stepIssues(wstep).length : 0)}</Text>
+        </div>
         <div className="row-end">
           <Button variant="secondary" onClick={() => navigate('/')}>Cancel</Button>
           {wstep < WIZARD.length - 1 ? (
@@ -2255,7 +2301,7 @@ export default function NewRunPage() {
           <HelpTip placement="bottom" label="New run" text="Step by step walks through the data, the chunks, how it runs, delivery and notification, with a preview of the run that updates as you go; click any box in the preview to jump to that step. All on one page shows every setting at once. Both edit the same run. Ctrl+Enter (Cmd+Enter) starts the run." />
         </div>
       } />
-      {view === 'wizard' && <div className="newrun-pin-steps stepper-fit">{wizardStepper}</div>}
+      {view === 'wizard' && <div className="newrun-pin-steps stepper-fit" data-tour="steps">{wizardStepper}</div>}
       </div>
       <div className="content">
         <div className="span-12"><EngineBanner /></div>
@@ -2263,13 +2309,27 @@ export default function NewRunPage() {
         <div className="span-12 panel stack-md">
           {view === 'form' && <div className="stepper-fit">{(
           <Stepper aria-label="Run setup">
-            <Step title={collecting ? 'Collector' : 'Query'} subtitle={collecting ? (queryOk ? collectorId(collect.source) : 'Choose the Collector') : queryOk ? (queryDatasets.length > 1 ? `${queryDatasets.length} datasets` : (queryDataset ?? 'Ready')) : 'Enter a KQL query'} variant={stepVariant(queryOk, !!query)} />
-            <Step title="Time and chunks" subtitle={timeOk ? `${fmtNum(n)} chunks of ${config.chunkLabel}` : 'Set a range and size'} variant={stepVariant(timeOk, true)} />
-            <Step title="Delivery" subtitle={DELIVERY_LABEL[choice]} variant={stepVariant(deliveryOk, delivery !== 'direct')} />
-            <Step title="Start" subtitle={errors.length ? `${errors.length} to fix` : 'Ready'} variant={!errors.length ? 'current' : 'waiting'} />
+            {WIZARD.map((w, i) => <Step key={w.title} title={w.title} subtitle={stepSub[i]} variant={stepVariant(stepDone(i), i === 0 ? !!query : i === 1 ? true : delivery !== 'direct')} />)}
           </Stepper>
           )}</div>}
-          {view === 'wizard' && <Text variant="body-sm-normal" color="subtle">{WIZARD[wstep].intro}</Text>}
+          {view === 'wizard' && (
+            <div className="step-head" data-tour="step-head" ref={stepHead} tabIndex={-1} aria-label={`Step ${wstep + 1} of ${WIZARD.length}: ${WIZARD[wstep].title}`}>
+              <Text as="h2" variant="heading-sm">{`Step ${wstep + 1} of ${WIZARD.length}: ${WIZARD[wstep].title}`}</Text>
+              <Text variant="body-sm-normal" color="subtle">{WIZARD[wstep].intro}</Text>
+              {wstep > 0 && (
+                <div className="step-sofar" aria-label="Chosen so far">
+                  {WIZARD.slice(0, wstep).map((w, i) => (
+                    <span key={w.title} className="row-tight">
+                      <span className={`flow-steps-n fs-${w.flow}`} aria-hidden="true">{i + 1}</span>
+                      <Text variant="body-sm-semibold">{w.title}</Text>
+                      <Text variant="body-sm-normal">{stepSub[i]}</Text>
+                      <Button size="sm" variant="tertiary" onClick={() => goStep(i)}>Change</Button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {fresh && onFirst && goalPicked && !goalOpen && (
             <div className="row-between">
               <div className="row-tight">
@@ -2285,7 +2345,7 @@ export default function NewRunPage() {
               <div className="row">
                 <WithHelp label="Start from a goal" help="Pick a common job to choose its delivery for you. You can change anything afterwards."><Text variant="body-sm-semibold" color="subtle">Start from a goal</Text></WithHelp>
               </div>
-              <GoalTiles value={goal?.id ?? ''} startMigrating={!!initial.migrate} onChange={(t) => {
+              <div data-tour="goals"><GoalTiles value={goal?.id ?? ''} startMigrating={!!initial.migrate} onChange={(t) => {
                 setGoalId(t.id);
                 setGoalOpen(false);
                 setDeliveryOpen(false);
@@ -2293,7 +2353,7 @@ export default function NewRunPage() {
                 if (t.id === 'repartition') { setExportCreate(true); setEventTimeOn(true); setLakeFormat('parquet'); }
                 if (t.id === 'repartition' || t.id === 'migrate' || t.id === 'copy') setWantAllTime(true);
                 if (t.query && !query.trim()) setQuery(t.query);
-              }} />
+              }} /></div>
               {goal && !goal.migrate && <DeliveryExplainer method={goal.delivery} goal={goal} />}
               <div className="row">
                 <WithHelp label="Start from a template" help="Templates you saved with Save as template. Picking one fills in every setting; the range becomes the same length of time, ending now. Manage templates imports, exports and deletes them."><Text variant="body-sm-semibold" color="subtle">Start from a template</Text></WithHelp>
@@ -2398,7 +2458,7 @@ export default function NewRunPage() {
                   {config.alert && (<><dt>Alert</dt><dd>{`${alertWhenText(config.alert, !!config.lake)}, ${config.alert.notify?.length ? `in the app and to ${config.alert.notify.map(describeTarget).join(', ')}` : 'in the app'}`}</dd></>)}
                 </dl>}
                 {!reviewing && safeguards}
-                {!reviewing && <StillNeeded issues={setupIssues} steps={WIZARD} current={view === 'wizard' ? wstep : undefined} onGo={view === 'wizard' ? goStep : undefined} submitted={submitted} blocking={view === 'wizard' && triedStep === wstep && stepBlocked(wstep)} />}
+                {!reviewing && <StillNeeded issues={setupIssues} steps={WIZARD} current={view === 'wizard' ? wstep : undefined} onGo={view === 'wizard' ? goStep : undefined} submitted={submitted} />}
                 {view === 'form' && (
                 <div className="row-end">
                   <Button variant="secondary" onClick={() => navigate('/')}>Cancel</Button>
@@ -2496,7 +2556,7 @@ export default function NewRunPage() {
         {/* The run preview, under the step: it matters most once the run starts. */}
         <div className="span-12 panel">
           {view === 'wizard' ? (
-            <DraftPreview config={config} eventsPerChunk={perChunkNow} selected={WIZARD[wstep].flow} onSelect={onPreviewSelect} pending={previewPending} />
+            <div data-tour="preview"><DraftPreview config={config} eventsPerChunk={perChunkNow} selected={WIZARD[wstep].flow} onSelect={onPreviewSelect} pending={previewPending} /></div>
           ) : (
             <Collapse title="Preview how this run moves the data" headingLevel={2}>
               <DraftPreview config={config} eventsPerChunk={perChunkNow} />

@@ -1,6 +1,7 @@
 import { RouterProvider, Toast, VerticalNavigation } from '@capra/core';
 import { ClockOutlined, Cog, Database, HomeOutlined, Lightbulb, Plus, CircleInfo, QuestionCircleOutlined, Search, Copilot, Table, MonitoringOutlined, CopyOutlined, DiagramSankey } from '@capra/icons';
-import { Suspense, forwardRef, lazy, useState, type AnchorHTMLAttributes } from 'react';
+import { Suspense, forwardRef, lazy, useEffect, useRef, useState, type AnchorHTMLAttributes } from 'react';
+import { pageKey, pinnedOffset } from './lib/stepFlow';
 import { Link as RouterLink, Navigate, Route, Routes, useHref, useLocation, useNavigate, useParams, type NavigateOptions } from 'react-router-dom';
 import AssistantDrawer from './components/AssistantDrawer';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -66,11 +67,37 @@ function RunDetailPageKeyed() {
   return <RunDetailPage key={id} />;
 }
 
+/**
+ * 1.3.115: the document scrolls, so a route change kept the old page's scroll position. A new page
+ * opens at its top; tabs inside a page (same pageKey: /runs/x and /runs/x/flow) and #hash links don't
+ * jump. Also keeps --pinned-top (what is stuck at the top) for scroll-margin-top.
+ */
+function useScrollManagement(pathname: string, hash: string) {
+  const last = useRef(pageKey(pathname));
+  useEffect(() => {
+    const key = pageKey(pathname);
+    if (key !== last.current && !hash) window.scrollTo({ top: 0, behavior: 'auto' });
+    last.current = key;
+  }, [pathname, hash]);
+  useEffect(() => {
+    let last = -1;
+    const set = () => {
+      const v = pinnedOffset();
+      if (v !== last) document.documentElement.style.setProperty('--pinned-top', `${(last = v)}px`);
+    };
+    set();
+    const t = window.setInterval(set, 1000);
+    window.addEventListener('resize', set);
+    return () => { window.clearInterval(t); window.removeEventListener('resize', set); };
+  }, [pathname]);
+}
+
 export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
   const { pathname } = location;
   const [askOpen, setAskOpen] = useState(false);
+  useScrollManagement(pathname, location.hash);
   useWelcomeOnStart();
   const page = pathname === '/runs/new' ? 'New run' : pathname.startsWith('/runs/') ? `run ${pathname.split('/')[2]}` : pathname === '/' ? 'Runs' : pathname === '/welcome' ? 'Welcome' : pathname.slice(1).split('/')[0];
   const is = (p: string) => (p === '/' ? pathname === '/' || pathname.startsWith('/runs/') && pathname !== '/runs/new' || pathname.startsWith('/archive') : pathname.startsWith(p));
@@ -81,7 +108,8 @@ export default function App() {
       <AppStateProvider>
         <TourProvider>
         <div className="shell">
-          <div className="shell-nav">
+          <div id="step-live" className="visually-hidden" aria-live="polite" aria-atomic="true" />
+          <div className="shell-nav" data-tour="menu">
           <VerticalNavigation aria-label="Chunker navigation">
             <VerticalNavigation.ItemList>
               <VerticalNavigation.Item as={NavLink} label="Welcome" icon={<CircleInfo />} href="/welcome" isActive={is('/welcome')} />

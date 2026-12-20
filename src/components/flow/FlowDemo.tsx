@@ -104,7 +104,7 @@ export default function FlowDemo({ method = DEMO_DEFAULTS.method, fixed, control
       {controls && !collapsed && (
         <div className="flow-demo-controls">
           <div className="stack-xs">
-            <Text variant="body-sm-semibold">1. Datasets</Text>
+            <Text variant="body-sm-semibold">Datasets</Text>
             <div className="row-tight">
               {[...new Set([...c.datasets.filter((d) => !(DEMO_DATASETS as readonly string[]).includes(d)), ...DEMO_DATASETS])].map((d) => (
                 <BooleanPillter key={d} label={d} checked={c.datasets.includes(d)}
@@ -113,15 +113,15 @@ export default function FlowDemo({ method = DEMO_DEFAULTS.method, fixed, control
             </div>
           </div>
           <div className="stack-xs">
-            <Text variant="body-sm-semibold">2. Time range</Text>
+            <Text variant="body-sm-semibold">Time range</Text>
             <ToggleButtonGroup size="sm" aria-label="Time range" disallowEmptySelection selectedKeys={new Set([String(c.days)])} onSelectionChange={(k) => set({ days: Number(one(k)) })} items={RANGES} />
           </div>
           <div className="stack-xs">
-            <Text variant="body-sm-semibold">2. Chunk size</Text>
+            <Text variant="body-sm-semibold">Chunk size</Text>
             <ToggleButtonGroup size="sm" aria-label="Chunk size" disallowEmptySelection selectedKeys={new Set([String(c.chunkSeconds)])} onSelectionChange={(k) => set({ chunkSeconds: Number(one(k)) })} items={SIZES} />
           </div>
           <div className="stack-xs">
-            <Text variant="body-sm-semibold">3. Parallel searches</Text>
+            <Text variant="body-sm-semibold">Parallel searches</Text>
             <ToggleButtonGroup size="sm" aria-label="Parallel searches at a time" disallowEmptySelection selectedKeys={new Set([String(c.concurrency)])} onSelectionChange={(k) => set({ concurrency: Number(one(k)) })} items={LANES} />
           </div>
           <div className="stack-xs">
