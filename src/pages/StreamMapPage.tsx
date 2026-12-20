@@ -1,5 +1,5 @@
 import { Alert, Breadcrumb, Breadcrumbs, Button, Checkbox, Drawer, EmptyState, IconButton, Link, PageHeader, Pill, SelectField, Spinner, TabNav, Table, Text, Toast, defineColumns, type Key } from '@capra/core';
-import { Reload } from '@capra/icons';
+import { Plus, Reload } from '@capra/icons';
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
@@ -10,6 +10,7 @@ import HelpTip from '../components/HelpTip';
 import PageIntro from '../components/PageIntro';
 import { PageCrumbs } from '../components/ChunkMascot';
 import CleanupReview from '../components/stream/CleanupReview';
+import CreateCollectorModal from '../components/stream/CreateCollectorModal';
 import StreamMapDiagram from '../components/stream/StreamMapDiagram';
 import { api, store } from '../lib/clients';
 import { confirmDanger } from '../lib/confirm';
@@ -26,7 +27,7 @@ const TABS = [
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
 
-interface HistoryEntry { at: number; by: string; action: 'remove' | 'restore'; group: string; objects: Array<{ kind: ObjItem['kind']; id: string }>; commit?: string; deployed?: boolean }
+interface HistoryEntry { at: number; by: string; action: 'remove' | 'restore' | 'create'; group: string; objects: Array<{ kind: ObjItem['kind']; id: string }>; commit?: string; deployed?: boolean }
 
 interface Loaded {
   groups: string[];
@@ -108,6 +109,7 @@ export default function StreamMapPage() {
   const [open, setOpen] = useState<string>();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [review, setReview] = useState<ObjItem[]>();
+  const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState<'all' | 'due' | 'left_over' | 'in_use' | 'edited'>('all');
 
   const g = group ?? data?.groups.find((x) => data.items.some((i) => i.group === x)) ?? data?.groups[0];
@@ -180,6 +182,7 @@ export default function StreamMapPage() {
           <div className="row">
             <HelpTip placement="bottom" label="Stream map" text="Where the app's Collectors, Event Breaker rulesets, Routes, Output Routers and Cribl Lake Destinations (all named chunker_) sit in each Worker Group, and what uses them. Removing one commits only the file it lives in and deploys that commit; when someone else's change is in that file, or the group has commits not deployed yet, it waits and writes nothing. Cleanup rules and when they act are in Settings." />
             <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void refresh()} />
+            <Button variant="primary" leadingIcon={Plus} disabled={!data?.groups.length} onClick={() => setCreating(true)}>Create Collector</Button>
           </div>
         }
         navigation={<TabNav aria-label="Stream map sections" activeKey={tab} items={TABS.map((t) => ({ key: t.key, name: t.name, href: `/stream/${t.key}` }))} />}
@@ -271,7 +274,7 @@ export default function StreamMapPage() {
                 <ul className="stream-steps">
                   {data.history.map((h) => (
                     <li key={`${h.at}-${h.group}`}>
-                      <Text variant="body-sm-normal">{`${new Date(h.at).toLocaleString()}: ${h.by} ${h.action === 'remove' ? 'removed' : 'put back'} ${h.objects.map(objLabel).join(', ')} in ${h.group}${h.commit ? `; commit ${h.commit.slice(0, 7)}${h.deployed ? ', deployed' : ', not deployed'}` : ''}.`}</Text>
+                      <Text variant="body-sm-normal">{`${new Date(h.at).toLocaleString()}: ${h.by} ${h.action === 'remove' ? 'removed' : h.action === 'create' ? 'created' : 'put back'} ${h.objects.map(objLabel).join(', ')} in ${h.group}${h.commit ? `; commit ${h.commit.slice(0, 7)}${h.deployed ? ', deployed' : ', not deployed'}` : ''}.`}</Text>
                     </li>
                   ))}
                 </ul>
@@ -312,6 +315,15 @@ export default function StreamMapPage() {
         )}
       </Drawer>
 
+      {data && g && (
+        <CreateCollectorModal
+          isOpen={creating}
+          onClose={() => setCreating(false)}
+          group={g}
+          groups={data.groups.map((x) => ({ id: x, label: x }))}
+          onCreated={(_id, grp) => { setGroup(grp); void refresh(); }}
+        />
+      )}
       {review && data && (
         <CleanupReview items={review} activeUse={data.activeUse} onClose={(changed) => { setReview(undefined); if (changed) { setSelected(new Set()); void refresh(); } }} />
       )}

@@ -938,6 +938,15 @@ export default function DocsPage() {
           <li><strong>A saved Collector.</strong> Any Collector already saved in the group: S3, Cribl Lake, Azure Blob, Google Cloud
             Storage, REST and so on. It keeps its own sign-in in Stream; the app only sets each run&apos;s time range, and changes nothing
             in Stream. Use this for access keys or any setting the app doesn&apos;t offer.</li>
+          <li><strong>Create Collector</strong> (1.3.113), beside the saved Collectors, on the Stream map and through Ask Chunker, saves one
+            to reuse: name it and Chunker saves <code>chunker_</code> and your name, marked Keep, so no cleanup rule removes it. Start from
+            <em>a Cribl Search S3 provider</em> (Chunker copies only its region and how it signs in: the Workers&apos; own AWS role, or the role
+            it assumes with its External ID; take the bucket, path and region from one of the provider&apos;s datasets or type them),
+            <em>an S3 bucket</em> or <em>a Cribl Lake dataset</em>. A provider that signs in with access keys can&apos;t be copied: save that
+            Collector in Stream with the keys or a secret. The dialog lists what Create does; it saves the Collector (and the app&apos;s
+            ruleset when one is being made), commits only those files and deploys the group, and holds, saving nothing, when someone
+            else&apos;s change is in those files or the group has commits not deployed. With an S3 or Lake source already filled in,
+            <em>Save as a named Collector to reuse</em> opens it with those settings.</li>
           <li><strong>A Cribl Lake dataset.</strong> The app saves a Cribl Lake Collector for it. No credentials are needed.</li>
           <li><strong>An S3 bucket.</strong> Bucket, optional path, region and a role to assume. The Collector signs in with the
             Workers&apos; own IAM role, and assumes the role you give on top of it. The app never takes access keys. A path with time

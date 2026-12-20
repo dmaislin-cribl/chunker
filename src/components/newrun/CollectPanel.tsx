@@ -1,7 +1,7 @@
 // Stream Replay in New run: the Collector that reads the data (Sources) and where Stream sends it
 // (Destinations). The engine checks the same things again at Start (shared/engine/collect.ts).
 import { Alert, Button, Radio, RadioGroup, SelectField, Text, TextField, type Key } from '@capra/core';
-import { Reload } from '@capra/icons';
+import { Plus, Reload } from '@capra/icons';
 import { useEffect, useState } from 'react';
 
 import { listedDataset } from '../../../shared/ids';
@@ -13,6 +13,7 @@ import type { CollectConfig, CollectSource } from '../../../shared/types';
 import { api } from '../../lib/clients';
 import CollectorGuide from './CollectorGuide';
 import EventBreakers from './EventBreakers';
+import CreateCollectorModal from '../stream/CreateCollectorModal';
 import { errMsg } from '../../../shared/text';
 
 /** Starts on Straight to a Destination, with none chosen yet (the replay is usually for one place). */
@@ -67,6 +68,7 @@ type SourceChoice = CollectSource['kind'] | 'search';
 /** Sources, for Stream Replay: the Worker Group and the Collector that reads the data. */
 export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showErr, firstChunk }: SourceProps) {
   const [info, reload] = useGroup(value.group);
+  const [creating, setCreating] = useState(false);
   const [lake, setLake] = useState<Array<{ id: string; description?: string }>>();
   const [lakeError, setLakeError] = useState<string>();
   const s = value.source;
@@ -205,6 +207,7 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
               />
             </div>
             <Button size="sm" variant="tertiary" leadingIcon={Reload} onClick={reload}>Reload</Button>
+            <Button size="sm" variant="secondary" leadingIcon={Plus} onClick={() => setCreating(true)}>Create Collector</Button>
           </div>
         </div>
       )}
@@ -258,6 +261,22 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
         </Alert>
       )}
 
+      {app && ready && (
+        <div className="row-end">
+          <Button size="sm" variant="tertiary" leadingIcon={Plus} onClick={() => setCreating(true)}>Save as a named Collector to reuse</Button>
+        </div>
+      )}
+      <CreateCollectorModal
+        isOpen={creating}
+        onClose={() => setCreating(false)}
+        group={value.group}
+        lakeId={lakeId}
+        initial={app ? s : undefined}
+        onCreated={(cid) => {
+          reload();
+          setSource({ kind: 'saved', id: cid });
+        }}
+      />
       <EventBreakers value={value} onSource={setSource} fromSearch={fromSearch} window={firstChunk} />
 
       <CollectorGuide value={value} collectors={info?.collectors} fromSearch={fromSearch} window={firstChunk} />

@@ -13,6 +13,7 @@ import { observedRate, sizeForEvents } from '../../suggest.js';
 import { engineSizingGuide, recommendEngineSize } from '../../engineSizing.js';
 import { ENGINE_ID, datasetsInQuery } from '../../query.js';
 import { lineageSuggestion } from '../../lineage.js';
+import { createCollector, describeCreate, providerAuthText, sourceFromProvider, type CreateCollectorSpec } from '../../collectorCreate.js';
 import { ENGINE_SIZES, ENGINE_SIZE_INFO, type EngineSize } from '../../types.js';
 import type { Settings } from '../../types.js';
 import { configFromSpec, parseChunk, parseTime, type RunSpec } from '../spec.js';
@@ -168,6 +169,38 @@ export const WRITE_TOOLS: AgentTool[] = [
       const created = await ctx.api.createEngine(id, size, str(args.description) ?? `Created by Chunker${ctx.user ? ` for ${ctx.user}` : ''}`);
       if (!created) return fail(`An engine named ${id} already exists.`);
       return ok({ engineId: id, size }, `Engine ${id} is provisioning. list_lakehouse_engines shows when it is ready.`);
+    },
+  },
+  {
+    name: 'create_collector',
+    title: 'Create a Stream Collector',
+    description: 'Save a kept Collector chunker_<name> in a Worker Group for later runs (collect.source {kind saved}). Source: provider (a Cribl Search S3 provider: its role; bucket from its dataset searchDataset or typed), bucket, or lakeDataset. No source: lists the providers. Never keys. Commits and deploys only its file.',
+    readOnly: false,
+    inputSchema: { type: 'object', required: ['group', 'name'], properties: { group: { type: 'string' }, name: { type: 'string' }, provider: { type: 'string' }, searchDataset: { type: 'string' }, bucket: { type: 'string' }, path: { type: 'string' }, region: { type: 'string' }, assumeRoleArn: { type: 'string' }, externalId: { type: 'string' }, lakeDataset: { type: 'string' } } },
+    async run(ctx, args, { confirm }) {
+      const pid = str(args.provider);
+      const providers = pid || !(str(args.bucket) || str(args.lakeDataset)) ? await ctx.api.searchS3Providers() : [];
+      if (!pid && !str(args.bucket) && !str(args.lakeDataset)) return ok({ providers: providers.map((p) => ({ id: p.id, region: p.region, signIn: providerAuthText(p.auth).text, datasets: p.datasets })) }, 'Give provider (and searchDataset or bucket), bucket, or lakeDataset.');
+      let source: CreateCollectorSpec['source'];
+      let from: string | undefined;
+      if (str(args.lakeDataset)) [source, from] = [{ kind: 'lake', dataset: str(args.lakeDataset)! }, `Cribl Lake dataset ${str(args.lakeDataset)}`];
+      else if (pid) {
+        const p = providers.find((x) => x.id === pid);
+        if (!p) return fail(`No Cribl Search S3 provider ${pid}. Call without a source to list them.`);
+        const a = providerAuthText(p.auth);
+        if (!a.usable) return fail(a.text);
+        const dsId = str(args.searchDataset);
+        const raw = dsId ? (await ctx.api.searchS3Datasets()).find((d) => d.id === dsId) : undefined;
+        if (dsId && !raw) return fail(`No S3 dataset ${dsId} in Cribl Search.`);
+        const loc = raw ? (await ctx.api.searchS3Source(raw)).locations[0] : undefined;
+        source = sourceFromProvider(p, str(args.bucket) ?? loc?.bucket ?? '', str(args.path) ?? loc?.path, str(args.region) ?? loc?.region);
+        from = `Cribl Search provider ${pid}${dsId ? ` (dataset ${dsId})` : ''}`;
+      } else source = { kind: 's3', bucket: str(args.bucket)!, path: str(args.path), region: str(args.region), assumeRoleArn: str(args.assumeRoleArn), externalId: str(args.externalId) };
+      const spec: CreateCollectorSpec = { group: str(args.group) ?? '', name: str(args.name) ?? '', source, from };
+      if (!confirm) return confirmFirst(describeCreate(spec));
+      const r = await createCollector(ctx.api, spec, { kv: ctx.store.kv, by: ctx.user ?? 'Chunker', now: () => nowMs(ctx) });
+      if (r.error || r.hold) return fail(r.error ?? r.hold!);
+      return ok({ collector: r.id, group: r.group, deployed: r.deployed }, `Saved ${r.id}. Use collect.source {kind: "saved", id: "${r.id}"}.`);
     },
   },
   {

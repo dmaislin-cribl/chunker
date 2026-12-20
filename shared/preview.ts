@@ -350,7 +350,8 @@ export function previewRouter(cribl: FakeCribl, providers: Providers, kick: () =
     const pv = path.match(/^\/m\/default_search\/search\/dataset-providers(?:\/([^/]+))?$/);
     if (pv && !(pv[1] && cribl.searchProviders.has(decodeURIComponent(pv[1])))) {
       const id = pv[1] && decodeURIComponent(pv[1]);
-      if (!id && method === 'GET') return json({ items: [...providers.values()], count: providers.size });
+      // The list holds the HTTP providers preview keeps and the made-up S3 ones (Create Collector).
+      if (!id && method === 'GET') { const all = [...providers.values(), ...cribl.searchProviders.values()]; return json({ items: all, count: all.length }); }
       if (id && method === 'GET') return providers.has(id) ? json({ items: [providers.get(id)] }) : json({ message: 'not found' }, 404);
       const b = JSON.parse(body ?? '{}');
       if (!id && method === 'POST') { providers.set(b.id, b); return json({ items: [b] }); }

@@ -6,7 +6,7 @@ import { capacityOf, ingestOf, type GroupLoad, type GroupSize, type OutputHealth
 import type { GitStatus, RoutesTable } from '../streamRouting.js';
 import { LAKE_RULESET, needsLakeRuleset, readCollectStats, runBody, type CollectJobInfo } from '../collect.js';
 import { parseRulesets, type BreakerRuleset } from '../breakers.js';
-import { collectErrorAdvice, identityFromEnv, savedS3, searchS3Source, type AccessCheck, type CloudIdentity, type GroupCloud, type SearchS3Source } from '../collectSetup.js';
+import { collectErrorAdvice, identityFromEnv, s3Providers, type S3Provider, savedS3, searchS3Source, type AccessCheck, type CloudIdentity, type GroupCloud, type SearchS3Source } from '../collectSetup.js';
 import { assertAppId, CRIBL_HTTP_ID } from '../ids.js';
 import { errMsg } from '../text.js';
 import { SAMPLE_EVENTS, SAMPLE_SECONDS, type SampleLogLine, type SampleResult, jobLine, maskSecrets, ApiError, SEARCH_GROUP, toError, taskErrorText } from './core.js';
@@ -449,6 +449,19 @@ export class CriblStream extends CriblBase {
     const res = await this.call(`/m/${SEARCH_GROUP}/search/datasets`);
     if (!res.ok) return toError(res);
     return (((await res.json())?.items ?? []) as Array<Record<string, unknown>>).filter((d) => d.type === 's3' && typeof d.id === 'string').sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  }
+
+  /**
+   * Cribl Search's S3 dataset providers with the datasets that use them (1.3.113, Create Collector).
+   * Only the type, id, description, region and role fields are kept: Cribl returns other providers'
+   * stored secrets on this read, and the app never keeps or shows them.
+   */
+  async searchS3Providers(): Promise<S3Provider[]> {
+    const res = await this.call(`/m/${SEARCH_GROUP}/search/dataset-providers`);
+    if (!res.ok) return toError(res);
+    const raw = (((await res.json())?.items ?? []) as Array<Record<string, unknown>>).filter((p) => p.type === 's3');
+    const safe = raw.map((p) => ({ type: p.type, id: p.id, description: p.description, region: p.region, awsAuthenticationMethod: p.awsAuthenticationMethod, enableAssumeRole: p.enableAssumeRole, assumeRoleArn: p.assumeRoleArn, assumeRoleExternalId: p.assumeRoleExternalId }));
+    return s3Providers(safe, await this.searchS3Datasets().catch(() => []));
   }
 
   /** A Search S3 dataset read into Collector settings. Only the provider's role ARN and External ID are kept: never keys. */

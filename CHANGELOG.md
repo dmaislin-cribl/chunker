@@ -3,6 +3,22 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.113
+
+- **Create Collector.** Save a Collector in Cribl Stream to reuse in any Stream Replay, from New run (beside the
+  saved Collectors, or **Save as a named Collector to reuse** once an S3 or Lake source is filled in), from the
+  **Stream map**, or by asking Chunker (`create_collector`).
+  - Start from **a Cribl Search S3 provider**: Chunker copies only its region and how it signs in (the Workers' own
+    AWS role, or the role it assumes with its External ID), and the bucket, path and region from one of the provider's
+    datasets, or you type them. Or start from an S3 bucket or a Cribl Lake dataset.
+  - It is named `chunker_<your name>` and kept: no cleanup rule removes it.
+  - Create lists what it does, saves the Collector (and the app's Event Breaker ruleset when one is being made),
+    commits only those files and deploys the group. When someone else's change is in those files, or the group has
+    commits not deployed, it saves nothing and says why.
+  - Never access keys: a provider that signs in with keys can't be copied.
+- Ask Chunker's change tools now say only that they need the user's approval (the briefing explains the card once),
+  which makes room in Chunker's tool list.
+
 ## 1.3.112
 
 - **Flow tab: watch a run move.** Every run page has a **Flow** tab with pictures that share one clock: live while

@@ -237,7 +237,7 @@ policies:
   # Splunk) creates or updates the app's own provider, chunker_splunk, after the user confirms
   # (POST on the collection, PATCH on it); its datasets are POSTed on the datasets collection above.
   - object: '/m/default_search/search/dataset-providers'
-    actions: ['POST']
+    actions: ['GET', 'POST']
   - object: '/m/default_search/search/dataset-providers/*'
     actions: ['GET', 'PATCH']
 

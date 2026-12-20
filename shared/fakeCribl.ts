@@ -545,6 +545,7 @@ export class FakeCribl {
     }
     if (path === '/m/default_search/search/datasets' && method === 'GET') return json({ items: this.searchDatasetList });
     if (path === '/m/default_search/search/dataset/views' && method === 'GET') return this.datasetViewList ? json({ items: this.datasetViewList, count: this.datasetViewList.length }) : json({ message: 'Not found' }, 404);
+    if (path === '/m/default_search/search/dataset-providers' && method === 'GET') return json({ items: [...this.searchProviders.values()], count: this.searchProviders.size });
     const sp = path.match(/^\/m\/default_search\/search\/dataset-providers\/([^/]+)$/);
     if (sp && method === 'GET' && this.searchProviders.has(decodeURIComponent(sp[1]))) return json({ items: [this.searchProviders.get(decodeURIComponent(sp[1]))] });
     if (path === '/m/default_search/search/datasets' && method === 'POST') {

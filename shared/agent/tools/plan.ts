@@ -69,7 +69,7 @@ export const SPEC_SCHEMA: Json = {
     routeCleanup: { type: 'string', enum: ['remove', 'disable', 'keep'], description: 'routeTo: what happens to the Route when the run ends, reusable or not. Default remove.' },
     enableSource: { type: 'boolean', description: 'routeTo: turn the group\'s Cribl HTTP Source in_cribl_http on if it is off (only with the user\'s agreement).' },
     routeReuse: { type: 'boolean', description: 'routeTo: true (default): one Route per group, Destinations and Pipeline, shared by runs; with routeCleanup keep, later runs need no commit or deploy. false: a Route for this run.' },
-    routeToLake: { type: 'array', maxItems: 5, items: { type: 'object', required: ['dataset'], properties: { dataset: { type: 'string' }, createDataset: { type: 'boolean' }, retentionDays: { type: 'number' }, lakeVersion: { type: 'string', enum: ['v1', 'v2'] } } }, description: 'Route the events into Cribl Lake datasets through Stream: the run creates a Cribl Lake Destination chunker_lake_<dataset> for each (and the dataset first if createDataset), and routes to it alongside any routeTo. Lakehouse: route to an existing cribl_search_engine Destination with routeTo.' },
+    routeToLake: { type: 'array', maxItems: 5, items: { type: 'object', required: ['dataset'], properties: { dataset: { type: 'string' }, createDataset: { type: 'boolean' }, retentionDays: { type: 'number' }, lakeVersion: { type: 'string', enum: ['v1', 'v2'] } } }, description: 'Route the events into Cribl Lake datasets through Stream: a Lake Destination chunker_lake_<dataset> each (dataset first if createDataset), alongside any routeTo. Lakehouse: routeTo its cribl_search_engine Destination.' },
     routePipeline: { type: 'string', description: 'routeTo: Pipeline id in the Worker Group (pipelines from list_stream_destinations) the Route sends through. Default passthru (events unchanged). Part of a reusable Route\'s identity.' },
     manualRouting: { type: 'boolean', description: 'The user sets up Stream; the events still carry sc_route so a Route can match them.' },
     destinations: {
@@ -87,7 +87,7 @@ export const SPEC_SCHEMA: Json = {
           routeCleanup: { type: 'string', enum: ['remove', 'disable', 'keep'], description: 'routeTo: what happens to the Route when the run ends, reusable or not. Default remove.' },
           enableSource: { type: 'boolean', description: 'routeTo: turn the group\'s Cribl HTTP Source in_cribl_http on if it is off (only with the user\'s agreement).' },
           routeReuse: { type: 'boolean', description: 'routeTo: true (default): one Route per group, Destinations and Pipeline, shared by runs; with routeCleanup keep, later runs need no commit or deploy. false: a Route for this run.' },
-          routeToLake: { type: 'array', maxItems: 5, items: { type: 'object', required: ['dataset'], properties: { dataset: { type: 'string' }, createDataset: { type: 'boolean' }, retentionDays: { type: 'number' }, lakeVersion: { type: 'string', enum: ['v1', 'v2'] } } }, description: 'Route the events into Cribl Lake datasets through Stream: the run creates a Cribl Lake Destination chunker_lake_<dataset> for each (and the dataset first if createDataset), and routes to it alongside any routeTo. Lakehouse: route to an existing cribl_search_engine Destination with routeTo.' },
+          routeToLake: { type: 'array', maxItems: 5, items: { type: 'object', required: ['dataset'], properties: { dataset: { type: 'string' }, createDataset: { type: 'boolean' }, retentionDays: { type: 'number' }, lakeVersion: { type: 'string', enum: ['v1', 'v2'] } } }, description: 'Route the events into Cribl Lake datasets through Stream: a Lake Destination chunker_lake_<dataset> each (dataset first if createDataset), alongside any routeTo. Lakehouse: routeTo its cribl_search_engine Destination.' },
           routePipeline: { type: 'string', description: 'routeTo: Pipeline id in the Worker Group (pipelines from list_stream_destinations) the Route sends through. Default passthru (events unchanged). Part of a reusable Route\'s identity.' },
           manualRouting: { type: 'boolean', description: 'The user sets up Stream; the events still carry sc_route so a Route can match them.' },
           dataset: { type: 'string', description: 'lake/search: dataset id.' },
@@ -167,7 +167,7 @@ export const SPEC_SCHEMA: Json = {
     lateRecountMinutes: { type: 'integer', minimum: 0, maximum: 10080, description: 'Minutes after the run to recount each chunk and report late data (nothing is resent). 0 = off.' },
     alertTargets: {
       type: 'array',
-      description: 'Cribl notification targets to alert (Webhook, Slack, PagerDuty, SNS, Email), from list_notification_targets. Email targets need to (comma-separated recipients). Cribl sends it about 1 to 3 minutes after the run finishes, from a one-time saved search the app creates for each alert. Omit for in-app only.',
+      description: 'Cribl notification targets to alert (Webhook, Slack, PagerDuty, SNS, Email), from list_notification_targets. Email targets need to (comma-separated recipients). Sent 1 to 3 minutes after the run ends. Omit for in-app only.',
       items: { type: 'object', properties: { id: { type: 'string' }, type: { type: 'string' }, to: { type: 'string' } }, required: ['id'] },
     },
     timeZone: { type: 'string', enum: ['local', 'utc'] },

@@ -54,7 +54,8 @@ export const PLAN_ID_TOOLS = new Set(['start_run', 'create_schedule', 'update_sc
 /** Longest tool result sent back. Cribl cuts every result but the latest to 8,000 characters. */
 export const NATIVE_RESULT_CHARS = 7500;
 
-const APPROVAL_NOTE = 'The app shows the user an approval card and runs it only if they approve; you get the outcome.';
+// The system prompt (loop.ts) explains approval cards in full; each change tool just says it needs one.
+const APPROVAL_NOTE = 'Needs the user\'s approval.';
 
 function nativeSchema(t: AgentTool): Json {
   const props: Json = { ...(t.inputSchema.properties as Json | undefined) };

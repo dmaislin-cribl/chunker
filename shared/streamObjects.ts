@@ -493,7 +493,7 @@ async function removeOne(api: CriblApi, snap: GroupSnapshot, t: Pick<ObjItem, 'k
 }
 
 /** Commits only the files of these kinds that the app just changed (not `before`, which were clean), then deploys. */
-async function commitOwn(api: CriblApi, group: string, kinds: ObjKind[], before: string[], message: string, deploy: boolean): Promise<Pick<CleanupResult, 'commit' | 'deployed' | 'files' | 'leftAlone'>> {
+export async function commitOwn(api: CriblApi, group: string, kinds: ObjKind[], before: string[], message: string, deploy: boolean): Promise<Pick<CleanupResult, 'commit' | 'deployed' | 'files' | 'leftAlone'>> {
   const after = await api.versionStatus(group);
   const paths = (after ? statusPaths(after) : []).filter((p) => p.startsWith(`groups/${group}/`));
   const files = paths.filter((p) => kinds.some((k) => isKindFile(k, p)) && !before.includes(p));

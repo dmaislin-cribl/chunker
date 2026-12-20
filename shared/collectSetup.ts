@@ -80,6 +80,33 @@ export function providerAuth(provider: Record<string, unknown> | undefined): Pro
   return base === 'keys' ? { kind: 'keys' } : { kind: 'auto' };
 }
 
+/** A Cribl Search S3 provider, as much of it as a Collector may use: never its keys. */
+export interface S3Provider {
+  id: string;
+  description?: string;
+  region?: string;
+  auth: ProviderAuth;
+  /** Search S3 datasets that read through this provider. */
+  datasets: string[];
+}
+
+/**
+ * The S3 providers among Cribl Search's dataset providers. Only the region and the role fields are
+ * read: the provider API returns other providers' secrets as stored, and the app never keeps those.
+ */
+export function s3Providers(providers: Array<Record<string, unknown>>, datasets: Array<Record<string, unknown>>): S3Provider[] {
+  return providers
+    .filter((p) => p.type === 's3' && typeof p.id === 'string')
+    .map((p) => ({
+      id: p.id as string,
+      ...(typeof p.description === 'string' && p.description ? { description: p.description } : {}),
+      ...(typeof p.region === 'string' && p.region ? { region: p.region } : {}),
+      auth: providerAuth({ awsAuthenticationMethod: p.awsAuthenticationMethod, enableAssumeRole: p.enableAssumeRole, assumeRoleArn: p.assumeRoleArn, assumeRoleExternalId: p.assumeRoleExternalId }),
+      datasets: datasets.filter((d) => d.type === 's3' && d.provider === p.id && typeof d.id === 'string').map((d) => d.id as string).sort(),
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
 /** Reads a Search S3 dataset (as Cribl returns it) and its provider into what a Collector needs. */
 export function searchS3Source(dataset: Record<string, unknown>, provider: Record<string, unknown> | undefined): SearchS3Source {
   const notes: string[] = [];
