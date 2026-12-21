@@ -1315,7 +1315,7 @@ export default function NewRunPage() {
   const searchBody = (
     <>
             <SectionHead id="search" help="The query each chunk runs. Pick a dataset to set dataset=, and Test query to check results before starting. Don't add export or send yourself; Delivery adds them. Expert adds Simple or KQL, the API limit, Test over, events to read, Fields and every query tip.">{splunkOn ? 'Time range, name and search' : 'Search'}</SectionHead>
-            {view === 'wizard' && <div className="stack-sm">{rangePicker}</div>}
+            <div className="stack-sm">{rangePicker}</div>
             {!builtBy && <SelectField
               label="Datasets"
               selectionMode="multiple"
@@ -1485,8 +1485,13 @@ export default function NewRunPage() {
             )}
     </>
   );
+  // 1.3.119: Stream Replay's time range comes first in Sources: the Collector checks (access, sample)
+  // run over its first chunk, so the range is set before them.
   const collectSourcePanel = (
+    <>
+    <div className="panel stack-sm">{rangePicker}</div>
     <CollectSourcePanel value={collect} onChange={setCollect} groupItems={groupItems.filter((g) => g.id !== CUSTOM_URL_GROUP)} lakeId={settings.lakeId} showErr={showErr} firstChunk={{ earliest: earliest ?? 0, latest: Math.min(latest ?? 0, (earliest ?? 0) + (chunkSeconds || 3600)) }} />
+    </>
   );
   const searchPanel = (
         <>
@@ -2246,7 +2251,10 @@ export default function NewRunPage() {
   // Easy's Chunks: what was chosen and why, and a way into Expert.
   const easyChunks = (
     <EasyChunks
-      explanation={query.trim() || splunkPaged ? explanation : { ...explanation, headline: 'Enter a query in step 1, and the app sizes the chunks from your data.' }}
+      explanation={collecting ? {
+        headline: `${fmtNum(n)} Collector ${n === 1 ? 'run' : 'runs'} of ${config.chunkLabel}, ${concurrency} at a time, over the time range set in Sources.`,
+        steps: [{ title: 'How the size is set', text: 'Stream Replay runs no search first, so nothing is counted before the run. Each chunk is one Collector run over its own window, back to back with no gaps or overlaps; each run reports what it read and sent. Expert sets the size and how many run at once.' }],
+      } : query.trim() || splunkPaged ? explanation : { ...explanation, headline: 'Enter a query in step 1, and the app sizes the chunks from your data.' }}
       measuring={suggesting}
       kept={!autoSize ? `Keeps the chunks you copied: ${fmtNum(n)} ${n === 1 ? 'chunk' : 'chunks'} of ${config.chunkLabel}, ${concurrency} at a time. Expert can change them or turn Recommended chunks back on.` : undefined}
       onExpert={() => setChunksMode('expert')}
@@ -2271,7 +2279,7 @@ export default function NewRunPage() {
     { step: 1, label: 'Estimate', value: collecting ? 'Each Collector run reports what it read and sent; Stream Replay has no estimate before it runs.' : costLine ? `${costLine.charAt(0).toUpperCase()}${costLine.slice(1)}` : estimateMs !== undefined ? `At least ${fmtDuration(estimateMs)}, from the test search` : 'Run Test query for an estimate' },
     { step: 2, label: 'Notify', value: config.alert ? `${alertWhenText(config.alert, !!config.lake)}, ${config.alert.notify?.length ? `in the app and to ${config.alert.notify.map(describeTarget).join(', ')}` : 'in the app'}` : 'In the app only' },
   ];
-  // Step 2 shows the range set in step 1 as one line, instead of a second set of fields.
+  // Processing shows the range set in Sources as one line, instead of a second set of fields (both views).
   const rangeLine = (
     <div className="row-between">
       <div className="row-tight">
@@ -2280,13 +2288,13 @@ export default function NewRunPage() {
           ? `${fmtTime(earliest, tz)} to ${endsNow ? 'now' : fmtTime(latest, tz)} (${tzLabel(tz)})`
           : 'Not set yet'}</Text>
       </div>
-      <Button size="sm" variant="tertiary" onClick={() => goStep(0)}>Change</Button>
+      <Button size="sm" variant="tertiary" onClick={() => view === 'wizard' ? goStep(0) : revealAtTop(document.querySelector('[data-section="range"]'), 16)}>Change</Button>
     </div>
   );
   const chunksSection = hist ? historyTimePanel : (
     <div className="panel stack-md">
       <SectionHead id="chunks" help="How the range is cut into chunks. Easy measures your data and picks the size, and says why; Expert sets the size, the order and Safer, Balanced or Faster yourself.">Chunks</SectionHead>
-      {view === 'form' ? rangePicker : rangeLine}
+      {rangeLine}
       {easy ? easyChunks : <>{timeA}{timeB}</>}
     </div>
   );
@@ -2457,6 +2465,8 @@ export default function NewRunPage() {
           {from && <Alert appearance="info" layout="inline">{`Settings copied from "${from.name.replace(/ \(again\)$/, '')}". Change anything before starting.`}</Alert>}
         </div>
 
+        {/* The steps and the Summary share their own grid, so the sticky Summary stops above the run preview. */}
+        <div className="span-12 subgrid">
         <div className="span-8 stack-lg" ref={wizardTop}>
           {view === 'form' ? (
             <>
@@ -2632,6 +2642,7 @@ export default function NewRunPage() {
               </div>
             </Card.Content>
           </Card>
+        </div>
         </div>
 
         {/* The run preview, under the step: it matters most once the run starts. */}

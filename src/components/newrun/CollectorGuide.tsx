@@ -3,7 +3,7 @@
 // Read-only: nothing here saves, commits or deploys.
 import { Button, Link, Pill, Text, TextField, Toast } from '@capra/core';
 import { Copy, Reload } from '@capra/icons';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { isBreakersFile } from '../../../shared/breakers';
 import { buildCollector, isJobsFile } from '../../../shared/collect';
 import { collectorGuide, ROLE_ARN, savedS3, workerRoleArn, type AccessCheck, type CloudIdentity, type GroupCloud, type GuideState, type SavedS3, type SearchS3Source } from '../../../shared/collectSetup';
@@ -19,7 +19,8 @@ const STATE: Record<GuideState, { text: string; appearance: 'success' | 'info' |
   done: { text: 'Ready', appearance: 'success' },
   todo: { text: 'To do', appearance: 'warning' },
   blocked: { text: 'Blocked', appearance: 'danger' },
-  info: { text: 'Check', appearance: 'info' },
+  info: { text: 'Note', appearance: 'info' },
+  checking: { text: 'Checking…', appearance: 'info' },
 };
 
 /** The Worker ARN the user confirmed, per group. An AWS principal name, not a secret. */
@@ -93,7 +94,7 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
 
   const arnBad = !!workerArn.trim() && !ROLE_ARN.test(workerArn.trim());
   const steps = useMemo(
-    () => collectorGuide({ group: g, cloud, identity: id, workerArn: arnBad ? undefined : workerArn, source: s, collectors, saved: saved?.id === savedId ? saved.s3 : undefined, fromSearch: s.kind === 's3' && s.fromDataset ? fromSearch : undefined, preflight, check }),
+    () => collectorGuide({ group: g, cloud, identity: id, workerArn: arnBad ? undefined : workerArn, source: s, collectors, saved: saved?.id === savedId ? saved.s3 : undefined, fromSearch: s.kind === 's3' && s.fromDataset ? fromSearch : undefined, preflight, check, autoCheck: true }),
     [g, cloud, id, workerArn, arnBad, s, collectors, saved, savedId, fromSearch, preflight, check],
   );
   const derived = id ? workerRoleArn(id, g) : undefined;
@@ -118,18 +119,43 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
     setCheck(await api.checkCollectorAccess(g, job, win.earliest, win.latest, { saved: s.kind === 'saved' }).catch((e: unknown) => ({ state: 'failed' as const, at: Date.now(), message: errMsg(e) })));
   };
 
+  // 1.3.119: Check access runs by itself once the source is set (and the saved Collector is read), and
+  // again every minute while AWS refuses, so the steps turn Ready once the role is fixed. Expert keeps
+  // a Check again button.
+  const runRef = useRef(runCheck);
+  runRef.current = runCheck;
+  const canCheck = !!job && !blocked;
+  useEffect(() => {
+    if (!canCheck || check) return;
+    const t = setTimeout(() => void runRef.current(), 1500);
+    return () => clearTimeout(t);
+  }, [canCheck, g, sourceKey, !!check]); // eslint-disable-line react-hooks/exhaustive-deps
+  const failedAt = check?.state === 'failed' ? check.at : undefined;
+  const retries = useRef(0);
+  useEffect(() => {
+    retries.current = 0;
+  }, [g, sourceKey]);
+  useEffect(() => {
+    if (!failedAt || !canCheck || retries.current >= 15) return;
+    const t = setTimeout(() => {
+      retries.current += 1;
+      void runRef.current();
+    }, 60_000);
+    return () => clearTimeout(t);
+  }, [failedAt, canCheck]);
+
   if (!steps.length) return null;
   return (
     <div className="panel stack-sm" aria-label="Collector setup">
-      <SectionHead id="collectorGuide" help="What the Collector needs before it can read, checked against Stream now. Easy shows each check and Check access; Expert adds the Workers' ARN and the policies to copy." extra={
-        <Button size="sm" variant="tertiary" leadingIcon={Reload} onClick={() => setGen((n) => n + 1)}>Check again</Button>} />
+      <SectionHead id="collectorGuide" help="What the Collector needs before it can read, checked against Stream by itself: Check access lists the first chunk's files once the source is set, and again every minute while AWS refuses. Easy shows each check; Expert adds Check again, the Workers' ARN and the policies to copy." extra={mode === 'expert' ?
+        <Button size="sm" variant="tertiary" leadingIcon={Reload} onClick={() => setGen((n) => n + 1)}>Check again</Button> : undefined} />
       <Text variant="body-sm-normal" color="subtle">What the Collector needs before it can read, checked against Stream now. Nothing here changes Stream or AWS.</Text>
       <ol className="guide-steps">
         {steps.map((st, i) => (
           <li key={`${st.id}-${i}`} className="stack-xs">
             <div className="row-tight">
               <Text variant="body-sm-semibold">{st.title}</Text>
-              <Pill variant="muted" appearance={STATE[st.state].appearance} inline>{st.id === 'check' && check?.state === 'running' ? 'Listing…' : STATE[st.state].text}</Pill>
+              <Pill variant="muted" appearance={STATE[st.state].appearance} inline>{STATE[st.state].text}</Pill>
             </div>
             <Text variant="body-sm-normal">{st.text}</Text>
             {st.more?.map((m) => <Text key={m} variant="body-sm-normal" color="subtle">{m}</Text>)}
@@ -155,8 +181,8 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
             {st.code && mode === 'easy' && st.state !== 'done' && <Text variant="body-sm-normal" color="subtle">{`Expert shows the ${st.code.label.toLowerCase()} to copy.`}</Text>}
             {st.id === 'check' && (
               <div className="row-tight">
-                <Button size="sm" variant="secondary" pending={check?.state === 'running'} disabled={!job || blocked} onClick={() => void runCheck()}>Check access</Button>
-                {check && check.state !== 'running' && <Text variant="body-sm-normal" color="subtle">{`Checked ${new Date(check.at).toLocaleTimeString()}.`}</Text>}
+                {mode === 'expert' && <Button size="sm" variant="secondary" pending={check?.state === 'running'} disabled={!job || blocked} onClick={() => void runCheck()}>{check ? 'Check again' : 'Check access'}</Button>}
+                {check && check.state !== 'running' && <Text variant="body-sm-normal" color="subtle">{`Checked by itself at ${new Date(check.at).toLocaleTimeString()}.`}</Text>}
               </div>
             )}
             {st.id === 'collector' && st.state === 'blocked' && <Link href={streamGroupUrl(g)} isExternal>{`Open Worker Group ${g} in Stream`}</Link>}

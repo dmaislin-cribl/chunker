@@ -296,7 +296,7 @@ export default function DocsPage() {
           step 3 shows the delivery the goal chose as one line until you choose <em>Change</em>. <em>Start from a template</em> sits
           under the goal tiles, with <em>Manage templates</em> for importing, exporting and deleting them. Migrating from Splunk, step 1
           is one card: once connected, the connection is one line (<em>Splunk Cloud · host · data in Splunk</em>, <em>Change</em>), and
-          the SPL built from What to copy is one line with <em>Edit SPL</em>. Step 2 shows the time range from step 1 as one line. Partition
+          the SPL built from What to copy is one line with <em>Edit SPL</em>. Step 2 shows the time range from step 1 as one line. The time range is in step 1 for every source, Stream Replay included (1.3.119), because every check there (Test query, Check access, the sample check) reads it; All on one page puts it in Sources too. Partition
           time shows in step 2 for day-partitioned sources and the re-partition goal; otherwise it waits, with Event tags, under
           <em> Advanced</em>. Below the step, a preview of the run (open to start with; <em>Minimize</em> folds it, and the app remembers)
           draws your datasets, chunk dates, parallel searches at a time and destinations, and plays the run as an animation, labelled
@@ -1035,7 +1035,9 @@ export default function DocsPage() {
           <li><strong>Permissions.</strong> <code>s3:ListBucket</code> on the bucket and <code>s3:GetObject</code> on the prefix, for the
             role; with no role, a bucket policy for the Workers&apos; principal. A bucket encrypted with a customer-managed KMS key also
             needs <code>kms:Decrypt</code>.</li>
-          <li><strong>Check access.</strong> A list-only Collector run over the first chunk: it finds files and collects nothing, and
+          <li><strong>Check access.</strong> Runs by itself once the source is set (1.3.119), and again every minute while AWS refuses;
+            the steps it settles show <em>Checking…</em> meanwhile and are marked done once it lists the files. Easy has no buttons;
+            Expert adds <em>Check again</em>. A list-only Collector run over the first chunk: it finds files and collects nothing, and
             nothing is saved, committed or deployed. It reports the files found, or the AWS error with what to change. When AWS refuses
             the role, its error names the Workers&apos; role, and the guide uses that ARN in the trust statement.</li>
           <li><strong>Commit and deploy.</strong> For a Collector the app saves, whether the group has someone else&apos;s changes that would

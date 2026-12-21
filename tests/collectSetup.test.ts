@@ -92,7 +92,7 @@ describe('Collector setup: the guide', () => {
     const src = searchS3Source(V1, PROVIDER);
     const g: GuideInput = { ...base, source: s3SourceFrom(src, src.locations[0]), fromSearch: src, preflight: { uncommittedJobs: [], undeployed: [] } };
     const steps = collectorGuide(g);
-    expect(ids(g)).toEqual(['group:done', 'collector:done', 'identity:info', 'trust:todo', 'permissions:info', 'check:todo', 'deploy:info']);
+    expect(ids(g)).toEqual(['group:done', 'collector:done', 'identity:info', 'trust:todo', 'permissions:info', 'check:todo', 'deploy:done']);
     const who = steps.find((s) => s.id === 'identity')!.text;
     expect(who).toMatch(/role\/main-default.*confirm it in Cribl.Cloud under Access > Trust.*search-exec-main/);
     const trust = steps.find((s) => s.id === 'trust')!;

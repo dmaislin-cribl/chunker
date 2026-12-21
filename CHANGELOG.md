@@ -3,6 +3,12 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.119
+
+- **The time range comes first**: Sources now holds the time range for every source, Stream Replay included, in both Step by step and All on one page. Every check in Sources (Test query, Check access, the sample check) reads that range, so it is set before them. Processing shows it as one line with **Change**. Before, Stream Replay had no time range in step 1, and Change led back to a step without one.
+- **Collector setup checks itself**: Check access runs by itself once the source is set and again every minute while AWS refuses (up to 15 times). While it runs, the steps it settles show **Checking…**; once it lists the files, who signs in, the trust policy, the bucket and the permissions are marked done. Easy shows no buttons (no Check access, Check again, Check a sample or Reload rulesets); Expert keeps them. Notes are labelled **Note**, and a deploy with nothing in the way is done.
+- **New run layout**: the Summary column no longer slides over the run diagram's toolbar (S, M, L, Full width) when you scroll. Stream Replay's Chunks (Easy) explains Collector runs instead of asking for a query.
+
 ## 1.3.118
 
 - **A saved Collector can use the app's own ruleset**: Stream Replay from a saved Collector (for example AWS CloudTrail with Stream's default breaking, which cuts at 51,200 bytes) can now break events differently for that run only. Event breaking (Expert) offers **Event Breaker rulesets for this run**, **Make a JSON Array ruleset…** and **Test with the new ruleset**, and the advice's **Let the app make it** and **Use AWS Ruleset** buttons work for saved Collectors too. The app's ruleset (`chunker_json_array_records_eventtime`, 134,217,728 bytes per record) is saved at Start, only `breakers.yml` is committed and the group is deployed, under the usual hold rules. Only the run's copy of the Collector names the rulesets: the saved Collector is never changed. **Use the Collector's own** goes back. Ask Chunker's `plan_run` takes `breakerRulesets` and `newRuleset` on a saved source too.

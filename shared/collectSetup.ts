@@ -248,7 +248,8 @@ export interface GroupCloud {
   workers: number;
 }
 
-export type GuideState = 'done' | 'todo' | 'blocked' | 'info';
+/** 1.3.119: `checking`: Check access runs by itself and hasn't answered yet. */
+export type GuideState = 'done' | 'todo' | 'blocked' | 'info' | 'checking';
 
 export interface GuideStep {
   id: 'group' | 'collector' | 'identity' | 'trust' | 'bucket' | 'permissions' | 'check' | 'deploy';
@@ -288,6 +289,8 @@ export function savedS3(job: Record<string, unknown> | undefined): SavedS3 | und
 }
 
 export interface GuideInput {
+  /** 1.3.119: Check access runs by itself (New run): no answer yet means it is coming, not a step to do. */
+  autoCheck?: boolean;
   group: string;
   cloud?: GroupCloud;
   identity?: CloudIdentity;
@@ -351,6 +354,9 @@ export function collectorGuide(g: GuideInput): GuideStep[] {
     const worker = g.workerArn?.trim() || fromAws || derived;
     const principal = hybrid ? undefined : worker;
     const checked = g.check?.state === 'ok';
+    // 1.3.119: until Check access answers, the AWS steps are being checked, not to do.
+    const waiting = !!g.autoCheck && (!g.check || g.check.state === 'running');
+    const open: GuideState = checked ? 'done' : waiting ? 'checking' : 'todo';
     const label = (x: string) => (checked ? `${x} (Check access worked)` : x);
     if (keysAuth) {
       steps.push({ id: 'identity', title: 'Signing in to AWS', state: 'done', text: `The Collector signs in with the access keys saved with it in Stream${s3.roleArn ? `, then assumes ${s3.roleArn}` : ''}. Nothing to set up here; Check access confirms they still work.` });
@@ -359,25 +365,25 @@ export function collectorGuide(g: GuideInput): GuideStep[] {
       steps.push({
         id: 'identity',
         title: 'Who signs in to AWS',
-        state: hybrid || principal ? 'info' : 'todo',
+        state: checked ? 'done' : hybrid || principal ? 'info' : 'todo',
         text: hybrid
-          ? `${g.group} is hybrid: its Workers sign in with their hosts' own AWS identity (an instance profile, or the environment). That identity is the principal the steps below mean.`
+          ? `${checked ? 'AWS let them in: Check access listed the files. ' : ''}${g.group} is hybrid: its Workers sign in with their hosts' own AWS identity (an instance profile, or the environment). That identity is the principal the steps below mean.`
           : principal
-            ? `The Collector runs as ${g.group}'s Workers, AWS principal ${principal}${g.workerArn?.trim() ? '' : fromAws ? ' (AWS named it in Check access)' : ' (worked out from the workspace; confirm it in Cribl.Cloud under Access > Trust for this Worker Group, and correct it here if it differs)'}.${searchArn ? ` Cribl Search reads this bucket as a different principal, ${searchArn}, so what Search can read doesn't mean the Workers can.` : ''}`
+            ? `The Collector runs as ${g.group}'s Workers, AWS principal ${principal}${checked ? ', and AWS let them in (Check access listed the files)' : g.workerArn?.trim() ? '' : fromAws ? ' (AWS named it in Check access)' : ' (worked out from the workspace; confirm it in Cribl.Cloud under Access > Trust for this Worker Group, and correct it here if it differs)'}.${searchArn ? ` Cribl Search reads this bucket as a different principal, ${searchArn}, so what Search can read doesn't mean the Workers can.` : ''}`
             : `Copy ${g.group}'s Worker ARN from Cribl.Cloud, under Access > Trust for this Worker Group, and paste it here: the steps below need it.`,
       });
       if (s3.roleArn) {
         steps.push({
           id: 'trust',
           title: 'Let the Workers assume the role',
-          state: checked ? 'done' : 'todo',
+          state: open,
           text: label(`In AWS IAM, open role ${s3.roleArn}, then Trust relationships > Edit trust policy, and add this statement beside the ones already there${g.fromSearch ? ' (keep the one for Cribl Search)' : ''}.${s3.externalId ? '' : ' Add an External ID to the role and here too: it guards against the confused deputy problem.'}`),
           code: { label: 'Trust policy statement', text: trustPolicyText(principal ?? '<the Worker ARN from Access > Trust>', s3.externalId) },
         });
         steps.push({
           id: 'permissions',
           title: 'Let the role read the bucket',
-          state: checked ? 'done' : g.fromSearch ? 'info' : 'todo',
+          state: checked ? 'done' : waiting ? 'checking' : g.fromSearch ? 'info' : 'todo',
           text: label(g.fromSearch
             ? `Cribl Search already reads this bucket through ${s3.roleArn}, so its permissions most likely cover it. If they are limited to another prefix, attach this policy to the role.`
             : `Attach this permissions policy to ${s3.roleArn} (or check that one already allows it).`),
@@ -388,13 +394,13 @@ export function collectorGuide(g: GuideInput): GuideStep[] {
         steps.push({
           id: 'bucket',
           title: 'Let the Workers read the bucket',
-          state: checked ? 'done' : 'todo',
+          state: open,
           text: label(`With no role to assume, the Collector reads with the Workers' own AWS role, which lives in Cribl's AWS account. Add this bucket policy to ${s3.bucket} (S3 > the bucket > Permissions > Bucket policy). Or, better, give a role to assume.`),
           more: [KMS_NOTE],
           code: { label: 'Bucket policy', text: bucketPolicyText(s3.bucket, s3.path, principal) },
         });
       } else if (hybrid) {
-        steps.push({ id: 'permissions', title: 'Let the Workers read the bucket', state: checked ? 'done' : 'todo', text: label("Attach this policy to the hosts' own AWS identity."), more: [KMS_NOTE], code: { label: 'Permissions policy', text: permissionsPolicyText(s3.bucket, s3.path) } });
+        steps.push({ id: 'permissions', title: 'Let the Workers read the bucket', state: open, text: label("Attach this policy to the hosts' own AWS identity."), more: [KMS_NOTE], code: { label: 'Permissions policy', text: permissionsPolicyText(s3.bucket, s3.path) } });
       }
       if (s3.region === undefined && s.kind === 's3') steps.push({ id: 'permissions', title: 'Region', state: 'info', text: 'No region given: the Collector uses the Workers\' own region and S3 redirects. Give the bucket\'s region if Check access reports a redirect.' });
     }
@@ -406,15 +412,15 @@ export function collectorGuide(g: GuideInput): GuideStep[] {
     steps.push({
       id: 'check',
       title: 'Check access',
-      state: k?.state === 'ok' ? 'done' : k?.state === 'failed' ? 'blocked' : k?.state === 'unknown' ? 'info' : 'todo',
+      state: k?.state === 'ok' ? 'done' : k?.state === 'failed' ? 'blocked' : k?.state === 'unknown' ? 'info' : g.autoCheck ? 'checking' : 'todo',
       text: !k
-        ? `Lists the first chunk's files in Stream without collecting anything (a list-only Collector run in ${g.group}). Nothing is saved, committed or deployed.`
+        ? `${g.autoCheck ? 'Runs by itself in a moment: it lists' : 'Lists'} the first chunk's files in Stream without collecting anything (a list-only Collector run in ${g.group}). Nothing is saved, committed or deployed.`
         : k.state === 'running'
-          ? 'Listing in Stream…'
+          ? `Listing the first chunk's files in Stream (a list-only Collector run; nothing is saved, committed or deployed)…`
           : k.state === 'ok'
             ? `Stream listed the first chunk${k.found !== undefined ? `: ${k.found.toLocaleString()} ${k.found === 1 ? 'file' : 'files'}` : ''}. The Workers can read the source.${k.found === 0 ? ' Nothing was found in that window: check the path and the time range.' : ''}`
             : k.state === 'failed'
-              ? `${k.message ?? 'The list run failed.'}${k.advice ? ` ${k.advice}` : ''}`
+              ? `${k.message ?? 'The list run failed.'}${k.advice ? ` ${k.advice}` : ''}${g.autoCheck ? ' It checks again by itself every minute, so this turns Ready once it is fixed.' : ''}`
               : k.message ?? 'Stream didn\'t say.',
     });
   }
@@ -425,7 +431,7 @@ export function collectorGuide(g: GuideInput): GuideStep[] {
     const p = g.preflight;
     steps.push(p.uncommittedJobs.length || p.undeployed.length
       ? { id: 'deploy', title: 'Commit and deploy at Start', state: 'todo', text: `The run would wait on hold here: ${p.uncommittedJobs.length ? `${g.group} has someone else's uncommitted changes in ${p.uncommittedJobs.join(', ')}, a file the app commits (Cribl commits whole files, so theirs would go along)` : `${g.group} has changes committed but not deployed (${p.undeployed.slice(0, 4).join(', ')}${p.undeployed.length > 4 ? '…' : ''}), and the deploy would make them live too`}. It carries on by itself once they are committed or deployed in Stream; or ask whoever made them first.` }
-      : { id: 'deploy', title: 'Commit and deploy at Start', state: 'info', text: `At Start the app commits only its own files (${rulesOnly ? 'breakers.yml, for its ruleset; the saved Collector is not changed' : 'jobs.yml, and breakers.yml when it makes a ruleset'}) and deploys ${g.group}, then waits for the group to run it. Anything else uncommitted in ${g.group} stays as it is; nothing in the way now, so it will go through.` });
+      : { id: 'deploy', title: 'Commit and deploy at Start', state: 'done', text: `At Start the app commits only its own files (${rulesOnly ? 'breakers.yml, for its ruleset; the saved Collector is not changed' : 'jobs.yml, and breakers.yml when it makes a ruleset'}) and deploys ${g.group}, then waits for the group to run it. Anything else uncommitted in ${g.group} stays as it is; nothing in the way now, so it will go through.` });
   }
   return steps;
 }

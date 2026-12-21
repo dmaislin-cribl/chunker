@@ -409,14 +409,15 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
           />
         </div>}
         <div className="row-tight">
-          <Button size="sm" variant="secondary" pending={sample?.state === 'running'} disabled={!sampleJob} onClick={() => void runSample()}>Check a sample</Button>
+          {expert ? <Button size="sm" variant="secondary" pending={sample?.state === 'running'} disabled={!sampleJob} onClick={() => void runSample()}>{sample ? 'Check again' : 'Check a sample'}</Button>
+            : sample?.state === 'running' ? <Text variant="body-sm-normal" color="subtle">Checking a sample by itself…</Text> : null}
           {making && !makingProblem && expert && <Button size="sm" variant="tertiary" disabled={sample?.state === 'running'} onClick={() => setConfirmTest(true)}>Test with the new ruleset…</Button>}
-          <Button size="sm" variant="tertiary" onClick={() => setGen((n) => n + 1)}>Reload rulesets</Button>
+          {expert && <Button size="sm" variant="tertiary" onClick={() => setGen((n) => n + 1)}>Reload rulesets</Button>}
           <Link href={streamGroupUrl(g)} isExternal>{`Open ${g} in Stream`}</Link>
         </div>
       </div>
       {expert && <Checkbox checked={ignoreTime} onChange={(e) => setIgnoreTime(e.target.checked)}>Ignore event time: keep events stamped with the time they were read, to see what the breakers make</Checkbox>}
-      <Text variant="body-sm-normal" color="subtle">{`Check a sample runs the Collector in Preview over the sample window, as Stream's Run > Preview does: it sends nothing anywhere. The app starts a capture, resumes the job (Stream starts Preview jobs paused), keeps up to ${SAMPLE_EVENTS} events for at most ${SAMPLE_SECONDS} seconds, then stops the job.`}</Text>
+      <Text variant="body-sm-normal" color="subtle">{`${expert ? '' : 'The app checks a sample by itself once the source is set. '}Check a sample runs the Collector in Preview over the sample window, as Stream's Run > Preview does: it sends nothing anywhere. The app starts a capture, resumes the job (Stream starts Preview jobs paused), keeps up to ${SAMPLE_EVENTS} events for at most ${SAMPLE_SECONDS} seconds, then stops the job.`}</Text>
       {sample?.state === 'failed' && <Alert appearance="danger" layout="inline" title="The sample check didn't run">{sample.message}</Alert>}
       {sample?.state === 'done' && (
         <Alert appearance={sample.verdict.level} layout="inline" title={sample.verdict.headline}>
