@@ -314,7 +314,7 @@ export function guessTimeField(record: unknown): string | undefined {
   return TIME_FIELDS.find((f) => (typeof r[f] === 'string' && !Number.isNaN(Date.parse(r[f] as string))) || (typeof r[f] === 'number' && (r[f] as number) > 1e9));
 }
 
-function arrayInside(raw: string): { field: string; count: number; time?: string } | undefined {
+export function arrayInside(raw: string): { field: string; count: number; time?: string } | undefined {
   const t = raw.trimStart();
   if (!t.startsWith('{')) return undefined;
   let v: unknown;

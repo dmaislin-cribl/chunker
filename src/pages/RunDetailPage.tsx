@@ -429,6 +429,7 @@ export default function RunDetailPage() {
             <RunStatusPill status={run.status} />
             <EnginePill engine={run.engine} />
             {canSend && <Button variant="primary" leadingIcon={Stream} onClick={confirmSend} pending={busy === 'Send'}>{sendLabel}</Button>}
+            <Button variant="secondary" onClick={() => navigate(`/runs/${run.id}/play`)}>{active || paused ? 'Play while it runs' : 'Play'}</Button>
             {(run.status === 'running' || paused) && <Button variant={controlsOpen ? 'primary' : 'secondary'} leadingIcon={Sliders} onClick={controls.toggle} aria-pressed={controlsOpen}>Controls</Button>}
             {run.status === 'running' && <Button variant="secondary" leadingIcon={Pause} onClick={confirmPause} pending={busy === 'Pause'}>Pause</Button>}
             {(run.status === 'running' || paused) && <Button variant="secondary" onClick={() => setParallelOpen(true)}>{`Parallel searches: ${run.config.concurrency}`}</Button>}

@@ -402,6 +402,38 @@ export default function DocsPage() {
           <li><strong>Validation.</strong> One verdict for the run, the run-wide checks, and every chunk&apos;s own verdict with its evidence, <em>Details</em>, <em>Re-run</em>, <em>First and last events</em>, <em>Refresh counts from Cribl</em> and log download.</li>
           <li><strong>Activity.</strong> The run&apos;s log: launches, retries, splits, commands and errors.</li>
         </ul>
+        <h3 id="page-arcade">Run Arcade (from a run)</h3>
+        <p>
+          <em>Play while it runs</em> (<em>Play</em> on a finished run) on a run&apos;s page opens the Run Arcade (1.3.125). Every game is fed
+          by the run itself, read every few seconds: a chunk that really finishes, fails, is retried or is halved, and the events running
+          chunks read so far (the same live numbers as the Chunks tab). The run&apos;s status (progress, chunks, events, failures, time left,
+          what it does now) and its own <em>Pause run</em>, <em>Resume run</em>, <em>Re-run failed</em> and <em>Stop run</em> (each asks
+          first) stay above the game. The games only watch: nothing you do in them changes the run. <em>Pause the game</em> stops the
+          animation (it starts paused with reduced motion on). Scores are kept for this visit only.
+        </p>
+        <ul>
+          <li><strong>Chunk Catcher</strong>: the bar on top is the run&apos;s time range, with its running chunks glowing. A finished chunk drops
+            from its place, as big as its events; catch it in the bin (arrow keys, A/D or the pointer) for points and a combo. Failed chunks
+            drop red into the fix-me tally, retries drop yellow, and sparks fall where running chunks read events.</li>
+          <li><strong>Pipeline Tycoon</strong>: the source on the left, the run&apos;s destinations on the right. Dots run along the belts as events are
+            read; each finished chunk rolls a crate that pays coins for its events (one per thousand). Click a crate for a bonus. Coins buy
+            looks (lamps, belt paint, a crane, the goat foreman, fireworks), never speed. A storm comes while the run slows itself down
+            (Stream backing up, throttling, sharing).</li>
+          <li><strong>Defend the Pipe</strong>: running chunks march as friendly packets. A failed chunk comes as a boss, a retry and a halved chunk as
+            smaller enemies; small gremlins come now and then just for fun. Click beside the pipe to build a tower (15 coins, from finished
+            chunks and events read).</li>
+          <li><strong>Wait-time mini-games</strong>, offered whenever the run waits (Stream set-up, Workers, a hold, a tried window, Lake settling,
+            throttling, a pause): <em>Breaker Puzzle</em> (which field of a file holds the records, and which is each record&apos;s time, as
+            Stream Replay&apos;s event breaking asks), <em>Field Hunter</em> (which field has the most different values) and <em>Time Stamper</em>
+            (put each event in the chunk its time falls in). They use a finished chunk&apos;s results, or for Stream Replay a Live capture of a
+            running Collector job (<em>Use real events</em>, 10 seconds, changes nothing); without either they say they use a made-up sample.</li>
+          <li><strong>Replay challenge</strong>: one minute of questions about what this run did: its busiest, quietest and slowest chunks, the
+            events moved, retries and chunks. The answers come from the run.</li>
+        </ul>
+        <p>
+          <em>Pop out</em> moves the whole arcade into its own window, which keeps going while the app&apos;s tab is in the background (1.3.124).
+        </p>
+
         <h3 id="page-datasets">Datasets</h3>
         <p>
           Every Search dataset you can read, with its kind (Lakehouse, Cribl Lake, S3 and others). Open one for tabs: <em>Fields</em>

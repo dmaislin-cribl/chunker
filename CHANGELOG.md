@@ -3,6 +3,16 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.125
+
+- **Run Arcade: play while a run works**: **Play while it runs** on a run's page opens games fed by the real run, with its status (progress, chunks, events so far, failures, time left, what it does now) and its own Pause, Resume, Re-run failed and Stop on top. The games only watch; nothing in them changes the run.
+  - **Chunk Catcher**: each chunk that really finishes drops from its place in the time range, as big as its events; catch it in the bin. Failures drop red into a fix-me tally, retries drop yellow, and sparks fall where running chunks read events.
+  - **Pipeline Tycoon**: crates roll from the source to the run's destinations for each finished chunk and pay coins for its events; coins buy looks, never speed. A storm comes while the run slows itself down (Stream backing up, throttling, sharing).
+  - **Defend the Pipe**: the run's real failures, retries and halved chunks come as enemies; build towers with coins from finished chunks.
+  - **Wait-time mini-games**, offered whenever the run waits: Breaker Puzzle (which field holds the records, and which is their time), Field Hunter (which field has the most values) and Time Stamper (which chunk an event belongs to), on the run's own events (a finished chunk's results, or a Live capture of a running Collector job) or a sample that says it is made up.
+  - **Replay challenge**: a minute of questions about what this run did, answered from the run.
+  - **Pop out** puts the whole arcade in its own window, which keeps going with the app's tab in the background.
+
 ## 1.3.124
 
 - **Pop-outs keep moving with the app's tab in the background**: a popped-out diagram (How the data is moving, New run's preview, Welcome's example) froze once you switched the app's tab away, which is what a pop-out is for. Its particles stopped, its numbers stopped updating and the 3D River stopped. The browser pauses a hidden tab, and everything the window shows is driven from it. The app now counts as on screen while a pop-out shows: the run keeps being read, the live Collector counts keep coming, and the clocks run on the pop-out window's own timers. The 3D River draws with the pop-out window's animation frames.

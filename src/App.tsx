@@ -32,6 +32,7 @@ const BenchmarksPage = lazy(() => import('./pages/BenchmarksPage'));
 const NewBenchmarkPage = lazy(() => import('./pages/NewBenchmarkPage'));
 const BenchmarkPage = lazy(() => import('./pages/BenchmarkPage'));
 const VizPage = lazy(() => import('./pages/VizPage'));
+const ArcadePage = lazy(() => import('./pages/ArcadePage'));
 const TemplatesPage = lazy(() => import('./pages/TemplatesPage'));
 const ArchivePage = lazy(() => import('./pages/ArchivePage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
@@ -151,6 +152,7 @@ export default function App() {
               {/* keyed by location: picking a template or "Run again" while on New run loads its settings */}
               <Route path="/runs/new" element={<NewRunPage key={location.key} />} />
               {/* keyed by run (1.3.108): moving to another run starts the page afresh, not with the last run's state */}
+              <Route path="/runs/:id/play" element={<ArcadePage />} />
               <Route path="/runs/:id/*" element={<RunDetailPageKeyed />} />
               <Route path="/datasets" element={<Navigate to="/cleanup/cache" replace />} />
               <Route path="/cleanup" element={<Navigate to="/cleanup/lake" replace />} />

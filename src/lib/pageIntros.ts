@@ -2,7 +2,7 @@
 // without Chunker, and what Chunker does about it. Plain data, tested in tests/pageIntros.test.ts.
 // Keep it honest: every claim here must match what the page and the engine really do.
 
-export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz';
+export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz' | 'arcade';
 
 export interface PageIntro {
   /** One line: the value of the page. */
@@ -121,5 +121,12 @@ export const PAGE_INTROS: Record<IntroId, PageIntro> = {
     without: 'A long run is thousands of searches. A list of chunks or a progress bar says how far it got, but not where the time went, which part of the range is still missing, how many searches run at once or where the events ended up.',
     with: 'Chunker draws the same run in several ways from the run itself: trains on tracks for the parallel searches, bands as wide as the events that reached each destination, the whole time range as a calendar of chunks, or chunks riding a belt into their destinations. Each panel has its own Style menu and remembers your choice.',
     how: 'Your choices are saved for you only, in the app\'s store, never in the browser. Hover anything for its numbers. With reduced motion turned on in your system, nothing moves.',
+  },
+  arcade: {
+    title: 'Play while a long run works, and still see everything it does',
+    value: 'Run Arcade turns a real run into games: Chunk Catcher, Pipeline Tycoon, Defend the Pipe, three wait-time puzzles and a Replay challenge. The run\'s status and its own Pause, Resume, Stop and Re-run failed stay on top.',
+    without: 'A long run is mostly waiting: three minutes of Stream set-up, Lake settling, chunks that take a while. People switch away, then miss the moment a chunk fails or Stream backs up.',
+    with: 'Every game is fed by the run itself: a chunk that really finishes drops into Chunk Catcher as big as its events, rolls a crate in Tycoon and pays coins in Defend; real failures, retries and halved chunks come as enemies, and a slowdown brings a storm. The puzzles use the run\'s own events where it has some. The games only watch; nothing you do in them changes the run.',
+    how: 'Open it with Play on a run. Pop out puts the whole arcade in its own window, which keeps going while the app\'s tab is hidden. Scores are kept for this visit only.',
   },
 };
