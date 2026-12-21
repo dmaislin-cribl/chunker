@@ -3,6 +3,13 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.131
+
+- **The Arcade is down to its three best games, all on one arcade kit.** Chunkalicious, Chunk Breaker and the Replay challenge. Pipeline Tycoon, Defend the Pipe and the three wait-time puzzles (Breaker Puzzle, Field Hunter, Time Stamper) are gone. Their old high-score tables stay in the app's store, unused.
+- **Chunkalicious in the Run Arcade, fed by the run.** The Welcome page's Easter egg is now an Arcade game too. The Cribl Goat tosses the run's own chunks, each labelled with its chunk id and dataset, and Chunk catches them with an open mouth. A chunk that has just finished in the run jumps the queue and comes golden (150 points), a failed one comes red (75), and a storm in the run (Stream backing up, throttling) blows the drift harder. In the Arcade it has 5 lives (a bonk or a miss costs one), a game over and the shared high-score table; its BEST is the top of that table. On Welcome it stays endless and stores nothing.
+- **Chunk Breaker, rebuilt.** Same wall of the run's chunks, now on Chunkalicious's arcade screen: Chunk is the paddle, carrying a length of pipeline on his head, opening his mouth as the ball comes down and wincing when one gets past. The Goat watches from the corner. Glossy bricks with the chunk ids, sound on every hit (the pitch climbs with a run of hits), bursts, screen shake, power-up capsules, an ON FIRE banner at 10 hits in a row, and Chunk's happy dance between levels with an extra ball.
+- **One arcade kit** (`src/components/arcade/kit`): the synthesizer and its sounds, the arcade screen (score and best, level, lives or streak, bonus badge, mute, New game, start and game-over card, banner, ticker), pop-ups, bursts and shake, Chunk and the Goat, the data-centre backdrop and the intermission. Both games use it, and both play in a pop-out window.
+
 ## 1.3.130
 
 - **Chunk Breaker replaces Chunk Catcher.** A breakout game whose wall is the run's own chunks, in time order. A chunk that finishes turns its brick gold, a failed chunk gets armour (3 hits), a halved chunk splits into two bricks, and a running one glows. Each level asks for a number of bricks with 3 balls; later levels have a faster ball and tougher bricks. Power-ups: Wide paddle, Multi-ball and Slow ball, and a chunk that really finishes drops one. Hits in a row multiply the points up to ×5.

@@ -473,7 +473,7 @@ export default function DocsPage() {
           chunks read so far (the same live numbers as the Chunks tab). The run&apos;s status (progress, chunks, events, failures, time left,
           what it does now) and its own <em>Pause run</em>, <em>Resume run</em>, <em>Re-run failed</em> and <em>Stop run</em> (each asks
           first) stay above the game. The games only watch: nothing you do in them changes the run. <em>Pause the game</em> stops the
-          animation (it starts paused with reduced motion on). Scores are kept for this visit only.
+          animation (it starts paused with reduced motion on).
         </p>
         <p>
           <strong>Arcade menu item (1.3.129).</strong> <em>Arcade</em> in the menu (<code>/arcade</code>) plays every game without a run.
@@ -486,33 +486,30 @@ export default function DocsPage() {
           never touches the real run.
         </p>
         <ul>
-          <li><strong>Chunk Breaker</strong> (1.3.130): a breakout wall of the run&apos;s chunks, left to right and top to bottom in time order.
-            Gold bricks are finished chunks, glowing ones running, grey ones waiting and armoured ones failed (3 hits); a halved chunk splits
-            into two bricks while you play. Move the paddle with the arrow keys, A/D or the pointer, and launch with Space, Enter or a click.
-            Each level asks for a number of bricks with 3 balls; later levels are faster with tougher bricks. Catch the W (wide), M (multi-ball)
-            and S (slow) power-ups; a chunk that really finishes drops one.</li>
-          <li><strong>Pipeline Tycoon</strong>: the source on the left, the run&apos;s destinations on the right. Dots run along the belts as events are
-            read; each finished chunk rolls a crate that pays coins for its events (one per thousand). Click a crate for a bonus. Coins buy
-            looks (lamps, belt paint, a crane, the goat foreman, fireworks), never speed. A storm comes while the run slows itself down
-            (Stream backing up, throttling, sharing). Each level asks you to grab crates (3 at level 1, one more each level);
-            <em>Cash out and save my score</em> ends the game.</li>
-          <li><strong>Defend the Pipe</strong> (rebuilt in 1.3.130): gremlins march down a drawn pipe from the source to the destination in waves,
-            and the run&apos;s trouble joins them: a failed chunk comes as a boss, a retry and a halved chunk as smaller foes. Pick a tower with
-            the buttons under the pipe (or keys 1 to 5) and click beside the pipe to build it: Filter (fast, close), Throttle (slows), Aggregate
-            (hits a group), Lookup laser (far, hard) and Lake vault. Click a tower to <em>Upgrade</em> it (U, up to level 3) or <em>Sell</em> it
-            (X, for half). Each wave lets only so many through; you have 20 lives. Coins come from beaten foes and the Lake vault; while a wave runs, the run&apos;s finished chunks pay 1 to 3 coins each, at most 20 a wave.</li>
-          <li><strong>Wait-time mini-games</strong>, offered whenever the run waits (Stream set-up, Workers, a hold, a tried window, Lake settling,
-            throttling, a pause): <em>Breaker Puzzle</em> (which field of a file holds the records, and which is each record&apos;s time, as
-            Stream Replay&apos;s event breaking asks), <em>Field Hunter</em> (which field has the most different values) and <em>Time Stamper</em>
-            (put each event in the chunk its time falls in). They use a finished chunk&apos;s results, or for Stream Replay a Live capture of a
-            running Collector job (<em>Use real events</em>, 10 seconds, changes nothing); without either they say they use a made-up sample.</li>
+          <li><strong>Chunkalicious</strong> (in the Arcade since 1.3.131; also the Welcome page&apos;s Easter egg): the Cribl Goat tosses the
+            run&apos;s own chunks, each labelled with its chunk id and dataset, up to Chunk on his pipeline. Aim with the mouse or the arrow keys
+            (A/D too): the dotted line and the reticle show where the toss lands, and the drift curves it. Toss with a click, Space or Enter
+            while Chunk&apos;s mouth is open (the bar above him says OPEN or CLOSED; the reticle turns green when the toss will land). A catch is
+            100 points; a chunk that has just finished in the run jumps the queue and comes golden (150), a failed one comes red (75). Three in
+            a row bring 15 seconds of golden datasets (every catch 150). Every 2,000 points is a level, with Chunk&apos;s happy dance between
+            (+200), and Chunk moves less predictably each level. A storm in the run blows the drift harder. A bonk on a closed mouth or a miss
+            costs one of 5 lives; at none the game is over.</li>
+          <li><strong>Chunk Breaker</strong> (1.3.130, rebuilt in 1.3.131): a breakout wall of the run&apos;s chunks, left to right and top to
+            bottom in time order, with Chunk as the paddle: he carries a length of pipeline on his head, opens his mouth as the ball comes
+            down and winces when one gets past. Gold bricks are finished chunks, glowing ones running, grey ones waiting and armoured ones
+            failed (3 hits); a halved chunk splits into two bricks while you play. Move Chunk with the arrow keys, A/D or the pointer, and
+            launch with Space, Enter or a click. Each level asks for a number of bricks; clearing it brings Chunk&apos;s happy dance and an
+            extra ball (5 at most), and later levels are faster with tougher bricks. Catch the W (a wider pipe), M (multi-ball) and S (slow)
+            power-ups; a chunk that really finishes in the run drops one. Hits in a row multiply the points up to ×5.</li>
           <li><strong>Replay challenge</strong>: one minute of questions about what this run did: its busiest, quietest and slowest chunks, the
             events moved, retries, chunks and where the events went. The answers come from the run, and the run&apos;s summary shows the same
             facts.</li>
         </ul>
         <p>
-          Every game has a <em>How to play</em> panel (what it is, the controls, the goal of each level and how it scores), shows its level and
-          goal above the canvas, and keeps a top-10 high-score table shared by everyone who uses Chunker. A score that makes the table asks for
+          Chunkalicious and Chunk Breaker play on an arcade screen of their own: score and best (the top of the game&apos;s table), level, lives
+          or balls, a start card, sound (<em>M</em> or the speaker button mutes it) and <em>New game</em>. Every game has a <em>How to play</em>
+          panel (what it is, the controls, the goal of each level and how it scores) and keeps a top-10 high-score table shared by everyone who
+          uses Chunker. A score that makes the table asks for
           3 initials, filled from your name; <em>Skip</em> leaves it off. Scores from a pretend run say so.
         </p>
         <p>

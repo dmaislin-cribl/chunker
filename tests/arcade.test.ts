@@ -1,6 +1,6 @@
-// 1.3.125: Run Arcade model: status strip, what changed between reads, waits, storms, quiz and puzzles.
+// 1.3.125: Run Arcade model: status strip, what changed between reads, waits, storms and the quiz.
 import { describe, expect, it } from 'vitest';
-import { arcadeChunks, arcadeStatus, breakerRound, chunkChanges, enemyFor, fieldRound, GAMES, replayQuiz, rng, sampleCloudTrail, sampleEvents, stamperRound, stormOf, tycoonCoins, waitKind } from '../shared/arcade.ts';
+import { arcadeChunks, arcadeStatus, chunkChanges, GAMES, replayQuiz, rng, stormOf, waitKind } from '../shared/arcade.ts';
 import { createRun } from '../shared/runs.ts';
 import type { Run } from '../shared/types.ts';
 import { config } from './helpers.ts';
@@ -15,7 +15,8 @@ const mk = (): Run => {
 
 describe('Run Arcade', () => {
   it('lists every game', () => {
-    expect(GAMES.map((g) => g.id)).toEqual(['bricks', 'tycoon', 'defend', 'waits', 'replay']);
+    expect(GAMES.map((g) => g.id)).toEqual(['chunkalicious', 'bricks', 'replay']);
+    for (const g of GAMES) expect(g.how.length && g.scoring.length && g.levels && g.summary).toBeTruthy();
   });
 
   it('reports what changed between two reads, nothing on the first', () => {
@@ -54,13 +55,6 @@ describe('Run Arcade', () => {
     expect(waitKind(r, NOW)).toBe('throttle');
   });
 
-  it('scores coins and enemies sensibly', () => {
-    expect(tycoonCoins(500)).toBe(1);
-    expect(tycoonCoins(25_000)).toBe(25);
-    expect(enemyFor({ kind: 'fail', id: 'c1', pos: 0 })?.kind).toBe('boss');
-    expect(enemyFor({ kind: 'done', id: 'c1', pos: 0 })).toBeUndefined();
-  });
-
   it('asks quiz questions whose answers are the run\'s own', () => {
     const r = mk();
     r.chunks.forEach((c, i) => {
@@ -82,73 +76,8 @@ describe('Run Arcade', () => {
     expect(replayQuiz(r, 7, (c) => c.id)).toEqual(qs);
   });
 
-  it('makes a Breaker Puzzle from a CloudTrail file', () => {
-    const b = breakerRound(sampleCloudTrail(3), 3)!;
-    expect(b.answer).toBe('Records');
-    expect(b.fields).toContain('Records');
-    expect(b.time).toBe('eventTime');
-    expect(b.timeFields).toContain('eventTime');
-    expect(breakerRound('{"a":1}', 1)).toBeUndefined();
-  });
-
-  it('makes Field Hunter and Time Stamper rounds', () => {
-    const f = fieldRound([
-      { name: 'host', distinct: 4, coverage: 1, present: 50 },
-      { name: 'ip', distinct: 40, coverage: 1, present: 50 },
-      { name: 'action', distinct: 2, coverage: 1, present: 50 },
-      { name: '_time', distinct: 50, coverage: 1, present: 50 },
-    ] as never, 1)!;
-    expect(f.answer).toBe('ip');
-    expect(f.options).not.toContain('_time');
-    const chunks = arcadeChunks(mk());
-    const st = stamperRound(sampleEvents(chunks, 2), chunks, 2)!;
-    expect(st.items.length).toBeGreaterThanOrEqual(3);
-    for (const it of st.items) {
-      const lane = st.lanes.find((l) => l.id === it.lane)!;
-      expect(it.time).toBeGreaterThanOrEqual(lane.earliest);
-      expect(it.time).toBeLessThan(lane.latest);
-    }
-  });
-
   it('seeds its random choices', () => {
     const a = rng(5), b = rng(5);
     expect([a(), a(), a()]).toEqual([b(), b(), b()]);
-  });
-});
-
-describe('Run Arcade games', () => {
-  const st = (over = {}) => ({ name: 'r', status: 'running', live: true, ended: false, percent: 0, done: 0, total: 4, running: 1, waiting: 3, failed: 0, retried: 0, elapsedMs: 0, now: '', ...over }) as never;
-  it('Chunk Breaker builds its wall from the run, starts on demand and scores broken bricks', async () => {
-    const { createBricks } = await import('../src/components/arcade/bricks.ts');
-    const g = createBricks();
-    const r = mk();
-    r.chunks[0].status = 'completed';
-    r.chunks[0].eventCount = 5000;
-    r.chunks[1].status = 'failed';
-    g.status(st());
-    g.chunks(arcadeChunks(r));
-    const ctx = new Proxy({}, { get: () => () => ({ width: 10 }), set: () => true }) as unknown as CanvasRenderingContext2D;
-    const colors = { done: '', running: '', failed: '', warning: '', waiting: '', info: '', text: '', subtle: '', surface: '', line: '', series: [], ramp: [], dark: false };
-    g.draw(ctx, 1000, 420, colors);
-    expect(g.phase!()).toBe('ready');
-    g.start!();
-    expect(g.phase!()).toBe('playing');
-    expect(g.round!()).toMatchObject({ level: 1, goal: 'Break 12 of 24 bricks' });
-    g.pointer!(500, 400, 'down');
-    for (let i = 0; i < 400 && g.points!() === 0; i++) g.step(0.02);
-    expect(g.points!()).toBeGreaterThan(0);
-    expect(g.round!().progress).toMatch(/^[1-9]\d* of 12 broken/);
-  });
-  it('Pipeline Tycoon pays for delivered crates and sells only what you can afford', async () => {
-    const { createTycoon } = await import('../src/components/arcade/tycoon.ts');
-    const g = createTycoon('src', ['dst']);
-    g.status(st({ live: false }));
-    expect(g.buy('lamps')).toBe(false);
-    g.feed([{ kind: 'done', id: 'c1', pos: 0.5, events: 30_000 }]);
-    for (let i = 0; i < 300; i++) g.step(0.05);
-    expect(g.coins()).toBe(30);
-    expect(g.buy('lamps')).toBe(true);
-    expect(g.coins()).toBe(10);
-    expect(g.buy('lamps')).toBe(false);
   });
 });

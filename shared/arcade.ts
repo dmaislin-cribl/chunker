@@ -1,21 +1,19 @@
 // Run Arcade (1.3.125): games played on a real run while it runs. Everything a game shows comes from
 // the run as the page reads it: its chunks (started, done with their events, failed, retried, split),
-// its status (progress, events, time left, what it waits for), and real events where the run has some.
+// its status (progress, events, time left, what it waits for). 1.3.131: three games, all on the arcade
+// kit's quality bar: Chunkalicious and Chunk Breaker (src/components/arcade/kit) and the Replay challenge.
 // The games never change the run; the arcade page has the run's own Pause, Stop and Retry.
 // Pure: the page feeds it the run as it changes, the games draw what comes back.
-// breakers.ts's own detector, so the puzzle's answer is what Stream Replay's advice would pick.
-import { arrayInside as arrayInsideFor } from './breakers.js';
 import { runHighlights } from './runHighlights.js';
 import { leafChunks } from './chunking.js';
 import { collectNow } from './collectNow.js';
 import { waitingReason } from './health.js';
 import { runStats } from './stats.js';
-import type { FieldProfile } from './schema.js';
 import type { Chunk, Run } from './types.js';
 
 // ------------------------------------------------------------------ the games
 
-export type GameId = 'bricks' | 'tycoon' | 'defend' | 'waits' | 'replay';
+export type GameId = 'chunkalicious' | 'bricks' | 'replay';
 
 export interface GameInfo {
   id: GameId;
@@ -34,36 +32,20 @@ export interface GameInfo {
 
 export const GAMES: GameInfo[] = [
   {
+    id: 'chunkalicious', title: 'Chunkalicious', kind: 'Catch',
+    blurb: 'The Cribl Goat tosses this run\'s chunks up to Chunk, who catches them with an open mouth. Chunks that have just finished come golden.',
+    summary: 'The Goat headbutts the run\'s own chunks, each labelled with its chunk id and dataset, up to Chunk on his pipeline. Catch them in Chunk\'s open mouth. The run plays along: a chunk that finishes jumps the queue and comes golden, a failed one comes red, and a storm in the run (Stream backing up, throttling) blows the drift harder.',
+    how: ['Aim with the mouse or the arrow keys (A and D work too). The dotted line and the reticle show where the toss lands; the drift curves it.', 'Toss with a click, Space or Enter while Chunk\'s mouth is open: the bar above him says OPEN or CLOSED, and the reticle turns green when the toss will land.', 'Three catches in a row bring 15 seconds of golden datasets.', 'A bonk on a closed mouth or a miss costs one of your 5 lives. M turns the sound on and off.'],
+    levels: 'Every 2,000 points is a level, with Chunk\'s happy dance in between (+200). Chunk moves less predictably each level: pauses and turns at level 2, wandering and fake-outs at 3, a figure-8 bob from 4.',
+    scoring: ['A catch: 100 points. A golden one (a finished chunk, or any catch during the golden bonus): 150. A failed chunk: 75.', 'The happy dance between levels: +200.', 'The game ends when the 5 lives are gone; a high score goes on the table.'],
+  },
+  {
     id: 'bricks', title: 'Chunk Breaker', kind: 'Breakout',
-    blurb: 'A breakout wall built from the run\'s own chunks, in time order. Finished chunks are gold, running ones glow, failed ones are armoured.',
-    summary: 'Every brick is one of the run\'s chunks, laid out left to right, top to bottom, in time order. Bounce the ball off your paddle to break them. The wall follows the run as you play: a chunk that finishes turns gold, one that fails gets armour, a halved chunk splits into two bricks.',
-    how: ['Move the paddle with the arrow keys, A and D, or the pointer.', 'Press Space, Enter or click to launch the ball and to start each level.', 'Where the ball hits the paddle sets its angle: the edges send it wide.', 'Catch the power-ups that fall from gold bricks: Wide paddle, Multi-ball and Slow ball.'],
-    levels: 'Each level asks you to break a number of bricks before you run out of balls. Later levels have more of the wall to break, a faster ball and tougher bricks.',
-    scoring: ['Gold (finished) brick: 30 points, more for chunks with more events.', 'Grey (waiting) brick: 10. Glowing (running) brick: 20. Armoured (failed) brick: 50, after 3 hits.', 'Hits in a row without touching the paddle multiply the points, up to ×5.', 'Clearing a level adds 200 × the level, plus 100 for every ball left.'],
-  },
-  {
-    id: 'tycoon', title: 'Pipeline Tycoon', kind: 'Strategy',
-    blurb: 'The run as a factory: crates roll from the source to each destination at the run\'s real rate. Delivered events earn coins for upgrades; Stream backing up brings a storm.',
-    summary: 'The run is a factory. The source sits on the left and each destination on the right; dots run along the belts as the run reads events, and every finished chunk rolls a crate to the destinations.',
-    how: ['Click a crate on the belt to grab a bonus before it is delivered.', 'Spend coins in the shop under the factory on looks: lamps, belt paint, a crane, the goat foreman, fireworks. They never change the run.', 'A storm rolls in while the run slows itself down (Stream backing up, throttling, sharing): crates grabbed in a storm pay double.'],
-    levels: 'Each level asks you to grab a number of crates off the belt before they are delivered: 3 at level 1, one more each level. Cash out to end the game and save your score.',
-    scoring: ['A delivered crate pays a coin for every thousand of its events.', 'A grabbed crate pays a bonus of 5 coins, 10 in a storm.', 'Your score is every coin earned, spent or not, plus 100 × the level reached.'],
-  },
-  {
-    id: 'defend', title: 'Defend the Pipe', kind: 'Tower defence',
-    blurb: 'Waves of gremlins march down the pipe, and the run\'s real failures, retries and halved chunks join them. Build and upgrade five kinds of towers to stop them.',
-    summary: 'Gremlins march down the pipe from the source to the destination in waves. The run\'s real trouble joins them: a failed chunk comes as a boss, a retry and a halved chunk as smaller foes. Build towers beside the pipe to stop them before they get through.',
-    how: ['Pick a tower with the buttons under the pipe (or keys 1 to 5), then click the ground beside the pipe to build it.', 'Click one of your towers to pick it, then Upgrade it (U) up to level 3, or Sell it (X) for half its cost.', 'Filter shoots fast at close range. Throttle slows everything near it. Aggregate fires shells that hit a group. Lookup laser hits hard from far away. Lake vault earns coins.', 'Press Space or click to send each wave.'],
-    levels: 'Each level is a wave: stop it, letting through no more than the wave allows. Every wave has more gremlins, and every third wave brings a big one. Coins come from beaten foes and the Lake vault; while a wave runs, the run\'s finished chunks pay 1 to 3 coins each, at most 20 a wave.',
-    scoring: ['Each foe beaten scores its strength × 10; a boss scores 200.', 'A wave cleared adds 100 × the wave, and 150 more when no more got through than the wave allowed.', 'You have 20 lives: a foe that gets through costs 1, a boss 3. The game ends at 0.'],
-  },
-  {
-    id: 'waits', title: 'Wait-time mini-games', kind: 'Puzzles',
-    blurb: 'Breaker Puzzle, Field Hunter and Time Stamper, on the run\'s own events, for the quiet minutes: set-up, Lake settling, a paused tried window, a hold.',
-    summary: 'Three short puzzles on the run\'s own events (or a made-up sample that says so): the questions you answer when you set up event breaking, pick a field to search on, or check a chunk\'s time range.',
-    how: ['Breaker Puzzle: pick the field that holds the array of records, then the field that is each record\'s time.', 'Field Hunter: pick the field with the most distinct values, the best one to search for a single value.', 'Time Stamper: put each event in the chunk whose time range holds it.', 'New round deals another; Use real events takes a Live capture of a running Collector job.'],
-    levels: 'Each round is a level: get it right to keep your streak going. Save your points to the high-score table when you are done.',
-    scoring: ['Breaker: 50 for the records field, 30 for the time field.', 'Field Hunter: 40. Time Stamper: 20 for each event put in the right chunk.'],
+    blurb: 'A breakout wall built from the run\'s own chunks, in time order, with Chunk as the paddle. Finished chunks are gold, running ones glow, failed ones are armoured.',
+    summary: 'Every brick is one of the run\'s chunks, laid out left to right, top to bottom, in time order. Chunk carries a length of pipeline on his head: bounce the ball off it to break the bricks. The wall follows the run as you play: a chunk that finishes turns gold and drops a power-up, one that fails gets armour, a halved chunk splits into two bricks.',
+    how: ['Move Chunk with the mouse, the arrow keys, or A and D.', 'Press Space, Enter or click to launch the ball.', 'Where the ball hits the pipe sets its angle: the ends send it wide.', 'Catch the power-ups that fall from gold bricks and from chunks that finish in the run: W (a wider pipe), M (multi-ball) and S (a slower ball). M turns the sound on and off.'],
+    levels: 'Each level asks you to break a number of bricks before you run out of balls. Clearing it brings Chunk\'s happy dance and an extra ball (5 at most). Later levels have more of the wall to break, a faster ball and tougher bricks.',
+    scoring: ['Gold (finished) brick: 30 points, more for chunks with more events.', 'Grey (waiting) brick: 10. Glowing (running) brick: 20. Armoured (failed) brick: 50, after 3 hits.', 'Hits in a row without touching the pipe multiply the points, up to ×5.', 'Clearing a level adds 200 × the level, plus 100 for every ball left.'],
   },
   {
     id: 'replay', title: 'Replay challenge', kind: 'Quiz',
@@ -250,31 +232,6 @@ export function chunkChanges(prev: ArcadeChunk[] | undefined, next: ArcadeChunk[
   return out;
 }
 
-// ------------------------------------------------------------------ scoring
-
-/** Tycoon: coins for events delivered (one per thousand, at least one per finished chunk). */
-export function tycoonCoins(events: number | undefined): number {
-  return Math.max(1, Math.floor((events ?? 0) / 1000));
-}
-
-export const TYCOON_UPGRADES: Array<{ id: string; title: string; cost: number; what: string }> = [
-  { id: 'lamps', title: 'Factory lamps', cost: 20, what: 'Lights along the belts.' },
-  { id: 'belt', title: 'Fast belt paint', cost: 50, what: 'Stripes on the belts (it looks faster; the run is as fast as it is).' },
-  { id: 'crane', title: 'Crate crane', cost: 120, what: 'A crane that stacks the delivered crates.' },
-  { id: 'goat', title: 'The Goat foreman', cost: 250, what: 'The Cribl Goat walks the floor.' },
-  { id: 'fireworks', title: 'Fireworks', cost: 500, what: 'Fireworks for each finished chunk.' },
-];
-
-/** Defend the Pipe: the enemy a change brings, if any. */
-export function enemyFor(ch: ArcadeChange): { kind: 'bug' | 'retry' | 'split' | 'boss'; hp: number; label: string } | undefined {
-  if (ch.kind === 'fail') return { kind: 'boss', hp: 8, label: `${ch.id} failed` };
-  if (ch.kind === 'retry') return { kind: 'retry', hp: 3, label: `${ch.id} retried` };
-  if (ch.kind === 'split') return { kind: 'split', hp: 4, label: `${ch.id} halved` };
-  return undefined;
-}
-
-export const TOWER_COST = 15;
-
 // ------------------------------------------------------------------ seeded choices
 
 /** A small seeded random generator (mulberry32), so a round is the same for the same seed. */
@@ -364,104 +321,3 @@ export function replayQuiz(run: Run, seed: number, label: (c: ArcadeChunk) => st
   return out;
 }
 
-// ------------------------------------------------------------------ wait-time mini-games
-
-/** Breaker Puzzle: in a file that holds an array of records, which field is the array, and which field is each record's time? */
-export interface BreakerRound {
-  raw: string;
-  fields: string[];
-  answer: string;
-  records: number;
-  timeFields: string[];
-  time?: string;
-}
-
-/** Fields of a record that look like time, for the second question. */
-const TIMEISH = /time|date|stamp|^ts$|created|@/i;
-
-export function breakerRound(raw: string, seed: number): BreakerRound | undefined {
-  const a = arrayInsideFor(raw);
-  if (!a) return undefined;
-  let obj: Record<string, unknown>;
-  try {
-    obj = JSON.parse(raw) as Record<string, unknown>;
-  } catch {
-    return undefined;
-  }
-  const r = rng(seed);
-  const fields = shuffle(Object.keys(obj), r).slice(0, 4);
-  if (!fields.includes(a.field)) fields[0] = a.field;
-  const rec = (obj[a.field] as Array<Record<string, unknown>>)[0] ?? {};
-  const keys = Object.keys(rec);
-  const timeFields = a.time ? shuffle([a.time, ...shuffle(keys.filter((k) => k !== a.time && !TIMEISH.test(k)), r).slice(0, 3)], r) : [];
-  return { raw, fields: shuffle(fields, r), answer: a.field, records: a.count, timeFields, ...(a.time ? { time: a.time } : {}) };
-}
-
-/** A made-up CloudTrail file, for a puzzle when the run has no file of records to show. */
-export function sampleCloudTrail(seed: number): string {
-  const r = rng(seed);
-  const names = ['GetObject', 'PutObject', 'AssumeRole', 'DescribeInstances', 'ListBuckets', 'ConsoleLogin'];
-  const Records = Array.from({ length: 3 + Math.floor(r() * 3) }, (_, i) => ({
-    eventVersion: '1.08',
-    eventTime: new Date(Date.UTC(2026, 11, 20, 10, i * 7, Math.floor(r() * 60))).toISOString().replace('.000', ''),
-    eventSource: 's3.amazonaws.com',
-    eventName: names[Math.floor(r() * names.length)],
-    awsRegion: 'us-east-1',
-    sourceIPAddress: `10.0.${Math.floor(r() * 9)}.${Math.floor(r() * 250) + 1}`,
-  }));
-  return JSON.stringify({ Records, digestPublicKeyFingerprint: 'a1b2c3', digestS3Bucket: 'acme-trail', digestStartTime: '2026-12-20T10:00:00Z' });
-}
-
-/** Field Hunter: which field has the most distinct values in this sample (the one to search for one value)? */
-export interface FieldRound {
-  options: string[];
-  answer: string;
-  distinct: Record<string, number>;
-  sample: number;
-}
-
-export function fieldRound(profile: FieldProfile[], seed: number): FieldRound | undefined {
-  const fields = profile.filter((f) => f.name !== '_time' && f.name !== '_raw' && !f.name.startsWith('__') && f.coverage >= 0.5);
-  if (fields.length < 3) return undefined;
-  const r = rng(seed);
-  const four = shuffle(fields, r).slice(0, 4);
-  const best = four.reduce((a, b) => (b.distinct > a.distinct ? b : a));
-  if (four.filter((f) => f.distinct === best.distinct).length > 1) return undefined;
-  return { options: four.map((f) => f.name), answer: best.name, distinct: Object.fromEntries(four.map((f) => [f.name, f.distinct])), sample: Math.max(...fields.map((f) => f.present)) };
-}
-
-/** Time Stamper: put each event in the chunk its _time falls in. */
-export interface StamperRound {
-  lanes: Array<{ id: string; earliest: number; latest: number }>;
-  items: Array<{ key: string; time: number; text: string; lane: string }>;
-}
-
-export function stamperRound(events: Array<Record<string, unknown>>, chunks: ArcadeChunk[], seed: number, n = 5): StamperRound | undefined {
-  const r = rng(seed);
-  const timeOf = (e: Record<string, unknown>) => (typeof e._time === 'number' ? e._time : Number(e._time));
-  const placed = events
-    .map((e) => ({ e, t: timeOf(e) }))
-    .filter((x) => Number.isFinite(x.t))
-    .map((x) => ({ ...x, c: chunks.find((c) => x.t >= c.earliest && x.t < c.latest) }))
-    .filter((x) => x.c);
-  const laneIds = [...new Set(placed.map((x) => x.c!.id))];
-  if (laneIds.length < 2) return undefined;
-  const lanes = shuffle(laneIds, r).slice(0, 3).map((id) => chunks.find((c) => c.id === id)!).sort((a, b) => a.earliest - b.earliest);
-  const pool = shuffle(placed.filter((x) => lanes.some((l) => l.id === x.c!.id)), r).slice(0, n);
-  if (pool.length < 3) return undefined;
-  return {
-    lanes: lanes.map((l) => ({ id: l.id, earliest: l.earliest, latest: l.latest })),
-    items: pool.map((x, i) => ({ key: `i${i}`, time: x.t, text: String(x.e._raw ?? JSON.stringify(x.e)).slice(0, 140), lane: x.c!.id })),
-  };
-}
-
-/** Made-up events spread over the run's chunks, for Time Stamper when the run has no events to show. */
-export function sampleEvents(chunks: ArcadeChunk[], seed: number, n = 12): Array<Record<string, unknown>> {
-  const r = rng(seed);
-  const cs = chunks.length ? chunks : [];
-  return Array.from({ length: cs.length ? n : 0 }, (_, i) => {
-    const c = cs[Math.floor(r() * cs.length)]!;
-    const t = c.earliest + Math.floor(r() * Math.max(1, c.latest - c.earliest));
-    return { _time: t, _raw: `${new Date(t * 1000).toISOString()} host=web-${(i % 4) + 1} action=${r() > 0.5 ? 'allow' : 'deny'} bytes=${Math.floor(r() * 9000)}` };
-  });
-}
