@@ -21,17 +21,17 @@ import { PageCrumbs } from '../components/ChunkMascot';
 import { Lakehouse, PartitionOutlined, Play, Plus, Reload, Robot, Search, Trash } from '@capra/icons';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import type { DatasetIntelligence } from '../../shared/api';
+import type { DatasetIntelligence, SearchDataset } from '../../shared/api';
 import { kqlString } from '../../shared/query';
 import { partitionAdvice } from '../../shared/partitions';
 import { repartitionState } from '../lib/templates';
 import { ADDITIVE, profileFields, sampleQuery, withSummarize, type AggFn, type Aggregation, type FieldProfile } from '../../shared/schema';
 import { Metric } from '../components/common';
 import { DatasetInUse, useDatasetDelete } from '../components/DeleteDatasetModal';
-import QueryPanel, { type QueryRange } from '../components/QueryPanel';
+import QueryPanel from '../components/QueryPanel';
 import { exampleSearches } from '../../shared/examples';
 import { api } from '../lib/clients';
-import { fmtNum } from '../lib/format';
+import { fmtNum, nowSec } from '../lib/format';
 import { usePolled } from '../lib/hooks';
 import { kindOf, migrateState } from './ExplorePage';
 import HelpTip, { HelpHeading } from '../components/HelpTip';
@@ -60,7 +60,6 @@ const FNS: { id: AggFn; label: string }[] = [
   { id: 'dcount', label: 'Distinct count' },
 ];
 
-const nowSec = () => Math.floor(Date.now() / 1000);
 
 type FieldRow = { id: string; name: string; type: string; coverage: string; distinct: string; role: string; top: string };
 
@@ -201,7 +200,7 @@ export default function DatasetDetailPage() {
         {tab === 'fields' && <FieldsTab sample={sample} loading={sampling} />}
         {tab === 'summarize' && <SummarizeTab datasetId={id} sample={sample} />}
         {tab === 'intelligence' && <IntelligenceTab datasetId={id} />}
-        {tab === 'search' && <SearchTab datasetId={id} sample={sample} sampling={sampling} />}
+        {tab === 'search' && <SearchTab datasetId={id} sample={sample} sampling={sampling} datasets={datasets} />}
       </div>
     </>
   );
@@ -421,16 +420,7 @@ function IntelligenceTab({ datasetId }: { datasetId: string }) {
   );
 }
 
-function SearchTab({ datasetId, sample, sampling }: { datasetId: string; sample?: Sample; sampling: boolean }) {
-  const ranges = useMemo<QueryRange[]>(() => {
-    const e = nowSec() + 60;
-    return [
-      { id: '1h', label: 'Last hour', earliest: e - 3_660, latest: e },
-      { id: '24h', label: 'Last 24 hours', earliest: e - 86_460, latest: e },
-      { id: '7d', label: 'Last 7 days', earliest: e - 7 * 86_400 - 60, latest: e },
-      { id: '30d', label: 'Last 30 days', earliest: e - 30 * 86_400 - 60, latest: e },
-    ];
-  }, []);
+function SearchTab({ datasetId, sample, sampling, datasets }: { datasetId: string; sample?: Sample; sampling: boolean; datasets?: SearchDataset[] }) {
   const examples = useMemo(
     () => exampleSearches({ datasetId, fields: sample?.fields.map((f) => f.name), profile: sample?.fields }),
     [datasetId, sample],
@@ -441,7 +431,8 @@ function SearchTab({ datasetId, sample, sampling }: { datasetId: string; sample?
         {sampling && !sample ? 'Sampling the dataset to suggest example searches…' : 'Run any search against this dataset. The examples use the fields found in the sample.'}
       </Text>
       <Card>
-        <QueryPanel source={`Dataset ${datasetId} · Search`} key={examples.length} initialQuery={examples[0].query} ranges={ranges} defaultRange="24h" examples={examples} />
+        <QueryPanel source={`Dataset ${datasetId} · Search`} key={examples.length} initialQuery={examples[0].query} ranges={[]} examples={examples}
+          allTimeIds={[datasetId]} datasets={datasets} settle />
       </Card>
     </div>
   );

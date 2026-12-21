@@ -8,7 +8,7 @@ import QueryPanel, { type QueryRange } from './QueryPanel';
 
 const profiles = new Map<string, FieldProfile[]>();
 
-/** Time ranges for searching what a run wrote. */
+/** Time ranges for searching what a run wrote (the picker's Suggested; its quick ranges cover the rest). */
 export function runRanges(run: Run, now = Math.floor(Date.now() / 1000)): { ranges: QueryRange[]; defaultRange: string } {
   const kept = projectedFields(run.config.query);
   const keepsTime = !kept || kept.includes('_time');
@@ -16,8 +16,6 @@ export function runRanges(run: Run, now = Math.floor(Date.now() / 1000)): { rang
   const ranges: QueryRange[] = [
     { id: 'run', label: "The run's time range", earliest: run.config.earliest, latest: run.config.latest },
     { id: 'since', label: 'Since the run started', earliest: started - 60, latest: now + 60 },
-    { id: '24h', label: 'Last 24 hours', earliest: now - 86_400, latest: now + 60 },
-    { id: '7d', label: 'Last 7 days', earliest: now - 7 * 86_400, latest: now + 60 },
   ];
   return { ranges, defaultRange: keepsTime ? 'run' : 'since' };
 }
@@ -64,7 +62,7 @@ export default function RunResultsTab({ run }: { run: Run }) {
             : 'The Lake cache for this run has been deleted, so its events can only be searched where Stream sent them.'}
         </Alert>
         <Card>
-          <QueryPanel source={`Run ${run.config.name} · Results`} initialQuery={run.config.delivery === 'collect' ? 'dataset="<your dataset>" | limit 100' : run.config.query.replace(/\|\s*(export|send)\b[\s\S]*$/i, '').trim()} ranges={ranges} defaultRange={defaultRange} examples={[]} />
+          <QueryPanel source={`Run ${run.config.name} · Results`} initialQuery={run.config.delivery === 'collect' ? 'dataset="<your dataset>" | limit 100' : run.config.query.replace(/\|\s*(export|send)\b[\s\S]*$/i, '').trim()} ranges={ranges} defaultRange={defaultRange} examples={[]} tz={run.config.timeZone ?? 'utc'} />
         </Card>
       </div>
     );
@@ -90,6 +88,8 @@ export default function RunResultsTab({ run }: { run: Run }) {
           ranges={ranges}
           defaultRange={defaultRange}
           examples={examples}
+          tz={run.config.timeZone ?? 'utc'}
+          allTimeIds={[dest.datasetId]}
         />
       </Card>
     </div>

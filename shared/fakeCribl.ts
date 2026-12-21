@@ -3,6 +3,7 @@
 // Used by the tests (tests/fakeCribl.ts re-exports it) and by preview mode (src/lib/preview.ts).
 
 import { collectorPath, hasPathTime } from './collectExtent.js';
+import { processesFor } from './groupScale.js';
 export interface JobPlan {
   /** How long Cribl says it ran, reported as timeStarted/timeCompleted in the job list once it ends. */
   ranMs?: number;
@@ -260,6 +261,16 @@ export class FakeCribl {
    * ids that report backpressure; `metricsStatus` answers the metrics query with that status instead. */
   /** Each group's cloud (`cloud.provider` in /products/stream/groups); aws unless set. */
   groupCloudProvider: Record<string, string> = {};
+  /** 1.3.127: each group's estimatedIngestRate (default 1024), changed by PATCH /products/stream/groups/:id. */
+  groupRates: Record<string, number> = { default: 1024 };
+  /** Every group PATCH the app sent, in order. */
+  groupPatches: Array<{ group: string; rate: number; at: number }> = [];
+  /** Reads of /master/workers before a resized group's Workers match its new size (live: minutes). */
+  scaleDelayReads = 2;
+  /** A resize in progress: the Workers change after `reads` more reads. */
+  private scaling: Record<string, { rate: number; reads: number }> = {};
+  /** Job limits per group (GET …/system/job-limits items[0]); unset keys take Cribl's defaults. */
+  jobLimitsConf: Record<string, Record<string, unknown>> = { default: { concurrentJobLimit: 10, concurrentTaskLimit: 2 } };
   streamWorkers: Record<string, Array<{ processes: number; arm: boolean; status?: string }>> = { default: [{ processes: 3, arm: true }, { processes: 3, arm: true }], prod: [{ processes: 4, arm: false }] };
   streamLoad: Record<string, { inBytes: number; outBytes: number; pressure: string[]; sourceHealth?: number }> = { default: { inBytes: 1.5e9, outBytes: 1.5e9, pressure: [] } };
   metricsStatus?: number;
@@ -788,6 +799,11 @@ export class FakeCribl {
         }
         return json({ count: 1, items: [g.savedJobs.get(id)] });
       }
+      if (rest === '/system/job-limits' && method === 'GET') return json({ count: 1, items: [this.jobLimitsConf[decodeURIComponent(gm[1])] ?? {}] });
+      if (rest === '/jobs' && method === 'GET') {
+        const items = [...g.collectRuns.values()].map((r) => ({ id: r.id, status: { state: r.state === 'pending' ? 'running' : r.state }, stats: { tasks: { inFlight: r.state === 'pending' || r.state === 'running' ? 2 : 0 } } }));
+        return json({ count: items.length, items });
+      }
       if (rest === '/jobs' && method === 'POST') {
         if (this.collectThrottleNext > 0) {
           this.collectThrottleNext--;
@@ -927,8 +943,28 @@ export class FakeCribl {
         return json({ count: 1, items: [g.deployed.slice(0, 7)] });
       }
     }
-    if (path === '/products/stream/groups') return json({ items: [{ id: 'default', provisioned: true, estimatedIngestRate: 1024, onPrem: false, cloud: { provider: this.groupCloudProvider.default ?? 'aws', region: 'us-west-2' } }, { id: 'prod', name: 'Prod', onPrem: false, provisioned: true, cloud: { provider: this.groupCloudProvider.prod ?? 'aws', region: 'us-east-1' } }, { id: 'edge', isFleet: true }] });
+    const gpatch = path.match(/^\/products\/stream\/groups\/([^/]+)$/);
+    if (gpatch && method === 'PATCH') {
+      const id = decodeURIComponent(gpatch[1]);
+      const b = JSON.parse(body ?? '{}');
+      // Live: a partial body is rejected; the app sends the whole group back.
+      if (b.name === undefined || b.id !== id) return json({ status: 'error', message: '"name" attribute is read-only' }, 400);
+      if (id !== 'default' && id !== 'prod') return json({ message: 'no such group' }, 404);
+      if (typeof b.estimatedIngestRate !== 'number') return json({ status: 'error', message: 'estimatedIngestRate must be a number' }, 400);
+      this.groupRates[id] = b.estimatedIngestRate;
+      this.groupPatches.push({ group: id, rate: b.estimatedIngestRate, at: this.clock });
+      this.scaling[id] = { rate: b.estimatedIngestRate, reads: this.scaleDelayReads };
+      return json({ count: 1, items: [{ ...b }] });
+    }
+    if (path === '/products/stream/groups') return json({ items: [{ id: 'default', name: 'default', provisioned: true, estimatedIngestRate: this.groupRates.default ?? 1024, onPrem: false, cloud: { provider: this.groupCloudProvider.default ?? 'aws', region: 'us-west-2' } }, { id: 'prod', name: 'Prod', onPrem: false, provisioned: true, ...(this.groupRates.prod ? { estimatedIngestRate: this.groupRates.prod } : {}), cloud: { provider: this.groupCloudProvider.prod ?? 'aws', region: 'us-east-1' } }, { id: 'edge', isFleet: true }] });
     if (path === '/master/workers' && method === 'GET') {
+      for (const [group, sc] of Object.entries(this.scaling)) {
+        if (--sc.reads > 0) continue;
+        delete this.scaling[group];
+        const procs = processesFor(sc.rate) ?? 6;
+        const arm = this.streamWorkers[group]?.[0]?.arm ?? true;
+        this.streamWorkers[group] = Array.from({ length: Math.ceil(procs / 3) }, (_, i) => ({ processes: Math.min(3, procs - i * 3), arm }));
+      }
       const items = Object.entries(this.streamWorkers).flatMap(([group, ws]) => ws.map((w, i) => ({ id: `${group}-w${i}`, group, status: w.status ?? 'healthy', workerProcesses: w.processes, info: { architecture: w.arm ? 'arm64' : 'x64', cpus: w.processes + 1, cribl: { config: { version: this.stream.get(group)?.previous ?? this.stream.get(group)?.deployed?.slice(0, 7) ?? 'fake000' } }, env: { CRIBL_WORKSPACE_NAME: 'main', CRIBL_CLOUD_TENANT_CONFIG: `s3://tenant-config-fake/${FAKE_CRIBL_ACCOUNT}/fake-org/main`, CRIBL_CLOUD_PROVIDER: 'aws' } } })));
       return json({ items, count: items.length });
     }

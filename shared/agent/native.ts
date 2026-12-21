@@ -14,6 +14,7 @@
 // Pure, for tests.
 
 import { AGENT_TOOLS, type AgentTool, type ToolOutcome } from './tools.js';
+import { compactSchema, type Toolset } from './toolsets.js';
 
 type Json = Record<string, unknown>;
 
@@ -57,21 +58,32 @@ export const NATIVE_RESULT_CHARS = 7500;
 // The system prompt (loop.ts) explains approval cards in full; each change tool just says it needs one.
 const APPROVAL_NOTE = 'Needs the user\'s approval.';
 
-function nativeSchema(t: AgentTool): Json {
+function nativeSchema(t: AgentTool, set?: Toolset): Json {
   const props: Json = { ...(t.inputSchema.properties as Json | undefined) };
   delete props.confirm;
+  if (t.name === 'plan_run' && set && props.spec) {
+    // 1.3.127: an area's spec fields come with the area (shared/agent/toolsets.ts).
+    const spec = props.spec as Json;
+    props.spec = { ...spec, properties: Object.fromEntries(Object.entries(spec.properties as Json).filter(([k]) => set.specField(k))) };
+  }
   let required = (t.inputSchema.required as string[] | undefined)?.filter((r) => r !== 'confirm');
   if (PLAN_ID_TOOLS.has(t.name)) {
     delete props.spec;
     props.planId = { type: 'string', description: t.name === 'update_schedule' ? 'From plan_run, only when the run itself changes.' : 'From plan_run (its startRunArgs.planId).' };
     required = t.name === 'update_schedule' ? ['scheduleId'] : ['planId'];
   }
-  return { ...t.inputSchema, properties: props, ...(required ? { required } : {}) };
+  return compactSchema({ ...t.inputSchema, properties: props, ...(required ? { required } : {}) }) as Json;
 }
 
-/** The app's tools as Billy takes them: no `confirm` (the app approves), planId instead of a repeated spec. */
-export function nativeTools(tools: AgentTool[] = AGENT_TOOLS) {
-  return tools.map((t) => ({ id: t.name, description: t.readOnly ? t.description : `${t.description} ${APPROVAL_NOTE}`, schema: nativeSchema(t) }));
+export type NativeTool = { id: string; description: string; schema: Json };
+
+/**
+ * The app's tools as Billy takes them: no `confirm` (the app approves), planId instead of a repeated
+ * spec, and field descriptions cut (tool_help has them whole). With a toolset (1.3.127), only the core
+ * tools and the loaded areas, and plan_run's spec only with those areas' fields; without, everything.
+ */
+export function nativeTools(tools: AgentTool[] = AGENT_TOOLS, set?: Toolset): NativeTool[] {
+  return (set ? set.filter(tools) : tools).map((t) => ({ id: t.name, description: t.readOnly ? t.description : `${t.description} ${APPROVAL_NOTE}`, schema: nativeSchema(t, set) }));
 }
 
 /** The request body for /ai/q/agents/cribl_copilot. */

@@ -81,6 +81,17 @@ policies:
   - object: '/system/metrics/query'
     actions: ['POST']
 
+  # 1.3.127 Worker Group slots (shared/groupScale.ts), read-only: the group's job limits (tasks per
+  # Worker Process, the share one job may use, jobs at once), for how many Collector tasks can run.
+  - object: '/m/*/system/job-limits'
+    actions: ['GET']
+  # 1.3.127 Scale up for this run, only when the user ticked it and confirmed Start in New run: the app
+  # sends the group back with a bigger estimatedIngestRate (a Cribl-managed group only), waits for the
+  # new Workers, and sends it back with the original size when the run ends (finished, failed or
+  # stopped) or at its safety deadline. It never puts a size back over someone else's later change.
+  - object: '/products/stream/groups/*'
+    actions: ['PATCH']
+
   # Stream routing (shared/streamRouting.ts), for runs that choose "Route to Destinations".
   # Read: the group's Cribl HTTP Source (is it on, does it send to Routes), its Destinations (the
   # picker), its Pipelines (the Route sends through passthru unless the run picks another), the Routing table, uncommitted changes and the deployed version.
@@ -125,8 +136,9 @@ policies:
   # cleanup rules in Settings; it then commits only jobs.yml and deploys that commit.
   - object: '/m/*/lib/jobs/*'
     actions: ['GET', 'PATCH', 'DELETE']
+  # GET (1.3.127): the group's running jobs, read-only, for how many Collector task slots are busy now.
   - object: '/m/*/jobs'
-    actions: ['POST']
+    actions: ['GET', 'POST']
   - object: '/m/*/jobs/*'
     actions: ['GET']
   - object: '/m/*/jobs/*/cancel'

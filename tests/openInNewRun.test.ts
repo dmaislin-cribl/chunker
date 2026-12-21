@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
 import { AGENT_TOOLS } from '../shared/agent/tools.ts';
 import { nativeBriefing } from '../shared/agent/loop.ts';
+import { TOOL_AREAS } from '../shared/agent/toolsets.ts';
 import type { RunSpec } from '../shared/agent/spec.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import type { RunConfig } from '../shared/types.ts';
@@ -45,6 +46,8 @@ describe('open_in_new_run', () => {
     expect(b).toMatch(/three steps: Sources .* Processing .* Destinations/);
     expect(b).toMatch(/one question at a time/);
     expect(b).toMatch(/open_in_new_run/);
-    expect(b).toMatch(/Stream Replay .*create_collector.*Check a sample/s);
+    expect(b).toMatch(/stream \(.*Stream Replay/);
+    // 1.3.127: the Stream Replay guidance comes with the stream area (load_tools).
+    expect(TOOL_AREAS.stream.guide).toMatch(/Stream Replay .*create_collector.*Check a sample/s);
   });
 });

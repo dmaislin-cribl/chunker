@@ -3,7 +3,7 @@
 import { useSectionMode } from '../../lib/mode';
 import { Alert, Button, Radio, RadioGroup, SelectField, Text, TextField, type Key } from '@capra/core';
 import { Plus, Reload } from '@capra/icons';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { listedDataset } from '../../../shared/ids';
 import { collectorId } from '../../../shared/collect';
@@ -138,6 +138,13 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
       setReading(false);
     }
   };
+  // 1.3.127: New run's "Use Stream Replay" sets only the dataset: read its bucket once the list is in.
+  const autoRead = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!fromDataset || s.kind !== 's3' || s.bucket || !searchDs || autoRead.current === fromDataset) return;
+    autoRead.current = fromDataset;
+    void chooseDataset(fromDataset);
+  }, [fromDataset, searchDs]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (s.kind !== 'lake' || lake) return;
     api.listDatasets(lakeId).then((ds) => setLake(ds.filter((d) => listedDataset(d.id) && !d.deletionStartedAt))).catch((e: unknown) => setLakeError(errMsg(e)));

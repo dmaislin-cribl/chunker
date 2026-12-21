@@ -253,6 +253,34 @@ export default function DocsPage() {
         </p>
         <h3 id="page-benchmarks">Benchmarks</h3>
         <p>
+          <strong>Comparing datasets you already have (1.3.127).</strong>
+        </p>
+        <ul>
+          <li><em>Datasets and time</em> comes first: pick every dataset to compare, up to nine, searched as they are. The first is the
+            baseline; <em>Make baseline</em> changes it.</li>
+          <li><em>Searches</em> comes second.</li>
+          <li><em>Copies</em> is optional and off by default. It copies the baseline into new Lake or Lakehouse datasets too.</li>
+          <li>From <em>Runs</em>, select runs and press <em>Benchmark searches</em>. For each run, choose its source (the dataset it read), its
+            destination (the Lake or Lakehouse dataset it wrote) or both. Where the runs&apos; ranges overlap, every dataset is searched over the
+            overlap. Otherwise each can be searched over its own run&apos;s range, and the report says so.</li>
+          <li>When the baseline holds arrays of records (CloudTrail&apos;s <code>Records</code>), each dataset holding them can be searched with the
+            array as it is (<code>array_length</code> counts the records, a term match finds a value), with <code>mv-expand</code> (one row per
+            record), or both.</li>
+          <li>Each dataset is counted first. One with no events in its window stops the benchmark before any search (pick another
+            window or dataset, or <em>Search anyway</em>), so an empty dataset is never timed as the fastest.</li>
+          <li>Searches run one at a time. When Cribl spins up compute for one, it is stopped once compute is up and started again, so spin-up
+            is never timed; the spin-up shows apart.</li>
+          <li>The report opens like a review: a verdict, the ranking and a <em>Comparison</em> table of every dataset against every test, the
+            fastest marked, with the totals below. The PDF, HTML and Markdown exports open the same way.</li>
+          <li>The time range has <em>All time</em> (from the first event, found without reading the data), quick ranges ending 5 minutes ago,
+            the Local/UTC switch and Copy and Paste, as in New run.</li>
+        </ul>
+        <p>
+          The Search panels (a run's <em>Results</em> tab, a dataset's <em>Search</em> tab, the Collector job viewer) use the same picker,
+          with <em>All time</em> over the dataset being searched. The run's range, <em>Since the run started</em> and a chunk's window are
+          under <em>Suggested</em>.
+        </p>
+        <p>
           The menu item <em>Benchmarks</em> (address <code>/benchmarks</code>) shows how much faster the same searches are on Cribl Lake and
           Lakehouse than on the source. <em>New benchmark</em> has four steps. <em>Source and time</em>: any Cribl Search dataset (S3 and other
           federated datasets, Lake or Lakehouse) and a window; <em>Check the source</em> samples 200 events, counts the window and lists the
@@ -310,7 +338,7 @@ export default function DocsPage() {
         </p>
         <ul>
           <li><strong>Search.</strong> Name the run and write the KQL query. The dataset picker sets <code>dataset=&quot;…&quot;</code>; pick several to read them together (see Several datasets in one run). <em>Fields</em> chooses which fields reach the destination, renaming or combining them across datasets, or adds a count by a field. <em>Test query</em> runs the query over <em>Test over</em>. For Cribl datasets the default is <em>All time</em>: <code>| limit 20</code> with no sort, so Cribl stops at the first 20 events it finds, wherever they are (<em>Events to read</em> sets another number, 10 to 10,000; the first 5 show, <em>Show all</em> shows the rest); the result says when those events start and end, and <em>Use this time range</em> sets the run to them (whole hours), so you don&apos;t have to guess a range that holds data. It shows 50 events at first, with <em>Show all</em>. Splunk, other tools, Generic HTTP API datasets and queries with <code>{'{{earliest}}'}</code> use the run&apos;s time range instead (all time would ask the remote API for everything). Or pick the run&apos;s time range, the first chunk&apos;s window or a recent span, with <code>| limit 20</code>. Nothing is sent. It shows the window it used and the query as it ran, and the 20 sample events in a short box with its own scroll bar. For a <strong>Generic HTTP API</strong> dataset Cribl doesn't pass the time range on to the API, so pass it as arguments with time tokens: <code>startTime='{'{{earliest}}'}' endTime='{'{{latest}}'}'</code>. Every search the app starts fills in its own window (ISO 8601 in UTC; add <code>:ms</code>, <code>:epoch</code>, <code>:epoch_ms</code> or <code>:date</code> for other formats). Or compute them in KQL, which also works in Cribl Search: <code>let startISO = strftime(earliestTime(), '%Y-%m-%dT%H:%M:%SZ');</code> before the dataset, then <code>| where startTime == startISO</code>; <code>earliestTime()</code> and <code>latestTime()</code> follow each chunk&apos;s window. New run reads the dataset&apos;s provider: when its endpoint takes a start and end time the query doesn&apos;t pass, it adds them as <code>{'{{earliest}}'}</code> and <code>{'{{latest}}'}</code> by itself (<em>Undo</em> takes them out), so you keep setting the range above the query. It warns when the endpoint takes no time range (Cribl stamps events without a time of their own with the window&apos;s end, so every chunk would deliver them again; use one chunk), and Test query says when every event was stamped that way. Every other argument the provider uses must be set in the query (Exabeam: <code>exaFilter='…'</code>): Cribl fails the search otherwise (&quot;must be set to exact values by Provider&quot;), and the notice and the error name what&apos;s missing. Fixed dates get <em>Use time tokens</em>. <em>API limit per request</em> is for APIs that return at most N events per call and can&apos;t page (Exabeam: 3,000): chunks stay at half of it, and a chunk that returns N is marked cut off by the API. Other datasets (S3, Lake, Lakehouse) need nothing. <strong>Event size (1.3.103).</strong> Under the test events, New run checks them against the dataset&apos;s datatype. An event longer than its <em>Max Event Bytes</em> (65,536 by default for v2 datatypes, 51,200 for v1 rulesets) is cut into pieces of exactly that size, each marked <code>__isBroken</code>, so a copy would hold broken events. When it finds pieces, or events close to the limit, it says so and offers <em>Raise the limit</em>. That sets your own datatype&apos;s limit, or, for one of Cribl&apos;s, makes a copy named <code>chunker_&lt;id&gt;_large</code> and points the dataset at it. It only does this after you confirm, and says exactly what changes. <em>Check every event in the test window</em> runs one summarize over the whole window instead of the sample. Events longer than the limit are flagged too, even when they came back whole (1.3.106): a sample can return whole multi-MB CloudTrail files on a 64 KB datatype, but real runs over that data failed until Max Event Bytes was raised, and ran cleanly after. If very large events, JSON above all, are cut or chunks fail, check the dataset&apos;s datatype first, and raise it here or in Cribl Search (Data &gt; Datatypes). Cribl&apos;s built-in datatypes can&apos;t be edited: clone one or create a new one, set Max Event Bytes on it, and point the dataset at it, which is what Raise the limit does for a built-in one. Search results hold at most 2 MB of an event, so a test event of exactly 2 MB reads as <em>at least 2 MB</em> (1.3.104). Problems with the query (for example an <code>export</code> or <code>send</code> already in it) show under the query, followed by <em>Query tips</em>. <em>Ask Chunker</em> opens a conversation with the Cribl AI Copilot.</li>
-          <li><strong>Time range.</strong> One range, picked the way Cribl Search picks it, in Local or UTC time. Click the range for <em>Quick selections</em> (Last 5 minutes to Last 90 days) and the <em>Relative</em> tab (Search's relative times, such as <code>-7d</code>, <code>-1h@h</code>, <code>@w</code> or <code>now</code>; <code>@</code> snaps to the start of a unit; or a date, typed or picked with the calendar button in Earliest and Latest, which keeps the time of day; « and » step a year, ‹ and › a month), <em>Date range</em> (From and To, typed in 24-hour time or picked on the same calendar) or <em>Around</em> (a time, plus or minus a span), then <em>Apply</em>. Relative times are fixed when you apply them. The buttons beside it (1h, 4h, 24h, 7d, 30d) are quick ranges. Hover the range for <em>Copy date range</em> and <em>Paste date range</em>: they use Search's own format, so a range copied in Search's time picker pastes here and back. If the browser blocks the clipboard, click the range and press ⌘V or Ctrl+V, or paste it into Earliest. <em>All time</em> works for Stream Replay too (1.3.120): once the source is set, the app finds where its data starts by itself, from the Lake or Search dataset, or for a Collector whose path holds the date (time tokens) with read-only list runs that ask whether any file is older than a day, a year at a time and then by halves; each is cancelled once it answers. A path without time tokens has no All time. All time can be picked before the source is chosen, or while the first event is still being found (1.3.121): the range moves to the first event as soon as it is known. The range button reads All time while it waits and once it is applied, and another source moves it to that source&apos;s first event (1.3.122). New runs start with one whole hour that ended at least an hour ago (at 14:20, 12:00 to 13:00), so late events have arrived. Quick ranges end 5 minutes ago, because the newest events may still be arriving; a note says so and offers <em>End now instead</em>. An end within 5 minutes of now shows a warning with <em>End 5 minutes ago</em>. Set Latest to <code>now</code> to end the run at the minute you press Start. The goal and template pickers show on step 1 only. <em>Recommended chunks</em> (on by default) sizes the chunks for you and shows a table of other sizes with what to expect from each. <em>Smaller chunks</em> and <em>Larger chunks</em> step the size, and <em>Use</em> picks a size from the table. Run order (oldest or newest first) and parallel searches at a time can be set by hand.</li>
+          <li><strong>Time range.</strong> One range, picked the way Cribl Search picks it, in Local or UTC time. Click the range for <em>Quick selections</em> (Last 5 minutes to Last 90 days) and the <em>Relative</em> tab (Search's relative times, such as <code>-7d</code>, <code>-1h@h</code>, <code>@w</code> or <code>now</code>; <code>@</code> snaps to the start of a unit; or a date, typed or picked with the calendar button in Earliest and Latest, which keeps the time of day; « and » step a year, ‹ and › a month), <em>Date range</em> (From and To, typed in 24-hour time or picked on the same calendar) or <em>Around</em> (a time, plus or minus a span), then <em>Apply</em>. Relative times are fixed when you apply them. The buttons beside it (1h, 4h, 24h, 7d, 30d) are quick ranges. Beside the range are <em>Copy date range</em> and <em>Paste date range</em> (always shown, in Easy too): they use Search&apos;s own format, so a range copied in Search&apos;s time picker, in a run&apos;s summary (its copy button beside the time range) or in any other picker in the app pastes here and back, with its time zone. If the browser blocks the clipboard, click the range and press ⌘V or Ctrl+V, or paste it into Earliest. <em>All time</em> works for Stream Replay too (1.3.120): once the source is set, the app finds where its data starts by itself, from the Lake or Search dataset, or for a Collector whose path holds the date (time tokens) with read-only list runs that ask whether any file is older than a day, a year at a time and then by halves; each is cancelled once it answers. A path without time tokens has no All time. All time can be picked before the source is chosen, or while the first event is still being found (1.3.121): the range moves to the first event as soon as it is known. The range button reads All time while it waits and once it is applied, and another source moves it to that source&apos;s first event (1.3.122). New runs start with one whole hour that ended at least an hour ago (at 14:20, 12:00 to 13:00), so late events have arrived. Quick ranges end 5 minutes ago, because the newest events may still be arriving; a note says so and offers <em>End now instead</em>. An end within 5 minutes of now shows a warning with <em>End 5 minutes ago</em>. Set Latest to <code>now</code> to end the run at the minute you press Start. The goal and template pickers show on step 1 only. <em>Recommended chunks</em> (on by default) sizes the chunks for you and shows a table of other sizes with what to expect from each. <em>Smaller chunks</em> and <em>Larger chunks</em> step the size, and <em>Use</em> picks a size from the table. Run order (oldest or newest first) and parallel searches at a time can be set by hand.</li>
           <li><strong>Delivery.</strong> Direct to Stream, Cribl Lake cache, Export to a Lake dataset, Export to a Search (Lakehouse) dataset, or Search only. Each has its own options, described under Delivery below.</li>
           <li><strong>Limits, retries and extra fields.</strong> The row limit to watch for, automatic retries, how long before a chunk is canceled, auto-split, and extra fields added to every event.</li>
           <li><strong>Chunk plan and Summary.</strong> Every window, and a summary of what will happen. Start (or Ctrl+Enter, Cmd+Enter on a Mac) once nothing needs fixing, or choose <em>Schedule…</em> to start it later or on repeat.</li>
@@ -1220,7 +1248,27 @@ export default function DocsPage() {
           It then says <em>Fits</em> (green), <em>Tight</em> (above 70% with the replay on top: live data may slow) or <em>Stream is the
           bottleneck</em> (above 100%). For the last two it offers <em>Use N at a time</em>, the parallel searches that keep the group under
           70%. For more room without slowing the replay, give the group a bigger size, or add a Worker Group just for the replay, in Cribl
-          Stream under Worker Groups; Cribl.Cloud takes about 30 minutes to provision a new size.
+          Stream under Worker Groups, or, for a Stream Replay, use <em>Scale up for this run</em> (below).
+        </p>
+        <h4 id="group-slots">Collector task slots and Scale up for this run (1.3.127)</h4>
+        <p>
+          Stream runs a Collector job as tasks, one per file. A Worker Group runs at most 2 tasks per Worker Process at once, and one job
+          may use at most half of them (the group&apos;s job limits, under Worker Group Settings &gt; Limits &gt; Jobs; the app reads them).
+          So one Collector run at a time can never fill a group. With 6 Worker Processes there are 12 task slots, at most 6 per run, and 2
+          runs at a time fill them. The <em>Collector task slots</em> card, in New run and on the run page, shows the slots, how many are
+          busy now, and how many runs at a time fill them, with <em>Use N at a time</em>. <em>Compare sizes</em> lists every
+          Cribl-managed size (6 MB/s with 3 Worker Processes up to 180 MB/s with 186) with its slots and the speed-up against today&apos;s
+          size; on the run page, once the run has moved data, it adds a best-case time left at each size.
+        </p>
+        <p>
+          <strong>Scale up for this run</strong> (Stream Replay, Cribl-managed groups, off by default) picks a bigger size and a safety
+          limit (12 hours by default). Before the first chunk the app changes the group&apos;s size and waits until the new Workers are
+          healthy, on the group&apos;s config version and steady for a minute. After 20 minutes it starts anyway and says so, and
+          <em> Start now</em> on the run page skips the wait. By default it then runs enough Collector runs at a time to fill the new slots.
+          When the run ends (finished, failed or stopped), or at the safety limit, it puts the original size back, unless someone changed
+          the size meanwhile: then it leaves their size and says so. <em>Put size back</em> does it at once. Cribl.Cloud bills the bigger
+          size while it is set. On demo, 12 MB/s to 24 MB/s added a Worker about 4 minutes after the change; it left about 5.5 minutes
+          after the size was put back.
         </p>
         <p>
           <strong>Slow down when Stream backs up</strong> (on by default, also for a Lake cache delivered to Stream) watches the group while
@@ -1593,6 +1641,12 @@ export default function DocsPage() {
           anything by itself: each card explains why, lists what gets better and what you give up, and waits for you to choose.
         </p>
         <ul>
+          <li><strong>Use Stream Replay</strong> (1.3.127) comes first when a run moves a lot of data in bulk (10 million events, 100 GB, or with
+            no size estimate a week or more) from one Cribl Lake or S3 dataset into Lake, Lakehouse or Stream, and its query only reads it. A
+            Collector in Stream reads the files directly, with no search in between. It shows in step 1 too, before you choose an approach,
+            and one click switches to Stream Replay with that dataset as the source. A search stays the right way when the query selects
+            fields, summarizes or aggregates, finds terms or filters, joins other data or changes the events, and the card isn&apos;t shown
+            then.</li>
           <li><strong>Use Direct to Stream</strong> for a Lake or Lakehouse export or a Lake cache run of 100 million events or more, 1 TB or more,
             or a month or more without a size scan. Every export is written by the Search coordinator; <code>send</code> runs on every executor.
             Before you switch: the Worker Group needs a route to where the events should land, a chunk that fails part-way is not retried on
@@ -1808,9 +1862,26 @@ export default function DocsPage() {
             or more, it offers <strong>What happened since your last visit</strong>.
           </li>
           <li>size and create Lakehouse engines;</li>
+          <li>
+            check a Worker Group&apos;s task slots and sizes, and plan a Stream Replay run that scales the group up for the run and back. It
+            does that only when you ask, because Cribl.Cloud bills the bigger size while it is set;
+          </li>
           <li>create, change, or turn schedules and settings on and off.</li>
         </ul>
         <ul>
+          <li>
+            Chunker starts each conversation with its everyday tools and loads the others by area when it needs them: fixing runs, Stream,
+            Lake delivery and engines, schedules, alerts, search jobs, migrations, benchmarks and settings. Opening an area&apos;s page loads
+            it too, and a loaded area stays for the rest of the conversation. That keeps each message small (about 12,700 characters of tools
+            instead of about 40,000). Long field descriptions are cut to a sentence; Chunker reads the whole text with its help tool when it
+            needs it. AI clients outside Cribl get every tool in full.
+          </li>
+          <li>
+            Nothing Chunker reads is lost (1.3.127). An answer longer than what Cribl keeps of a tool result (about 7,500 characters) is
+            shortened by its structure, long texts first and then long lists, with a note on what was left out. Chunker reads the rest with
+            <code>read_result</code>, by path, filter or page. When it loads an area of tools and then stops without asking you anything, the
+            app tells it to carry on, once.
+          </li>
           <li>Chunker looks things up on its own, several at once when it needs to. Its answer appears as it writes it.</li>
           <li>
             Anything that changes something is shown as a card with exactly what will happen. It runs only when you choose{' '}
@@ -1887,7 +1958,9 @@ export default function DocsPage() {
           and cancels Collector jobs (<code>/m/&lt;group&gt;/jobs</code>), and commits and deploys the Collector it saved. The Stream capacity
           card reads the Workers list and queries the
           workspace&apos;s metrics (<code>/master/workers</code>, <code>/system/metrics/query</code>; the query is a POST but changes
-          nothing) and never changes a Worker Group. If one is missing, the chunk or step fails and its error
+          nothing). It changes a Worker Group&apos;s size only for <em>Scale up for this run</em>
+          (<code>PATCH /products/stream/groups/&lt;group&gt;</code>), and reads the group&apos;s job limits and running jobs
+          (<code>/m/&lt;group&gt;/system/job-limits</code>, <code>/m/&lt;group&gt;/jobs</code>) for the task slots. If one is missing, the chunk or step fails and its error
           names the grant.
           Lakehouse engine sizes are {ENGINE_SIZES.join(', ')}; engines are billed by size until you delete them.
         </p>

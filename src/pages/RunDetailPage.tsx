@@ -1,6 +1,7 @@
 
 
 import TrialCard from '../components/run/TrialCard';
+import ScaleCard from '../components/run/ScaleCard';
 import { confirmText } from '../../shared/alertConfirm';
 import { maxChunksOf } from '../../shared/chunkLimit';
 import { waitProgress } from '../../shared/progress';
@@ -556,6 +557,13 @@ export default function RunDetailPage() {
             <Alert appearance={run.alerted.error ? 'warning' : 'info'} layout="inline">
               {run.alerted.error ? `The finish alert could not be sent: ${run.alerted.error}` : `Finish alert sent ${fmtAgo(run.alerted.at)}.`}
             </Alert>
+          </div>
+        )}
+        {run.config.delivery === 'collect' && (run.scale || run.config.collect?.scale || run.status === 'running') && (
+          <div className="span-12">
+            <ScaleCard run={run}
+              onSkip={() => command('scaleSkip', 'Start now', 'Starting without waiting for the new Workers.')}
+              onRestore={() => command('scaleRestore', 'Put size back', 'Putting the original size back.')} />
           </div>
         )}
         {run.trial && run.trial.state !== 'done' && (

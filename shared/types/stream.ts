@@ -37,6 +37,8 @@ export interface CollectConfig {
   land?: LandTarget;
   /** 1.3.116: send a short window first, check where it landed, and pause (shared/trial.ts). No seconds = the first chunk. */
   trial?: { seconds?: number };
+  /** 1.3.127: Scale up for this run (shared/groupScale.ts). A Cribl-managed group only; the original size is put back when the run ends. */
+  scale?: { to: number; fill?: boolean; maxHours?: number };
 }
 
 /**
@@ -96,6 +98,40 @@ export interface RulesetCopy {
   rules: Array<Record<string, unknown>>;
   /** Rules (by name) whose condition becomes `true`, so they apply to every file. */
   opened?: string[];
+}
+
+/** 1.3.127: the run's Worker Group scale-up and its restore (shared/engine/scale.ts). */
+export interface CollectScale {
+  group: string;
+  /** estimatedIngestRate before the run (put back at the end) and the size the run asked for. */
+  from: number;
+  to: number;
+  state: 'pending' | 'waiting' | 'ready' | 'restoring' | 'restored' | 'kept' | 'skipped' | 'failed';
+  /** The app's PATCH went through: the restore is owed. */
+  applied?: boolean;
+  /** Healthy Worker Processes before, and the size's processes (0 when unknown). */
+  before?: number;
+  target?: number;
+  /** Healthy processes and Workers at the last read. */
+  processes?: number;
+  workers?: number;
+  requestedAt?: number;
+  checkedAt?: number;
+  steadySince?: number;
+  readyAt?: number;
+  /** The Workers did not reach the target by SCALE_READY_MS: the run started anyway. */
+  timedOut?: boolean;
+  /** Collector runs at a time before the app raised it to fill the slots. */
+  concurrencyFrom?: number;
+  /** Safety: put back by then even while the run still runs. */
+  restoreBy?: number;
+  restoredAt?: number;
+  /** Failed resize attempts (up), and failed restores. */
+  tries?: number;
+  restoreTries?: number;
+  retryAt?: number;
+  error?: string;
+  note?: string;
 }
 
 export interface CollectSetup {

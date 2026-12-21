@@ -26,7 +26,7 @@ import { chunkLimitText, maxChunksOf } from '../../shared/chunkLimit';
 import type { AlertEvent, RunConfig, Settings } from '../../shared/types';
 import { store } from '../lib/clients';
 import { currentUser } from '../lib/env';
-import { fmtNum, fmtTime, fromInputValue, toInputValue, tzLabel } from '../lib/format';
+import { fmtNum, fmtTime, fromInputValue, nowSec, toInputValue, tzLabel } from '../lib/format';
 import HelpTip from './HelpTip';
 import { errMsg } from '../../shared/text';
 
@@ -57,7 +57,6 @@ interface Props {
  */
 export default function CopyModal({ isOpen, onClose, config: runConfig, settings, blockers, firstEvent, onSaved, existing }: Props) {
   const tz = runConfig.timeZone;
-  const nowSec = () => Math.floor(Date.now() / 1000);
   const [name, setName] = useState(existing?.name ?? runConfig.name);
   const [windowSeconds, setWindowSeconds] = useState(existing?.copy.windowSeconds ?? DEFAULT_COPY_WINDOW);
   const [settleMin, setSettleMin] = useState((existing?.copy.settleSeconds ?? DEFAULT_SETTLE_SECONDS) / 60);

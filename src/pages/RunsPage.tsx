@@ -513,6 +513,12 @@ export default function RunsPage() {
                       onClick={() => setDeleting(selectedRuns().filter((r) => !isActive(r)))}>
                       Delete runs
                     </Button>
+                    <WithHelp label="Benchmark searches" help="Times the same searches on each selected run's source or destination dataset (you choose which on the next page), one search at a time. It only reads.">
+                      <Button size="sm" variant="secondary" leadingIcon={Search} disabled={!selectedRuns().length || selectedRuns().length > 9}
+                        onClick={() => navigate(`/benchmarks/new?runs=${encodeURIComponent(selectedRuns().map((r) => r.id).join(','))}`)}>
+                        Benchmark searches
+                      </Button>
+                    </WithHelp>
                     <Button size="sm" variant="tertiary" onClick={() => setSelected(new Set())}>Cancel</Button>
                   </div>
                 )}

@@ -27,6 +27,7 @@ import type { Diagnosis } from './flow.js';
 import { ApiError, type CallBudget, type FetchFn } from './api.js';
 import { errMsg } from './text.js';
 import { leafChunks } from './chunking.js';
+import { restoreOwed } from './groupScale.js';
 import { runStats } from './runStats.js';
 import { destinationKey } from './deliver.js';
 import { collectorId } from './collect.js';
@@ -235,6 +236,8 @@ export const lateWakeId = (runId: string): string => `${LATE_WAKE_PREFIX}${runId
 
 export function needsEngine(run: Run): boolean {
   if (run.status === 'running') return true;
+  // 1.3.127: the Worker Group's original size is still owed back (or its safety deadline, while paused).
+  if (restoreOwed(run.scale) && (FINISHED.has(run.status) || run.status === 'paused')) return true;
   // Searches whose cancel failed: the engine keeps trying, whatever the run's status.
   if (run.pendingCancels?.length) return true;
   // A paused run needs the engine only until the chunks that were running finish.

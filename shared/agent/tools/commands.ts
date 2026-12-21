@@ -78,6 +78,22 @@ export const COMMAND_TOOLS: CommandToolDef[] = [
       return `Send the cache of "${r.config.name}" (${num(r.cache?.verifyCount) ?? 'verified'} events) to Stream ${r.config.send?.url ?? `Worker Group ${r.config.send?.group ?? 'default'}`} once.`;
     },
   },
+  {
+    name: 'scale_start_now',
+    title: 'Start without waiting for the new Workers',
+    type: 'scaleSkip',
+    description: 'Stream Replay with Scale up: start the chunks now instead of waiting for every new Worker (they keep joining).',
+    allowed: (r) => (r.scale?.state === 'waiting' ? undefined : 'The run is not waiting for new Workers.'),
+    line: (r) => `Start "${r.config.name}" now, at the Workers ${r.scale?.group ?? 'the group'} has (${r.scale?.processes ?? '?'} Worker Processes); more keep joining.`,
+  },
+  {
+    name: 'scale_put_back',
+    title: 'Put the Worker Group size back',
+    type: 'scaleRestore',
+    description: 'Stream Replay with Scale up: put the Worker Group\'s original size back now, even while the run runs (it goes on at that size).',
+    allowed: (r) => (r.scale && (r.scale.applied || r.scale.state === 'failed') && r.scale.state !== 'restored' ? undefined : 'The run has no size to put back.'),
+    line: (r) => `Put Worker Group ${r.scale?.group} back to its original size (estimatedIngestRate ${r.scale?.from}) now.`,
+  },
 ];
 
 /** retry_run (1.3.80): what happens to the chunks Stop cut off part-way. */

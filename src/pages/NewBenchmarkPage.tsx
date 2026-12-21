@@ -3,51 +3,75 @@ import {
 } from '@capra/core';
 import type { Key } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { LakehouseEngine, SearchDataset } from '../../shared/api';
 import {
-  BENCH_TESTS, availableTests, benchQuery, cardinality, copyLabel, copyQuery, newBenchId, typeOf, searchCount, specWarnings, validateSpec,
-  type BenchDest, type BenchFields, type BenchShape, type BenchTestId, type Benchmark, type BenchmarkSpec,
+  BENCH_MAX_DATASETS, BENCH_TESTS, availableTests, benchQuery, benchTargets, cardinality, copyLabel, copyQuery, newBenchId, runsOn, typeOf, searchCount, specWarnings, validateSpec,
+  type ArrayMode, type BenchDest, type BenchFields, type BenchShape, type BenchTestId, type Benchmark, type BenchmarkSpec,
 } from '../../shared/benchmark';
+import { defaultSide, othersOf, picksFromRuns, runSides, sharedWindow, type BenchPick, type RunSide, type RunSides } from '../../shared/benchRuns';
+import CopyRangeButton from '../components/CopyRangeButton';
 import { datasetKind } from '../../shared/datasetKinds';
 import { errMsg } from '../../shared/text';
 import type { TimeZoneMode } from '../../shared/types';
 import { PageCrumbs } from '../components/ChunkMascot';
 import { HelpHeading } from '../components/HelpTip';
 import { TimeRangePicker } from '../components/TimeRangePicker';
+import { ALL_TIME_KEY, datasetsSource, TimeZoneToggle } from '../lib/useAllTime';
 import { startBenchmark } from '../lib/benchmarks';
 import { inspectSource, newBenchmark, type SourceLook } from '../../shared/benchInspect';
-import { api } from '../lib/clients';
+import { api, store } from '../lib/clients';
 import { confirmWarning } from '../lib/confirm';
 import { currentUser } from '../lib/env';
-import { fmtNum, fmtTime, floorToHour, quickRange } from '../lib/format';
+import { fmtNum, fmtTime, floorToHour, nowSec } from '../lib/format';
+import { useSourceRange } from '../lib/useSourceRange';
 import { useAppState } from '../lib/hooks';
 
-const STEPS = ['Source and time', 'Copies', 'Searches', 'Review and start'] as const;
-const nowSec = () => Math.floor(Date.now() / 1000);
+// 1.3.127: the datasets are usually already where they should be: pick them all, then the searches.
+// Copies are an optional extra (of the baseline, into new Lake or Lakehouse datasets).
+const STEPS = ['Datasets and time', 'Searches', 'Copies (optional)', 'Review and start'] as const;
+const lookKey = (id: string, w: { earliest: number; latest: number }) => `${id}|${w.earliest}|${w.latest}`;
+const SIDE_TEXT: Record<RunSide, string> = { source: 'Its source', destination: 'Its destination', both: 'Both' };
 
 type Look = SourceLook;
 
 type FieldRow = { id: string; name: string; card: string; distinct: string; coverage: string; top: string };
 
-/** New benchmark (1.3.117): pick a source and a window, choose the copies and the searches, start. */
+/**
+ * New benchmark (1.3.117): pick a source and a window, choose the copies and the searches, start.
+ * 1.3.127: pick every dataset to compare (or come from Runs with runs selected, each giving its source
+ * or its destination), then the searches; copies are optional.
+ */
 export default function NewBenchmarkPage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const runIds = useMemo(() => (params.get('runs') ?? '').split(',').map((x) => x.trim()).filter(Boolean), [params]);
   const { settings } = useAppState();
   const [step, setStep] = useState(0);
   const [tried, setTried] = useState<number>();
-  const tz: TimeZoneMode = settings.defaultTimeZone ?? 'utc';
+  const [tz, setTz] = useState<TimeZoneMode>(settings.defaultTimeZone ?? 'utc');
   const [datasets, setDatasets] = useState<SearchDataset[]>();
   const [listError, setListError] = useState<string>();
   const [engines, setEngines] = useState<LakehouseEngine[] | string>();
-  const [source, setSource] = useState<string>();
-  const [range, setRange] = useState(() => { const l = floorToHour(nowSec(), tz); return { earliest: l - 3600, latest: l }; });
-  const [quickKey, setQuickKey] = useState<string>();
-  const [look, setLook] = useState<Look>();
-  const [looking, setLooking] = useState(false);
+  const [picks, setPicks] = useState<BenchPick[]>([]);
+  const [sides, setSides] = useState<RunSides[]>();
+  const [sideOf, setSideOf] = useState<Record<string, RunSide | undefined>>({});
+  const [runsError, setRunsError] = useState<string>();
+  const [ownWindows, setOwnWindows] = useState(false);
+  const [arrayModes, setArrayModes] = useState<ArrayMode[]>(['arrays', 'expand']);
+  const [copyOn, setCopyOn] = useState(false);
+  const source = picks[0]?.datasetId;
+  // 1.3.127: the same All time as New run's (useAllTime): the first event of every dataset picked, found without reading the data.
+  const { range, setRange, quickKey, allTime, picker } = useSourceRange(datasetsSource(picks.map((p) => p.datasetId), datasets), {
+    tz, setTz, settle: true,
+    initial: () => { const l = floorToHour(nowSec(), tz); return { earliest: l - 3600, latest: l }; },
+  });
+  const [looks, setLooks] = useState<Record<string, Look | { error: string }>>({});
+  const [looking, setLooking] = useState<string>();
   const [lookError, setLookError] = useState<string>();
   const [shapes, setShapes] = useState<BenchShape[]>(['whole', 'split']);
-  const [dests, setDests] = useState<BenchDest[]>(['lake', 'lakehouse']);
+  const [destsChosen, setDests] = useState<BenchDest[]>(['lake', 'lakehouse']);
+  const dests = copyOn ? destsChosen : [];
   const [format, setFormat] = useState<'json' | 'parquet'>('json');
   const [engine, setEngine] = useState<string>();
   const [fields, setFields] = useState<BenchFields>({});
@@ -72,16 +96,57 @@ export default function NewBenchmarkPage() {
     return () => abort.current?.abort();
   }, []);
 
+  // From Runs > Benchmark searches: each run's source and destination, its destination first.
+  useEffect(() => {
+    if (!runIds.length) return;
+    let live = true;
+    void Promise.all(runIds.map((id) => store.getRun(id).catch(() => undefined))).then((runs) => {
+      if (!live) return;
+      const found = runs.filter((r): r is NonNullable<typeof r> => !!r).map(runSides);
+      if (found.length < runIds.length) setRunsError(`${runIds.length - found.length} of the runs could not be read.`);
+      const chosen = Object.fromEntries(found.map((x) => [x.runId, defaultSide(x)]));
+      setSides(found);
+      setSideOf(chosen);
+      const p = picksFromRuns(found, chosen);
+      setPicks(p);
+      const w = sharedWindow(p);
+      const same = new Set(found.map((x) => `${x.earliest}-${x.latest}`)).size <= 1;
+      // Where the runs' ranges overlap, every dataset is searched over that (apples to apples); else each over its own.
+      if (w) { setRange(w); setOwnWindows(false); } else {
+        setOwnWindows(!same);
+        if (p[0]?.earliest !== undefined) setRange({ earliest: p[0].earliest, latest: p[0].latest! });
+      }
+      if (found[0]?.timeZone) setTz(found[0].timeZone);
+    });
+    return () => { live = false; };
+  }, [runIds]); // eslint-disable-line react-hooks/exhaustive-deps -- setRange is a state setter
+  const chooseSide = (runId: string, side: RunSide) => {
+    const next = { ...sideOf, [runId]: side };
+    setSideOf(next);
+    if (sides) setPicks(picksFromRuns(sides, next));
+  };
+
   const ds = datasets?.find((d) => d.id === source);
   const sourceItems = (datasets ?? []).filter((d) => !d.view).map((d) => ({ id: d.id, label: d.id, description: datasetKind(d) }));
+  const winOf = (p: BenchPick) => (ownWindows && p.earliest !== undefined && p.latest !== undefined ? { earliest: p.earliest, latest: p.latest } : range);
+  const baseWin = picks[0] ? winOf(picks[0]) : range;
+  const lookOf = (p: BenchPick | undefined): Look | undefined => { const l = p && looks[lookKey(p.datasetId, winOf(p))]; return l && !('error' in l) ? l : undefined; };
+  const look = lookOf(picks[0]);
+  const arrayIds = new Set(picks.slice(1).filter((p) => !!lookOf(p)?.array && lookOf(p)?.array?.field === look?.array?.field).map((p) => p.datasetId));
+  const others = othersOf(picks, ownWindows, arrayIds).map((o) => {
+    const d = datasets?.find((x) => x.id === o.datasetId);
+    return d ? { ...o, kind: datasetKind(d), type: d.type } : o;
+  });
   const engineList = Array.isArray(engines) ? engines : [];
 
   const spec: BenchmarkSpec = {
     name: name.trim() || `${source ?? 'Benchmark'} ${fmtTime(range.earliest, tz).slice(0, 16)}`,
     source: { datasetId: source ?? '', ...(ds ? { kind: datasetKind(ds), type: ds.type } : {}), ...(look?.array ? { array: look.array } : {}) },
-    earliest: range.earliest,
-    latest: range.latest,
+    earliest: baseWin.earliest,
+    latest: baseWin.latest,
     timeZone: tz,
+    ...(others.length ? { others } : {}),
+    ...(look?.array ? { arrayModes } : {}),
     shapes: look?.array ? shapes : ['whole'],
     dests,
     lake: { lakeId: settings.lakeId, format, searchVersion: 'v2' },
@@ -95,38 +160,54 @@ export default function NewBenchmarkPage() {
     ...(custom.trim() ? { custom: custom.trim() } : {}),
   };
   const draft = newBenchmark(spec, 0, undefined, id);
+  const draftTargets = benchTargets(draft);
   const problems = validateSpec(spec);
   const warnings = specWarnings(spec);
   const available = availableTests(look?.array, fields, custom);
 
-  async function checkSource() {
-    if (!source) return;
+  /** Looks at every dataset in turn (the baseline first: the fields and searches come from it). */
+  async function checkAll() {
+    if (!picks.length) return;
     abort.current?.abort();
     const ac = new AbortController();
     abort.current = ac;
-    setLooking(true);
     setLookError(undefined);
-    setLook(undefined);
     try {
-      const done = await inspectSource(api, source, range.earliest, range.latest, {
-        signal: ac.signal,
-        onSample: (l) => { setFields(l.fields); setTests(l.tests); setLook(l); },
-      });
-      if (!ac.signal.aborted) setLook(done);
-    } catch (e) {
-      if (!ac.signal.aborted) setLookError(errMsg(e));
+      for (const [i, p] of picks.entries()) {
+        const w = winOf(p);
+        const k = lookKey(p.datasetId, w);
+        if (looks[k] && !('error' in looks[k]!)) continue;
+        setLooking(p.datasetId);
+        try {
+          const done = await inspectSource(api, p.datasetId, w.earliest, w.latest, {
+            signal: ac.signal,
+            onSample: (l) => { if (i === 0) { setFields(l.fields); setTests(l.tests); } setLooks((x) => ({ ...x, [k]: l })); },
+          });
+          if (ac.signal.aborted) return;
+          setLooks((x) => ({ ...x, [k]: done }));
+        } catch (e) {
+          if (ac.signal.aborted) return;
+          setLooks((x) => ({ ...x, [k]: { error: errMsg(e) } }));
+          if (i === 0) setLookError(errMsg(e));
+        }
+      }
     } finally {
-      if (abort.current === ac) setLooking(false);
+      if (abort.current === ac) setLooking(undefined);
     }
   }
 
-  // A new source or window needs a new look.
-  useEffect(() => { abort.current?.abort(); setLook(undefined); setLooking(false); }, [source, range.earliest, range.latest]);
+  // A new window needs new looks (they are kept per dataset and window, so adding a dataset keeps the rest).
+  useEffect(() => { abort.current?.abort(); setLooking(undefined); }, [range.earliest, range.latest, ownWindows]);
+  const addPicks = (ids: string[]) => setPicks((cur) => {
+    const keep = cur.filter((p) => ids.includes(p.datasetId));
+    return [...keep, ...ids.filter((id) => !keep.some((p) => p.datasetId === id)).map((datasetId) => ({ datasetId }))];
+  });
+  const makeBaseline = (id: string) => setPicks((cur) => [...cur.filter((p) => p.datasetId === id), ...cur.filter((p) => p.datasetId !== id)]);
 
   const stepProblems = (k: number): string[] => {
-    if (k === 0) return [...(!source ? ['Choose the source dataset.'] : []), ...(range.latest <= range.earliest ? ['The window must end after it starts.'] : []), ...(source && !look ? ['Press Check the source: the searches are built from what it finds.'] : []), ...(look && look.rows === 0 ? ['The source has no events in this window. Pick another window.'] : [])];
-    if (k === 1) return problems.filter((p) => /Lake|Lakehouse|engine|whole events/.test(p));
-    if (k === 2) return problems.filter((p) => /search|Repeats|N must|timeout|own search/i.test(p));
+    if (k === 0) return [...(!source ? ['Choose the datasets to compare.'] : []), ...(allTime.finding ? ['Still finding where the data starts (All time): wait for it, or pick another range.'] : []), ...(range.latest <= range.earliest ? ['The window must end after it starts.'] : []), ...(source && !look ? ['Press Check the datasets: the searches are built from what the baseline holds.'] : []), ...(look && look.rows === 0 ? ['The baseline has no events in this window. Pick another window or baseline.'] : []), ...problems.filter((p) => /once|datasets besides|own window/.test(p))];
+    if (k === 1) return problems.filter((p) => /search|Repeats|N must|timeout|own search/i.test(p));
+    if (k === 2) return problems.filter((p) => /Lake|Lakehouse|engine|whole events/.test(p));
     return problems;
   };
   const next = () => {
@@ -139,6 +220,20 @@ export default function NewBenchmarkPage() {
 
   function start() {
     if (problems.length) return setTried(3);
+    if (!draft.copies.length) {
+      void (async () => {
+        setStarting(true);
+        try {
+          const now = Date.now();
+          const b: Benchmark = { ...draft, createdAt: now, updatedAt: now, createdBy: await currentUser().catch(() => undefined) };
+          await startBenchmark(b);
+          navigate(`/benchmarks/${b.id}`);
+        } finally {
+          setStarting(false);
+        }
+      })();
+      return;
+    }
     const copies = draft.copies;
     confirmWarning({
       title: 'Start this benchmark?',
@@ -147,9 +242,9 @@ export default function NewBenchmarkPage() {
           <Text>It writes to your workspace:</Text>
           <ul className="plain-list">
             {copies.map((c) => <li key={c.key}>{`A new ${c.dest === 'lake' ? 'Lake' : 'Lakehouse'} dataset ${c.datasetId} (kept 7 days), filled by its own copy run`}</li>)}
-            <li>{`${searchCount(spec, copies.length)} searches, one at a time, once the copies are checked`}</li>
+            <li>{`${searchCount(spec, copies.length)} searches on ${draftTargets.length} datasets, one at a time${copies.length ? ', once the copies are checked' : ''}`}</li>
           </ul>
-          <Text variant="body-sm-normal" color="subtle">Nothing is deleted by itself. Delete the copies from the benchmark when you are done.</Text>
+          <Text variant="body-sm-normal" color="subtle">{copies.length ? 'Nothing is deleted by itself. Delete the copies from the benchmark when you are done.' : 'It only reads: no dataset is written or changed.'}</Text>
         </div>
       ),
       confirmButtonText: 'Start benchmark',
@@ -184,83 +279,123 @@ export default function NewBenchmarkPage() {
   const tried0 = tried === step ? stepProblems(step) : [];
   const stepVariant = (i: number) => (i === step ? 'current' : i < step ? 'complete' : 'waiting');
 
+  const pickRows = picks.map((p, i) => {
+    const d = datasets?.find((x) => x.id === p.datasetId);
+    const l = looks[lookKey(p.datasetId, winOf(p))];
+    return { p, i, d, l };
+  });
+  const own = ownWindows && picks.length > 1;
+
   const body = [
-    // 1. Source and time
+    // 1. Datasets and time
     <div className="stack-md" key="s0">
-      <Text>Pick what to compare and when. The copies and every search use exactly this window.</Text>
-      <SelectField label="Source dataset" required canSearch items={sourceItems} value={source ?? null} onChange={(k: Key | null) => k && setSource(String(k))}
-        placeholder={datasets ? 'Choose a dataset' : listError ? 'Could not list datasets' : 'Loading datasets…'}
-        helperText={listError ? `Could not list datasets: ${listError}` : 'Any Cribl Search dataset: S3 and other federated datasets, Lake or Lakehouse. It is searched too, as the baseline.'} />
-      <TimeRangePicker earliest={range.earliest} latest={range.latest} endsNow={false} tz={tz} nowSec={nowSec} quickKey={quickKey}
-        onChange={(r) => { setRange({ earliest: r.earliest, latest: r.endsNow ? floorToHour(nowSec(), tz) : r.latest }); setQuickKey(undefined); }}
-        onQuick={(sec, key) => { const r = quickRange(sec, nowSec() - 120, tz); setRange({ earliest: Math.floor(r.earliest / 60) * 60, latest: Math.floor(r.latest / 60) * 60 }); setQuickKey(key); }} />
-      <Text variant="body-sm-normal" color="subtle">An hour is plenty to compare; longer windows make longer copies and slower source searches.</Text>
+      <Text>{`Pick every dataset to compare, up to ${BENCH_MAX_DATASETS + 1}: they are searched as they are, one search at a time, so none competes with another. The first is the baseline the others are compared with.`}</Text>
+      {sides && (
+        <div className="panel stack-sm" data-bench-runs>
+          <HelpHeading as="h3" help="From Runs: each run can be tested on the dataset it read (its source) or the dataset it wrote (its destination), or both.">{`From ${sides.length} ${sides.length === 1 ? 'run' : 'runs'}`}</HelpHeading>
+          {runsError && <Alert appearance="warning" layout="inline">{runsError}</Alert>}
+          {sides.map((r) => {
+            const items = ([...(r.source ? ['source'] : []), ...(r.destinations.length ? ['destination'] : []), ...(r.source && r.destinations.length ? ['both'] : [])] as RunSide[]).map((k) => ({ id: k, label: SIDE_TEXT[k], description: k === 'source' ? r.source : k === 'destination' ? r.destinations.join(', ') : undefined }));
+            return (
+              <div key={r.runId} className="row-between bench-run-side">
+                <div className="stack-xs">
+                  <Text variant="body-md-semibold">{r.runName}</Text>
+                  <span className="row-tight">
+                    <Text variant="body-sm-normal" color="subtle">{`${fmtTime(r.earliest, tz).slice(0, 16)} to ${fmtTime(r.latest, tz).slice(0, 16)}`}</Text>
+                    <CopyRangeButton earliest={r.earliest} latest={r.latest} tz={r.timeZone ?? tz} label="Copy this run's time range" />
+                  </span>
+                  {!items.length && <Text variant="body-sm-normal" color="subtle">{`${r.sourceWhy ?? ''} ${r.destWhy ?? ''}`.trim()}</Text>}
+                </div>
+                {items.length > 0 && (
+                  <SelectField label="Test" aria-label={`What to test of ${r.runName}`} items={items} value={sideOf[r.runId] ?? null} onChange={(k: Key | null) => k && chooseSide(r.runId, k as RunSide)} />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <SelectField label="Datasets to compare" required canSearch selectionMode="multiple" showSelectAllButton={false} items={sourceItems} value={picks.map((p) => p.datasetId)}
+        onChange={(keys: Set<Key>) => addPicks([...keys].map(String))}
+        placeholder={datasets ? 'Choose datasets' : listError ? 'Could not list datasets' : 'Loading datasets…'}
+        helperText={listError ? `Could not list datasets: ${listError}` : 'Any Cribl Search datasets: S3 and other federated datasets, Lake or Lakehouse. Ones holding the same kind of data compare best: the searches use the baseline\'s fields.'} />
+      {picks.length > 0 && (
+        <div className="panel stack-xs" data-bench-picks>
+          {pickRows.map(({ p, i, d, l }) => (
+            <div key={p.datasetId} className="row-between bench-pick">
+              <div className="stack-xs">
+                <span className="row-tight">
+                  <Text variant="body-md-semibold">{p.datasetId}</Text>
+                  {i === 0 && <Pill appearance="info">Baseline</Pill>}
+                  {p.from && <Pill>{`${p.from.runName ?? p.from.runId}: ${p.from.side}`}</Pill>}
+                  {l && !('error' in l) && l.array && <Pill>{`${l.array.field} arrays`}</Pill>}
+                </span>
+                <Text variant="body-sm-normal" color="subtle">{[
+                  d ? datasetKind(d) : undefined,
+                  own && p.earliest !== undefined ? `own window ${fmtTime(p.earliest, tz).slice(0, 16)} to ${fmtTime(p.latest!, tz).slice(0, 16)}` : undefined,
+                  looking === p.datasetId ? 'checking…' : l ? ('error' in l ? `could not read it: ${l.error}` : l.count ? `${fmtNum(l.count.events)} events${l.count.records !== undefined ? `, ${fmtNum(l.count.records)} records` : ''} in the window` : `sampled ${l.rows} events`) : undefined,
+                ].filter(Boolean).join(' · ')}</Text>
+              </div>
+              <div className="row-tight">
+                {i > 0 && <Button size="sm" variant="tertiary" onClick={() => makeBaseline(p.datasetId)}>Make baseline</Button>}
+                <Button size="sm" variant="tertiary" onClick={() => setPicks((cur) => cur.filter((x) => x.datasetId !== p.datasetId))}>Remove</Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {picks.some((p) => p.earliest !== undefined) && picks.length > 1 && (
+        <Checkbox checked={!ownWindows} onChange={(e) => setOwnWindows(!e.target.checked)}>
+          {sharedWindow(picks) ? 'Search every dataset over the same window (recommended: apples to apples)' : 'Search every dataset over the same window (the runs\' ranges don\'t overlap: pick one below)'}
+        </Checkbox>
+      )}
+      {own ? (
+        <Text variant="body-sm-normal" color="subtle">Each dataset is searched over its own run's range. More data takes longer, so the report shows the bytes and events each search read too.</Text>
+      ) : (
+        <>
+          <div className="row-between">
+            <Text variant="body-sm-semibold">Time range</Text>
+            <TimeZoneToggle tz={tz} onChange={setTz} />
+          </div>
+          <TimeRangePicker {...picker} />
+          {allTime.status}
+          <Text variant="body-sm-normal" color="subtle">{quickKey === ALL_TIME_KEY
+            ? 'All time starts at the first event of the datasets picked. On big datasets the searches take long: an hour is plenty to compare.'
+            : 'An hour is plenty to compare; longer windows make slower searches.'}</Text>
+        </>
+      )}
       <div className="row-tight">
-        <Button variant="secondary" onClick={() => void checkSource()} disabled={!source || looking} pending={looking}>Check the source</Button>
-        {looking && <Button variant="tertiary" onClick={() => { abort.current?.abort(); setLooking(false); }}>Stop</Button>}
+        <Button variant="secondary" onClick={() => void checkAll()} disabled={!picks.length || !!looking} pending={!!looking}>Check the datasets</Button>
+        {looking && <Button variant="tertiary" onClick={() => { abort.current?.abort(); setLooking(undefined); }}>Stop</Button>}
       </div>
-      {lookError && <Alert appearance="danger" layout="inline" title="Could not read the source">{lookError}</Alert>}
+      {lookError && <Alert appearance="danger" layout="inline" title="Could not read the baseline">{lookError}</Alert>}
       {look && (
         <div className="panel stack-sm" data-bench-look>
-          <HelpHeading as="h3" help="Read from the first events in the window. Cardinality is how many different values a field has in that sample: low ones are good to group by, high ones to look for one value.">What is in the source</HelpHeading>
+          <HelpHeading as="h3" help="Read from the first events in the window. Cardinality is how many different values a field has in that sample: low ones are good to group by, high ones to look for one value.">{`What is in the baseline, ${source}`}</HelpHeading>
           <Text>{`${ds ? datasetKind(ds) : 'Dataset'}. ${look.count ? `${fmtNum(look.count.events)} events in the window${look.count.records !== undefined ? `, holding ${fmtNum(look.count.records)} records` : ''}.` : look.countError ? `Could not count the window: ${look.countError}` : 'Counting the window…'} Sampled ${look.rows} events.`}</Text>
           {look.array ? (
             <Alert appearance="info" layout="inline" title={`Each event holds an array of records: ${look.array.field}`}>
-              {`About ${look.array.perEvent} records per event${look.array.timeField ? `, each with its own ${look.array.timeField}` : ''}. Next you choose whether the copies keep each event whole, split it into one event per record, or both. The fields below are the records'.`}
+              {`About ${look.array.perEvent} records per event${look.array.timeField ? `, each with its own ${look.array.timeField}` : ''}. Next you choose how datasets holding these arrays answer the record questions: reading the ${look.array.field} array as it is, with mv-expand, or both. The fields below are the records'.`}
             </Alert>
-          ) : <Text variant="body-sm-normal" color="subtle">No array of records inside the events: every copy keeps the events as they are.</Text>}
-          {fieldRows.length > 0 && <div className="table-scroll"><Table aria-label="Fields in the source" columns={fieldColumns} items={fieldRows} visibleColumns={['name', 'card', 'distinct', 'coverage', 'top']} density="compact" /></div>}
+          ) : <Text variant="body-sm-normal" color="subtle">No array of records inside the events.</Text>}
+          {fieldRows.length > 0 && <div className="table-scroll"><Table aria-label="Fields in the baseline" columns={fieldColumns} items={fieldRows} visibleColumns={['name', 'card', 'distinct', 'coverage', 'top']} density="compact" /></div>}
         </div>
       )}
     </div>,
 
-    // 2. Copies
+    // 2. Searches
     <div className="stack-md" key="s1">
-      <Text>Choose where the window is copied. Each copy is a new dataset, filled by a Chunker run you can follow on Runs, and kept for 7 days.</Text>
+      <Text>{`Each search runs on every dataset, one at a time, over ${own ? 'each dataset\'s window' : 'the same window'}. If Cribl has to spin up compute for a search, it is stopped once compute is up and started again, so spin-up is never timed.`}</Text>
       {look?.array && (
-        <div className="stack-xs">
-          <HelpHeading as="h3" help="Whole: each event stays as it is, with its array inside; searches about the records unroll it every time. Split: one event per record, so searches read the records directly.">{`The ${look.array.field} array`}</HelpHeading>
-          <RadioGroup name="bench-shape" aria-label="How to copy the array" value={shapes.length === 2 ? 'both' : shapes[0]} onChange={(e) => setShapes(e.target.value === 'both' ? ['whole', 'split'] : [e.target.value as BenchShape])}>
-            <Radio value="whole">{`Keep each event whole (${fmtNum(look.count?.events)} events, the array inside)`}</Radio>
-            <Radio value="split">{`One event per record (${fmtNum(look.count?.records)} events)`}</Radio>
-            <Radio value="both">Both, to see what splitting gives (recommended)</Radio>
-          </RadioGroup>
+        <div className="panel stack-xs" data-bench-array-modes>
+          <HelpHeading as="h3" help={`Records as arrays reads each event's ${look.array.field} array as it is (array_length to count, a term match to find a value): no unrolling. mv-expand turns each record into a row first, so every record question can be asked. Both shows what unrolling costs.`}>{`Datasets that still hold ${look.array.field} arrays`}</HelpHeading>
+          <Checkbox checked={arrayModes.includes('arrays')} onChange={(e) => setArrayModes((m) => (e.target.checked ? [...new Set<ArrayMode>([...m, 'arrays'])] : m.filter((x) => x !== 'arrays')))}>{`Search with ${look.array.field} as arrays (no mv-expand)`}</Checkbox>
+          <Checkbox checked={arrayModes.includes('expand')} onChange={(e) => setArrayModes((m) => (e.target.checked ? [...new Set<ArrayMode>([...m, 'expand'])] : m.filter((x) => x !== 'expand')))}>{`Search with mv-expand (one row per record)`}</Checkbox>
+          {!arrayModes.length && <Text variant="body-sm-normal" color="warning">Choose at least one.</Text>}
+          <Text variant="body-sm-normal" color="subtle">{`With both, each such dataset is searched twice for the record questions: ${draftTargets.filter((t) => t.arrays).map((t) => t.datasetId).join(', ') || 'none picked yet'}.`}</Text>
         </div>
       )}
-      <div className="stack-xs">
-        <HelpHeading as="h3" help="Cribl Lake keeps the data as files in object storage, searched by Cribl Search. Lakehouse keeps it on an engine that stays running, for fast repeated searches.">Copy into</HelpHeading>
-        <Checkbox checked={dests.includes('lake')} onChange={(e) => setDests((d) => (e.target.checked ? [...new Set([...d, 'lake' as const])] : d.filter((x) => x !== 'lake')))}>Cribl Lake</Checkbox>
-        {dests.includes('lake') && (
-          <RadioGroup name="bench-format" aria-label="Lake format" layout="horizontal" value={format} onChange={(e) => setFormat(e.target.value as 'json' | 'parquet')}>
-            <Radio value="json">JSON</Radio>
-            <Radio value="parquet">Parquet (columns: reads only the fields a search needs)</Radio>
-          </RadioGroup>
-        )}
-        <Checkbox checked={dests.includes('lakehouse')} onChange={(e) => setDests((d) => (e.target.checked ? [...new Set([...d, 'lakehouse' as const])] : d.filter((x) => x !== 'lakehouse')))}>Lakehouse</Checkbox>
-        {dests.includes('lakehouse') && (
-          <SelectField label="Lakehouse engine" required items={engineList.map((e) => ({ id: e.id, label: e.id, description: `${e.tierSize ?? ''} ${e.status ?? ''}`.trim() }))} value={engine ?? null}
-            onChange={(k: Key | null) => k && setEngine(String(k))} placeholder={engines === undefined ? 'Loading…' : engineList.length ? 'Choose an engine' : 'No engines'}
-            helperText={typeof engines === 'string' ? `Could not list the engines (${engines}).` : 'The engine that holds and searches the copy. Make one on Datasets > New engine.'} />
-        )}
-      </div>
-      <div className="panel stack-xs">
-        <Text variant="body-md-semibold">How it copies</Text>
-        {draft.copies.map((c) => (
-          <div key={c.key} className="stack-xs">
-            <Text variant="body-sm-normal">{`${copyLabel(c, !!look?.array)} into ${c.datasetId}: a Search export, in chunks${c.shape === 'split' ? `, one event per ${look?.array?.field} record. Each record keeps its file's time, so every dataset answers over the same records` : ''}.`}</Text>
-            <pre className="mono trial-query">{copyQuery(spec.source, c.shape)}</pre>
-          </div>
-        ))}
-        {!draft.copies.length && <Text color="subtle">Choose at least one place to copy into.</Text>}
-      </div>
-    </div>,
-
-    // 3. Searches
-    <div className="stack-md" key="s2">
-      <Text>Each search runs on the source and on every copy, one at a time, over the same window. Each has a plain title, what it shows, and the query behind it.</Text>
-      {look?.array && <Alert appearance="info" layout="inline" title="Record questions">{`Searches marked "records" ask about the ${look.array.field} records. Datasets that keep whole events unroll the array first; split copies read records directly. That difference is part of what the benchmark shows.`}</Alert>}
       <div className="panel stack-sm">
-        <HelpHeading as="h3" help="Suggested from the sample: group by a field with few values, look for one value of a field with many. Change them to fields your team searches.">Fields the searches use</HelpHeading>
+        <HelpHeading as="h3" help="Suggested from the baseline's sample: group by a field with few values, look for one value of a field with many. Change them to fields your team searches.">Fields the searches use</HelpHeading>
         <div className="grid-2">
           <SelectField label="Count by (few values)" canSearch items={profileItems} value={fields.groupBy ?? null} onChange={(k: Key | null) => k && setFields((f) => ({ ...f, groupBy: String(k) }))} />
           <SelectField label="Events over time, split by" canSearch items={profileItems} value={fields.timeBy ?? null} onChange={(k: Key | null) => k && setFields((f) => ({ ...f, timeBy: String(k) }))} />
@@ -274,16 +409,21 @@ export default function NewBenchmarkPage() {
       <div className="stack-sm">
         {BENCH_TESTS.filter((t) => !t.arrayOnly || look?.array).map((t) => {
           const can = available.some((a) => a.id === t.id) || t.id === 'custom';
-          let q = '';
-          try { q = can && source ? benchQuery(draft, t.id, 'source') : ''; } catch { q = ''; }
+          const qs: Array<{ key: string; label: string; q: string }> = [];
+          if (can && source && tests.includes(t.id)) {
+            for (const x of draftTargets.filter((y) => y.key === 'source' || y.key === 'source_arr')) {
+              if (!runsOn(t.id, x)) continue;
+              try { qs.push({ key: x.key, label: x.arrays ? 'Records as arrays' : look?.array && t.records ? 'mv-expand' : '', q: benchQuery(draft, t.id, x.key) }); } catch { /* not asked */ }
+            }
+          }
           return (
             <div key={t.id} className="bench-test stack-xs">
               <Checkbox checked={tests.includes(t.id)} disabled={!can} onChange={(e) => setTests((x) => (e.target.checked ? [...x.filter((y) => y !== t.id), t.id] : x.filter((y) => y !== t.id)))}>
                 {`${t.title}${t.records && look?.array ? ' (records)' : ''}`}
               </Checkbox>
-              <Text variant="body-sm-normal" color="subtle">{can ? t.what : `${t.what} Needs a field chosen above.`}</Text>
+              <Text variant="body-sm-normal" color="subtle">{can ? `${t.what}${t.records && look?.array && arrayModes.includes('arrays') ? ` ${t.arrayQuery ? t.arrayWhat ?? '' : 'Asked only with mv-expand: it needs each record as a row.'}` : ''}` : `${t.what} Needs a field chosen above.`}</Text>
               {t.id === 'custom' && tests.includes('custom') && <TextArea label="Stages after the dataset" autoSize={{ minRows: 1, maxRows: 4 }} value={custom} onChange={setCustom} placeholder="| summarize count() by eventSource" />}
-              {q && tests.includes(t.id) && <pre className="mono trial-query">{q}</pre>}
+              {qs.map((x) => <div key={x.key} className="stack-xs">{x.label && <Text variant="body-sm-semibold">{x.label}</Text>}<pre className="mono trial-query">{x.q}</pre></div>)}
             </div>
           );
         })}
@@ -295,14 +435,63 @@ export default function NewBenchmarkPage() {
       </div>
     </div>,
 
+    // 3. Copies (optional)
+    <div className="stack-md" key="s2">
+      <Text>Already have the data where you want it? Skip this: the benchmark searches the datasets you picked as they are.</Text>
+      <Checkbox checked={copyOn} onChange={(e) => setCopyOn(e.target.checked)}>{`Also copy the baseline (${source ?? 'the first dataset'}) into new Lake or Lakehouse datasets and search those too`}</Checkbox>
+      {copyOn && (
+        <>
+          <Text variant="body-sm-normal" color="subtle">Each copy is a new dataset, filled by a Chunker run you can follow on Runs, kept 7 days. The searches start once every copy holds what the baseline holds.</Text>
+          {look?.array && (
+            <div className="stack-xs">
+              <HelpHeading as="h3" help="Whole: each event stays as it is, with its array inside. Split: one event per record, so searches read the records directly.">{`The ${look.array.field} array in the copies`}</HelpHeading>
+              <RadioGroup name="bench-shape" aria-label="How to copy the array" value={shapes.length === 2 ? 'both' : shapes[0]} onChange={(e) => setShapes(e.target.value === 'both' ? ['whole', 'split'] : [e.target.value as BenchShape])}>
+                <Radio value="whole">{`Keep each event whole (${fmtNum(look.count?.events)} events, the array inside)`}</Radio>
+                <Radio value="split">{`One event per record (${fmtNum(look.count?.records)} events)`}</Radio>
+                <Radio value="both">Both, to see what splitting gives</Radio>
+              </RadioGroup>
+            </div>
+          )}
+          <div className="stack-xs">
+            <HelpHeading as="h3" help="Cribl Lake keeps the data as files in object storage, searched by Cribl Search. Lakehouse keeps it on an engine that stays running, for fast repeated searches.">Copy into</HelpHeading>
+            <Checkbox checked={destsChosen.includes('lake')} onChange={(e) => setDests((d) => (e.target.checked ? [...new Set([...d, 'lake' as const])] : d.filter((x) => x !== 'lake')))}>Cribl Lake</Checkbox>
+            {destsChosen.includes('lake') && (
+              <RadioGroup name="bench-format" aria-label="Lake format" layout="horizontal" value={format} onChange={(e) => setFormat(e.target.value as 'json' | 'parquet')}>
+                <Radio value="json">JSON</Radio>
+                <Radio value="parquet">Parquet (columns: reads only the fields a search needs)</Radio>
+              </RadioGroup>
+            )}
+            <Checkbox checked={destsChosen.includes('lakehouse')} onChange={(e) => setDests((d) => (e.target.checked ? [...new Set([...d, 'lakehouse' as const])] : d.filter((x) => x !== 'lakehouse')))}>Lakehouse</Checkbox>
+            {destsChosen.includes('lakehouse') && (
+              <SelectField label="Lakehouse engine" required items={engineList.map((e) => ({ id: e.id, label: e.id, description: `${e.tierSize ?? ''} ${e.status ?? ''}`.trim() }))} value={engine ?? null}
+                onChange={(k: Key | null) => k && setEngine(String(k))} placeholder={engines === undefined ? 'Loading…' : engineList.length ? 'Choose an engine' : 'No engines'}
+                helperText={typeof engines === 'string' ? `Could not list the engines (${engines}).` : 'The engine that holds and searches the copy. Make one on Datasets > New engine.'} />
+            )}
+          </div>
+          <div className="panel stack-xs">
+            <Text variant="body-md-semibold">How it copies</Text>
+            {draft.copies.map((c) => (
+              <div key={c.key} className="stack-xs">
+                <Text variant="body-sm-normal">{`${copyLabel(c, !!look?.array)} into ${c.datasetId}: a Search export, in chunks${c.shape === 'split' ? `, one event per ${look?.array?.field} record. Each record keeps its file's time, so every dataset answers over the same records` : ''}.`}</Text>
+                <pre className="mono trial-query">{copyQuery(spec.source, c.shape)}</pre>
+              </div>
+            ))}
+            {!draft.copies.length && <Text color="subtle">Choose at least one place to copy into.</Text>}
+          </div>
+        </>
+      )}
+    </div>,
+
     // 4. Review and start
     <div className="stack-md" key="s3" data-step-review>
       <TextField label="Name" value={name} placeholder={spec.name} onChange={setName} />
       <ul className="plain-list">
-        <li>{`Source: ${spec.source.datasetId}${spec.source.kind ? ` (${spec.source.kind})` : ''}, ${fmtTime(spec.earliest, tz).slice(0, 16)} to ${fmtTime(spec.latest, tz).slice(0, 16)}.`}</li>
+        <li>{`Baseline: ${spec.source.datasetId}${spec.source.kind ? ` (${spec.source.kind})` : ''}, ${fmtTime(spec.earliest, tz).slice(0, 16)} to ${fmtTime(spec.latest, tz).slice(0, 16)}.`}</li>
+        {others.map((o) => <li key={o.key}>{`Also searched as it is: ${o.datasetId}${o.kind ? ` (${o.kind})` : ''}${o.from ? `, ${o.from.side} of ${o.from.runName ?? o.from.runId}` : ''}${o.earliest !== undefined ? `, own window ${fmtTime(o.earliest, tz).slice(0, 16)} to ${fmtTime(o.latest!, tz).slice(0, 16)}` : ''}.`}</li>)}
         {draft.copies.map((c) => <li key={c.key}>{`New ${c.dest === 'lake' ? `Lake dataset (${format.toUpperCase()})` : `Lakehouse dataset on ${engine}`}: ${c.datasetId}, ${copyLabel(c, !!look?.array)}, kept 7 days.`}</li>)}
-        <li>{`Then a check that every copy holds what the source holds, and ${searchCount(spec, draft.copies.length)} searches: ${spec.tests.length} tests × ${draft.copies.length + 1} datasets × ${repeats} ${repeats === 1 ? 'round' : 'rounds'}, one at a time.`}</li>
-        <li>Nothing is deleted by itself: the benchmark page has Delete copies.</li>
+        <li>{`${draft.copies.length ? 'Then a check that every copy holds what the baseline holds, and ' : ''}${searchCount(spec, draft.copies.length)} searches at most on ${draftTargets.length} ${draftTargets.length === 1 ? 'dataset' : 'datasets'} (${spec.tests.length} tests, ${repeats} ${repeats === 1 ? 'round' : 'rounds'}), one at a time.`}</li>
+        <li>A search that has to wait for compute to spin up is stopped once it has and started again: spin-up is never timed.</li>
+        <li>{draft.copies.length ? 'Nothing is deleted by itself: the benchmark page has Delete copies.' : 'It only reads: nothing is written or changed.'}</li>
       </ul>
       {warnings.map((w) => <Alert key={w} appearance="warning" layout="inline">{w}</Alert>)}
       {tried === 3 && problems.length > 0 && <Alert appearance="danger" layout="inline" title="Before you start">{problems.join(' ')}</Alert>}
@@ -333,7 +522,7 @@ export default function NewBenchmarkPage() {
                 : <Button variant="primary" onClick={start} pending={starting}>Start benchmark</Button>}
             </div>
           </div>
-          {looking && <Spinner />}
+          {!!looking && <Spinner />}
         </div>
       </div>
     </>

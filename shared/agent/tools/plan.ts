@@ -15,7 +15,7 @@ import { configFromTemplate, defaultRange, templateFromConfig, type RunTemplate 
 import { checkQuery, countQuery, httpTimeAdvice, sizeQuery } from '../../query.js';
 import { findOverlaps, newRunId, splitIntoParts, validateConfig } from '../../runs.js';
 import { scanConfig } from '../../secrets.js';
-import { approachAdvice, type Advice } from '../../advice.js';
+import { approachAdvice, replaySourceOf, type Advice } from '../../advice.js';
 import { capacityText, type SearchCapacity } from '../../searchCapacity.js';
 import { activeLoad, DEFAULT_STAGGER_MINUTES, MAX_STAGGER_MINUTES, searchCapacity, startAdvice, type RunStart, type StartAdvice, type StartMode } from '../../stagger.js';
 import { deliveryTarget } from '../../store.js';
@@ -61,6 +61,7 @@ export const SPEC_SCHEMA: Json = {
         pipeline: { type: 'string' },
         land: { type: 'object', required: ['kind', 'dataset'] },
         trial: { type: 'object' },
+        scale: { type: 'object', required: ['to'], properties: { to: { type: 'number' }, fill: { type: 'boolean' }, maxHours: { type: 'number' } }, description: 'Scale up for this run, a Cribl-managed group only: to = a bigger estimatedIngestRate (stream_capacity sizes). The app resizes the group before the first chunk, waits for the new Workers, raises concurrency to fill the slots (fill, default true) and puts the size back at the end or after maxHours (default 12). Costs money while set: only when the user asks.' },
       },
       required: ['group', 'source'],
     },
@@ -537,6 +538,7 @@ export async function assessPlan(
       delivery: config.delivery, exportKind: config.export?.kind, query: config.query, events: est?.events, bytes: est?.bytes,
       rangeSeconds: config.latest - config.earliest, concurrency: config.concurrency, tuneConcurrency: !!config.tuneConcurrency,
       destinations: config.lake?.destinations?.length,
+      replay: config.splunk || config.vendor || config.delivery === 'collect' ? undefined : replaySourceOf(config.query, await ctx.api.searchDatasets().catch(() => [])),
     });
   }
   const cost = costPreview(config ?? p.range, {

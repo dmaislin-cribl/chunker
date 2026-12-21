@@ -5,7 +5,7 @@ import type { StreamWatch } from '../streamLoad.js';
 import type { RestoreState } from '../ddaa.js';
 import type { TrialState } from '../trial.js';
 import type { EngineKind, DeliveryMode, TimeZoneMode, RunStatus, StepStatus } from './basics.js';
-import type { CollectSetup, StreamSetup } from './stream.js';
+import type { CollectScale, CollectSetup, StreamSetup } from './stream.js';
 import type { Chunk, FlowState, LateCheck, ArrivalCheck, CountCheck } from './chunk.js';
 import type { DeliveryBatch } from './lake.js';
 import type { RunConfig } from './config.js';
@@ -181,6 +181,8 @@ export interface Run {
   streamSetup?: StreamSetup[];
   /** delivery 'collect' (Stream Replay): the Collector setup, done before any chunk runs. */
   collect?: CollectSetup;
+  /** 1.3.127: Scale up for this run (RunConfig.collect.scale). */
+  scale?: CollectScale;
   log: LogEntry[];
 }
 
@@ -237,7 +239,7 @@ export interface RunSummary {
 }
 
 /** `retryFailed` only resets chunks that already failed, so it is safe while a run is going. */
-export type CommandType = 'stop' | 'skipChunks' | 'retry' | 'retryFailed' | 'rerunChunks' | 'send' | 'deleteCache' | 'pause' | 'resume' | 'resize' | 'cleanupStream' | 'checkCleanup' | 'refreshCounts' | 'restoreReady' | 'restoreFailed' | 'clearRestore' | 'resendAlert' | 'alertLimit' | 'sharing' | 'trialCheck';
+export type CommandType = 'stop' | 'skipChunks' | 'retry' | 'retryFailed' | 'rerunChunks' | 'send' | 'deleteCache' | 'pause' | 'resume' | 'resize' | 'cleanupStream' | 'checkCleanup' | 'refreshCounts' | 'restoreReady' | 'restoreFailed' | 'clearRestore' | 'resendAlert' | 'alertLimit' | 'sharing' | 'trialCheck' | 'scaleRestore' | 'scaleSkip';
 
 export interface PauseMark {
   at: number;

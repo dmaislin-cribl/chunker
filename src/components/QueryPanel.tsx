@@ -1,12 +1,19 @@
-import { Alert, BooleanPillter, Button, SelectField, Table, Text, TextArea, Toast, ToggleButtonGroup, defineColumns, type Key } from '@capra/core';
+import { Alert, BooleanPillter, Button, Table, Text, TextArea, Toast, ToggleButtonGroup, defineColumns } from '@capra/core';
 import { EventList } from './EventList';
 import { aggregated, leadKeys } from '../lib/events';
 import { Copy, Play } from '@capra/icons';
 import { useBackgroundSearch } from '../lib/backgroundSearch';
 import { JobLink } from './JobViewer';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { SearchDataset } from '../../shared/api';
 import type { ExampleSearch } from '../../shared/examples';
-import { fmtDuration, fmtNum } from '../lib/format';
+import type { TimeZoneMode } from '../../shared/types';
+import { api } from '../lib/clients';
+import { fmtDuration, fmtNum, nowSec, quickRange } from '../lib/format';
+import { rangeText } from '../lib/timeRange';
+import { datasetsSource, settledQuickRange, TimeZoneToggle } from '../lib/useAllTime';
+import { useSourceRange } from '../lib/useSourceRange';
+import { TimeRangePicker } from './TimeRangePicker';
 
 export interface QueryRange {
   id: string;
@@ -21,6 +28,8 @@ const MAX_COLUMNS = 14;
 /**
  * Runs a KQL query against Cribl Search and shows the rows. Example searches load into the editor
  * and run with one click. Read-only: the query cannot contain export or send (checked here).
+ * 1.3.127: the time range is the shared TimeRangePicker (Copy and Paste, quick selections, the
+ * page's own ranges under Suggested) with the Local / UTC switch, and All time over `allTimeIds`.
  */
 export default function QueryPanel({
   initialQuery,
@@ -29,17 +38,47 @@ export default function QueryPanel({
   examples,
   note,
   source,
+  tz: tzStart = 'utc',
+  allTimeIds,
+  datasets,
+  settle,
 }: {
   /** Shown on the Search jobs page, e.g. "Dataset firewall · Search". */
   source: string;
   initialQuery: string;
+  /** The page's own ranges (a run's range, a chunk's window), shown under Suggested. */
   ranges: QueryRange[];
   defaultRange?: string;
   examples: ExampleSearch[];
   note?: string;
+  /** The zone to start in (a run's own). */
+  tz?: TimeZoneMode;
+  /** The Search datasets All time finds the first event of (left out: no All time). */
+  allTimeIds?: string[];
+  /** The dataset list, when the page has it (else read once for All time). */
+  datasets?: SearchDataset[];
+  /** Data still arriving (a source): quick ranges end 5 minutes ago, as New run's do. */
+  settle?: boolean;
 }) {
   const [query, setQuery] = useState(initialQuery);
-  const [rangeId, setRangeId] = useState(defaultRange ?? ranges[0]?.id);
+  const first = ranges.find((r) => r.id === defaultRange) ?? ranges[0];
+  const [tz, setTz] = useState<TimeZoneMode>(tzStart);
+  const [presetId, setPresetId] = useState<string | undefined>(first?.id);
+  const [listed, setListed] = useState<SearchDataset[]>();
+  const wantList = !!allTimeIds?.length && !datasets;
+  useEffect(() => {
+    if (wantList && !listed) api.searchDatasets().then(setListed, () => setListed([]));
+  }, [wantList]); // eslint-disable-line react-hooks/exhaustive-deps
+  // No page range: the last 24 hours, as a quick range.
+  const { range: span, pick, allTime, picker } = useSourceRange(
+    allTimeIds?.length ? datasetsSource(allTimeIds, datasets ?? listed) : { sets: [], why: 'No dataset to find the first event of.' },
+    {
+      tz, setTz, settle: !!settle, allTime: !!allTimeIds?.length, onPick: () => setPresetId(undefined),
+      initial: () => first ? { earliest: first.earliest, latest: first.latest } : settle ? settledQuickRange(86_400, tzStart) : quickRange(86_400, nowSec(), tzStart),
+      ...(first ? {} : { initialQuick: '24h' }),
+    },
+  );
+  const preset = ranges.find((r) => r.id === presetId);
   const [localError, setLocalError] = useState<string>();
   const [picked, setPicked] = useState<string>();
   // Events, as in Cribl Search, unless the query summarizes; the choice sticks once made (1.3.64).
@@ -49,18 +88,17 @@ export default function QueryPanel({
   const running = state.running;
   const error = localError ?? state.error;
 
-  const range = ranges.find((r) => r.id === rangeId) ?? ranges[0];
   const writes = /\|\s*(export|send)\b/i.test(query);
 
   function run(q = query) {
-    if (!q.trim() || !range) return;
+    if (!q.trim()) return;
     if (/\|\s*(export|send)\b/i.test(q)) {
       setLocalError('This panel only reads data. Remove export or send from the query.');
       return;
     }
     setLocalError(undefined);
     setRan(q);
-    void start(q, range.earliest, range.latest);
+    void start(q, span.earliest, span.latest);
   }
 
   const applyExample = (e: ExampleSearch) => {
@@ -105,11 +143,23 @@ export default function QueryPanel({
         appearance={writes ? 'danger' : 'default'}
         helperText={writes ? 'This panel only reads data. Remove export or send.' : (note ?? 'Ctrl+Enter (Cmd+Enter) runs the query. Results show up to 200 rows.')}
       />
-      <div className="row align-end">
-        <div className="grow">
-          <SelectField label="Time range" items={ranges.map((r) => ({ id: r.id, label: r.label }))} value={range?.id ?? null}
-            onChange={(k: Key | null) => k && setRangeId(String(k))} />
+      <div className="stack-sm">
+        <div className="row-between">
+          <Text variant="body-sm-semibold">Time range</Text>
+          <TimeZoneToggle tz={tz} onChange={setTz} />
         </div>
+        <TimeRangePicker {...picker}
+          label={picker.label ?? (preset ? `${preset.label}: ${rangeText(span.earliest, span.latest, false, tz)}` : undefined)}
+          presets={ranges}
+          onPreset={(id) => {
+            const r = ranges.find((x) => x.id === id);
+            if (!r) return;
+            pick({ earliest: r.earliest, latest: r.latest });
+            setPresetId(id);
+          }} />
+        {allTime.status}
+      </div>
+      <div className="row align-end">
         <Button variant="primary" leadingIcon={Play} onClick={() => run()} pending={running} disabled={!query.trim() || writes}>Run query</Button>
         {running && state.jobId && <Button variant="secondary" onClick={background}>Run in background</Button>}
         {running && state.jobId && <Button variant="tertiary" appearance="danger" onClick={() => void cancel()}>Cancel</Button>}

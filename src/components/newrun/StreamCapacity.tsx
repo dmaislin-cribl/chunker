@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react';
 import { FIT_TIGHT, fitText, fmtRate, ingestOf, sizeText, streamFit, type GroupLoad, type GroupSize } from '../../../shared/streamLoad';
 import { api } from '../../lib/clients';
 import { errMsg } from '../../../shared/text';
+import type { CollectConfig } from '../../../shared/types';
+import GroupSlots from '../stream/GroupSlots';
 
 interface Props {
   group: string;
@@ -19,6 +21,9 @@ interface Props {
   onPressure: (on: boolean) => void;
   /** Stream Replay: a Collector reads inside Stream (no Cribl HTTP Source, no size estimate before it runs). */
   collector?: boolean;
+  /** 1.3.127 Stream Replay: Scale up for this run (CollectConfig.scale). */
+  scale?: CollectConfig['scale'];
+  onScale?: (s: CollectConfig['scale']) => void;
 }
 
 /** Looked up once per group per page: a group's size and load don't change while you fill in the form. */
@@ -34,7 +39,7 @@ function readGroup(group: string) {
   return p;
 }
 
-export default function StreamCapacity({ group, bytes, seconds, destinations, concurrency, onUseConcurrency, pressure, onPressure, collector }: Props) {
+export default function StreamCapacity({ group, bytes, seconds, destinations, concurrency, onUseConcurrency, pressure, onPressure, collector, scale, onScale }: Props) {
   const [info, setInfo] = useState<{ size?: GroupSize; load?: GroupLoad; error?: string }>();
   useEffect(() => {
     let live = true;
@@ -82,11 +87,12 @@ export default function StreamCapacity({ group, bytes, seconds, destinations, co
           )}
           {(fit.fit === 'tight' || fit.fit === 'over') && (
             <Text variant="body-sm-normal" color="subtle">
-              {`For more room without slowing the replay, give ${group} ${fit.nextRate ? `the ${fmtRate(ingestOf(fit.nextRate))} size` : 'a bigger size'}, or add a Worker Group just for the replay, in Cribl Stream under Worker Groups (Cribl.Cloud takes about 30 minutes to provision a new size). Above ${Math.round(FIT_TIGHT * 100)}% live data may slow.`}
+              {`For more room without slowing the replay, give ${group} ${fit.nextRate ? `the ${fmtRate(ingestOf(fit.nextRate))} size` : 'a bigger size'}, or add a Worker Group just for the replay, in Cribl Stream under Worker Groups (Cribl.Cloud added a Worker for a bigger size in about 4 minutes on a test; Stream Replay can do it for the run with Scale up below). Above ${Math.round(FIT_TIGHT * 100)}% live data may slow.`}
             </Text>
           )}
         </div>
       </Alert>
+      {collector && <GroupSlots group={group} concurrency={concurrency} onUseConcurrency={onUseConcurrency} scale={scale} onScale={onScale} />}
       <Checkbox checked={pressure} onChange={(e) => onPressure(e.target.checked)}>
         Slow down when Stream backs up (<span className="rec-tag">recommended</span>)
       </Checkbox>

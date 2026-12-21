@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { runSummary } from '../../shared/runSummary';
 import type { Run } from '../../shared/types';
 import { fmtTime } from '../lib/format';
+import CopyRangeButton from './CopyRangeButton';
 
 const KIND: Record<string, string> = { stream: 'Stream', lake: 'Cribl Lake', search: 'Lakehouse', history: 'Search history' };
 
@@ -37,6 +38,7 @@ export default function RunSummaryStrip({ run }: { run: Run }) {
         <span className="run-summary-range">
           <Text variant="body-md-semibold">{`${s.range.from} – ${s.range.to}`}</Text>
           <Tag size="sm">{s.range.tz}</Tag>
+          <CopyRangeButton earliest={run.config.earliest} latest={run.config.latest} tz={run.config.timeZone ?? 'utc'} label="Copy this run's time range" />
         </span>
         <Text variant="body-xs-normal" color="subtle">{`${s.range.span} · ${s.range.chunks}`}</Text>
       </Part>

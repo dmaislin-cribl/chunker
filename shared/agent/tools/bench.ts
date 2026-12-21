@@ -1,11 +1,11 @@
 // Ask Chunker and Benchmarks (1.3.117): `benchmarks` reads (list, get) and plans (looks at the source and
-// proposes a spec, kept in this chat as a planId); `benchmark_change` starts a planned one, stops it,
+// proposes a spec, kept in this chat as a planId; 1.3.127: more datasets searched as they are, copies optional); `benchmark_change` starts a planned one, stops it,
 // searches anyway past copies that differ, or runs the searches again. Deleting copies stays in the app
 // (typed confirmation), like every delete.
 import { datasetKind } from '../../datasetKinds.js';
 import {
-  PHASE_TEXT, availableTests, benchTargets, fmtMs, reportModel, searchCount, specWarnings, speedWords, testOf, validateSpec,
-  type BenchDest, type BenchShape, type BenchTestId, type Benchmark,
+  PHASE_TEXT, availableTests, benchTargets, fmtMs, otherKey, reportModel, schedule, specWarnings, speedWords, testOf, validateSpec,
+  type ArrayMode, type BenchDest, type BenchOther, type BenchShape, type BenchTestId, type Benchmark,
 } from '../../benchmark.js';
 import { buildSpec, inspectSource, newBenchmark, startLines } from '../../benchInspect.js';
 import { BenchStore, benchActive } from '../../benchStore.js';
@@ -35,8 +35,9 @@ function view(b: Benchmark) {
     name: b.name,
     status: b.hold ? `waiting for the user: ${b.hold}` : PHASE_TEXT[b.phase],
     source: b.spec.source.datasetId,
+    ...(b.spec.others?.length ? { others: b.spec.others.map((o) => o.datasetId) } : {}),
     window: m.window,
-    searches: `${b.execs.filter((e) => e.status !== 'pending' && e.status !== 'running').length} of ${b.execs.length || searchCount(b.spec, b.copies.length)}`,
+    searches: `${b.execs.filter((e) => e.status !== 'pending' && e.status !== 'running').length} of ${b.execs.length || schedule(b).length}`,
     copies: b.copies.map((c) => ({ label: labels[c.key], dataset: c.datasetId, runId: c.runId, status: c.status ?? 'waiting', events: c.events, check: b.checks.find((x) => x.key === c.key)?.ok })),
     ...(m.headline ? { headline: m.headline } : {}),
     executive: m.executive,
@@ -47,6 +48,8 @@ function view(b: Benchmark) {
       ...(t.agree && !t.agree.agree ? { answersDiffer: true } : {}),
     })),
     caveats: m.caveats,
+    ...(m.scorecard.verdict ? { verdict: m.scorecard.verdict } : {}),
+    ranking: m.scorecard.ranking.map((r) => `${r.rank}. ${r.label}: ${r.key === 'source' ? 'baseline' : speedWords(r.speedup)}, fastest on ${r.wins} of ${m.scorecard.rows.length}`),
   };
 }
 
@@ -56,7 +59,9 @@ const ARGS = {
   dataset: { type: 'string' },
   earliest: { type: 'string', description: 'ISO or -2h@h' },
   latest: { type: 'string' },
-  dests: { type: 'array', items: { type: 'string', enum: ['lake', 'lakehouse'] } },
+  dests: { type: 'array', items: { type: 'string', enum: ['lake', 'lakehouse'] }, description: 'Copy the baseline there too. Default: none with others, else both' },
+  others: { type: 'array', items: { type: 'string' }, description: 'More datasets searched as they are' },
+  arrayModes: { type: 'array', items: { type: 'string', enum: ['arrays', 'expand'] }, description: 'Records arrays: as they are, mv-expand, or both (default)' },
   shapes: { type: 'array', items: { type: 'string', enum: ['whole', 'split'] } },
   engine: { type: 'string' },
   tests: { type: 'array', items: { type: 'string' }, description: 'Test ids from a plan' },
@@ -67,7 +72,7 @@ export const BENCH_TOOLS: AgentTool[] = [
   {
     name: 'benchmarks',
     title: 'Benchmarks',
-    description: 'Benchmarks copy a source window to Lake/Lakehouse and time the same searches on each. list; get {id}: report; plan: samples the source; if it has a records array, ask whole, split or both. Then benchmark_change start {planId}.',
+    description: 'Benchmarks time the same searches on many datasets, one at a time (spin-up never timed). list; get {id}: report and scorecard; plan {dataset (the baseline), others}: samples them. Copies into Lake/Lakehouse (dests) are optional. Then benchmark_change start {planId}.',
     readOnly: true,
     inputSchema: { type: 'object', required: ['action'], properties: ARGS },
     async run(ctx, a) {
@@ -87,7 +92,11 @@ export const BENCH_TOOLS: AgentTool[] = [
       if (earliest === undefined || latest === undefined) return fail('Can\'t read earliest or latest: use ISO 8601 or -2h@h.');
       const ds = (await ctx.api.searchDatasets().catch(() => [])).find((d) => d.id === dataset);
       if (!ds) return fail(`No Search dataset "${dataset}". Call list_datasets.`);
-      const dests = (Array.isArray(a.dests) && a.dests.length ? a.dests : ['lake', 'lakehouse']) as BenchDest[];
+      const otherIds = (Array.isArray(a.others) ? a.others.map(String) : []).filter((x, i, l) => x && x !== dataset && l.indexOf(x) === i);
+      const all = await ctx.api.searchDatasets().catch(() => []);
+      const missing = otherIds.filter((x) => !all.some((d) => d.id === x));
+      if (missing.length) return fail(`No Search dataset ${missing.join(', ')}. Call list_datasets.`);
+      const dests = (Array.isArray(a.dests) ? a.dests : otherIds.length ? [] : ['lake', 'lakehouse']) as BenchDest[];
       let engine = str(a.engine);
       if (dests.includes('lakehouse') && !engine) engine = (await ctx.api.listEngines().catch(() => [])).find((e) => !e.deleting && e.status === 'ready')?.id;
       let look;
@@ -97,6 +106,13 @@ export const BENCH_TOOLS: AgentTool[] = [
         return fail(`Could not read the source: ${errMsg(e)}`);
       }
       if (!look.rows) return fail('The source has no events in this window. Pick another.');
+      // The others: only whether they hold the same array (their fields come from the baseline).
+      const others: BenchOther[] = [];
+      for (const [i, id] of otherIds.entries()) {
+        const d = all.find((x) => x.id === id)!;
+        const l = look.array ? await inspectSource(ctx.api, id, earliest, latest).catch(() => undefined) : undefined;
+        others.push({ key: otherKey(i), datasetId: id, kind: datasetKind(d), type: d.type, ...(l?.array && l.array.field === look.array?.field ? { hasArray: true } : {}) });
+      }
       const { lakeId } = await ctx.store.settings();
       const spec = buildSpec(look, {
         datasetId: dataset, earliest, latest, dests, lakeId, ...(engine ? { engineId: engine } : {}), kind: datasetKind(ds), type: ds.type,
@@ -104,6 +120,8 @@ export const BENCH_TOOLS: AgentTool[] = [
         ...(Array.isArray(a.tests) && a.tests.length ? { tests: (a.tests as BenchTestId[]).filter((t) => availableTests(look.array, look.fields).some((x) => x.id === t)) } : {}),
         ...(typeof a.repeats === 'number' ? { repeats: Math.max(1, Math.min(10, Math.round(a.repeats))) } : {}),
       });
+      if (others.length) spec.others = others;
+      if (look.array) spec.arrayModes = (Array.isArray(a.arrayModes) && a.arrayModes.length ? a.arrayModes : ['arrays', 'expand']) as ArrayMode[];
       const problems = validateSpec(spec, nowSec);
       const planId = problems.length ? undefined : `bench_${(ctx.benchPlans?.size ?? 0) + 1}`;
       if (planId) ctx.benchPlans?.set(planId, spec);
@@ -114,11 +132,13 @@ export const BENCH_TOOLS: AgentTool[] = [
           window: `${iso(earliest)} to ${iso(latest)}`,
           events: look.count?.events, records: look.count?.records,
           recordsArray: look.array ? { field: look.array.field, perEvent: look.array.perEvent, timeField: look.array.timeField } : null,
-          shapes: spec.shapes, dests, engine: spec.lakehouse?.engineId,
+          ...(others.length ? { others: others.map((o) => ({ dataset: o.datasetId, kind: o.kind, recordsArray: !!o.hasArray })) } : {}),
+          ...(spec.arrayModes ? { arrayModes: spec.arrayModes } : {}),
+          ...(dests.length ? { shapes: spec.shapes, dests, engine: spec.lakehouse?.engineId } : { copies: 'none' }),
           fields: spec.fields,
           tests: spec.tests.map((t) => `${t}: ${testOf(t).title}`),
           otherTests: availableTests(look.array, look.fields).filter((t) => !spec.tests.includes(t.id) && t.id !== 'custom').map((t) => `${t.id}: ${t.title}`),
-          searches: searchCount(spec, (spec.source.array ? spec.shapes.length : 1) * dests.length),
+          searches: schedule(newBenchmark(spec, 0)).length,
           warnings: specWarnings(spec, nowSec),
           ...(ctx.benchPlans ? {} : { note: 'No plan store here: plan in the app.' }),
         },
@@ -142,7 +162,7 @@ export const BENCH_TOOLS: AgentTool[] = [
         if (await s.get(b.id)) return { status: 'ok', result: { benchmarkId: b.id, started: true } };
         await s.save(b);
         ctx.wake?.('backend');
-        return { status: 'ok', result: { benchmarkId: b.id, started: true, copies: b.copies.map((c) => ({ dataset: c.datasetId, runId: c.runId })) }, message: 'Started. The copies run first; the searches start once they are checked.' };
+        return { status: 'ok', result: { benchmarkId: b.id, started: true, copies: b.copies.map((c) => ({ dataset: c.datasetId, runId: c.runId })) }, message: b.copies.length ? 'Started. The copies run first; the searches start once they are checked.' : 'Started. It counts each dataset, then runs the searches one at a time.' };
       }
       const b = str(a.id) ? await s.get(String(a.id)) : undefined;
       if (!b) return fail(`No benchmark "${String(a.id ?? '')}".`);
@@ -157,7 +177,7 @@ export const BENCH_TOOLS: AgentTool[] = [
       if (a.action === 'run_again') {
         if (benchActive(b)) return fail(`"${b.name}" is still running.`);
         const repeats = typeof a.repeats === 'number' ? Math.max(1, Math.min(10, Math.round(a.repeats))) : 1;
-        if (!confirm) return confirmFirst([`Run the searches of "${b.name}" again: ${repeats} more ${repeats === 1 ? 'round' : 'rounds'} on the same copies (${b.spec.tests.length * benchTargets(b).length * repeats} searches, one at a time). Nothing is copied again.`]);
+        if (!confirm) return confirmFirst([`Run the searches of "${b.name}" again: ${repeats} more ${repeats === 1 ? 'round' : 'rounds'} on the same copies (${schedule({ ...b, spec: { ...b.spec, repeats } }).length} searches, one at a time). Nothing is copied again.`]);
         const next = structuredClone(b);
         rerun(next, now, repeats, ctx.user);
         next.updatedAt = now;

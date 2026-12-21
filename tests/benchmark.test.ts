@@ -5,7 +5,10 @@ import {
   answersAgree, availableTests, benchCopies, benchCsv, benchHtml, benchMarkdown, benchQuery, benchTargets, cardinality, checkQuery, copyChunk, copyQuery,
   defaultTests, findRecordArray, gradeChecks, headline, kqlValue, pickFields, reportModel, sampleRecords, schedule, searchCount, specWarnings, speedWords, testRows,
   testWindow, timechartSpan, unrollStage, validateSpec, CSV_HEADER, type Benchmark, type BenchmarkSpec, type BenchExec,
+  arraysKey, benchColors, runsOn, sameWindow, scorecard,
 } from '../shared/benchmark.ts';
+import { defaultSide, othersOf, picksFromRuns, runSides, sharedWindow } from '../shared/benchRuns.ts';
+import type { Run } from '../shared/types.ts';
 import { driveRun } from '../shared/driver.ts';
 import { driveBenchmarks, copyConfig, rerun, stepBenchmark } from '../shared/engine/benchmark.ts';
 import { profileFields } from '../shared/schema.ts';
@@ -131,7 +134,7 @@ describe('queries', () => {
 
   it('validates the spec and warns about Lakehouse time and long windows', () => {
     expect(validateSpec(spec(), NOW / 1000)).toEqual([]);
-    expect(validateSpec(spec({ dests: [], tests: [], repeats: 0 }), NOW / 1000)).toEqual(expect.arrayContaining(['Choose Lake, Lakehouse or both.', 'Choose at least one search.', 'Repeats must be from 1 to 10.']));
+    expect(validateSpec(spec({ dests: [], tests: [], repeats: 0 }), NOW / 1000)).toEqual(expect.arrayContaining(['Choose Lake, Lakehouse or both, or add more datasets to search as they are.', 'Choose at least one search.', 'Repeats must be from 1 to 10.']));
     expect(validateSpec(spec({ tests: ['custom'], custom: '| export to lake x' }), NOW / 1000).join(' ')).toMatch(/can't write/);
     expect(specWarnings(spec({ earliest: E - 40 * 86_400 }), NOW / 1000).join(' ')).toMatch(/expected time range/);
     expect(searchCount(spec({ repeats: 2 }), 4)).toBe(13 * 5 * 2);
@@ -338,5 +341,160 @@ describe('the engine on FakeCribl', () => {
     expect(cfg.chunkSeconds).toBe(300);
     expect(cfg.earliest).toBe(E);
     expect(cfg.latest).toBe(L);
+  });
+});
+
+describe('many datasets, Records as arrays, spin-up and the scorecard (1.3.127)', () => {
+  const others = [
+    { key: 'o1', datasetId: 'CT_lakehouse', hasArray: true },
+    { key: 'o2', datasetId: 'CT_split', from: { runId: 'r1', runName: 'Split copy', side: 'destination' as const }, earliest: E - H, latest: L - H },
+  ];
+
+  it('searches other datasets as they are, with no copies, each over its own window when asked', () => {
+    const s = spec({ dests: [], others });
+    expect(validateSpec(s, NOW / 1000)).toEqual([]);
+    const b = bench(s);
+    expect(b.copies).toEqual([]);
+    const t = benchTargets(b);
+    expect(t.map((x) => x.key)).toEqual(['source', 'o1', 'o2']);
+    expect(t[0]!.label).toBe('Baseline: CloudTrail_V2');
+    expect(t[1]).toMatchObject({ stored: 'whole', role: 'other' });
+    expect(t[2]).toMatchObject({ stored: 'flat', earliest: E - H, latest: L - H, label: 'CT_split (Split copy, destination)' });
+    expect(sameWindow(b)).toBe(false);
+    const ex = schedule(b);
+    expect(ex.filter((e) => e.target === 'o2' && e.test === 'count')[0]).toMatchObject({ earliest: E - H, latest: L - H });
+    expect(ex.filter((e) => e.target === 'source' && e.test === 'count')[0]).toMatchObject({ earliest: E, latest: L });
+    expect(searchCount(s, 0)).toBe(s.tests.length * 3);
+    // Other data: the answers are shown, never compared with the baseline's.
+    b.execs = ex.map((e) => ({ ...e, status: 'done', runMs: 100, answer: e.target === 'o2' ? '7' : '100' }));
+    expect(answersAgree(b).every((a) => a.agree)).toBe(true);
+    expect(reportModel(b).caveats.join(' ')).toMatch(/searched as they are.*Not every dataset was searched over the same window/s);
+    expect(validateSpec(spec({ dests: [], others: [{ key: 'o1', datasetId: 'CloudTrail_V2' }] }), NOW / 1000).join(' ')).toMatch(/once/);
+    const colors = benchColors(b);
+    expect(new Set(Object.values(colors)).size).toBe(3);
+  });
+
+  it('asks the record questions of Records as arrays (array_length, a term match) and with mv-expand', () => {
+    const b = bench(spec({ dests: [], others: [others[0]!], arrayModes: ['arrays', 'expand'] }));
+    const t = benchTargets(b);
+    expect(t.map((x) => x.key)).toEqual(['source', arraysKey('source'), 'o1', arraysKey('o1')]);
+    const arr = t[1]!;
+    expect(arr).toMatchObject({ arrays: true, variantOf: 'source' });
+    expect(runsOn('records', arr)).toBe(true);
+    expect(runsOn('groupBy', arr)).toBe(false);
+    expect(runsOn('show', arr)).toBe(false);
+    // Proven live on CloudTrail_V2 (2026-12-21): parse_json must be its own stage before array_length.
+    expect(benchQuery(b, 'records', 'source_arr')).toBe('dataset="CloudTrail_V2" | extend _bench_o=parse_json(_raw) | extend _bench_n=array_length(_bench_o.Records) | summarize Records=sum(_bench_n)');
+    expect(benchQuery(b, 'needle', 'source_arr')).toMatch(/extend _bench_r=tostring\(_bench_o\.Records\) \| where _bench_r has "/);
+    expect(benchQuery(b, 'records', 'source')).toMatch(/mv-expand _bench_r/);
+    expect(checkQuery({ datasetId: 'x', stored: 'whole' }, b.spec.source.array)).toContain('extend _bench_o=parse_json(_raw) | extend _bench_n=array_length(_bench_o.Records)');
+    const ex = schedule(b);
+    expect(ex.some((e) => e.target === 'source_arr' && e.test === 'groupBy')).toBe(false);
+    expect(ex.some((e) => e.target === 'source_arr' && e.test === 'records')).toBe(true);
+    b.execs = ex.map((e) => ({ ...e, status: 'done', runMs: e.target.endsWith('_arr') ? 50 : 200, answer: '100' }));
+    const sc = scorecard(b);
+    expect(sc.columns.map((c) => c.kind)).toEqual(['Baseline, mv-expand', 'Baseline, Records as arrays', 'Dataset, mv-expand', 'Dataset, Records as arrays']);
+    const groupBy = sc.rows.find((r) => r.test === 'groupBy')!;
+    expect(groupBy.cells[1]).toMatchObject({ na: true, text: 'not asked' });
+    const records = sc.rows.find((r) => r.test === 'records')!;
+    expect(records.cells.find((c) => c.best)?.target).toMatch(/_arr$/);
+    expect(validateSpec(spec({ arrayModes: [] }), NOW / 1000).join(' ')).toMatch(/as arrays, with mv-expand, or both/);
+  });
+
+  it('builds the scorecard: every dataset against every test, fastest marked, ranking and verdict, in every export', () => {
+    const b = bench(spec({ dests: [], others: [others[0]!] }));
+    b.execs = schedule(b).map((e) => ({ ...e, status: 'done', runMs: e.target === 'o1' ? 250 : 1000, answer: '1' }));
+    const sc = scorecard(b);
+    expect(sc.rows).toHaveLength(b.spec.tests.length);
+    expect(sc.rows.every((r) => r.cells.find((c) => c.best)?.target === 'o1')).toBe(true);
+    expect(sc.ranking.map((r) => r.key)).toEqual(['o1', 'source']);
+    expect(sc.verdict).toMatch(/^CT_lakehouse was the fastest overall: 4\.0× faster than the baseline/);
+    expect(sc.summary[0]!.cells).toEqual(['baseline', '4.0× faster']);
+    const md = benchMarkdown(b);
+    expect(md).toMatch(/## Verdict[\s\S]*## Comparison[\s\S]*\| Test \| Baseline: CloudTrail_V2 \(Baseline, mv-expand\) \| CT_lakehouse \(Dataset, mv-expand\) \|/);
+    expect(md).not.toMatch(/## Copies/);
+    const html = benchHtml(b);
+    expect(html).toMatch(/Search performance review[\s\S]*Verdict[\s\S]*<table class="score">/);
+    expect(html).toContain('<span class="mark">fastest</span>');
+  });
+
+  it('holds when a dataset has nothing in its window, so an empty one is never timed as fastest (live on demo)', () => {
+    const b = bench(spec({ dests: [], others: [others[0]!] }));
+    const ok = gradeChecks(b, [{ key: 'source', events: 248, records: 33_368 }, { key: 'o1', events: 12 }]);
+    expect(ok.ok).toBe(true);
+    const empty = gradeChecks(b, [{ key: 'source', events: 248, records: 33_368 }, { key: 'o1', events: 0 }]);
+    expect(empty.ok).toBe(false);
+    expect(empty.empty).toEqual(['CT_lakehouse holds no events in the window, so its searches would read nothing.']);
+    expect(gradeChecks(b, [{ key: 'source', events: 0 }, { key: 'o1', events: 3 }]).problems.join(' ')).toMatch(/baseline, CloudTrail_V2, holds no events/);
+    b.checks = [{ key: 'source', events: 248 }, { key: 'o1', events: 0 }];
+    b.searchAnyway = true;
+    expect(reportModel(b).caveats.join(' ')).toMatch(/CT_lakehouse held no events in the window.*don't read it as faster/);
+  });
+
+  it('holds at once on an empty dataset, without waiting for copies to settle', async () => {
+    const s = setup();
+    s.cribl.planner = ((base) => (job, seq) => {
+      const p = base(job, seq);
+      return /CT_lakehouse/.test(job.query) && /summarize/.test(job.query) && !/limit/.test(job.query) ? { ...p, rows: [{ events: 0 }] } : p;
+    })(s.cribl.planner);
+    let b = bench(spec({ dests: [], others: [others[0]!], tests: ['count'] }));
+    const d = { api: s.api, store: s.store, bench: s.benches, now: s.clock.now };
+    for (let i = 0; i < 30 && !b.hold && b.phase !== 'done'; i++) {
+      b = (await stepBenchmark(b, d)).b;
+      s.clock.tick(5000);
+    }
+    expect(b.phase).toBe('verify');
+    expect(b.hold).toMatch(/^Not every dataset has data to search: CT_lakehouse holds no events/);
+  });
+
+  it('stops a search that spun up compute once it is up, starts it again, and never times the spin-up', async () => {
+    const s = setup();
+    let spun = false;
+    const base = s.cribl.planner;
+    s.cribl.planner = (job, seq) => {
+      const p = base(job, seq);
+      if (!spun && /\| limit 100$/.test(job.query)) { spun = true; return { ...p, polls: 4, provisioningPolls: 2 }; }
+      return p;
+    };
+    let b = bench(spec({ dests: [], others: [others[0]!], tests: ['show', 'count'] }));
+    const d = { api: s.api, store: s.store, bench: s.benches, now: s.clock.now };
+    for (let i = 0; i < 80 && b.phase !== 'done'; i++) {
+      b = (await stepBenchmark(b, d)).b;
+      s.clock.tick(5000);
+    }
+    expect(b.phase).toBe('done');
+    const first = b.execs.find((e) => e.test === 'show' && e.restarts)!;
+    expect(first).toMatchObject({ status: 'done', restarts: 1 });
+    expect(first.spinupMs).toBeGreaterThanOrEqual(0);
+    expect(b.log.some((l) => /stopped and started again \(compute spun up\)/.test(l.message))).toBe(true);
+    expect([...s.cribl.jobs.values()].some((j) => j.canceled && /\| limit 100$/.test(j.query))).toBe(true);
+    expect(b.log.some((l) => /No copies to make/.test(l.message))).toBe(true);
+    expect(b.execs.every((e) => e.status === 'done')).toBe(true);
+  });
+});
+
+describe('Runs > Benchmark searches (1.3.127)', () => {
+  const run = (id: string, config: Record<string, unknown>) => ({ id, status: 'completed', config: { name: id, earliest: E, latest: L, query: '', ...config } } as unknown as Run);
+
+  it("reads each run's source and destination datasets, picks the destination first, and finds the shared window", () => {
+    const exp = runSides(run('r1', { query: 'dataset="CloudTrail_V2" | limit 10', export: { datasetId: 'ct_lake', kind: 'lake' } }));
+    expect(exp).toMatchObject({ source: 'CloudTrail_V2', destinations: ['ct_lake'] });
+    expect(defaultSide(exp)).toBe('destination');
+    const replay = runSides(run('r2', { latest: L + H, collect: { group: 'g', source: { kind: 'lake', dataset: 'ct_raw' }, land: { kind: 'lakehouse', dataset: 'ct_lh' } } }));
+    expect(replay).toMatchObject({ source: 'ct_raw', destinations: ['ct_lh'] });
+    const files = runSides(run('r3', { collect: { group: 'g', source: { kind: 's3', bucket: 'b' } } }));
+    expect(files.source).toBeUndefined();
+    expect(files.sourceWhy).toMatch(/files/);
+    expect(runSides(run('r4', { splunk: { host: 'x' } })).sourceWhy).toMatch(/Splunk/);
+    const picks = picksFromRuns([exp, replay], { r1: 'both', r2: 'destination' });
+    expect(picks.map((p) => [p.datasetId, p.from?.side])).toEqual([['CloudTrail_V2', 'source'], ['ct_lake', 'destination'], ['ct_lh', 'destination']]);
+    expect(sharedWindow(picks)).toEqual({ earliest: E, latest: L });
+    expect(sharedWindow([{ earliest: E, latest: E + 10 }, { earliest: L, latest: L + 10 }])).toBeUndefined();
+    const o = othersOf(picks, true, new Set(['ct_lake']));
+    expect(o).toEqual([
+      { key: 'o1', datasetId: 'ct_lake', hasArray: true, from: { runId: 'r1', runName: 'r1', side: 'destination' }, earliest: E, latest: L },
+      { key: 'o2', datasetId: 'ct_lh', from: { runId: 'r2', runName: 'r2', side: 'destination' }, earliest: E, latest: L + H },
+    ]);
+    expect(othersOf(picks, false, new Set())[0]!.earliest).toBeUndefined();
   });
 });

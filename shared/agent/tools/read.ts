@@ -1,4 +1,5 @@
 // Part of Chunker's tool list (shared/agent/tools.ts; 1.3.109: split by area, same tools in the same order).
+import { JOB_LIMIT_DEFAULTS, saturationOf, saturationText, sizeOptions } from '../../groupScale.js';
 import { controlMode, runSpeed } from '../../runControl.js';
 import { sharingText } from '../../sharing.js';
 import { chunkLimit, maxChunksOf } from '../../chunkLimit.js';
@@ -114,6 +115,7 @@ export const READ_TOOLS: AgentTool[] = [
         // 1.3.98: who sets the speed and why it is what it is (the run page's Controls panel says the same).
         control: controlMode(run.config),
         speed: runSpeed(run).text,
+        scale: run.scale ? { state: run.scale.state, group: run.scale.group, from: run.scale.from, to: run.scale.to, workers: run.scale.workers, processes: run.scale.processes, restoreBy: run.scale.restoreBy ? new Date(run.scale.restoreBy).toISOString() : undefined, timedOut: run.scale.timedOut, note: run.scale.note, error: run.scale.error } : undefined,
         trial: run.trial && run.trial.state !== 'done' ? { state: run.trial.state, verdict: run.trial.verdict, why: run.trial.why, sent: run.trial.sent, counts: run.trial.counts } : undefined,
         searchSharing: run.sharing && (run.sharing.state !== 'normal' || run.sharing.ask || run.sharing.advice || run.sharing.share !== undefined) ? [sharingText(run.sharing), run.sharing.why, (run.sharing.ask ?? run.sharing.advice)?.why].filter(Boolean).join(' ') : undefined,
         throughputTuning: run.flow ? `Running ${run.flow.limit} of up to ${run.config.concurrency} parallel searches at a time${run.flow.holdUntil ? ' (held after more chunks stopped helping)' : ''}. Events per minute measured: ${Object.entries(run.flow.rates).map(([l, r]) => `${l} at a time ${Math.round(r)}`).join(', ') || 'none yet'}.` : undefined,
@@ -139,12 +141,41 @@ export const READ_TOOLS: AgentTool[] = [
   {
     name: 'list_datasets',
     title: 'List Search datasets',
-    description: 'Cribl Search datasets and Dataset views with their kind (Lakehouse, Cribl Lake, Amazon S3, Generic HTTP API, Snowflake, Dataset view…), provider, which are Lakehouse (export-search targets) and which are Lake/S3 (can be migrated to Lakehouse).',
+    description: 'Cribl Search datasets and Dataset views: id, kind (Lakehouse, Cribl Lake, Amazon S3, Generic HTTP API, Dataset view…), provider, which are Lakehouse (export-search targets) and which can be migrated. Give match to find one by name, kind or description.',
     readOnly: true,
-    inputSchema: { type: 'object', properties: {} },
-    async run(ctx) {
-      const ds = (await ctx.api.searchDatasets()).filter((d) => !UNLISTED_DATASETS.has(d.id));
-      return ok(ds.map((d) => { const p = partitionAdvice(d); return { id: d.id, kind: datasetKind(d), type: d.type, provider: d.provider, ...(d.type === HTTP_DATASET_TYPE ? { http: 'Generic HTTP API: call check_http_dataset with the query before answering or planning (its provider may take no time range, so every chunk would return the same events). Pass the time range as arguments ({{earliest}}/{{latest}} or earliestTime()), and set spec.sourceLimit if the API caps events per call.' } : {}), ...(d.view ? { view: 'Dataset view: a saved query over other datasets. Search it as dataset="<id>" like any dataset (a run on it runs the view\'s query per chunk). Read only: never an export target, and not deletable here.', ...(d.query ? { viewQuery: d.query } : {}) } : {}), lakehouse: d.lakehouse, migratable: d.migratable, description: d.description, partitions: p.summary, ...(p.coarse ? { repartition: `Coarser than an hour: suggest the Re-partition by hour goal (Export to Lake with eventTime ${p.eventTime ? `${p.eventTime.field}/${p.eventTime.unit}` : '<event time field>'}, Parquet) and 1-day chunks.` } : {}) }; }));
+    inputSchema: { type: 'object', properties: { match: { type: 'string', description: 'Only datasets whose id, kind, provider or description contains this (any case).' } } },
+    async run(ctx, args) {
+      // 1.3.127: compact rows (a workspace with 60 datasets came to 18,930 chars and Cribl's cut hid the rest).
+      const all = (await ctx.api.searchDatasets()).filter((d) => !UNLISTED_DATASETS.has(d.id));
+      const want = str(args.match)?.toLowerCase();
+      const ds = want ? all.filter((d) => [d.id, datasetKind(d), d.provider ?? '', d.description ?? ''].some((x) => x.toLowerCase().includes(want))) : all;
+      const brief = !want && ds.length > 25;
+      const rows = ds.map((d) => {
+        const p = partitionAdvice(d);
+        const desc = d.description ? d.description.replace(/\s+/g, ' ').trim() : '';
+        return {
+          id: d.id,
+          kind: datasetKind(d),
+          ...(d.provider ? { provider: d.provider } : {}),
+          ...(d.lakehouse ? { lakehouse: true } : {}),
+          ...(d.migratable ? { migratable: true } : {}),
+          ...(desc && !brief ? { description: desc.length > 80 ? `${desc.slice(0, 79)}…` : desc } : {}),
+          ...(d.view && d.query ? { viewQuery: d.query } : {}),
+          ...(p.coarse ? { repartition: `coarser than an hour (event time ${p.eventTime ? `${p.eventTime.field}/${p.eventTime.unit}` : 'unknown'})` } : {}),
+        };
+      });
+      const kinds = new Set(rows.map((r) => r.kind));
+      return ok({
+        count: rows.length,
+        ...(want ? { of: all.length } : {}),
+        ...(brief ? { descriptions: 'left out of a long list: call again with match for descriptions' } : {}),
+        notes: {
+          ...(ds.some((d) => d.type === HTTP_DATASET_TYPE) ? { 'Generic HTTP API': 'call check_http_dataset with the query before answering or planning (its provider may take no time range, so every chunk would return the same events). Pass the time range as arguments ({{earliest}}/{{latest}} or earliestTime()), and set spec.sourceLimit if the API caps events per call.' } : {}),
+          ...(kinds.has('Dataset view') ? { 'Dataset view': 'a saved query over other datasets. Search it as dataset="<id>" like any dataset (a run runs the view\'s query per chunk). Read only: never an export target, and not deletable here.' } : {}),
+          ...(rows.some((r) => r.repartition) ? { repartition: 'suggest the Re-partition by hour goal (Export to Lake with the event time field, Parquet) and 1-day chunks.' } : {}),
+        },
+        datasets: rows,
+      });
     },
   },
   {
@@ -178,7 +209,7 @@ export const READ_TOOLS: AgentTool[] = [
   {
     name: 'stream_capacity',
     title: 'Check a Worker Group\'s capacity for a replay',
-    description: 'A Worker Group\'s size (Workers, processes, ARM/x86, managed), capacity (managed: its size\'s ingest; hybrid: 480 GB/day in+out per ARM process, 200 per x86), last 15 minutes of load and Destination health. With bytes (plan_run\'s streamBytes) and seconds: fits, tight (over 70%) or over, a suggested concurrency and, managed, nextSize. Runs slow while it backs up (streamPressure).',
+    description: 'A Worker Group\'s size (Workers, processes, ARM/x86, managed), Collector task slots, the managed sizes, capacity (managed: its size\'s ingest; hybrid: 480 GB/day in+out per ARM process, 200 per x86), last 15 minutes of load and Destination health. With bytes (plan_run\'s streamBytes) and seconds: fits, tight (over 70%) or over, a suggested concurrency and, managed, nextSize. Runs slow while it backs up (streamPressure).',
     readOnly: true,
     inputSchema: {
       type: 'object',
@@ -193,7 +224,7 @@ export const READ_TOOLS: AgentTool[] = [
     },
     async run(ctx, args) {
       const group = str(args.group) ?? 'default';
-      const [size, load] = await Promise.all([ctx.api.groupSize(group), ctx.api.streamGroupLoad(group, 900).catch(() => undefined)]);
+      const [size, load, limits, busy] = await Promise.all([ctx.api.groupSize(group), ctx.api.streamGroupLoad(group, 900).catch(() => undefined), ctx.api.jobLimits(group).catch(() => JOB_LIMIT_DEFAULTS), ctx.api.groupTasksInFlight(group).catch(() => undefined)]);
       const concurrency = typeof args.concurrency === 'number' && args.concurrency >= 1 ? Math.floor(args.concurrency) : 1;
       const f = streamFit(size, load, typeof args.bytes === 'number' ? args.bytes : undefined, typeof args.seconds === 'number' ? args.seconds : undefined, typeof args.destinations === 'number' ? args.destinations : 1, concurrency);
       return ok({
@@ -202,6 +233,9 @@ export const READ_TOOLS: AgentTool[] = [
         nextSize: f.nextRate ? { estimatedIngestRate: f.nextRate, ingest: fmtRate(ingestOf(f.nextRate)) } : undefined,
         load: load ? { ingest: fmtRate(load.inRate), inOut: fmtRate(load.inRate + load.outRate), busyDestinations: load.outputs.filter((o) => o.blocked > 0 || o.backpressure > 0 || o.health >= 1).map((o) => o.id), sourceHealth: load.source } : undefined,
         fit: f,
+        // 1.3.127: Collector task slots, and every managed size (for collect.scale.to).
+        slots: size ? { ...saturationOf(size.processes, limits, concurrency, busy?.total), limits, text: saturationText(group, size.processes, saturationOf(size.processes, limits, concurrency, busy?.total)) } : undefined,
+        sizes: size?.managed ? sizeOptions(size.estimatedIngestRate, limits).map((o) => ({ estimatedIngestRate: o.rate, mbps: o.mbps, processes: o.processes, slots: o.slots, current: o.current || undefined })) : undefined,
         summary: fitText(group, size, f, concurrency),
       });
     },

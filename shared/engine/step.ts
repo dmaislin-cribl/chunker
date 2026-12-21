@@ -20,6 +20,7 @@ import { lateRecountDue, runLateRecount, scheduleLateRecount } from './late.js';
 import { arrivalDue, runArrival, scheduleArrival } from './arrival.js';
 import { restoreChoreDue, restoreChores, restoreHolding, stepRestore } from './restore.js';
 import { collectApi, collectPending, setupCollect } from './collect.js';
+import { restoreScale, scalePending, scaleRestoreDue, stepScale } from './scale.js';
 import { stepTrial } from './trial.js';
 import { stopCanceledOutside } from './stop.js';
 import { skipBeforeData } from './dataStart.js';
@@ -44,7 +45,8 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
   const restoreChore = restoreChoreDue(input, deps.now());
   const confirmDue = TERMINAL.has(input.status) && alertConfirmDue(input, deps.now());
   const resendDue = TERMINAL.has(input.status) && !!input.alertResend;
-  if (input.status !== 'running' && !paused && !sendPending && !cancels && !alertDue && !cleanupDue && !lateDue && !arrival && !restoreChore && !confirmDue && !resendDue) return { run: input, changed: false };
+  const scaleDue = scaleRestoreDue(input, deps.now(), TERMINAL.has(input.status));
+  if (input.status !== 'running' && !paused && !sendPending && !cancels && !alertDue && !cleanupDue && !lateDue && !arrival && !restoreChore && !confirmDue && !resendDue && !scaleDue) return { run: input, changed: false };
 
   const run = clone(input);
   const before = JSON.stringify(run);
@@ -55,11 +57,14 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
   const jobs: EngineDeps = run.config.delivery === 'collect' && run.config.collect ? { ...deps, api: collectApi(deps.api, run) } : deps;
   try {
     await retryCancels(run, jobs);
+    // 1.3.127 Scale up for this run: resize first; the Collector setup runs while the Workers come up.
+    const scaling = run.status === 'running' && scalePending(run) && !waitingToStart(run, now) ? !(await stepScale(run, deps)) : false;
     if (run.status === 'running' && collectPending(run) && !waitingToStart(run, now)) {
       // The Collector is saved, committed and deployed before any chunk runs.
       const ready = await setupCollect(run, deps);
       if (!ready) return (run.status as RunStatus) === 'failed' ? finishAfterAlert(run, before, now, deps) : finish(run, before, now, deps);
     }
+    if (scaling) return finish(run, before, now, deps);
     if ((run.status === 'running' || (run.status === 'waiting_to_send' && run.cache?.sendRequested)) && routingPending(run).length && !waitingToStart(run, now) && !restoreHolding(run)) {
       // Stream Routes go live before any chunk or delivery sends.
       const ready = await setupStreamRouting(run, deps);
@@ -153,6 +158,7 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
       await cleanupStreamRouting(run, deps);
       await checkCleanupLive(run, deps);
     }
+    if (scaleRestoreDue(run, deps.now(), TERMINAL.has(run.status))) await restoreScale(run, deps);
     if (TERMINAL.has(run.status) && finishAlertDue(run)) await raiseAlert(run, deps);
     if (TERMINAL.has(run.status) && run.alertResend && finishAlertDue(run) === false) await resendAlert(run, deps);
     if (TERMINAL.has(run.status) && alertConfirmDue(run, deps.now())) await checkAlertSent(run, deps);
@@ -181,6 +187,7 @@ async function stoppedOutside(run: Run, deps: EngineDeps): Promise<boolean> {
 
 async function finishAfterAlert(run: Run, before: string, now: number, deps: EngineDeps): Promise<StepResult> {
   if (TERMINAL.has(run.status)) scheduleArrival(run, deps.now());
+  if (scaleRestoreDue(run, deps.now(), TERMINAL.has(run.status))) await restoreScale(run, deps).catch(() => undefined);
   if (TERMINAL.has(run.status) && routingCleanupDue(run, deps.now())) {
     await cleanupStreamRouting(run, deps).catch(() => undefined);
     await checkCleanupLive(run, deps).catch(() => undefined);

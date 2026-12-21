@@ -10,9 +10,9 @@ import { Button as AriaButton, Calendar, CalendarCell, CalendarGrid, Heading } f
 import { Button, IconButton, ListItem, Popover, SelectField, Tag, Text, TextField, Toast, ToggleButtonGroup, Tooltip, type Key } from '@capra/core';
 import { CalendarOutlined, ChevronLeft, ChevronRight, ClockOutlined, CopyOutlined, Paste } from '@capra/icons';
 import type { TimeZoneMode } from '../../shared/types';
-import { writeClipboard } from '../lib/clipboard';
+import { copyRange } from './CopyRangeButton';
 import { fmtTime, fromInputValue } from '../lib/format';
-import { aroundRange, isRelative, parseTimeExpr, QUICK_BUTTONS, QUICK_SELECTIONS, rangeFromClipboard, rangeText, rangeToClipboard, withDay, zoneText, type PastedRange } from '../lib/timeRange';
+import { aroundRange, isRelative, parseTimeExpr, QUICK_BUTTONS, QUICK_SELECTIONS, rangeFromClipboard, rangeText, withDay, zoneText, type PastedRange } from '../lib/timeRange';
 
 type Tab = 'relative' | 'absolute' | 'around';
 
@@ -96,7 +96,13 @@ export interface TimeRangePickerProps {
   allTime?: { onPick: () => void; blocked?: string; busy?: boolean; note?: string };
   /** 1.3.122: what the button shows instead of the dates, while All time is picked (waiting or applied). */
   label?: string;
-  /** 1.3.117 New run's Easy: Quick selections and Relative only, no Copy or Paste buttons. Left out: everything. */
+  /**
+   * 1.3.127: ranges the page suggests (a run's range, a chunk's window), first in Quick selections.
+   * Picking one calls onPreset (the page sets the range and knows which one it is).
+   */
+  presets?: Array<{ id: string; label: string; earliest: number; latest: number }>;
+  onPreset?: (id: string) => void;
+  /** 1.3.117 New run's Easy: Quick selections and Relative only (Copy and Paste show in both since 1.3.127). Left out: everything. */
   mode?: 'easy' | 'expert';
 }
 
@@ -185,15 +191,7 @@ export function TimeRangePicker(p: TimeRangePickerProps) {
     }
     pasteText(text);
   };
-  const onCopy = async () => {
-    if (earliest === undefined || latest === undefined) return Toast.error('Set a time range first.');
-    try {
-      await writeClipboard(rangeToClipboard(earliest, endsNow ? 'now' : latest, tz));
-      Toast.success('Date range copied. Paste it into Cribl Search’s time picker or another run.');
-    } catch (e) {
-      Toast.error(`Could not copy: ${(e as Error).message}`);
-    }
-  };
+  const onCopy = () => copyRange(earliest, endsNow ? 'now' : latest, tz);
 
   const panel = (
     <div className="trp-panel">
@@ -213,6 +211,22 @@ export function TimeRangePicker(p: TimeRangePickerProps) {
             </ul>
           </div>
         )}
+        {p.presets?.length ? (
+          <div className="trp-quick-group">
+            <Text variant="body-xs-semibold" color="subtle">Suggested</Text>
+            <ul className="trp-quick-list">
+              {p.presets.map((r) => (
+                <ListItem key={r.id} as="button" type="button" FORCE__className="trp-quick-item"
+                  onClick={() => { p.onPreset?.(r.id); setOpen(false); }}>
+                  <ListItem.Content>
+                    <ListItem.Label>{r.label}</ListItem.Label>
+                    <ListItem.Description>{rangeText(r.earliest, r.latest, false, tz)}</ListItem.Description>
+                  </ListItem.Content>
+                </ListItem>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {QUICK_SELECTIONS.map((g) => (
           <div key={g.group} className="trp-quick-group">
             <Text variant="body-xs-semibold" color="subtle">{g.group}</Text>
@@ -286,10 +300,11 @@ export function TimeRangePicker(p: TimeRangePickerProps) {
             </Button>
           </Popover>
           <Tag size="sm">{tz === 'utc' ? 'UTC' : 'Local'}</Tag>
-          {!easy && <span className="trp-clip">
+          {/* 1.3.127: on every picker, Easy too, so a range copied anywhere pastes anywhere. */}
+          <span className="trp-clip">
             <Tooltip title="Copy date range"><IconButton icon={CopyOutlined} aria-label="Copy date range" size="sm" variant="tertiary" onClick={() => void onCopy()} /></Tooltip>
             <Tooltip title="Paste date range"><IconButton icon={Paste} aria-label="Paste date range" size="sm" variant="tertiary" onClick={() => void onPasteClick()} /></Tooltip>
-          </span>}
+          </span>
         </div>
         <ToggleButtonGroup
           aria-label="Quick ranges"

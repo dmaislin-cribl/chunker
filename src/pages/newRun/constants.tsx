@@ -5,9 +5,9 @@ import type { ChunkUnit } from '../../../shared/chunking';
 /** Events per search when sizing chunks by events (1.3.76: 50,000, Cribl's default results limit). */
 export const DEFAULT_TARGET_EVENTS = 50_000;
 
-export const nowSec = () => Math.floor(Date.now() / 1000);
+export { nowSec } from '../../lib/format';
 /** A range ending closer to now than this gets a late-data warning. */
-export const SETTLE_SECONDS = 5 * 60;
+export { SETTLE_SECONDS } from '../../lib/useAllTime';
 
 /** Expresses a saved chunk size in the largest unit that divides it evenly. */
 export function splitChunkSize(seconds: number): { amount: number; unit: ChunkUnit } {

@@ -2,6 +2,7 @@
 // extends these in turn, so every method is still on CriblApi). Every path used here must be declared
 // in config/policies.yml (policiesOnly / Strict mode).
 
+import { jobLimitsOf, type JobLimits } from '../groupScale.js';
 import { capacityOf, ingestOf, type GroupLoad, type GroupSize, type OutputHealth } from '../streamLoad.js';
 import type { GitStatus, RoutesTable } from '../streamRouting.js';
 import { LAKE_RULESET, needsLakeRuleset, readCollectStats, runBody, type CollectJobInfo } from '../collect.js';
@@ -67,6 +68,49 @@ export class CriblStream extends CriblBase {
         ...(typeof w.info?.cribl?.config?.version === 'string' ? { version: w.info.cribl.config.version as string } : {}),
         processes: Math.max(1, Number(w.workerProcesses ?? 1)),
       }));
+  }
+
+  // ---- 1.3.127 Worker Group slots and Scale up for this run (shared/groupScale.ts) ---------------
+
+  /** The group's job limits (job-limits.yml), Cribl's defaults for what is unset. Read-only. */
+  async jobLimits(group: string): Promise<JobLimits> {
+    const res = await this.call(this.gp(group, '/system/job-limits'));
+    if (res.status === 404) return jobLimitsOf(undefined);
+    if (!res.ok) return toError(res);
+    return jobLimitsOf((await res.json())?.items?.[0]);
+  }
+
+  /** Collector tasks running now across the group's running jobs (stats.tasks.inFlight), with each job's id. Read-only. */
+  async groupTasksInFlight(group: string): Promise<{ total: number; jobs: Record<string, number> }> {
+    const res = await this.call(this.gp(group, '/jobs'));
+    if (!res.ok) return toError(res);
+    const jobs: Record<string, number> = {};
+    let total = 0;
+    for (const j of ((await res.json())?.items ?? []) as Array<Record<string, any>>) {
+      if (j?.status?.state !== 'running') continue;
+      const n = Number(j?.stats?.tasks?.inFlight ?? 0);
+      if (!Number.isFinite(n) || n <= 0) continue;
+      jobs[String(j.id ?? '')] = n;
+      total += n;
+    }
+    return { total, jobs };
+  }
+
+  /**
+   * Resizes a Cribl-managed group: sends the whole group back with a new estimatedIngestRate (a partial
+   * body is rejected, live 1.3.53). Refuses a group that isn't Cribl-managed. Returns the rate it had.
+   */
+  async resizeGroup(group: string, rate: number): Promise<number | undefined> {
+    const gr = await this.call('/products/stream/groups');
+    if (!gr.ok) return toError(gr);
+    const g = ((await gr.json())?.items ?? []).find((x: Record<string, unknown>) => x.id === group) as Record<string, unknown> | undefined;
+    if (!g) throw new Error(`Worker Group ${group} was not found.`);
+    if (g.provisioned !== true || g.onPrem) throw new Error(`Worker Group ${group} is not Cribl-managed, so its size can't be changed from here.`);
+    const was = typeof g.estimatedIngestRate === 'number' ? g.estimatedIngestRate : undefined;
+    if (was === rate) return was;
+    const res = await this.call(`/products/stream/groups/${encodeURIComponent(group)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...g, estimatedIngestRate: rate }) });
+    if (!res.ok) return toError(res);
+    return was;
   }
 
   /** A Worker Group's throughput and its Destinations' and Cribl HTTP Source's health over the last `seconds`. */

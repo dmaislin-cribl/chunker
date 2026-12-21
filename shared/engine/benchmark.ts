@@ -5,14 +5,17 @@
 // copy    one Chunker export run per copy (shared/commands.ts saveNewRun, so it runs like any run)
 // wait    until every copy run ends; a failed copy holds the benchmark (fix or re-run it, or Search anyway)
 // verify  one count per dataset; the copies must hold what the source holds (settles up to VERIFY_SETTLE_MS)
-// search  one search at a time, in the schedule's order, timed with Cribl's own job timestamps
+// search  one search at a time, in the schedule's order, timed with Cribl's own job timestamps. 1.3.127:
+//         a search that had to wait for compute to spin up is stopped once it has, and started again,
+//         so spin-up time is never in the results (SPINUP_MS, MAX_RESTARTS)
 // done
+// 1.3.127: with no copies (every dataset already where it should be) copy and wait pass straight through.
 import { configFromSpec, type RunSpec } from '../agent/spec.js';
-import { isTerminalJobStatus, type CriblApi } from '../api.js';
+import { PROVISIONING_GRACE_MS, isTerminalJobStatus, type CriblApi } from '../api.js';
 import { benchActive, type BenchCommand, type BenchStore } from '../benchStore.js';
 import {
-  answerOf, benchQuery, benchTargets, checkQuery, copyChunk, copyLabel, copyQuery, gradeChecks, readCheck, schedule,
-  type BenchCopy, type Benchmark, type CountCheck,
+  answerOf, benchQuery, benchTargets, checkQuery, copyChunk, copyLabel, copyQuery, gradeChecks, readCheck, schedule, targetWindow,
+  type BenchCopy, type BenchExec, type Benchmark, type CountCheck,
 } from '../benchmark.js';
 import { saveNewRun } from '../commands.js';
 import { objectsQuery, parseObjects } from '../objects.js';
@@ -26,6 +29,10 @@ export const VERIFY_RETRY_MS = 60_000;
 /** A count search that runs longer than this fails the check. */
 export const CHECK_TIMEOUT_MS = 15 * 60_000;
 const LOG_MAX = 200;
+/** A search that waited longer than this to start had compute spinning up: it is stopped and run again. */
+export const SPINUP_MS = 10_000;
+/** At most this many restarts per search; after that its time stands (and its wait is shown apart). */
+export const MAX_RESTARTS = 2;
 const OBJECTS_KEY = '__objects';
 
 export interface BenchDeps {
@@ -186,7 +193,7 @@ async function waitCopies(b: Benchmark, d: BenchDeps, now: number): Promise<bool
     b.phase = 'verify';
     b.verifyStartedAt = now;
     b.checks = [];
-    log(b, now, 'info', 'Every copy finished. Checking that each holds what the source holds.');
+    log(b, now, 'info', b.copies.length ? 'Every copy finished. Checking that each holds what the source holds.' : 'No copies to make. Counting the events in each dataset\'s window.');
     changed = true;
   }
   return changed;
@@ -198,8 +205,10 @@ async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
   if (!b.checks.length) {
     if (!spend(d, targets.length + 2)) return false;
     const checks: CountCheck[] = [];
-    for (const t of targets) {
-      const jobId = await d.api.createJob(checkQuery(t, s.source.array), s.earliest, s.latest);
+    // A Records-as-arrays variant is the same dataset: one count is enough.
+    for (const t of targets.filter((x) => !x.variantOf)) {
+      const w = targetWindow(s, t);
+      const jobId = await d.api.createJob(checkQuery(t, s.source.array), w.earliest, w.latest);
       checks.push({ key: t.key, jobId });
     }
     // Stored sizes of the source and the Lake copies (Lakehouse doesn't list objects): best effort.
@@ -239,18 +248,22 @@ async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
   const graded = gradeChecks(b, b.checks.filter((c) => c.key !== OBJECTS_KEY));
   b.checks = [...graded.checks, ...b.checks.filter((c) => c.key === OBJECTS_KEY)];
   if (!graded.ok && !b.searchAnyway) {
-    if (now - (b.verifyStartedAt ?? now) < VERIFY_SETTLE_MS) {
+    // Only copies settle; an empty dataset or window holds at once.
+    const settling = graded.problems.length > (graded.empty?.length ?? 0);
+    if (settling && now - (b.verifyStartedAt ?? now) < VERIFY_SETTLE_MS) {
       log(b, now, 'info', `Counts don't match yet (${graded.problems.join(' ')}). Counting again in a minute: a copy can take a few minutes to settle.`);
       b.checks = [];
       b.nextAt = now + VERIFY_RETRY_MS;
       return true;
     }
-    const hold = `The copies don't hold what the source holds: ${graded.problems.join(' ')} Check the copy runs, or choose Search anyway.`;
+    const hold = settling
+      ? `The copies don't hold what the source holds: ${graded.problems.join(' ')} Check the copy runs, or choose Search anyway.`
+      : `Not every dataset has data to search: ${graded.problems.join(' ')} Pick another window or dataset, or choose Search anyway.`;
     if (b.hold !== hold) { b.hold = hold; log(b, now, 'warn', hold); return true; }
     return false;
   }
   if (!graded.ok) log(b, now, 'warn', `Searching anyway: ${graded.problems.join(' ')}`);
-  else log(b, now, 'info', 'Every copy holds what the source holds. Starting the searches.');
+  else log(b, now, 'info', b.copies.length ? 'Every copy holds what the source holds. Starting the searches.' : 'Counted. Starting the searches, one at a time.');
   await readEnv(b, d);
   b.hold = undefined;
   b.phase = 'search';
@@ -275,6 +288,15 @@ async function search(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
     const st = (await d.api.jobStates([cur.jobId])).get(cur.jobId);
     const status = st?.status ?? (await d.api.jobStatus(cur.jobId).catch(() => 'unknown'));
     if (!isTerminalJobStatus(status)) {
+      if (st?.provisioning) {
+        if (!cur.spinning) { cur.spinning = true; log(b, now, 'info', `${cur.test} on ${cur.target}: compute is spinning up. The search is started again once it has, so spin-up isn't timed.`); return true; }
+        if (now - (cur.submittedAt ?? now) <= timeoutMs + PROVISIONING_GRACE_MS) return false;
+      } else if (cur.spinning && (cur.restarts ?? 0) < MAX_RESTARTS) {
+        // Compute is up: stop this search and start it again on warm compute.
+        await d.api.cancelJob(cur.jobId).catch(() => false);
+        restart(b, cur, now, 'compute spun up');
+        return true;
+      }
       if (now - (cur.submittedAt ?? now) <= timeoutMs) return false;
       await d.api.cancelJob(cur.jobId).catch(() => false);
       cur.status = 'timeout';
@@ -290,6 +312,11 @@ async function search(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
     else if (st?.ranMs !== undefined) cur.runMs = st.ranMs;
     if (cur.createdAt && cur.completedAt) cur.totalMs = Math.max(0, cur.completedAt - cur.createdAt);
     if (cur.createdAt && cur.startedAt) cur.waitMs = Math.max(0, cur.startedAt - cur.createdAt);
+    // It finished before a pass saw compute come up, or it waited long to start: run it again, warm.
+    if ((cur.spinning || (cur.waitMs ?? 0) > SPINUP_MS) && (cur.restarts ?? 0) < MAX_RESTARTS && (status === 'completed' || cur.spinning)) {
+      restart(b, cur, now, cur.spinning ? 'compute spun up' : `it waited ${Math.round((cur.waitMs ?? 0) / 1000)} s to start`);
+      return true;
+    }
     if (status !== 'completed') {
       cur.status = 'failed';
       cur.error = (await d.api.jobFailureReason(cur.jobId).catch(() => undefined)) ?? `The search ${status}.`;
@@ -335,6 +362,15 @@ async function search(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
     log(b, now, 'warn', `${next.test} on ${next.target}: ${next.error}`);
   }
   return true;
+}
+
+/** Back to pending, on warm compute next: what spin-up took is kept apart, never timed. */
+function restart(b: Benchmark, e: BenchExec, now: number, why: string): void {
+  e.spinupMs = (e.spinupMs ?? 0) + Math.max(0, (e.startedAt ?? now) - (e.createdAt ?? e.submittedAt ?? now));
+  e.restarts = (e.restarts ?? 0) + 1;
+  log(b, now, 'info', `${e.test} on ${e.target}: stopped and started again (${why}); spin-up isn't counted.`);
+  for (const k of ['jobId', 'submittedAt', 'createdAt', 'startedAt', 'completedAt', 'totalMs', 'waitMs', 'runMs', 'spinning'] as const) delete e[k];
+  e.status = 'pending';
 }
 
 /**

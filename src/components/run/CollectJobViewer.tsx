@@ -162,7 +162,8 @@ export default function CollectJobViewer({ run, jobId, onClose }: { run: Run; jo
                   : `Stream sent the events to Destination ${run.config.collect?.output || '(by its Routes)'}, which Cribl Search can't read by itself. Search them with a dataset over the same place, or land a run in a Lake or Lakehouse dataset to search it from here.`}
               </Text>
               {ds && searching && (
-                <QueryPanel source={`Run ${run.config.name} · Collector job ${jobId}`} initialQuery={exampleSearches({ datasetId: ds.datasetId })[0].query} ranges={ranges} defaultRange={chunk ? 'chunk' : 'run'} examples={exampleSearches({ datasetId: ds.datasetId })} />
+                <QueryPanel source={`Run ${run.config.name} · Collector job ${jobId}`} initialQuery={exampleSearches({ datasetId: ds.datasetId })[0].query} ranges={ranges} defaultRange={chunk ? 'chunk' : 'run'} examples={exampleSearches({ datasetId: ds.datasetId })}
+                  tz={run.config.timeZone ?? 'utc'} allTimeIds={[ds.datasetId]} />
               )}
             </div>
           </Card.Content>

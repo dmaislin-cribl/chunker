@@ -3,6 +3,9 @@ import type { TimeZoneMode } from '../../shared/types';
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Epoch seconds -> "YYYY-MM-DD HH:mm:ss" in local time or UTC. */
+/** Now, in whole seconds. */
+export const nowSec = () => Math.floor(Date.now() / 1000);
+
 export function fmtTime(sec: number, tz: TimeZoneMode): string {
   const d = new Date(sec * 1000);
   return tz === 'utc'

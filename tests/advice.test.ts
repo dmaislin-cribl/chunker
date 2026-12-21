@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approachAdvice, type AdviceInput } from '../shared/advice.ts';
+import { approachAdvice, replaySourceOf, searchWork, type AdviceInput } from '../shared/advice.ts';
 
 const base: AdviceInput = { delivery: 'export', exportKind: 'lake', query: 'dataset="fw" | where action=="deny"', concurrency: 4, tuneConcurrency: true };
 const ids = (i: Partial<AdviceInput>) => approachAdvice({ ...base, ...i }).map((a) => a.id);
@@ -40,5 +40,53 @@ describe('recommended approach', () => {
     expect(ids({ tuneConcurrency: false, concurrency: 6 })).toEqual(['tune-on']);
     expect(ids({ tuneConcurrency: false, concurrency: 2 })).toEqual([]);
     expect(ids({ tuneConcurrency: false, concurrency: 6, delivery: 'search' })).toEqual([]);
+  });
+});
+
+describe('bulk data movement goes to Stream Replay first (1.3.127)', () => {
+  const lake = { kind: 'lake' as const, dataset: 'fw' };
+  const plain = { ...base, query: 'dataset="fw"', replay: lake };
+
+  it('names what a query asks a search to do', () => {
+    expect(searchWork('dataset="fw"')).toEqual([]);
+    expect(searchWork('(dataset="a" or dataset="b") | sort by _time desc')).toEqual([]);
+    expect(searchWork('let s = 1;\ndataset=fw')).toEqual([]);
+    expect(searchWork('dataset="fw" "error"')).toEqual(['finds terms or filters events']);
+    expect(searchWork('dataset="fw" | where action == "deny"')).toEqual(['finds terms or filters events']);
+    expect(searchWork('dataset="fw" | project _time, src')).toEqual(['selects fields']);
+    expect(searchWork('dataset="fw" | summarize count() by host')).toEqual(['summarizes or aggregates']);
+    expect(searchWork('dataset="fw" | limit 10')).toEqual(['keeps only a sample']);
+  });
+
+  it('finds the replay source: one Lake or S3 dataset only', () => {
+    const ds = [{ id: 'fw', type: 'cribl_lake' }, { id: 'ct', type: 's3' }, { id: 'lh', type: 'cribl_search' }];
+    expect(replaySourceOf('dataset="fw"', ds)).toEqual({ kind: 'lake', dataset: 'fw' });
+    expect(replaySourceOf('dataset=ct | limit 5', ds)).toEqual({ kind: 's3', dataset: 'ct' });
+    expect(replaySourceOf('dataset="lh"', ds)).toBeUndefined();
+    expect(replaySourceOf('(dataset="fw" or dataset="ct")', ds)).toBeUndefined();
+    expect(replaySourceOf('dataset="fw"', undefined)).toBeUndefined();
+  });
+
+  it('a big plain move is told to use Stream Replay, before and instead of Direct to Stream', () => {
+    const a = approachAdvice({ ...plain, events: 2e9 });
+    expect(a.map((x) => x.id)).toEqual(['use-replay']);
+    expect(a[0].action).toMatchObject({ kind: 'use-replay', replay: lake });
+    expect(a[0].why).toMatch(/selects fields, summarizes, aggregates or finds terms/);
+    // Bytes alone, and the range alone when there is no estimate.
+    expect(ids({ ...plain, bytes: 2e11 })).toContain('use-replay');
+    expect(ids({ ...plain, rangeSeconds: 8 * 86_400 })).toContain('use-replay');
+    expect(ids({ ...plain, delivery: 'direct', events: 5e7 })).toContain('use-replay');
+    expect(ids({ ...plain, delivery: 'lake', events: 5e7 })).toContain('use-replay');
+  });
+
+  it('search work, a small move, search only or no replay source: no Stream Replay advice', () => {
+    expect(ids({ ...plain, events: 2e9, query: 'dataset="fw" | project _time, src' })).not.toContain('use-replay');
+    expect(ids({ ...plain, events: 1e6 })).not.toContain('use-replay');
+    expect(ids({ ...plain, events: 1e6, rangeSeconds: 365 * 86_400 })).not.toContain('use-replay');
+    expect(ids({ ...plain, delivery: 'search', events: 2e9 })).toEqual([]);
+    expect(ids({ ...plain, delivery: 'collect', events: 2e9 })).not.toContain('use-replay');
+    expect(ids({ ...plain, replay: undefined, events: 2e9 })).toEqual(['use-send']);
+    // S3 adds the trust note.
+    expect(approachAdvice({ ...plain, replay: { kind: 's3', dataset: 'ct' }, events: 2e9 })[0].costs.join(' ')).toMatch(/Check access/);
   });
 });

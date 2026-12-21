@@ -3,6 +3,7 @@
 // action (New run's Recommended approach card, Billy's plan_run). Pure, so tests and the AI share it.
 
 import { centralizingStages, splitPipes } from './optimize.js';
+import { datasetsInQuery } from './query.js';
 import { fmtBytes } from './suggest.js';
 import type { DeliveryMode } from './types.js';
 
@@ -12,7 +13,58 @@ export const BIG_EXPORT_BYTES = 1e12;
 /** Without a size scan, a range this long counts as big. */
 export const BIG_EXPORT_RANGE_SECONDS = 30 * 86_400;
 
-export type AdviceAction = 'use-send' | 'drop-sort' | 'tune-on' | 'event-time' | 'align-day';
+export type AdviceAction = 'use-replay' | 'use-send' | 'drop-sort' | 'tune-on' | 'event-time' | 'align-day';
+
+/**
+ * 1.3.127: moving this much data with a query that only names the dataset goes to Stream Replay
+ * first (the user's rule: search when the run selects fields, summarizes, aggregates or finds terms;
+ * for bulk data movement, Stream Replay). Without an estimate, a range this long counts.
+ */
+export const BULK_EVENTS = 10_000_000;
+export const BULK_BYTES = 100e9;
+export const BULK_RANGE_SECONDS = 7 * 86_400;
+
+/** A source a Stream Replay Collector can read the same data from. */
+export interface ReplaySource { kind: 'lake' | 's3'; dataset: string }
+
+/** The replay source for a query on one Cribl Lake or S3 dataset; undefined otherwise. */
+export function replaySourceOf(query: string, datasets: Array<{ id: string; type?: string }> | undefined): ReplaySource | undefined {
+  const ids = datasetsInQuery(query);
+  if (ids.length !== 1 || !datasets) return undefined;
+  const type = datasets.find((d) => d.id === ids[0])?.type;
+  return type === 'cribl_lake' ? { kind: 'lake', dataset: ids[0] } : type === 's3' ? { kind: 's3', dataset: ids[0] } : undefined;
+}
+
+const WORK: Array<[RegExp, string]> = [
+  [/^(summarize|timestats|stats|top|top-nested|count|distinct|dcount|make-series|bin|rare)$/, 'summarizes or aggregates'],
+  [/^(project|project-keep|project-away|project-rename|project-reorder|fields)$/, 'selects fields'],
+  [/^(where|filter|search|find)$/, 'finds terms or filters events'],
+  [/^(join|lookup|union)$/, 'joins other data'],
+  [/^(extend|parse|extract|mv-expand|rex|eval)$/, 'changes the events'],
+  [/^(limit|take|head|sample|tail)$/, 'keeps only a sample'],
+];
+/** Stages that don't change which events move or how they look. */
+const NEUTRAL = /^(sort|order)$/;
+
+/**
+ * What the query asks a search to do beyond reading the dataset, in plain words. Empty: it only
+ * names the dataset (a plain data move).
+ */
+export function searchWork(query: string): string[] {
+  const body = query.replace(/^\s*let\s[^;]*;\s*/gim, '').trim();
+  if (!body) return [];
+  const stages = splitPipes(body);
+  const out = new Set<string>();
+  const DS = String.raw`dataset\s*=\s*("(?:[^"\\]|\\.)*"|'[^']*'|[A-Za-z0-9_*-]+)`;
+  const first = (stages[0] ?? '').replace(new RegExp(String.raw`\(\s*${DS}(?:\s+or\s+${DS})*\s*\)|${DS}`, 'gi'), '').trim();
+  if (first) out.add('finds terms or filters events');
+  for (const st of stages.slice(1)) {
+    const name = st.trim().match(/^([a-z][a-z-]*)/i)?.[1]?.toLowerCase() ?? '';
+    if (NEUTRAL.test(name)) continue;
+    out.add(WORK.find(([re]) => re.test(name))?.[1] ?? `runs ${name || 'other stages'}`);
+  }
+  return [...out];
+}
 
 export interface Advice {
   id: AdviceAction | 'gather-stages';
@@ -23,7 +75,7 @@ export interface Advice {
   gains: string[];
   costs: string[];
   /** The change the user can approve. Missing = advice only. */
-  action?: { kind: AdviceAction; label: string; query?: string };
+  action?: { kind: AdviceAction; label: string; query?: string; replay?: ReplaySource };
 }
 
 export interface AdviceInput {
@@ -44,6 +96,8 @@ export interface AdviceInput {
   chunkSeconds?: number;
   /** Run start, epoch seconds (for day alignment). */
   earliest?: number;
+  /** 1.3.127: the same data as a Stream Replay source (replaySourceOf). */
+  replay?: ReplaySource;
 }
 
 const SORTS = new Set(['sort', 'order']);
@@ -60,7 +114,30 @@ export function approachAdvice(input: AdviceInput): Advice[] {
       : 'this much data';
   const big = (input.events ?? 0) >= BIG_EXPORT_EVENTS || (input.bytes ?? 0) >= BIG_EXPORT_BYTES || (input.events === undefined && (input.rangeSeconds ?? 0) >= BIG_EXPORT_RANGE_SECONDS);
 
-  if (exports && big) {
+  const moves = input.delivery === 'export' || input.delivery === 'lake' || input.delivery === 'direct';
+  const bulk = input.events !== undefined || input.bytes !== undefined
+    ? (input.events ?? 0) >= BULK_EVENTS || (input.bytes ?? 0) >= BULK_BYTES
+    : (input.rangeSeconds ?? 0) >= BULK_RANGE_SECONDS;
+  const replay = moves && bulk && input.replay && !searchWork(input.query).length ? input.replay : undefined;
+  if (replay) {
+    out.push({
+      id: 'use-replay',
+      title: 'For moving this much data, use Stream Replay',
+      why: `The run moves ${size} and its query only names the dataset, so it needs nothing a search does. Stream Replay reads ${replay.kind === 'lake' ? 'the Cribl Lake dataset' : 'the S3 bucket behind this dataset'} with a Collector in Cribl Stream, one chunk of time per Collector run, and sends the events to a Lake, Lakehouse or any other Destination, with no search at all. Use a search when the run selects fields, summarizes, aggregates or finds terms.`,
+      gains: [
+        'No Cribl Search time and no search queue: the Worker Group reads the files itself.',
+        'Not held back by the Search coordinator or the Results limit, so long ranges move faster.',
+        'Stream can still filter, reshape and route the events on the way.',
+      ],
+      costs: [
+        `It needs a Worker Group with room (New run checks it)${replay.kind === 's3' ? ', and the Workers\' role must be trusted by the bucket\'s role (Check access tests it)' : ''}.`,
+        'Counts come from Stream, not a search, and a Collector can deliver slightly fewer events than Search counts for the same window: try a short run first and compare.',
+      ],
+      action: { kind: 'use-replay', label: 'Use Stream Replay', replay },
+    });
+  }
+
+  if (exports && big && !replay) {
     const target = input.delivery === 'lake' ? 'the Lake cache' : input.exportKind === 'search' ? 'the Lakehouse dataset' : 'the Lake dataset';
     const costs = [
       'The Stream Worker Group needs a route that sends these events on to the destination you want (for example a Cribl Lake, Lakehouse or S3 destination).',

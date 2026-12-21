@@ -9,7 +9,8 @@ import type { BenchmarkSpec } from '../../shared/benchmark';
 import { CHAT_AGENTS } from '../../shared/billy';
 import { pageContext, toolLinks, type AppLink } from '../../shared/agent/context';
 import { AgentLoop, CriblCopilotTransport, FallbackTransport, MAX_AGENT_STEPS, TextProtocolTransport, type Approval, type LoopEnd, type LoopEvent } from '../../shared/agent/loop';
-import type { ToolRequest } from '../../shared/agent/native';
+import { nativeTools, type ToolRequest } from '../../shared/agent/native';
+import { Toolset, areaOf, areasForPage } from '../../shared/agent/toolsets';
 import { configFromSpec, type RunSpec } from '../../shared/agent/spec';
 import { callTool, findTool, type ToolOutcome } from '../../shared/agent/tools';
 import { newRunId } from '../../shared/runs';
@@ -99,6 +100,8 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
   const [busy, setBusy] = useState<string>();
   const plans = useRef(new Map<string, RunSpec>());
   const benchPlans = useRef(new Map<string, BenchmarkSpec>());
+  // 1.3.127: the areas of tools Chunker has in this chat (shared/agent/toolsets.ts).
+  const toolset = useRef(new Toolset());
   const loopRef = useRef<AgentLoop | undefined>(undefined);
   const abort = useRef<AbortController | undefined>(undefined);
   const latest = useRef<Turn[]>([]);
@@ -124,12 +127,17 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
 
   function newLoop(): AgentLoop {
     const session = newUuid();
-    const native = new CriblCopilotTransport((body, signal) => api.billyAgent('cribl_copilot', body, APP_ID, signal), session, newUuid);
+    const native = new CriblCopilotTransport((body, signal) => api.billyAgent('cribl_copilot', body, APP_ID, signal), session, newUuid, () => nativeTools(undefined, toolset.current));
     const text = new TextProtocolTransport((agent, messages, signal) => api.billyChat(agent, messages, session, APP_ID, signal), CHAT_AGENTS);
     return new AgentLoop({
       transport: new FallbackTransport(native, text),
       readOnly: (name) => findTool(name)?.readOnly ?? true,
-      runTool: async (name, args, confirm) => callTool({ ...(await toolContext()), plans: plans.current, benchPlans: benchPlans.current, appId: APP_ID, ui: { openNewRun: (s) => navigate('/runs/new', { state: { from: s.from, step: s.step } satisfies NewRunState }) } }, name, args, confirm),
+      runTool: async (name, args, confirm) => {
+        // A tool from an area not loaded yet: load the area, so it is offered from the next step, and run it.
+        const area = areaOf(name);
+        if (area) toolset.current.load([area]);
+        return callTool({ ...(await toolContext()), toolset: toolset.current, plans: plans.current, benchPlans: benchPlans.current, appId: APP_ID, ui: { openNewRun: (s) => navigate('/runs/new', { state: { from: s.from, step: s.step } satisfies NewRunState }) } }, name, args, confirm);
+      },
       onEvent: (e) => {
         if (e.type === 'status') setBusy(e.text);
         else if (e.type === 'turn' && e.calls.length) setBusy(`Running ${[...new Set(e.calls.map((c) => titleOf(c.name)))].join(', ')}…`);
@@ -165,6 +173,7 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
     if (!text.trim() || busy) return;
     setPrompt('');
     setTurns((t) => [...t.map((x) => (x.kind === 'approval' && x.state === 'pending' ? { ...x, state: 'declined' as const } : x)), { kind: 'user', text: text.trim() }]);
+    toolset.current.load(areasForPage(pathname));
     await drive((loop, signal) => loop.send(text.trim(), pageContext(pathname, pageNote()), signal));
   }
 
@@ -197,6 +206,7 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
     loopRef.current = undefined;
     plans.current = new Map();
     benchPlans.current = new Map();
+    toolset.current = new Toolset();
     setTurns([]);
     setBusy(undefined);
   }

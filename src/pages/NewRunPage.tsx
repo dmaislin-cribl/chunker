@@ -78,8 +78,7 @@ import { approvalReasons, costPreview, fmtHours, fmtTB, streamCopies } from '../
 import { findOverlaps, splitIntoParts } from '../../shared/runs';
 import { deliveryTarget } from '../../shared/store';
 import { describeObjects, type ObjectsSummary } from '../../shared/objects';
-import { allTimeBlocked, allTimeRange, METHOD_TEXT, trimStart, type DataExtent, findingText } from '../../shared/dataExtent';
-import FirstEventStatus from '../components/FirstEventStatus';
+import { METHOD_TEXT, trimStart } from '../../shared/dataExtent';
 import { bucketCheckable, extentOf, rangeAdvice, rangeAdviceText } from '../../shared/objectsRange';
 import type { Schedule } from '../../shared/schedules';
 import { DEFAULT_TAG_FIELD, suggestTags } from '../../shared/tags';
@@ -94,6 +93,7 @@ import { trialStartText } from '../../shared/trial';
 import { buildCollector, validateCollect, validateCollectTarget } from '../../shared/collect';
 import { collectorAllTimeBlocked, collectorFirstEvent } from '../../shared/collectExtent';
 import StreamCapacity from '../components/newrun/StreamCapacity';
+import { scaleStartText } from '../../shared/groupScale';
 import { cachedFieldNames } from '../components/FieldsDrawer';
 import { queryTips } from '../../shared/optimize';
 import { chunkToSeconds, type AdvisorContext, type Recommendation } from '../../shared/billy';
@@ -104,10 +104,10 @@ import { startPartRuns, startRun } from '../lib/actions';
 import { api, store } from '../lib/clients';
 import { announce, firstProblem, focusQuietly, revealAtTop, stepAnnouncement, stepPosition } from '../lib/stepFlow';
 import { currentUser } from '../lib/env';
-import { approachAdvice, type Advice } from '../../shared/advice';
+import { approachAdvice, replaySourceOf, type Advice } from '../../shared/advice';
 import ApproachAdvice from '../components/newrun/ApproachAdvice';
 import { DEFAULT_LAUNCH_GAP_SECONDS, DEFAULT_STALL_MINUTES, flowStartLimit } from '../../shared/flow';
-import { floorToHour, quickRange, fmtDuration, fmtNum, fmtTime, fromInputValue, isNowText, parseEnd, toInputSeconds, toInputValue, tzLabel } from '../lib/format';
+import { floorToHour, fmtDuration, fmtNum, fmtTime, fromInputValue, isNowText, parseEnd, toInputSeconds, toInputValue, tzLabel } from '../lib/format';
 import { TimeRangePicker } from '../components/TimeRangePicker';
 import { useAppState } from '../lib/hooks';
 import { TEMPLATES, choiceFor, templateRunState, type NewRunState, type TemplateId } from '../lib/templates';
@@ -139,7 +139,7 @@ import HistoryPanel from '../components/newrun/HistoryPanel';
 import { useRunningSummaries } from '../lib/newRun/useRunningSummaries';
 import { useHttpProviders } from '../lib/newRun/useHttpProviders';
 import { useBucketExtent } from '../lib/newRun/useBucketExtent';
-import { useDataExtent } from '../lib/newRun/useDataExtent';
+import { ALL_TIME_KEY, datasetsSource, settledQuickRange, TimeZoneToggle, useAllTime, type AllTimeSource } from '../lib/useAllTime';
 import { useLineage } from '../lib/newRun/useLineage';
 import { LineageNotice } from '../components/newrun/LineageNotice';
 import { buildRunConfig } from '../lib/newRun/buildConfig';
@@ -151,7 +151,6 @@ export type { NewRunState } from '../lib/templates';
 
 /** Why All time can't be applied yet, but will be once the source is chosen or loaded (1.3.121). */
 /** quickKey while the range is All time (not one of the quick buttons). */
-const ALL_TIME_KEY = 'all';
 const ALL_TIME_WAITING = new Set(['Pick a dataset first.', 'Loading datasets…', 'Choose the Collector first.', 'Loading the Collector…', 'Enter the bucket first.', 'Choose the dataset first.']);
 
 export default function NewRunPage() {
@@ -795,68 +794,35 @@ export default function NewRunPage() {
     : cs.kind === 's3' && cs.bucket ? buildCollector({ ...cs, newRuleset: undefined }, 'First event (not saved)') : undefined,
   [collecting, collectIds, cs, savedNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const extentIds = collectIds ?? queryDatasets;
-  const extentSets = useMemo(() => extentIds.map((id) => searchDatasets?.find((d) => d.id === id)).filter((d): d is SearchDataset => !!d), [extentIds.join(','), searchDatasets]); // eslint-disable-line react-hooks/exhaustive-deps
   const collectorWhy = !collecting || collectIds ? undefined
     : cs.kind === 'saved' ? (!cs.id ? 'Choose the Collector first.' : savedNow ? (savedNow.job ? collectorAllTimeBlocked(savedNow.job) : 'Could not read the saved Collector.') : 'Loading the Collector…')
     : cs.kind === 's3' && !cs.bucket ? 'Enter the bucket first.' : collectorAllTimeBlocked(listJob);
-  const allTimeWhy = splunkCfg || vendorOn || hist
-    ? 'All time is for Cribl Lake, Lakehouse and bucket datasets.'
-    : collecting && !collectIds ? collectorWhy
-    : collecting && !collectIds?.length ? 'Choose the dataset first.'
-    : !searchDatasets ? 'Loading datasets…' : extentSets.length < extentIds.length ? (collecting ? `${extentIds.join(', ')} isn't in Cribl Search's dataset list.` : 'Some datasets in the query aren\'t in the list.') : allTimeBlocked(extentSets);
   const listKey = collecting && !collectIds && listJob ? `collector|${collect.group}|${cs.kind === 'saved' ? cs.id : JSON.stringify((listJob.collector as { conf?: unknown }).conf)}` : undefined;
-  const extentKey = allTimeWhy ? undefined : listKey ?? [...extentIds].sort().join(',');
   const listFinder = useMemo(() => listKey && listJob
     ? (signal: AbortSignal) => collectorFirstEvent(api, collect.group, listJob, { saved: cs.kind === 'saved', signal })
     : undefined, [listKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { extentNow, runFind, stopFind: endFind } = useDataExtent(extentKey, extentSets, listFinder);
-  // 1.3.96: Stop, or picking any other range while it runs, ends the find at once (its search is
-  // cancelled in Cribl) and drops All time, so the range picked stays.
-  const stopFind = () => {
-    if (endFind()) setWantAllTime(false);
-  };
-  const settledEnd = () => Math.floor((nowSec() - SETTLE_SECONDS) / 60) * 60;
-  const applyAllTime = (x: DataExtent | undefined) => {
-    const r = x && allTimeRange(x, settledEnd());
-    if (!r) {
-      Toast.warning(x?.empty ? (x.method === 'collector' ? 'The Collector lists no files, so there is no first event to start from.' : 'These datasets hold no events, so there is no first event to start from.') : 'Could not find where the data starts.');
-      return;
-    }
-    setStartText(toInputSeconds(r.earliest, tz));
-    setEndText(toInputSeconds(r.latest, tz));
-    setSettledNote(true);
-    // 1.3.122: the button reads All time while this range stands (any other pick clears it).
-    setQuickKey(ALL_TIME_KEY);
-    setTrimmed(undefined);
-    Toast.success(`All time: ${fmtTime(r.earliest, tz).slice(0, 16)} (the first event's hour, ${METHOD_TEXT[x!.method]}) to ${SETTLE_SECONDS / 60} minutes ago.`);
-  };
-  // 1.3.121: All time can be picked before the source is chosen, or while its first event is being
-  // found: it is remembered (wantAllTime) and applied as soon as the first event is known.
-  const allTimeWaiting = !!allTimeWhy && ALL_TIME_WAITING.has(allTimeWhy);
-  const pickAllTime = async () => {
-    if (!extentKey) {
-      if (allTimeWaiting) setWantAllTime(true);
-      return;
-    }
-    if (extentNow?.x) return applyAllTime(extentNow.x);
-    if (extentNow?.running) {
-      setWantAllTime(true);
-      return;
-    }
-    const r = await runFind(extentKey, true);
-    if (r.current) applyAllTime(r.x);
-  };
-  // Goals that copy a whole dataset start at All time once the first event is known.
-  const [wantAllTime, setWantAllTime] = useState(!from && (initial.template === 'migrate' || initial.template === 'repartition' || initial.template === 'copy'));
-  // All time follows the source: choosing another one finds its first event and starts there.
-  useEffect(() => {
-    if (quickKey === ALL_TIME_KEY && extentKey) setWantAllTime(true);
-  }, [extentKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!wantAllTime || !extentNow?.x) return;
-    setWantAllTime(false);
-    applyAllTime(extentNow.x);
-  }, [wantAllTime, extentNow?.x]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 1.3.127: All time is the shared useAllTime (New benchmark uses it too). A Collector without a
+  // Search dataset is found by listing its folders; everything else by its datasets.
+  const allTimeSrc: AllTimeSource = collecting && !collectIds
+    ? { key: collectorWhy ? undefined : listKey, sets: [], finder: listFinder, why: collectorWhy, waiting: !!collectorWhy && ALL_TIME_WAITING.has(collectorWhy), noun: 'source',
+      how: 'Stream lists the Collector\'s oldest folders (read-only: no files are read, nothing is saved, and each list job is cancelled once it answers)' }
+    : datasetsSource(extentIds, searchDatasets, { blocked: splunkCfg || vendorOn || hist ? 'All time is for Cribl Lake, Lakehouse and bucket datasets.' : undefined, noun: collecting ? 'source' : 'dataset' });
+  const allTime = useAllTime(allTimeSrc, {
+    tz, quickKey, earliest, latest,
+    // Goals that copy a whole dataset start at All time once the first event is known.
+    initialWant: !from && (initial.template === 'migrate' || initial.template === 'repartition' || initial.template === 'copy'),
+    onApply: (r) => {
+      setStartText(toInputSeconds(r.earliest, tz));
+      setEndText(toInputSeconds(r.latest, tz));
+      setSettledNote(true);
+      // 1.3.122: the button reads All time while this range stands (any other pick clears it).
+      setQuickKey(ALL_TIME_KEY);
+      setTrimmed(undefined);
+    },
+  });
+  const extentKey = allTimeSrc.key;
+  const { extentNow, want: wantAllTime, setWant: setWantAllTime, stop: stopFind, drop: dropAllTime } = allTime;
+  const allTimeWaiting = !!allTimeSrc.why && !!allTimeSrc.waiting;
   // 1.3.123: the find goes on in the other steps (it lives on this page). Until it is found the range
   // isn't the data's, so Start waits for it and Processing says so.
   const findingAllTime = wantAllTime && !!extentNow?.running;
@@ -881,8 +847,7 @@ export default function NewRunPage() {
   const lineageDone = useRef(new Set<string>());
   const [lineageUndo, setLineageUndo] = useState<{ datasetId: string; start: string; end: string }>();
   const applyLineage = (s: NonNullable<typeof lineage>) => {
-    stopFind();
-    setWantAllTime(false);
+    dropAllTime();
     setStartText(toInputSeconds(s.earliest, tz));
     setEndText(toInputSeconds(s.latest, tz));
     setSettledNote(false);
@@ -1113,12 +1078,23 @@ export default function NewRunPage() {
         ? { summary: srcAdvice.summary, daySeconds: srcAdvice.layout ? partitionSeconds(srcAdvice.layout.timeUnit) : 86_400, eventTimeSet: eventTimeOn && !!eventField.trim(), field: srcAdvice.eventTime?.field }
         : undefined,
       chunkSeconds, earliest,
+      // 1.3.127: a plain bulk move from one Lake or S3 dataset is pointed at Stream Replay first.
+      replay: hist || splunkOn || vendorOn ? undefined : replaySourceOf(query, searchDatasets),
     }),
-    [delivery, exportKind, query, estimate?.est?.events, estimate?.est?.bytes, earliest, latest, concurrency, tune, destinations.length, srcAdvice, eventTimeOn, eventField, chunkSeconds],
+    [delivery, exportKind, query, estimate?.est?.events, estimate?.est?.bytes, earliest, latest, concurrency, tune, destinations.length, srcAdvice, eventTimeOn, eventField, chunkSeconds, hist, splunkOn, vendorOn, searchDatasets],
   );
   const [keptAdvice, setKeptAdvice] = useState<Set<string>>(new Set());
+  const replayAdvice = advice.find((a) => a.id === 'use-replay');
   const applyAdvice = (a: Advice) => {
-    if (a.action?.kind === 'use-send') {
+    const replay = a.action?.replay;
+    if (a.action?.kind === 'use-replay' && replay) {
+      setGoalId('replay');
+      setGoalOpen(false);
+      setDeliveryOpen(false);
+      setChoice('collect');
+      setCollect((c) => ({ ...c, source: replay.kind === 'lake' ? { kind: 'lake', dataset: replay.dataset } : { kind: 's3', bucket: '', path: '', fromDataset: replay.dataset } }));
+      Toast.info(`Switched to Stream Replay from ${replay.dataset}. Pick the Worker Group and where the events go.`);
+    } else if (a.action?.kind === 'use-send') {
       setChoice('direct');
       Toast.info('Switched to Direct to Stream. Pick the Worker Group, and check it has a route to where the events should land.');
     } else if (a.action?.kind === 'drop-sort' && a.action.query) {
@@ -1211,6 +1187,7 @@ export default function NewRunPage() {
     if (delivery === 'search') lines.push('Results stay in Cribl Search; nothing is sent.');
     // 1.3.116: Stream Replay into one dataset: what is created or changed first.
     if (config.collect?.land) lines.push(landStartText(config.collect.land, config.collect));
+    if (config.collect?.scale) lines.push(scaleStartText(config.collect.group, config.collect.scale));
     const tried = trialStartText(config.collect, config.chunkSeconds);
     if (tried) lines.push(tried);
     if (config.eventTime) lines.push(`Each event's _time is set from ${config.eventTime.field} before it is written, so it is filed under its own hour.`);
@@ -1271,14 +1248,7 @@ export default function NewRunPage() {
   const rangePicker = (
     <>
             <SectionHead id="range" help="The whole range the run covers, split into back-to-back chunks with no gaps or overlaps. Click the range to pick it the way Cribl Search does (quick selections, relative times like -7d@d, a calendar). Expert adds the Date range and Around tabs, and Copy and Paste date range in Search's own format." extra={
-              <ToggleButtonGroup
-                aria-label="Time zone"
-                size="sm"
-                disallowEmptySelection
-                selectedKeys={new Set([tz])}
-                onSelectionChange={(k) => changeTz(([...k][0] as TimeZoneMode) ?? tz)}
-                items={[{ key: 'local', text: 'Local' }, { key: 'utc', text: 'UTC' }]}
-              />} />
+              <TimeZoneToggle tz={tz} onChange={changeTz} />} />
             <TimeRangePicker
               mode={rangeMode}
               earliest={earliest}
@@ -1287,13 +1257,10 @@ export default function NewRunPage() {
               tz={tz}
               nowSec={nowSec}
               quickKey={quickKey}
-              label={wantAllTime && (extentNow?.running || (!extentKey && allTimeWaiting))
-                ? `All time (${extentNow?.running ? 'finding the first event…' : 'found once the source is chosen'})`
-                : quickKey === ALL_TIME_KEY && earliest !== undefined && latest !== undefined ? `All time: ${fmtTime(earliest, tz).slice(0, 16)} - ${fmtTime(latest, tz).slice(0, 16)}` : undefined}
+              label={allTime.picker.label}
               error={showErr(earliest === undefined || latest === undefined) ? 'Choose a time range.' : earliest !== undefined && latest !== undefined && latest <= earliest ? 'The end must be after the start.' : undefined}
               onChange={(r) => {
-                stopFind();
-                setWantAllTime(false);
+                dropAllTime();
                 const z = r.tz ?? tz;
                 if (z !== tz) setTz(z);
                 setStartText(toInputSeconds(r.earliest, z));
@@ -1302,33 +1269,17 @@ export default function NewRunPage() {
                 setQuickKey(undefined);
               }}
               onQuick={(sec, key) => {
-                stopFind();
-                setWantAllTime(false);
+                dropAllTime();
                 // Quick ranges end SETTLE_SECONDS ago (the newest minutes are still arriving); the note below says so.
-                const now = nowSec();
-                const r = quickRange(sec, now, tz);
-                const settled = Math.floor((now - SETTLE_SECONDS) / 60) * 60;
-                const shift = Math.max(0, r.latest - settled);
-                setEndText(toInputValue(r.latest - shift, tz));
-                setStartText(toInputValue(r.earliest - shift, tz));
-                setSettledNote(shift > 0);
+                const r = settledQuickRange(sec, tz, nowSec());
+                setEndText(toInputValue(r.latest, tz));
+                setStartText(toInputValue(r.earliest, tz));
+                setSettledNote(r.shifted);
                 setQuickKey(key.replace(/^-/, ''));
               }}
-              allTime={{ onPick: () => void pickAllTime(), blocked: allTimeWaiting ? undefined : allTimeWhy, busy: !!extentNow?.running, note: allTimeWaiting ? (collecting ? 'From the first event, found once the source is chosen' : 'From the first event, found once the dataset is chosen') : undefined }}
+              allTime={allTime.picker.allTime}
             />
-            {wantAllTime && !extentKey && (
-              <Text variant="body-sm-normal" color="subtle">{allTimeWaiting
-                ? collecting
-                  ? 'All time: once you choose the source below, the app finds where its data starts by itself and the time range starts there.'
-                  : 'All time: pick the dataset below and the time range starts at its first event, found without reading the data.'
-                : `All time isn't offered for this source: ${allTimeWhy ?? ''} Set the time range yourself.`}</Text>
-            )}
-            {extentNow && (
-              <FirstEventStatus running={!!extentNow.running} since={extentNow.since} how={listKey ? 'Stream lists the Collector\'s oldest folders (read-only: no files are read, nothing is saved, and each list job is cancelled once it answers)' : findingText(extentSets)} wantAllTime={wantAllTime}
-                found={extentNow.x} stopped={!!extentNow.stopped} needsSearch={!extentNow.running && !extentNow.error && !extentNow.x && !extentNow.stopped} error={extentNow.error}
-                fmt={(t) => fmtTime(t, tz).slice(0, 16)} onStop={stopFind}
-                onSearch={() => { if (extentKey) void runFind(extentKey, true); }} />
-            )}
+            {allTime.status}
             {lineage && (
               <LineageNotice s={lineage} tz={tz} earliest={earliest} latest={latest} query={query}
                 undo={lineageUndo?.datasetId === lineage.datasetId ? () => { setStartText(lineageUndo.start); setEndText(lineageUndo.end); setLineageUndo(undefined); } : undefined}
@@ -1584,6 +1535,12 @@ export default function NewRunPage() {
             </SplunkPanel>
           )}
           {!splunkOn && <div className="panel stack-md">{searchBody}</div>}
+          {/* 1.3.127: said here, on the first step, so a bulk move doesn't get set up as a search first. */}
+          {replayAdvice && !keptAdvice.has('use-replay') && (
+            <div data-replay-advice>
+              <ApproachAdvice advice={[replayAdvice]} kept={keptAdvice} onApply={applyAdvice} onKeep={(id) => setKeptAdvice((k) => new Set(k).add(id))} onReconsider={() => undefined} />
+            </div>
+          )}
         </>
   );
   const timeA = (
@@ -1918,6 +1875,8 @@ export default function NewRunPage() {
                   onUseConcurrency={(n) => { manualSize(); setConcurrency(n); Toast.info(`${n} Collector runs at a time, so Stream keeps up.`); }}
                   pressure={streamPressure}
                   onPressure={setStreamPressure}
+                  scale={collect.scale}
+                  onScale={(sc) => setCollect((c) => { const n = { ...c }; if (sc) n.scale = sc; else delete n.scale; return n; })}
                 />
               </div>
             )}

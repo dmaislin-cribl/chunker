@@ -1,3 +1,4 @@
+import { restoreScale } from './scale.js';
 import { recheckTrial } from './trial.js';
 import { waitsForEach } from '../pacing.js';
 // User commands (pause, resume, stop, retry, resize, deliver…) applied to a saved run.
@@ -365,6 +366,29 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       run.status = 'failed';
       run.finishedAt = now;
       log(run, now, 'error', `The DDAA restore was marked failed by ${cmd.by ?? 'user'} (Splunk Web shows Failed or Expired). Restore it again, then Retry.`);
+      break;
+    }
+    case 'scaleRestore': {
+      // 1.3.127 Put size back now: the Worker Group's original size, whatever the run is doing.
+      const sc = run.scale;
+      if (!sc || sc.state === 'restored' || sc.state === 'skipped' || sc.state === 'kept' || (!sc.applied && sc.state !== 'failed')) break;
+      sc.applied = true;
+      if (sc.state === 'failed' || sc.state === 'pending' || sc.state === 'waiting') sc.state = 'ready';
+      delete sc.retryAt;
+      sc.restoreTries = 0;
+      sc.restoreBy = now;
+      log(run, now, 'info', `Put size back requested by ${cmd.by ?? 'user'}.`);
+      await restoreScale(run, deps);
+      break;
+    }
+    case 'scaleSkip': {
+      // 1.3.127 Start now: stop waiting for the new Workers (they keep joining).
+      const sc = run.scale;
+      if (!sc || sc.state !== 'waiting') break;
+      sc.state = 'ready';
+      sc.readyAt = now;
+      sc.note = 'Started before every new Worker was ready.';
+      log(run, now, 'info', `Starting without waiting for the new Workers, requested by ${cmd.by ?? 'user'}.`);
       break;
     }
     case 'clearRestore': {

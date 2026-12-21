@@ -5,7 +5,7 @@ import { Ellipsis, Reload } from '@capra/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  BENCH_PREFIX, PHASE_TEXT, benchColor, benchQuery, benchTargets, fmtMs, reportModel, speedWords, testOf, type BenchExec, type Benchmark, type ReportModel,
+  BENCH_PREFIX, PHASE_TEXT, benchColors, benchQuery, benchTargets, fmtMs, reportModel, speedWords, testOf, type BenchExec, type Benchmark, type ReportModel, type ScoreCell, type Scorecard,
 } from '../../shared/benchmark';
 import { benchActive } from '../../shared/benchStore';
 import { errMsg, fmtBytes } from '../../shared/text';
@@ -27,13 +27,16 @@ const LEVELS: Array<{ key: Level; text: string }> = [
   { key: 'expert', text: 'Expert' },
 ];
 
-/** Fixed colour per dataset key, whatever is in the benchmark (BENCH_COLORS, validated in light and dark). */
-const colorOf = (key: string, c: VizColors) => benchColor(key, c.dark);
+/** Fixed colour per dataset in this benchmark (benchColors: the copies' own, the others in the free palette slots). */
+type ColorMap = Record<string, string>;
+const colorOf = (key: string, cmap: ColorMap) => cmap[key] ?? '#8a8a8a';
 
 const STEPS = ['Copy', 'Check the copies', 'Search', 'Report'] as const;
+// 1.3.127: with no copies (every dataset already in place) the first two steps are one count.
+const STEPS_NO_COPY = ['Count each dataset', 'Search', 'Report'] as const;
 const stepOf = (b: Benchmark) => (b.phase === 'copy' || b.phase === 'wait' ? 0 : b.phase === 'verify' ? 1 : b.phase === 'search' ? 2 : b.phase === 'done' ? 3 : b.execs.some((e) => e.status !== 'pending') ? 2 : b.checks.length ? 1 : 0);
 
-type ExecRow = { id: string; label: string; title: string; round: number; status: BenchExec['status']; error?: string; runMs?: number; waitMs?: number; events?: number; results?: number; jobId?: string };
+type ExecRow = { id: string; label: string; title: string; round: number; status: BenchExec['status']; error?: string; runMs?: number; waitMs?: number; spinupMs?: number; events?: number; results?: number; jobId?: string };
 type CopyRow = { id: string; label: string; datasetId: string; runId: string; status: string; events: string; check: string; ok?: boolean };
 
 /** One benchmark (1.3.117): its progress, the report at three levels, exports and cleanup. */
@@ -80,8 +83,11 @@ export default function BenchmarkPage() {
   const targets = benchTargets(b);
   const labelOf = (key: string) => targets.find((t) => t.key === key)?.label ?? key;
   const done = b.execs.filter((e) => e.status !== 'pending' && e.status !== 'running').length;
-  const step = stepOf(b);
+  const noCopy = !b.copies.length;
+  const steps: readonly string[] = noCopy ? STEPS_NO_COPY : STEPS;
+  const step = noCopy ? Math.max(0, stepOf(b) - 1) : stepOf(b);
   const variant = (i: number) => (b.phase === 'stopped' && i === step ? 'blocked' : i < step || b.phase === 'done' ? 'complete' : i === step ? (b.hold ? 'blocked' : 'current') : 'waiting');
+  const cmap: ColorMap = benchColors(b, colors.dark);
 
   const command = async (kind: 'stop' | 'searchAnyway') => {
     try {
@@ -135,7 +141,7 @@ export default function BenchmarkPage() {
     { id: 'check', label: 'Check', render: (v, r) => <Text variant="body-sm-normal" color={r.ok === false ? 'attention' : undefined}>{String(v)}</Text> },
   ]);
 
-  const execRows: ExecRow[] = b.execs.map((e, i) => ({ id: String(i), label: labelOf(e.target), title: testOf(e.test).title, round: e.round, status: e.status, error: e.error, runMs: e.runMs, waitMs: e.waitMs, events: e.events, results: e.results, jobId: e.jobId }));
+  const execRows: ExecRow[] = b.execs.map((e, i) => ({ id: String(i), label: labelOf(e.target), title: testOf(e.test).title, round: e.round, status: e.status, error: e.error, runMs: e.runMs, waitMs: e.waitMs, spinupMs: e.spinupMs, events: e.events, results: e.results, jobId: e.jobId }));
   const execColumns = defineColumns<ExecRow>([
     { id: 'title', label: 'Search', allowsHiding: false },
     { id: 'label', label: 'Dataset' },
@@ -143,6 +149,7 @@ export default function BenchmarkPage() {
     { id: 'status', label: 'Status', render: (v) => <Pill appearance={v === 'done' ? 'success' : v === 'failed' || v === 'timeout' ? 'danger' : v === 'running' ? 'info' : 'default'}>{v === 'timeout' ? 'timed out' : String(v)}</Pill> },
     { id: 'runMs', label: 'Search time', render: (v) => fmtMs(v as number | undefined) },
     { id: 'waitMs', label: 'Wait for compute', render: (v) => fmtMs(v as number | undefined) },
+    { id: 'spinupMs', label: 'Spin-up (not timed)', render: (v) => fmtMs(v as number | undefined) },
     { id: 'events', label: 'Events read', render: (v) => (v === undefined ? '—' : fmtNum(v as number)) },
     { id: 'results', label: 'Results', render: (v) => (v === undefined ? '—' : fmtNum(v as number)) },
     { id: 'jobId', label: 'Job', render: (v) => (v ? <JobLink jobId={String(v)} /> : '—') },
@@ -177,11 +184,11 @@ export default function BenchmarkPage() {
           {error && <Alert appearance="warning" layout="inline" title="Could not refresh">{error}</Alert>}
           <div className="stack-xs">
             <Text as="h1" variant="heading-md">{b.name}</Text>
-            <Text color="subtle">{`${b.spec.source.datasetId}${b.spec.source.kind ? ` (${b.spec.source.kind})` : ''}: ${model.window}.`}</Text>
+            <Text color="subtle">{`${b.spec.others?.length ? `${targets.length} datasets, baseline ` : ''}${b.spec.source.datasetId}${b.spec.source.kind ? ` (${b.spec.source.kind})` : ''}: ${model.window}.`}</Text>
           </div>
           <div className="stepper-fit">
             <Stepper aria-label="Benchmark progress">
-              {STEPS.map((t, i) => <Step key={t} title={t} variant={variant(i)} />)}
+              {steps.map((t, i) => <Step key={t} title={t} variant={variant(i)} />)}
             </Stepper>
           </div>
           <Text>
@@ -192,7 +199,9 @@ export default function BenchmarkPage() {
             <Alert appearance="warning" title="The copies don't match the source yet">
               <div className="stack-sm">
                 <Text>{b.hold}</Text>
-                <Text variant="body-sm-normal">Search anyway to time the searches now; the report will say the copies differed. Or Stop, and look at the copy runs.</Text>
+                <Text variant="body-sm-normal">{b.copies.length
+                  ? 'Search anyway to time the searches now; the report will say which datasets differed. Or Stop, and look at the copy runs.'
+                  : 'Search anyway to time the searches now; the report will say which datasets held nothing. Or Stop, and start again with another window or dataset.'}</Text>
                 <div className="row-tight">
                   <Button variant="primary" onClick={() => void command('searchAnyway')}>Search anyway</Button>
                   <Button variant="secondary" onClick={() => void command('stop')}>Stop</Button>
@@ -201,18 +210,22 @@ export default function BenchmarkPage() {
             </Alert>
           )}
 
-          <div className="panel stack-sm">
-            <HelpHeading as="h2" help="Each copy is a Chunker run into a new dataset, kept 7 days. The check counts each copy over the window: whole copies must hold the source's events, split copies one event per record.">Copies</HelpHeading>
-            <div className="table-scroll"><Table aria-label="Copies" columns={copyColumns} items={copyRows} visibleColumns={['label', 'datasetId', 'runId', 'status', 'events', 'check']} density="compact" /></div>
-          </div>
+          {!noCopy && (
+            <div className="panel stack-sm">
+              <HelpHeading as="h2" help="Each copy is a Chunker run into a new dataset, kept 7 days. The check counts each copy over the window: whole copies must hold the source's events, split copies one event per record.">Copies</HelpHeading>
+              <div className="table-scroll"><Table aria-label="Copies" columns={copyColumns} items={copyRows} visibleColumns={['label', 'datasetId', 'runId', 'status', 'events', 'check']} density="compact" /></div>
+            </div>
+          )}
+
+          {b.execs.some((e) => e.status === 'done') && <Comparison sc={model.scorecard} cmap={cmap} />}
 
           <div className="panel stack-md">
             <div className="row-between">
               <HelpHeading as="h2" help="Executive: the headline and what it means. Intermediate: each search, what it measures and why one dataset is faster. Expert: method, environment, every query and every execution.">Report</HelpHeading>
               <ToggleButtonGroup aria-label="Report level" size="sm" disallowEmptySelection selectedKeys={new Set([level])} onSelectionChange={(k) => setLevel(([...k][0] as Level) ?? level)} items={LEVELS} />
             </div>
-            {level === 'executive' && <Executive m={model} colors={colors} />}
-            {level === 'intermediate' && <Intermediate m={model} colors={colors} labelOf={labelOf} />}
+            {level === 'executive' && <Executive m={model} colors={colors} cmap={cmap} />}
+            {level === 'intermediate' && <Intermediate m={model} cmap={cmap} labelOf={labelOf} />}
             {level === 'expert' && <Expert b={b} m={model} labelOf={labelOf} />}
           </div>
 
@@ -223,7 +236,7 @@ export default function BenchmarkPage() {
                 <Text variant="body-sm-normal" color="subtle">{`${b.execs.length} searches: ${b.execs.filter((e) => e.status === 'done').length} done, ${b.execs.filter((e) => e.status === 'failed' || e.status === 'timeout').length} failed or timed out.`}</Text>
                 <Button variant="tertiary" size="sm" onClick={() => setAllOpen((o) => !o)}>{allOpen ? 'Hide them' : 'Show every search'}</Button>
               </div>
-              {(allOpen || active) && <div className="table-scroll rows-window"><Table aria-label="Every search" columns={execColumns} items={execRows} visibleColumns={['title', 'label', 'round', 'status', 'runMs', 'waitMs', 'events', 'results', 'jobId']} density="compact" /></div>}
+              {(allOpen || active) && <div className="table-scroll rows-window"><Table aria-label="Every search" columns={execColumns} items={execRows} visibleColumns={['title', 'label', 'round', 'status', 'runMs', 'waitMs', 'spinupMs', 'events', 'results', 'jobId']} density="compact" /></div>}
             </div>
           )}
 
@@ -243,16 +256,67 @@ export default function BenchmarkPage() {
   );
 }
 
-function Executive({ m, colors }: { m: ReportModel; colors: VizColors }) {
+// Each dataset's cell is a field of its own: Table renders a column from the item's field of that id.
+type ScoreRow = { id: string; title: string; records?: boolean; summary?: boolean } & Record<string, unknown>;
+
+/** 1.3.127: the review's comparison table: every dataset against every test, fastest marked, the totals and the ranking. */
+function Comparison({ sc, cmap }: { sc: Scorecard; cmap: ColorMap }) {
+  const items: ScoreRow[] = [
+    ...sc.rows.map((r): ScoreRow => ({ id: r.test, title: r.title, ...(r.records ? { records: true } : {}), ...Object.fromEntries(r.cells.map((c) => [`d_${c.target}`, c])) })),
+    ...sc.summary.map((x, i): ScoreRow => ({ id: `sum${i}`, title: x.label, summary: true, ...Object.fromEntries(sc.columns.map((c, j) => [`d_${c.key}`, x.cells[j] ?? '—'])) })),
+  ];
+  const columns = defineColumns<ScoreRow>([
+    { id: 'title', label: 'Test', allowsHiding: false, resizing: { defaultWidth: 220, minWidth: 160 }, render: (_v: unknown, r: ScoreRow) => <Text variant={r.summary ? 'body-sm-semibold' : 'body-sm-normal'}>{`${r.title}${r.records ? ' (records)' : ''}`}</Text> },
+    ...sc.columns.map((c) => ({
+      id: `d_${c.key}`,
+      label: c.label,
+      resizing: { defaultWidth: 190, minWidth: 140 },
+      render: (v: unknown) => {
+        const x = v as ScoreCell | string | undefined;
+        if (typeof x === 'string' || !x) return <Text variant="body-sm-semibold">{x ?? '—'}</Text>;
+        return (
+          <span className={`bench-score${x.best ? ' is-best' : ''}`}>
+            <Text variant={x.best ? 'body-sm-semibold' : 'body-sm-normal'} color={x.na || x.failed ? 'subtle' : undefined}>{x.text}</Text>
+            {x.best && <Pill appearance="success">Fastest</Pill>}
+            {x.sub && <Text variant="body-sm-normal" color="subtle">{x.sub}</Text>}
+          </span>
+        );
+      },
+    })),
+  ] as never);
+  return (
+    <div className="panel stack-sm" data-bench-comparison>
+      <HelpHeading as="h2" help="Median search time per test: Cribl's own job time, from starting to completing. A search that had to spin up compute was stopped and run again, so spin-up is never in a time. Fastest per test is marked.">Comparison</HelpHeading>
+      {sc.verdict && <Text variant="heading-xs">{sc.verdict}</Text>}
+      {sc.ranking.length > 1 && (
+        <ol className="bench-rank">
+          {sc.ranking.map((r) => (
+            <li key={r.key}>
+              <span className="bench-swatch" style={{ background: colorOf(r.key, cmap) }} />
+              <Text variant="body-sm-semibold">{r.label}</Text>
+              <Text variant="body-sm-normal" color="subtle">{` ${r.key === 'source' ? 'baseline' : speedWords(r.speedup)} · fastest on ${r.wins} of ${sc.rows.length}`}</Text>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="table-scroll">
+        <Table aria-label="Every dataset against every test" enableColumnResize columns={columns} items={items} visibleColumns={['title', ...sc.columns.map((c) => `d_${c.key}`)] as never} density="compact" />
+      </div>
+      <Text variant="body-sm-normal" color="subtle">{sc.columns.map((c) => `${c.label}: ${c.kind}`).join(' · ')}</Text>
+    </div>
+  );
+}
+
+function Executive({ m, colors, cmap }: { m: ReportModel; colors: VizColors; cmap: ColorMap }) {
   const bars = m.targets.filter((t) => t.speedup !== undefined);
   const option = {
     grid: { left: 8, right: 56, top: 8, bottom: 8, containLabel: true },
     xAxis: { type: 'value', axisLabel: { formatter: (v: number) => `${v}×` }, splitLine: { lineStyle: { opacity: 0.4 } } },
     yAxis: { type: 'category', inverse: true, data: bars.map((t) => t.target.label), axisTick: { show: false } },
-    tooltip: { trigger: 'item', formatter: (p: { name: string; value: number }) => `${p.name}: ${p.name.startsWith('Source') ? 'the baseline' : speedWords(p.value)}` },
+    tooltip: { trigger: 'item', formatter: (p: { name: string; value: number }) => `${p.name}: ${/^(Source|Baseline)/.test(p.name) ? 'the baseline' : speedWords(p.value)}` },
     series: [{
       type: 'bar', barMaxWidth: 22,
-      data: bars.map((t) => ({ value: +(t.speedup ?? 0).toFixed(2), itemStyle: { color: colorOf(t.target.key, colors), borderRadius: [0, 4, 4, 0] } })),
+      data: bars.map((t) => ({ value: +(t.speedup ?? 0).toFixed(2), itemStyle: { color: colorOf(t.target.key, cmap), borderRadius: [0, 4, 4, 0] } })),
       label: { show: true, position: 'right', formatter: (p: { value: number }) => `${p.value}×`, color: colors.text },
     }],
   };
@@ -266,8 +330,8 @@ function Executive({ m, colors }: { m: ReportModel; colors: VizColors }) {
       </div>
       {bars.length > 1 && (
         <div className="stack-xs">
-          <Text variant="body-md-semibold">How much faster than the source, typical search</Text>
-          <EChart option={option} label="How much faster each dataset is than the source" className="viz-chart bench-chart" />
+          <Text variant="body-md-semibold">How much faster than the baseline, typical search</Text>
+          <EChart option={option} label="How much faster each dataset is than the baseline" className="viz-chart bench-chart" />
           <Text variant="body-sm-normal" color="subtle">{bars.map((t) => `${t.target.label}: ${t.target.key === 'source' ? 'baseline (1×)' : speedWords(t.speedup)}`).join('. ')}.</Text>
         </div>
       )}
@@ -280,7 +344,7 @@ function Executive({ m, colors }: { m: ReportModel; colors: VizColors }) {
   );
 }
 
-function Intermediate({ m, colors, labelOf }: { m: ReportModel; colors: VizColors; labelOf: (k: string) => string }) {
+function Intermediate({ m, cmap, labelOf }: { m: ReportModel; cmap: ColorMap; labelOf: (k: string) => string }) {
   return (
     <div className="stack-md" data-level="intermediate">
       {m.tests.map(({ test, row, sentence, agree }) => {
@@ -296,8 +360,8 @@ function Intermediate({ m, colors, labelOf }: { m: ReportModel; colors: VizColor
                     <span className="bench-bar-label" role="rowheader">{labelOf(c.target)}</span>
                     <span className="bench-bar-track" role="cell">
                       {c.runMs !== undefined
-                        ? <span className="bench-bar" style={{ inlineSize: `${Math.max(2, (c.runMs / max) * 100)}%`, background: colorOf(c.target, colors) }} />
-                        : <span className="bench-bar-none">{c.error ?? (c.done ? '' : 'not run yet')}</span>}
+                        ? <span className="bench-bar" style={{ inlineSize: `${Math.max(2, (c.runMs / max) * 100)}%`, background: colorOf(c.target, cmap) }} />
+                        : <span className="bench-bar-none">{c.na ? 'not asked' : c.error ?? (c.done ? '' : 'not run yet')}</span>}
                     </span>
                     <span className="bench-bar-value" role="cell">{c.runMs !== undefined ? `${fmtMs(c.runMs)}${c.target !== 'source' && c.speedup ? ` · ${speedWords(c.speedup)}` : ''}` : '—'}</span>
                   </div>
@@ -310,12 +374,12 @@ function Intermediate({ m, colors, labelOf }: { m: ReportModel; colors: VizColor
           </Card>
         );
       })}
-      <div className="stack-xs">
+      {m.copies.length > 0 && <div className="stack-xs">
         <Text variant="body-md-semibold">The copies</Text>
         <ul className="plain-list">
           {m.copies.map((c) => <li key={c.datasetId}>{`${c.label}: ${c.events !== undefined ? `${fmtNum(c.events)} events` : 'not finished'}${c.copyMs ? ` in ${fmtMs(c.copyMs)}` : ''}${c.bytes ? `, ${fmtBytes(c.bytes)} stored` : ''}.`}</li>)}
         </ul>
-      </div>
+      </div>}
     </div>
   );
 }

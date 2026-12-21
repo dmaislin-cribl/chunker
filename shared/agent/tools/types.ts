@@ -1,3 +1,4 @@
+import type { Toolset } from '../toolsets.js';
 // Part of Chunker's tool list (shared/agent/tools.ts; 1.3.109: split by area, same tools in the same order).
 
 import { collectText } from '../../collect.js';
@@ -32,6 +33,8 @@ export interface ToolContext {
   ui?: { openNewRun(state: { from: RunConfig; step: number }): void };
   /** The app's id as the platform gives it (window.CRIBL_APP_ID), to tell this app's search jobs apart. */
   appId?: string;
+  /** 1.3.127: the app's own chat only: the areas of tools Chunker has loaded (shared/agent/toolsets.ts). */
+  toolset?: Toolset;
 }
 
 export type ToolOutcome =

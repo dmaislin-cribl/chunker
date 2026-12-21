@@ -261,6 +261,10 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
   const bench = previewBenchmark(end);
   cribl.kv.set(`${BENCH_DOC}${bench.id}`, JSON.stringify(bench));
   cribl.kv.set(`${BENCH_SUM}${bench.id}`, JSON.stringify(benchSummary(bench)));
+  // 1.3.127: a searches-only benchmark of datasets already in place, with Records as arrays and mv-expand.
+  const many = previewManyBenchmark(end);
+  cribl.kv.set(`${BENCH_DOC}${many.id}`, JSON.stringify(many));
+  cribl.kv.set(`${BENCH_SUM}${many.id}`, JSON.stringify(benchSummary(many)));
   // 1.3.111: a deleted test run in the run archive, so Runs > Archive has one to run again or restore.
   const test = createRun({
     name: 'Firewall test: one day of denies', query: 'dataset="firewall_logs" | where action == "deny"', earliest: end - day, latest: end,
@@ -525,6 +529,46 @@ export function previewBenchmark(end: number): Benchmark {
     { at: at, level: 'info', message: 'Started 4 copy runs.' },
     { at: at + 420_000, level: 'info', message: 'Every copy holds what the source holds.' },
     { at: at + 1_800_000, level: 'info', message: `Done: ${b.execs.length} searches.` },
+  ];
+  return b;
+}
+
+/** 1.3.127: three datasets already in place (S3, Lakehouse, a run's split Lake destination), no copies, Records both ways (made-up numbers). */
+export function previewManyBenchmark(end: number): Benchmark {
+  const b0 = previewBenchmark(end);
+  const spec: BenchmarkSpec = {
+    ...b0.spec,
+    name: 'CloudTrail in place: S3, Lakehouse and the split Lake copy',
+    dests: [],
+    arrayModes: ['arrays', 'expand'],
+    tests: ['show', 'count', 'records', 'groupBy', 'needle', 'filterCount', 'distinct', 'narrow'],
+    repeats: 1,
+    others: [
+      { key: 'o1', datasetId: 'cloudtrail_lakehouse', kind: 'Lakehouse', type: 'cribl_lakehouse', hasArray: true },
+      { key: 'o2', datasetId: 'cloudtrail_records', kind: 'Cribl Lake', type: 'cribl_lake', from: { runId: 'preview_replay_run', runName: 'CloudTrail Stream Replay', side: 'destination' } },
+    ],
+  };
+  const id = 'previewbench2';
+  const at = (end + 7200) * 1000;
+  const b: Benchmark = { v: 1, id, name: spec.name, createdAt: at, createdBy: 'preview user', updatedAt: at + 900_000, phase: 'done', spec, copies: [], checks: [], execs: [], env: { sourceBytes: 48_000_000 }, log: [], finishedAt: at + 900_000 };
+  const base: Record<string, number> = { source: 9_000, source_arr: 6_100, o1: 1_100, o1_arr: 700, o2: 2_000 };
+  const targets = benchTargets(b);
+  b.checks = targets.filter((t) => !t.variantOf).map((t) => ({ key: t.key, events: t.stored === 'flat' ? 48_000 : 1_200, ...(t.stored === 'whole' ? { records: 48_000 } : {}), first: spec.earliest, last: end - 1 }));
+  let clock = at + 60_000;
+  b.execs = schedule(b).map((e, i): BenchExec => {
+    const weight = e.test === 'show' ? 0.3 : e.test === 'records' ? 1.6 : e.test === 'narrow' ? 0.4 : 1;
+    const runMs = Math.round(base[e.target]! * weight * (1 + ((i * 37) % 11) / 50));
+    const spun = i === 0 || e.target === 'o1' && e.test === 'show';
+    const createdAt = clock;
+    clock += runMs + 520;
+    const stored = targets.find((t) => t.key === e.target)?.stored;
+    const answer = testOf(e.test).compare === 'none' ? '100 rows' : e.test === 'records' ? '48000' : e.test === 'groupBy' ? 'AssumeRole=14410, GetObject=12230, PutObject=8120' : e.test === 'distinct' ? '47990' : e.test === 'needle' ? '1' : stored === 'flat' ? '48000' : '1200';
+    return { ...e, status: 'done', jobId: `preview_bench2_${i}`, createdAt, startedAt: createdAt + 120, completedAt: createdAt + 120 + runMs, totalMs: 120 + runMs, waitMs: 120, runMs, events: stored === 'flat' ? 48_000 : 1_200, results: 1, answer, ...(spun ? { spinupMs: 41_000, restarts: 1 } : {}) };
+  });
+  b.log = [
+    { at, level: 'info', message: 'No copies to make. Counting the events in each dataset\'s window.' },
+    { at: at + 60_000, level: 'info', message: 'show on source: stopped and started again (compute spun up); spin-up isn\'t counted.' },
+    { at: at + 900_000, level: 'info', message: `Done: ${b.execs.length} searches timed, 0 failed.` },
   ];
   return b;
 }

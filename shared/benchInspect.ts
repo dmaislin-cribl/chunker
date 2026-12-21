@@ -2,7 +2,7 @@
 // and for Ask Chunker's `benchmarks {action: plan}`, so both suggest the same array, fields and tests.
 import type { CriblApi } from './api.js';
 import {
-  benchCopies, checkQuery, defaultTests, findRecordArray, newBenchId, pickFields, readCheck, sampleRecords, searchCount,
+  benchCopies, checkQuery, defaultTests, findRecordArray, newBenchId, pickFields, readCheck, sampleRecords, schedule,
   type BenchDest, type BenchFields, type BenchShape, type BenchTestId, type Benchmark, type BenchmarkSpec, type CountCheck, type RecordArray,
 } from './benchmark.js';
 import { profileFields, type FieldProfile } from './schema.js';
@@ -99,11 +99,13 @@ export function newBenchmark(spec: BenchmarkSpec, now: number, by?: string, id =
 /** What Start would write, in plain lines (the wizard's Review and Chunker's approval card). */
 export function startLines(b: Benchmark): string[] {
   const s = b.spec;
+  const n = schedule(b).length;
   return [
-    `Benchmark "${b.name}": ${s.source.datasetId}, ${new Date(s.earliest * 1000).toISOString()} to ${new Date(s.latest * 1000).toISOString()}.`,
+    `Benchmark "${b.name}": ${s.others?.length ? 'baseline ' : ''}${s.source.datasetId}, ${new Date(s.earliest * 1000).toISOString()} to ${new Date(s.latest * 1000).toISOString()}.`,
+    ...(s.others ?? []).map((o) => `Also searched as it is: ${o.datasetId}${o.earliest !== undefined ? ` (its own window, ${new Date(o.earliest * 1000).toISOString()} to ${new Date(o.latest! * 1000).toISOString()})` : ''}.`),
     ...b.copies.map((c) => `New ${c.dest === 'lake' ? `Lake dataset (${(s.lake?.format ?? 'json').toUpperCase()})` : `Lakehouse dataset on engine ${s.lakehouse?.engineId}`} ${c.datasetId}, kept 7 days, filled by its own copy run.`),
-    `Then a check that each copy holds what the source holds, and ${searchCount(s, b.copies.length)} searches, one at a time.`,
-    'Nothing is deleted by itself.',
+    b.copies.length ? `Then a check that each copy holds what the source holds, and ${n} searches, one at a time.` : `${n} searches, one at a time (a search that spins up compute is started again, so spin-up isn't timed). It only reads.`,
+    ...(b.copies.length ? ['Nothing is deleted by itself.'] : []),
   ];
 }
 

@@ -3,6 +3,46 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.127
+
+- **Collector task slots**: Stream Replay now shows how much of the Worker Group a run can use. Stream runs a Collector job as tasks, one per file: a group runs at most 2 tasks per Worker Process at once, and one job may use at most half of them (the group's job limits, which the app reads). So one Collector run at a time can never fill a group. On demo's 6 Worker Processes that is 12 task slots, at most 6 per run, and 2 runs at a time fill them. The **Collector task slots** card in New run and on the run page shows the slots, how many are busy now (this run's own too), and how many runs at a time fill them, with **Use N at a time**.
+- **Compare sizes** lists every Cribl-managed size, from 6 MB/s (3 Worker Processes) to 180 MB/s (186). Each row shows its task slots, the runs at a time that fill them and the speed-up against today's size. On the run page, once the run has moved data, it adds a best-case time left at each size.
+- **Scale up for this run** (Stream Replay, Cribl-managed groups, off by default): pick a bigger size and a safety limit (12 hours by default).
+  - Before the first chunk, the app changes the group's size. It waits until the new Workers are healthy, on the group's config version and steady for a minute; after 20 minutes it starts anyway and says so, and **Start now** skips the wait.
+  - By default it then runs enough Collector runs at a time to fill the new slots.
+  - When the run ends (finished, failed or stopped), or at the safety limit, it puts the original size back. If someone changed the size meanwhile, it leaves their size and says so. **Put size back** does it at once.
+  - The run page shows each step, and Start lists the change before you confirm. Cribl.Cloud bills the bigger size while it is set.
+  - Proven live on demo: 12 → 24 MB/s added a third Worker (9 Worker Processes) about 260 seconds after the change, and it left about 5.5 minutes after the size was put back.
+- New run's Stream capacity card no longer says a new size takes about 30 minutes: on Cribl.Cloud a bigger size added a Worker in about 4 minutes.
+- **Ask Chunker sends a smaller tool list**: Cribl's assistant gets the app's whole tool list with every message, and it had reached the app's limit (about 40,000 characters), so no new tool fitted.
+  - Chunker now starts with the everyday tools (runs, datasets, planning, starting and pausing) and loads the rest by area when it needs them: fixing runs, Stream, Lake delivery and engines, schedules, alerts, search jobs, migrations, benchmarks and settings. It also loads the area for the page you're on, and an area stays loaded for the rest of the conversation.
+  - Each message now carries about 12,700 characters of tools instead of about 40,000, so replies start sooner and there is room for new tools.
+  - Long field descriptions are cut to a sentence; Chunker reads the whole text with a new help tool when it needs it.
+  - Tools used through the agent endpoint or the Cribl MCP server are unchanged: they still get every tool in full.
+- **Ask Chunker finds every dataset**: in a workspace with many datasets, the dataset list Chunker read came to about 19,000 characters, and Cribl cut it at 7,500, so Chunker said datasets further down didn't exist. The list is now compact: one short row per dataset, with descriptions left out of long lists. Chunker can also look one up by name, kind or description.
+- **Scale up through Ask Chunker**: Chunker can now plan a Stream Replay run that scales its Worker Group up (only when you ask, since the bigger size is billed), tell you the group's task slots and sizes, show a run's scale-up state, and start a scaling run's chunks at once or put the size back early.
+
+- **Benchmarks compare the datasets you already have**:
+  - **Step 1 takes every dataset to compare** (up to nine). The first is the baseline. The others are searched as they are, and **Make baseline** swaps them.
+  - **Step 2 is the searches.** Copying into new Lake or Lakehouse datasets moved to an optional step 3, off by default. A benchmark with no copies only reads.
+  - **Runs > Benchmark searches**: select runs on Runs and choose, for each one, whether to test the dataset it read (its source), the dataset it wrote (its destination), or both.
+    - Where the runs' ranges overlap, every dataset is searched over that overlap.
+    - Otherwise you can search each one over its own run's range; the report says so.
+  - **Records as arrays and mv-expand**: a dataset that still holds arrays of records (CloudTrail's `Records`) can be searched both ways. As arrays, records are counted with `array_length` and values are found with a term match, without unrolling. With mv-expand, each record becomes a row. Proven live on CloudTrail.
+  - **Spin-up is never timed**: when Cribl has to spin up compute for a search (it reports provisioning, or the search waits more than 10 seconds to start), the search is stopped once compute is up and started again, up to twice. The spin-up time is shown apart.
+  - **The report opens with a review**: a verdict, the ranking and a comparison table with every dataset against every test. The fastest per test is marked. Under the table come the typical speedup, the wins, the totals and the failures. The page, the PDF and HTML, and Markdown all have it.
+  - Fixed: the count check on datasets holding arrays used `array_length(parse_json(_raw).Records)`, which Cribl Search rejects as a syntax error. It now parses first (found and proven live).
+  - Ask Chunker's `benchmarks` plan takes `others` (more datasets) and `arrayModes`. With `others`, it makes no copies unless you ask.
+- **Copy and paste any time range**: every time picker has Copy and Paste, in Easy too. Paste reads Cribl Search's own format, so a range copied from Cribl Search, from a run or from another picker drops straight in, time zone included. The run summary and Benchmarks' run list have a copy button beside each run's range.
+- **The Search panels use the same picker**: a run's Results tab, a dataset's Search tab and the Collector job viewer now have the full time picker instead of a short list: quick ranges, Relative, Date range and Around, the Local/UTC switch, Copy and Paste, and **All time** over the dataset being searched. The ranges the list had (the run's range, since the run started, this chunk's window) are under **Suggested**. On a dataset's Search tab, quick ranges end 5 minutes ago, as over any source.
+- **Benchmarks hold on an empty dataset**: when a dataset has no events in its window (or the baseline has none), the benchmark waits for you before searching (pick another window or dataset, or Search anyway) instead of timing searches over nothing. If you search anyway, the report says not to read that dataset as faster. Found live: a dataset view that returned nothing came out "5.7× faster".
+- Fixed: a long range label ("All time: …", or a suggested range's name) was cut off on the picker's button.
+- **One All time everywhere**: New benchmark's time range now works like New run's and Stream Replay's: All time starts at the data's first event (found without reading the data), quick ranges end 5 minutes ago on the minute, and the Local/UTC switch is beside it. New run and New benchmark use one shared piece for this, so they stay the same.
+- **Bulk moves recommend Stream Replay first**: when a run would move a lot of data (10 million events, 100 GB, or with no estimate a week or more) from one Cribl Lake or S3 dataset into Lake, Lakehouse or Stream, and the query only reads it, New run and Ask Chunker say to use Stream Replay first and switch to it in one click. A search stays the right way when it selects fields, summarizes, aggregates or finds terms.
+- **Ask Chunker never loses the end of a long answer**: instead of a size limit per tool, an answer too long for Cribl is shortened by its structure (long texts first, then long lists), each with a note on what was left out. Chunker reads the rest with `read_result` (by path, filter or page). The whole answer stays in the chat.
+- **Ask Chunker carries on after loading tools**: when it loads an area of tools and then stops without asking anything, the app tells it to carry on, once.
+- The live Ask Chunker check allows 5 minutes per question (Cribl's replies took 2 to 4 minutes at times). `EVAL_ALL_TOOLS=1` sends every tool, to compare.
+
 ## 1.3.126
 
 - **The 3D River resizes instead of cutting off**: making the diagram narrower (the size buttons or the width slider) cut off the sides of the 3D River, because its height stayed the same and the camera kept its angle. Its height now follows its width, and on a narrow panel the camera widens its view, so the whole river shrinks or grows with the panel.
