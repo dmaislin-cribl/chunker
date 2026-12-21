@@ -201,11 +201,14 @@ export default function RiverOfTime({ chunks, t, source, hub, destination, fmtTi
       camera.updateProjectionMatrix();
     };
     size();
-    const ro = new ResizeObserver(size);
+    // 1.3.124: the window the canvas is in (a pop-out has its own): its frames, observers and clock keep
+    // going while the app's tab is hidden behind it; the app tab's requestAnimationFrame stops then.
+    const view = (el.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
+    const ro = new view.ResizeObserver(size);
     ro.observe(el);
 
     let visible = true;
-    const io = new IntersectionObserver(([en]) => (visible = !!en?.isIntersecting));
+    const io = new view.IntersectionObserver(([en]) => (visible = !!en?.isIntersecting));
     io.observe(el);
 
     // Hover: which chunk is under the pointer.
@@ -238,7 +241,7 @@ export default function RiverOfTime({ chunks, t, source, hub, destination, fmtTi
     let burst = new Set<number>();
 
     const tick = () => {
-      raf = requestAnimationFrame(tick);
+      raf = view.requestAnimationFrame(tick);
       if (!visible) return;
       const now = performance.now();
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -371,7 +374,7 @@ export default function RiverOfTime({ chunks, t, source, hub, destination, fmtTi
     tick();
 
     return () => {
-      cancelAnimationFrame(raf);
+      view.cancelAnimationFrame(raf);
       ro.disconnect();
       io.disconnect();
       el.removeEventListener('pointermove', onMove);

@@ -7,6 +7,65 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // page's origin and React tree: the panel keeps updating from the same state, and its fetches still
 // go through this page. Styles and the theme (body.dark from host-theme.ts) are copied over.
 
+// 1.3.124: everything a pop-out shows is driven from this page: its polls (usePolled), clocks and
+// animation frames. When the user moves this tab to the back (the point of popping out) the browser
+// pauses or throttles this page (hidden: polls skipped, timers at most once a second and, after five
+// minutes, once a minute; requestAnimationFrame stops), so the pop-out froze. Open pop-outs are kept
+// here: the app counts as visible while one is, and timers run on a visible pop-out's window.
+const openWindows = new Set<Window>();
+
+const shown = (w: Window) => {
+  try {
+    return !w.closed && w.document.visibilityState === 'visible';
+  } catch {
+    return false;
+  }
+};
+
+/** Counts a pop-out window as part of the app (usePopout does this; exported for tests). */
+export function trackPopout(w: Window): void {
+  openWindows.add(w);
+}
+export function untrackPopout(w: Window): void {
+  openWindows.delete(w);
+}
+
+/** Is anything of the app on screen: this page, or a pop-out it opened? */
+export function appVisible(): boolean {
+  return document.visibilityState === 'visible' || [...openWindows].some(shown);
+}
+
+/** The window whose timers run at full speed: this page when it shows, else a visible pop-out. */
+export function timerWindow(): Window {
+  if (document.visibilityState === 'visible') return window;
+  return [...openWindows].find(shown) ?? window;
+}
+
+/** setInterval that keeps its pace while this page is hidden behind an open pop-out. Returns a stop function. */
+export function appInterval(fn: () => void, ms: number): () => void {
+  let stopped = false;
+  let w: Window = window;
+  let id: number | undefined;
+  const next = () => {
+    if (stopped) return;
+    w = timerWindow();
+    id = w.setTimeout(() => {
+      if (stopped) return;
+      fn();
+      next();
+    }, ms);
+  };
+  next();
+  return () => {
+    stopped = true;
+    try {
+      if (id !== undefined) w.clearTimeout(id);
+    } catch {
+      /* the pop-out has closed */
+    }
+  };
+}
+
 export interface PopoutState {
   /** Where to portal the panel while it is out. */
   container?: HTMLElement;
@@ -41,6 +100,7 @@ export function usePopout(name: string, title: string, size = { width: 1240, hei
   const close = useCallback(() => {
     const w = winRef.current;
     winRef.current = undefined;
+    if (w) untrackPopout(w);
     setWin(undefined);
     setContainer(undefined);
     if (w && !w.closed) w.close();
@@ -83,6 +143,7 @@ export function usePopout(name: string, title: string, size = { width: 1240, hei
     root.className = 'popout-root';
     doc.body.appendChild(root);
     winRef.current = w;
+    trackPopout(w);
     setWin(w);
     setContainer(root);
   }, [name, title, size.width, size.height]);

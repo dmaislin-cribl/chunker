@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { collectLive, LIVE_COUNT_MS, liveCountJobs, liveCountSource, type LiveCount } from '../../shared/liveCounts';
 import type { Run } from '../../shared/types';
 import { api } from './clients';
+import { appInterval, appVisible } from './popout';
 
 /** Job id → live numbers: results held, the job's eventsOut (exports and sends without tee), or a Collector job's stats. Empty when nothing runs. */
 export function useLiveCounts(run: Run): Record<string, LiveCount> {
@@ -23,7 +24,7 @@ export function useLiveCounts(run: Run): Record<string, LiveCount> {
       return typeof n === 'number' && Number.isFinite(n) ? { events: n } : undefined;
     };
     const read = async () => {
-      if (document.visibilityState === 'hidden') return;
+      if (!appVisible()) return;
       const got = await Promise.all(ids.map((id) => read1(id).then((n) => [id, n] as const).catch(() => [id, undefined] as const)));
       if (!live) return;
       setCounts((was) => {
@@ -36,10 +37,10 @@ export function useLiveCounts(run: Run): Record<string, LiveCount> {
       });
     };
     void read();
-    const t = setInterval(() => void read(), LIVE_COUNT_MS);
+    const stop = appInterval(() => void read(), LIVE_COUNT_MS);
     return () => {
       live = false;
-      clearInterval(t);
+      stop();
     };
   }, [key]);
   return counts;

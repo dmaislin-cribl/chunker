@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { appInterval, appVisible } from '../../lib/popout';
 
 export const prefersReducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -24,14 +25,15 @@ export function useFlowClock(ref: RefObject<Element | null>, periodMs = 16_000, 
   useEffect(() => {
     if (!playing || (!visible && !keepRunning)) return;
     const step = 120;
-    const id = setInterval(() => {
-      if (document.hidden && !keepRunning) return;
+    // 1.3.124: appInterval runs on a visible pop-out's timers while this tab is hidden behind it, so the
+    // popped-out demo keeps its pace instead of the hidden tab's throttled one.
+    return appInterval(() => {
+      if (!keepRunning && !appVisible()) return;
       setT((x) => {
         const n = x + step / periodMs;
         return n >= 1.08 ? 0 : n; // hold the finished state briefly, then loop
       });
     }, step);
-    return () => clearInterval(id);
   }, [playing, visible, periodMs, keepRunning]);
 
   return { t: Math.min(1, t), playing, setPlaying, restart: () => { setT(0); setPlaying(true); }, setT };

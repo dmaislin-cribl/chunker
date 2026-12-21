@@ -4,6 +4,7 @@ import { probeBackend, type BackendState } from './backend';
 import { browserEngine } from './browserEngine';
 import { api, store } from './clients';
 import { errMsg } from '../../shared/text';
+import { appInterval, appVisible } from './popout';
 
 // ---- Settings + engine context -------------------------------------------------------------------
 
@@ -110,12 +111,13 @@ export function usePolled<T>(load: () => Promise<T>, ms: number, key: unknown[] 
   useEffect(() => {
     setLoading(true);
     void refresh();
-    const t = setInterval(() => {
-      if (document.visibilityState === 'visible') void refresh();
+    // 1.3.124: keeps polling while this tab is hidden behind an open pop-out (src/lib/popout.ts).
+    const stop = appInterval(() => {
+      if (appVisible()) void refresh();
     }, ms);
     const unsub = browserEngine.subscribe(() => void refresh());
     return () => {
-      clearInterval(t);
+      stop();
       unsub();
       // Bumping it on purpose: any load still in flight is stale now.
       // eslint-disable-next-line react-hooks/exhaustive-deps

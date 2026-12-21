@@ -233,6 +233,8 @@ Stream Replay reads the data in Cribl Stream, not in Search: each chunk is one r
 
 **What happened?** `get_activity` with `since` sums up what finished, failed, started or waits on someone; `get_health` says whether the engine runs and which Cribl calls fail.
 
+**Watching a run elsewhere:** the run page's How the data is moving has **Pop out**, a window that keeps updating and animating even with the app's tab in the background (1.3.124; before, the browser paused the hidden tab and the window froze). Suggest it when the user wants to keep an eye on a long run.
+
 **Why did it fail?** Use `get_run`, look at `failures` and `log` (`get_run_logs` and `get_chunk` for more), then `retry_failed_chunks` (confirm). A query Cribl can't parse (a KQL syntax error) fails the first chunk at once, without retries, marks the other chunks "Not started" and ends the run `failed` with Cribl's error: fix the query (New run's **Test query** checks it) and start a new run instead of retrying. Cribl KQL has no exponent numbers: write `1000`, not `1e3`.
 
 ## With the Cribl MCP server

@@ -3,6 +3,11 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.124
+
+- **Pop-outs keep moving with the app's tab in the background**: a popped-out diagram (How the data is moving, New run's preview, Welcome's example) froze once you switched the app's tab away, which is what a pop-out is for. Its particles stopped, its numbers stopped updating and the 3D River stopped. The browser pauses a hidden tab, and everything the window shows is driven from it. The app now counts as on screen while a pop-out shows: the run keeps being read, the live Collector counts keep coming, and the clocks run on the pop-out window's own timers. The 3D River draws with the pop-out window's animation frames.
+- The Welcome example's particles pause on purpose for a few seconds at the end of each loop, while the made-up run shows itself finished, then it starts again.
+
 ## 1.3.123
 
 - **See a Stream Replay work while it runs**: each running chunk's row now shows what Stream reports for its Collector job, refreshed every few seconds: events so far in Events, and files found and tasks done in Detail (before, Events showed "—" until the chunk ended). Proven live on demo: a running CloudTrail job went from 6,800 to 8,300 files and from 371,311 to 455,463 events in 8 seconds.
