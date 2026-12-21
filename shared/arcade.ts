@@ -50,7 +50,7 @@ export const GAMES: GameInfo[] = [
   {
     id: 'replay', title: 'Replay challenge', kind: 'Quiz',
     blurb: 'Sixty seconds of questions about what this run really did: the busiest chunk, the slowest, retries, where the events went.',
-    summary: 'Sixty seconds of questions about what this run really did. Every answer is also on the run\'s own page, in the summary under its status.',
+    summary: 'Sixty seconds of questions about what this run really did. Every answer is also above the games, in the run\'s summary under its status, so you never have to leave the Arcade.',
     how: ['Press Start, then pick an answer for each question before the minute is up.', 'Each answer says why, so you learn what the run did.'],
     levels: 'One round is one minute. Play again for a better score.',
     scoring: ['100 points for each right answer, plus a bonus for the seconds left when you finish.'],

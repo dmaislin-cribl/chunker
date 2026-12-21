@@ -1,7 +1,7 @@
 // 1.3.130: what a run really did, in a few facts: the busiest, quietest and slowest chunks, the
 // retries and failures, the events moved and where they went. Pure. The run page's summary shows them
 // (RunSummaryStrip) and the Replay challenge asks about them (shared/arcade.ts replayQuiz), so the
-// answers to the quiz are always on the run's own page too.
+// answers to the quiz are always on the run's own page too, and (1.3.132) in the Arcade under the run's status.
 import { leafChunks } from './chunking.js';
 import { flowLabels, modelFromRun } from './flowModel.js';
 import type { Chunk, Run } from './types.js';

@@ -3,6 +3,10 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.132
+
+- **Everything the games ask about is in the Arcade.** Under the run's status and buttons, the Arcade now shows the run's summary, the same one as on the run's page: Source → Time range → Destination, and what the run did (events moved, the busiest, quietest and slowest chunks, retries, and the events in each destination). The Replay challenge's answers are all there, on a real run and on a pretend one, so you never have to leave the game to look something up.
+
 ## 1.3.131
 
 - **The Arcade is down to its three best games, all on one arcade kit.** Chunkalicious, Chunk Breaker and the Replay challenge. Pipeline Tycoon, Defend the Pipe and the three wait-time puzzles (Breaker Puzzle, Field Hunter, Time Stamper) are gone. Their old high-score tables stay in the app's store, unused.

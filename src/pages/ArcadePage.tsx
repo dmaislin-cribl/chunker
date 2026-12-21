@@ -21,6 +21,7 @@ import { ReplayChallenge } from '../components/arcade/ReplayChallenge';
 import { PageCrumbs } from '../components/ChunkMascot';
 import PopoutHost from '../components/flow/Popout';
 import PageIntro from '../components/PageIntro';
+import RunSummaryStrip from '../components/RunSummaryStrip';
 import { useReducedMotion } from '../components/viz/vizTheme';
 import { sendCommand } from '../lib/actions';
 import { readScores } from '../lib/arcadeScores';
@@ -288,6 +289,8 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
           <div className="stack-sm">
             <StatusStrip run={run} now={now} soFar={liveSoFar} />
             {controls}
+            {/* 1.3.132: the run's own summary and highlights, so nothing in the games needs the run page. */}
+            <div data-arcade-run-facts><RunSummaryStrip run={run} /></div>
           </div>
         </Card.Content>
       </Card>

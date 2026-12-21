@@ -502,8 +502,8 @@ export default function DocsPage() {
             extra ball (5 at most), and later levels are faster with tougher bricks. Catch the W (a wider pipe), M (multi-ball) and S (slow)
             power-ups; a chunk that really finishes in the run drops one. Hits in a row multiply the points up to ×5.</li>
           <li><strong>Replay challenge</strong>: one minute of questions about what this run did: its busiest, quietest and slowest chunks, the
-            events moved, retries, chunks and where the events went. The answers come from the run, and the run&apos;s summary shows the same
-            facts.</li>
+            events moved, retries, chunks and where the events went. The answers come from the run, and since 1.3.132 the Arcade shows the
+            run&apos;s summary and what it did under its status, so every answer is on the Arcade page itself: you never have to leave the game.</li>
         </ul>
         <p>
           Chunkalicious and Chunk Breaker play on an arcade screen of their own: score and best (the top of the game&apos;s table), level, lives
