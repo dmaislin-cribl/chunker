@@ -89,7 +89,7 @@ export function sameCollector(have: Record<string, unknown> | undefined, want: R
  * The body that runs a saved Collector over one chunk: the job as saved, collecting (mode 'run')
  * over [earliest, latest), and, when the run names a Destination, straight to it instead of Routes.
  */
-export function runBody(job: Record<string, unknown>, cfg: Pick<CollectConfig, 'output' | 'pipeline' | 'land'>, earliest: number, latest: number, mode: 'run' | 'list' | 'preview' = 'run'): Record<string, unknown> {
+export function runBody(job: Record<string, unknown>, cfg: Pick<CollectConfig, 'output' | 'pipeline' | 'land'> & { source?: CollectSource }, earliest: number, latest: number, mode: 'run' | 'list' | 'preview' = 'run'): Record<string, unknown> {
   const { history: _h, savedState: _s, ...rest } = job;
   // 1.3.116: a Lakehouse landing adds dataset (and datatype) to every event of this run only.
   const input = withLandFields({ ...(job.input as Record<string, unknown> | undefined) }, cfg.land);
@@ -98,6 +98,10 @@ export function runBody(job: Record<string, unknown>, cfg: Pick<CollectConfig, '
   // then filters every one (discoveredEvents == filteredEvents, 0 collected). Cribl's own `Cribl`
   // ruleset unpacks _raw and _time. Only this run's body changes; the saved Collector is untouched.
   if (needsLakeRuleset(job)) input.breakerRulesets = [LAKE_RULESET];
+  // 1.3.118: a saved Collector run with rulesets of its own (the app's JSON Array ruleset, or ones the user
+  // picked): only this run's body carries them; the saved Collector keeps its own Event Breakers.
+  const forRun = cfg.source?.kind === 'saved' ? collectorRulesets(cfg.source) : [];
+  if (forRun.length) input.breakerRulesets = forRun;
   if (cfg.output) {
     input.sendToRoutes = false;
     input.output = cfg.output;

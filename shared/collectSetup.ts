@@ -20,6 +20,7 @@
 //   "confirm under Access > Trust" and the user can correct it.
 // - GET /products/stream/groups has `cloud: {provider: 'aws' | 'azure', region}`, `onPrem`, `provisioned`.
 //   Azure-based groups have no AWS identity (docs: Auto finds none).
+import { appRulesetId } from './breakers.js';
 import type { CollectSource } from './types.js';
 
 export interface S3Location {
@@ -329,7 +330,7 @@ export function collectorGuide(g: GuideInput): GuideStep[] {
       steps.push({ id: 'collector', title: 'Collector', state: 'todo', text: 'Choose one of the group\'s saved Collectors.' });
     } else {
       const t = g.collectors?.find((x) => x.id === s.id)?.type;
-      steps.push({ id: 'collector', title: `Collector ${s.id}`, state: 'done', text: `${t ? `A ${t} Collector` : 'A Collector'} already saved in ${g.group}. It keeps its own settings and sign-in; the app only sets each run's time range, so nothing changes in Stream.${g.saved?.bucket ? ` It reads s3://${g.saved.bucket}${g.saved.path ?? ''}.` : ''}` });
+      steps.push({ id: 'collector', title: `Collector ${s.id}`, state: 'done', text: `${t ? `A ${t} Collector` : 'A Collector'} already saved in ${g.group}. It keeps its own settings and sign-in; the app only sets each run's time range${s.newRuleset ? `, and this run breaks events with ${[appRulesetId(s.newRuleset), ...(s.breakerRulesets ?? [])].join(', ')} in its own copy of the Collector. The saved Collector is not changed; the app saves only that ruleset (breakers.yml)` : s.breakerRulesets ? `, and this run breaks events with ${s.breakerRulesets.join(', ') || 'Stream\'s default'} in its own copy of the Collector. The saved Collector is not changed, and nothing else changes in Stream` : ', so nothing changes in Stream'}.${g.saved?.bucket ? ` It reads s3://${g.saved.bucket}${g.saved.path ?? ''}.` : ''}` });
     }
   } else if (s.kind === 'lake') {
     steps.push({ id: 'collector', title: 'Cribl Lake Collector', state: s.dataset ? 'done' : 'todo', text: s.dataset ? `At Start the app saves a Cribl Lake Collector for ${s.dataset} in ${g.group}. Cribl Lake is part of the workspace, so there is no AWS setup.` : 'Choose the Cribl Lake dataset to replay.' });
@@ -418,12 +419,13 @@ export function collectorGuide(g: GuideInput): GuideStep[] {
     });
   }
 
-  // Commit and deploy, for a Collector the app saves.
-  if (appSaved && g.preflight) {
+  // Commit and deploy, for a Collector the app saves, or (1.3.118) a ruleset it makes for a saved Collector's run.
+  const rulesOnly = !appSaved && !!s.newRuleset;
+  if ((appSaved || rulesOnly) && g.preflight) {
     const p = g.preflight;
     steps.push(p.uncommittedJobs.length || p.undeployed.length
       ? { id: 'deploy', title: 'Commit and deploy at Start', state: 'todo', text: `The run would wait on hold here: ${p.uncommittedJobs.length ? `${g.group} has someone else's uncommitted changes in ${p.uncommittedJobs.join(', ')}, a file the app commits (Cribl commits whole files, so theirs would go along)` : `${g.group} has changes committed but not deployed (${p.undeployed.slice(0, 4).join(', ')}${p.undeployed.length > 4 ? '…' : ''}), and the deploy would make them live too`}. It carries on by itself once they are committed or deployed in Stream; or ask whoever made them first.` }
-      : { id: 'deploy', title: 'Commit and deploy at Start', state: 'info', text: `At Start the app commits only its own files (jobs.yml, and breakers.yml when it makes a ruleset) and deploys ${g.group}, then waits for the group to run it. Anything else uncommitted in ${g.group} stays as it is; nothing in the way now, so it will go through.` });
+      : { id: 'deploy', title: 'Commit and deploy at Start', state: 'info', text: `At Start the app commits only its own files (${rulesOnly ? 'breakers.yml, for its ruleset; the saved Collector is not changed' : 'jobs.yml, and breakers.yml when it makes a ruleset'}) and deploys ${g.group}, then waits for the group to run it. Anything else uncommitted in ${g.group} stays as it is; nothing in the way now, so it will go through.` });
   }
   return steps;
 }

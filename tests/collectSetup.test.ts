@@ -74,6 +74,14 @@ describe('Collector setup: the guide', () => {
   const base: GuideInput = { group: 'default', cloud: { provider: 'aws', region: 'us-west-2', onPrem: false, provisioned: true, workers: 2 }, identity: { account: '111111111111', workspace: 'main' }, source: { kind: 'saved', id: '' }, collectors: [] };
   const ids = (g: GuideInput) => collectorGuide(g).map((s) => `${s.id}:${s.state}`);
 
+  it('a saved Collector with the app\'s own ruleset for this run: only breakers.yml is committed, the Collector is not changed (1.3.118)', () => {
+    const g: GuideInput = { ...base, collectors: [{ id: 'ct', type: 's3' } as never], source: { kind: 'saved', id: 'ct', newRuleset: { arrayField: 'Records', timeField: 'eventTime' } }, preflight: { uncommittedJobs: [], undeployed: [] } };
+    const steps = collectorGuide(g);
+    expect(steps.find((x) => x.id === 'collector')!.text).toMatch(/breaks events with chunker_json_array_records_eventtime in its own copy.*not changed.*breakers\.yml/);
+    expect(steps.find((x) => x.id === 'deploy')!.text).toMatch(/breakers\.yml, for its ruleset; the saved Collector is not changed/);
+    expect(collectorGuide({ ...g, source: { kind: 'saved', id: 'ct' } }).some((x) => x.id === 'deploy')).toBe(false);
+  });
+
   it('guides a group with nothing set up in Stream', () => {
     const steps = collectorGuide(base);
     expect(steps.map((s) => s.id)).toEqual(['group', 'collector']);

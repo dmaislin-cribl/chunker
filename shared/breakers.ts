@@ -30,6 +30,10 @@ export interface BreakerRuleset {
   id: string;
   description?: string;
   rules: BreakerRule[];
+  /** 1.3.118: the rules as Stream returned them (for a copy). */
+  raw?: Array<Record<string, unknown>>;
+  /** Stream's library: `cribl` for Cribl's own (read-only), `custom` for the group's. */
+  lib?: string;
 }
 
 /** Stream's default event size limit (System Default Rule), in bytes. */
@@ -63,7 +67,7 @@ export function parseRulesets(items: unknown): BreakerRuleset[] {
       ...(typeof r?.maxEventBytes === 'number' && r.maxEventBytes > 0 ? { maxEventBytes: r.maxEventBytes } : {}),
       ...(r?.disabled === true ? { disabled: true } : {}),
     }));
-    out.push({ id, ...(str(it.description) ? { description: str(it.description) } : {}), rules });
+    out.push({ id, ...(str(it.description) ? { description: str(it.description) } : {}), rules, ...(Array.isArray(it.rules) ? { raw: it.rules as Array<Record<string, unknown>> } : {}), ...(str(it.lib) ? { lib: str(it.lib) } : {}) });
   }
   return out.sort((a, b) => a.id.localeCompare(b.id));
 }
@@ -201,7 +205,9 @@ export function breakerAdvice(a: AdviceInput): BreakerAdvice[] {
   const can = rulesetsFor(guess.kind, a.rulesets);
   const chosen = can.filter((r) => a.selected.includes(r.id));
   const ct = guess.kind === 'cloudtrail';
-  const make = a.saved || a.making ? undefined : MAKE[guess.kind];
+  // 1.3.118: a saved Collector gets the same offers, for this run only (its own Event Breakers stay as they are).
+  const make = a.making ? undefined : MAKE[guess.kind];
+  const forRun = a.saved ? ` for this run only (Collector ${a.name ?? ''} itself is not changed)`.replace(/ +\)/, ')') : '';
   if (a.making) return out;
   if (a.keepWhole && MAKE[guess.kind]) {
     out.push({ level: 'info', text: `This looks like ${k.label} (from ${guess.why}), kept whole as chosen. ${keepWholeText(MAKE[guess.kind]!.arrayField)}` });
@@ -211,7 +217,7 @@ export function breakerAdvice(a: AdviceInput): BreakerAdvice[] {
     if (k.defaultOk) return out;
     out.push({
       level: 'warning',
-      text: `This looks like ${k.label} (from ${guess.why}), and ${a.group} has no Event Breaker ruleset for it. ${ct ? 'Each CloudTrail file is one JSON object whose Records array holds the events, so Stream\'s default would make one event per file (cut at 51,200 bytes) instead of one per record.' : ''} ${make ? `Let the app make one (${k.build}, saved and deployed with the Collector at Start), or add` : 'Add'} a ruleset with ${k.build} in ${RULESETS_PLACE} for ${a.group}, commit and deploy it, then pick it here.`.replace(/\s+/g, ' ').trim(),
+      text: `This looks like ${k.label} (from ${guess.why}), and ${a.group} has no Event Breaker ruleset for it. ${ct ? 'Each CloudTrail file is one JSON object whose Records array holds the events, so Stream\'s default would make one event per file (cut at 51,200 bytes) instead of one per record.' : ''} ${make ? `Let the app make one${forRun} (${k.build}, saved and deployed ${a.saved ? 'at Start' : 'with the Collector at Start'}), or add` : 'Add'} a ruleset with ${k.build} in ${RULESETS_PLACE} for ${a.group}, commit and deploy it, then pick it here.`.replace(/\s+/g, ' ').trim(),
       ...(make ? { make } : {}),
     });
     return out;
@@ -222,14 +228,14 @@ export function breakerAdvice(a: AdviceInput): BreakerAdvice[] {
     const bestLimit = bestRule ? (bestRule.maxEventBytes ?? DEFAULT_MAX_EVENT_BYTES) : undefined;
     const small = make && bestLimit !== undefined && bestLimit < RECORD_MAX_EVENT_BYTES;
     const how = a.saved
-      ? `Collector ${a.name ?? ''} has no ruleset that does. Add ${best.id} to its Event Breakers in Stream (Data > Sources > Collectors), or pick it when the app saves the Collector.`.replace(/ +/g, ' ')
+      ? `Collector ${a.name ?? ''} has no ruleset that does. ${small ? `Let the app make its own ruleset, which allows ${RECORD_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes (Stream's highest) per record so no record is ever cut, or use ${best.id}, which cuts records over ${bestLimit!.toLocaleString('en-US')} bytes` : `Use ${best.id}`}${forRun}: the run's copy of the Collector breaks events with it. Or add it to the Collector's Event Breakers in Stream (Data > Sources > Collectors).`.replace(/ +/g, ' ')
       : small
         ? `Let the app make its own ruleset, which allows ${RECORD_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes (Stream's highest) per record so no record is ever cut, or pick ${best.id}, which ${a.group} has but which cuts records over ${bestLimit!.toLocaleString('en-US')} bytes.`
         : `Pick ${best.id}, which ${a.group} has.`;
     out.push({
       level: ct ? 'warning' : 'info',
       text: `This looks like ${k.label} (from ${guess.why}). ${ct ? 'Each CloudTrail file is one JSON object whose Records array holds the events: without a JSON Array rule on Records, Stream makes one event per file (cut at 51,200 bytes). ' : ''}${how}`,
-      ...(a.saved ? {} : { add: [best.id] }),
+      add: [best.id],
       ...(small ? { make, preferMake: true } : {}),
     });
   }
@@ -289,7 +295,7 @@ export interface SampleVerdict {
   /** The longest `_raw`, in bytes. */
   longest: number;
   /** An array field holding many records inside one event (e.g. Records): its name and the largest count. */
-  array?: { field: string; count: number };
+  array?: { field: string; count: number; time?: string };
   /** Events that carry Stream's internal breaker fields at all (`__isBroken`, `__truncatedBytes`). */
   sawInternal: boolean;
   level: 'success' | 'warning' | 'danger' | 'info';
@@ -299,7 +305,16 @@ export interface SampleVerdict {
 
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
-function arrayInside(raw: string): { field: string; count: number } | undefined {
+/** Fields that usually hold a record's time, most likely first. */
+const TIME_FIELDS = ['eventTime', '@timestamp', 'timestamp', 'time', 'eventTimestamp', 'EventTime', 'TimeGenerated', 'createdDateTime', 'created_at', 'date', 'ts'];
+/** The record's field that holds its time, when one of the usual names holds a date. */
+export function guessTimeField(record: unknown): string | undefined {
+  if (!record || typeof record !== 'object') return undefined;
+  const r = record as Record<string, unknown>;
+  return TIME_FIELDS.find((f) => (typeof r[f] === 'string' && !Number.isNaN(Date.parse(r[f] as string))) || (typeof r[f] === 'number' && (r[f] as number) > 1e9));
+}
+
+function arrayInside(raw: string): { field: string; count: number; time?: string } | undefined {
   const t = raw.trimStart();
   if (!t.startsWith('{')) return undefined;
   let v: unknown;
@@ -313,7 +328,10 @@ function arrayInside(raw: string): { field: string; count: number } | undefined 
   if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
   let best: { field: string; count: number } | undefined;
   for (const [f, x] of Object.entries(v as Record<string, unknown>)) {
-    if (Array.isArray(x) && x.length > 1 && x.every((e) => e && typeof e === 'object' && !Array.isArray(e)) && (!best || x.length > best.count)) best = { field: f, count: x.length };
+    if (Array.isArray(x) && x.length > 1 && x.every((e) => e && typeof e === 'object' && !Array.isArray(e)) && (!best || x.length > best.count)) {
+      const time = guessTimeField(x[0]);
+      best = { field: f, count: x.length, ...(time ? { time } : {}) };
+    }
   }
   return best;
 }
@@ -416,7 +434,7 @@ export function sampleVerdict(events: Array<Record<string, unknown>>, ctx: Sampl
   let broken = 0;
   let longest = 0;
   let sawInternal = false;
-  let array: { field: string; count: number } | undefined;
+  let array: { field: string; count: number; time?: string } | undefined;
   for (const e of events) {
     if ('__isBroken' in e || '__truncatedBytes' in e) sawInternal = true;
     // 1.3.94: __isBroken true is a normal, fully broken event (Cribl source); only a truncation means cut.
@@ -437,7 +455,7 @@ export function sampleVerdict(events: Array<Record<string, unknown>>, ctx: Sampl
   let level: SampleVerdict['level'] = 'success';
   let headline = 'Events look right';
   const own = ctx.making ? appRulesetId(ctx.making) : undefined;
-  if (array && ctx.making && array.field === ctx.making.arrayField) {
+  if (array && ctx.making && !ctx.making.lines && array.field === ctx.making.arrayField) {
     // 1.3.115: the sample ran without the app's ruleset (not in Stream yet), so the array is expected.
     level = 'info';
     headline = `Without ${own}, each event holds the ${array.field} array`;
@@ -452,6 +470,7 @@ export function sampleVerdict(events: Array<Record<string, unknown>>, ctx: Sampl
     lines.push(`At least one event is a whole JSON object with a ${array.field} array${array.count ? ` of ${array.count.toLocaleString('en-US')} records` : ''} inside, so the records weren't split into their own events. Pick a ruleset with a JSON Array rule on ${array.field} (Cribl's AWS Ruleset does this for CloudTrail's Records), or add one in ${RULESETS_PLACE} for ${ctx.group}.`);
   }
   if (broken && own) {
+    if (level === 'success') { level = 'info'; headline = `Without ${own}, ${broken.toLocaleString('en-US')} event${broken === 1 ? ' was' : 's were'} cut`; }
     lines.push(`${broken.toLocaleString('en-US')} event${broken === 1 ? ' was' : 's were'} cut by Stream's default rule at ${DEFAULT_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes. ${own} allows up to ${RECORD_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes per record.`);
   } else if (broken) {
     if (level === 'success' || level === 'info') { level = 'warning'; headline = 'Some events were cut'; }
@@ -483,6 +502,8 @@ const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(
 
 /** The id of the ruleset the app makes for a spec. */
 export function appRulesetId(spec: AppRulesetSpec): string {
+  if (spec.copyOf) return `chunker_${slug(spec.copyOf.from)}_large${spec.copyOf.opened?.length ? `_${rulesHash([...spec.copyOf.opened].sort())}` : ''}`;
+  if (spec.lines) return 'chunker_lines_large';
   return `chunker_json_array_${slug(spec.arrayField)}${spec.timeField ? `_${slug(spec.timeField)}` : ''}`;
 }
 
@@ -490,6 +511,8 @@ export function appRulesetId(spec: AppRulesetSpec): string {
 export const FIELD_NAME = /^[A-Za-z_][\w]*(\.[A-Za-z_][\w]*)*$/;
 
 export function rulesetSpecProblem(spec: AppRulesetSpec): string | undefined {
+  if (spec.copyOf) return spec.copyOf.rules.length ? undefined : `${spec.copyOf.from} has no rules to copy.`;
+  if (spec.lines) return undefined;
   if (!FIELD_NAME.test(spec.arrayField)) return 'The array field must be a field name, like Records.';
   if (spec.timeField && !FIELD_NAME.test(spec.timeField)) return 'The time field must be a field name, like eventTime.';
   return undefined;
@@ -497,6 +520,36 @@ export function rulesetSpecProblem(spec: AppRulesetSpec): string | undefined {
 
 /** The ruleset body the app saves (POST/PATCH /m/<group>/lib/breakers). */
 export function buildAppRuleset(spec: AppRulesetSpec): Record<string, unknown> {
+  if (spec.copyOf) {
+    const c = spec.copyOf;
+    return {
+      id: appRulesetId(spec),
+      lib: 'custom',
+      description: `Made by the Chunker app for Stream Replay: a copy of ${c.from} with every rule's Max event bytes at ${RECORD_MAX_EVENT_BYTES.toLocaleString('en-US')}${c.opened?.length ? ` and ${c.opened.join(', ')} applying to every file` : ''}.`,
+      tags: 'chunker',
+      // Cribl's own rules may leave `type` out (regex is the default), but Stream requires it on a custom ruleset (live, 2026-12-21).
+      rules: c.rules.map((r) => ({ ...r, type: typeof r.type === 'string' && r.type ? r.type : 'regex', maxEventBytes: RECORD_MAX_EVENT_BYTES, ...(c.opened?.includes(String(r.name)) ? { condition: 'true' } : {}) })),
+    };
+  }
+  if (spec.lines) {
+    return {
+      id: appRulesetId(spec),
+      lib: 'custom',
+      description: `Made by the Chunker app for Stream Replay: one event per line, up to ${RECORD_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes each.`,
+      tags: 'chunker',
+      rules: [{
+        name: 'Large lines',
+        condition: 'true',
+        type: 'regex',
+        timestampAnchorRegex: '/^/',
+        timestamp: { type: 'auto', length: 150 },
+        timestampTimezone: 'utc',
+        maxEventBytes: RECORD_MAX_EVENT_BYTES,
+        eventBreakerRegex: '/[\\n\\r]+(?!\\s)/',
+        disabled: false,
+      }],
+    };
+  }
   return {
     id: appRulesetId(spec),
     lib: 'custom',
@@ -532,9 +585,18 @@ export function sameRuleset(have: Record<string, unknown> | undefined, want: Rec
 // another file, so it never holds a run or goes into the app's commit.
 export const isBreakersFile = (path: string) => /(^|\/)local\/cribl\/breakers\.yml$/.test(path);
 
-/** The rulesets on the Collector the app saves for an S3 source: its own first, then the picked ones. */
+/** The JSON Array ruleset the app makes for this source: an S3 bucket's, or (1.3.118) a saved Collector's run. */
+export function ownRuleset(source: CollectSource): AppRulesetSpec | undefined {
+  return source.kind === 'lake' ? undefined : source.newRuleset;
+}
+
+/**
+ * The rulesets on the Collector the app saves for an S3 source, or (1.3.118) those a saved Collector's
+ * runs use instead of its own: the app's own first, then the picked ones. Empty: none (S3) or the
+ * Collector's own (saved).
+ */
 export function collectorRulesets(source: CollectSource): string[] {
-  if (source.kind !== 's3') return [];
+  if (source.kind === 'lake') return [];
   const own = source.newRuleset ? [appRulesetId(source.newRuleset)] : [];
   return [...own, ...(source.breakerRulesets ?? []).filter((r) => !own.includes(r))];
 }
@@ -552,6 +614,11 @@ export function rulesHash(ids: string[]): string {
 
 /** What the ruleset the app would make does to the sample: the records one event held. */
 export function splitPreview(events: Array<Record<string, unknown>>, spec: AppRulesetSpec): number | undefined {
+  if (spec.lines) return undefined;
+  if (spec.copyOf) {
+    const f = spec.copyOf.rules.find((r) => r.type === 'json_array' && r.disabled !== true && typeof r.jsonArrayField === 'string')?.jsonArrayField;
+    return typeof f === 'string' ? splitPreview(events, { arrayField: f }) : undefined;
+  }
   let n = 0;
   let seen = false;
   for (const e of events) {
@@ -570,4 +637,123 @@ export function splitPreview(events: Array<Record<string, unknown>>, spec: AppRu
     }
   }
   return seen ? n : undefined;
+}
+
+/** What the app's ruleset does, in a few words (logs, approval lines, plans). */
+export function rulesetWhat(spec: AppRulesetSpec): string {
+  const max = RECORD_MAX_EVENT_BYTES.toLocaleString('en-US');
+  if (spec.copyOf) return `a copy of ${spec.copyOf.from} (${spec.copyOf.rules.length} rule${spec.copyOf.rules.length === 1 ? '' : 's'}) with every rule's Max event bytes at ${max}${spec.copyOf.opened?.length ? `, and ${spec.copyOf.opened.join(', ')} applying to every file` : ''}`;
+  return spec.lines
+    ? `one event per line, up to ${max} bytes each`
+    : `one event per item of ${spec.arrayField}${spec.timeField ? `, with each event's time from ${spec.timeField}` : ''}, up to ${max} bytes each`;
+}
+
+export interface AutoInput extends DataHints {
+  /** The rulesets the run breaks with now (picked, or a saved Collector's own). */
+  selected: string[];
+  rulesets?: BreakerRuleset[];
+  /** The latest sample's verdict, when it ran without an app ruleset. */
+  verdict?: SampleVerdict;
+  keepWhole?: boolean;
+}
+
+/** Cribl's own rulesets (shipped, read-only). */
+export const isShippedRuleset = (r: Pick<BreakerRuleset, 'id' | 'lib'>) => r.lib === 'cribl' || /^(Cribl|AWS|Azure|Apache|Bro|Cisco|CSV|Palo Alto|Fortinet|Zscaler|Google|Microsoft)\b/.test(r.id);
+
+/** The rule's condition tests the file path (`/x/.test(source)`) and the path doesn't match it. */
+function conditionMisses(cond: string | undefined, where: string | undefined): boolean {
+  const m = (cond ?? '').match(/^\/(.+)\/[a-z]*\.test\(\s*source\s*\)$/);
+  if (!m || where === undefined) return false;
+  try {
+    return !new RegExp(m[1]!).test(where);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 1.3.118: a copy of `r` with every rule at Stream's highest Max event bytes; rules that break `kind`
+ * but whose condition misses the files (e.g. Cribl's CloudTrail rule wants CloudTrail in the path)
+ * apply to every file instead. `why` says what changed, for the notice.
+ */
+export function copyRuleset(r: BreakerRuleset, opts: { where?: string; rule?: (x: BreakerRule) => boolean } = {}): { spec: AppRulesetSpec; changes: string[] } {
+  const raw = r.raw ?? r.rules.map((x) => ({ ...x }));
+  const opened = r.rules.filter((x) => !x.disabled && (opts.rule ? opts.rule(x) : true) && conditionMisses(x.condition, opts.where)).map((x) => x.name);
+  const small = r.rules.filter((x) => !x.disabled && (x.maxEventBytes ?? DEFAULT_MAX_EVENT_BYTES) < RECORD_MAX_EVENT_BYTES);
+  const changes = [
+    ...(small.length ? [`raised Max event bytes from ${[...new Set(small.map((x) => (x.maxEventBytes ?? DEFAULT_MAX_EVENT_BYTES).toLocaleString('en-US')))].join(' / ')} to ${RECORD_MAX_EVENT_BYTES.toLocaleString('en-US')} on ${small.length === r.rules.length ? 'every rule' : small.map((x) => x.name).join(', ')}`] : []),
+    ...(opened.length ? [`made ${opened.join(', ')} apply to every file (${opened.length === 1 ? 'its condition doesn\'t' : 'their conditions don\'t'} match ${opts.where})`] : []),
+  ];
+  return { spec: { arrayField: '', copyOf: { from: r.id, rules: raw, ...(opened.length ? { opened } : {}) } }, changes };
+}
+
+const ruleLimitOf = (x: BreakerRule) => x.maxEventBytes ?? DEFAULT_MAX_EVENT_BYTES;
+
+/**
+ * 1.3.118: the ruleset the app uses by itself, so nobody needs to know Stream's limits up front.
+ * It prefers the group's own ruleset for the data (Cribl's AWS Ruleset for CloudTrail); when that
+ * ruleset cuts events below Stream's highest limit (Cribl's are read-only, and the app never edits
+ * anyone else's), it copies it with the limit raised. With nothing to copy it makes its own: a JSON
+ * Array rule for records in an array, or one event per line for big single events.
+ *  - A sample, when there is one: whole arrays of records, or events cut at the size limit.
+ *  - Otherwise the names (CloudTrail, CSV): the group's ruleset for that kind of data.
+ * `pick`: an existing ruleset already right (at Stream's highest), to select as it is.
+ * Undefined when what the run uses is right (or files are kept whole).
+ */
+export type AutoChoice = { make: AppRulesetSpec } | { pick: string; why: string };
+
+export function autoRuleset(a: AutoInput): AutoChoice | undefined {
+  if (a.keepWhole) return undefined;
+  const list = a.rulesets ?? [];
+  const where = a.bucket !== undefined || a.path !== undefined ? `s3://${a.bucket ?? ''}${a.path ?? ''}` : undefined;
+  const chosen = list.filter((r) => a.selected.includes(r.id));
+  const copy = (r: BreakerRuleset, why: string, rule?: (x: BreakerRule) => boolean): AutoChoice => {
+    const c = copyRuleset(r, { where, rule });
+    return { make: { ...c.spec, auto: `${why}. ${r.id}${isShippedRuleset(r) ? ' is Cribl\'s own and can\'t be edited' : ' isn\'t the app\'s to edit'}, so the app copies it and ${c.changes.join(', and ') || 'keeps its rules as they are'}` } };
+  };
+  const v = a.verdict;
+  if (v?.array && FIELD_NAME.test(v.array.field)) {
+    const f = v.array.field;
+    const why = `the sample shows each event holds a ${f} array${v.array.count ? ` of up to ${v.array.count.toLocaleString('en-US')} records` : ''}`;
+    const splits = (x: BreakerRule) => x.type === 'json_array' && x.jsonArrayField === f && !x.disabled;
+    const best = [...list].sort((x, y) => Number(isShippedRuleset(y)) - Number(isShippedRuleset(x))).find((r) => r.rules.some(splits));
+    if (best) return copy(best, why, splits);
+    return { make: { arrayField: f, ...(v.array.time ? { timeField: v.array.time } : {}), auto: `${why}, and ${a.selected.length ? 'no ruleset in use' : 'nothing in the group'} splits it, so the app makes one` } };
+  }
+  if (v && v.events && (v.broken || v.longest >= DEFAULT_MAX_EVENT_BYTES * 0.98)) {
+    const why = `the sample shows ${v.broken ? `${v.broken.toLocaleString('en-US')} event${v.broken === 1 ? '' : 's'} cut` : 'events'} at the size limit`;
+    const first = chosen.find((r) => r.rules.some((x) => !x.disabled && ruleLimitOf(x) < RECORD_MAX_EVENT_BYTES));
+    if (first) return copy(first, why);
+    return { make: { arrayField: '', lines: true, auto: `${why}, so the app makes a ruleset that allows ${RECORD_MAX_EVENT_BYTES.toLocaleString('en-US')} bytes per event` } };
+  }
+  const guess = guessData(a);
+  if (!guess) return undefined;
+  const k = KINDS[guess.kind];
+  if (k.defaultOk) return undefined;
+  const why = `this looks like ${k.label} (from ${guess.why})`;
+  const fits = (r: BreakerRuleset) => r.rules.some((x) => !x.disabled && k.rule(x));
+  const good = (r: BreakerRuleset) => r.rules.filter((x) => !x.disabled && k.rule(x)).every((x) => ruleLimitOf(x) >= RECORD_MAX_EVENT_BYTES && !conditionMisses(x.condition, where));
+  const inUse = chosen.filter(fits);
+  if (inUse.some(good)) return undefined;
+  if (inUse.length) return copy(inUse[0]!, `${why}, and ${inUse[0]!.id} cuts records over ${Math.min(...inUse[0]!.rules.filter((x) => !x.disabled && k.rule(x)).map(ruleLimitOf)).toLocaleString('en-US')} bytes`, (x) => k.rule(x));
+  const can = rulesetsFor(guess.kind, list);
+  const ready = can.find(good);
+  if (ready) return { pick: ready.id, why: `${why}, and ${ready.id} in the group breaks it with no limit to raise` };
+  if (can.length) return copy(can[0]!, `${why}, and ${can[0]!.id} breaks it`, (x) => k.rule(x));
+  const make = MAKE[guess.kind];
+  return make ? { make: { ...make, auto: `${why}, and nothing in the group splits its records, so the app makes a ruleset that does` } } : undefined;
+}
+
+/** 1.3.118: the source with the app's choice applied (its own ruleset, or a ruleset of the group picked first). */
+export function applyAuto<S extends Exclude<CollectSource, { kind: 'lake' }>>(s: S, c: AutoChoice): S {
+  if ('make' in c) return { ...s, newRuleset: c.make };
+  return { ...s, breakerRulesets: [c.pick, ...(s.breakerRulesets ?? []).filter((r) => r !== c.pick)], autoPick: { id: c.pick, why: c.why } };
+}
+
+/** 1.3.118: the source after the user said no to the app's choice (remembered: it won't choose again). */
+export function declineAuto<S extends Exclude<CollectSource, { kind: 'lake' }>>(s: S): S {
+  const { newRuleset, autoPick, ...rest } = s;
+  const keepOwn = newRuleset && !newRuleset.auto ? { newRuleset } : {};
+  const rules = autoPick ? (s.breakerRulesets ?? []).filter((r) => r !== autoPick.id) : s.breakerRulesets;
+  return { ...(rest as S), ...keepOwn, breakerRulesets: rules?.length ? rules : undefined, noAutoRuleset: true };
 }

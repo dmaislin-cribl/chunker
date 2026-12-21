@@ -85,6 +85,34 @@ describe('Stream Replay: the engine', () => {
     expect(t.cribl.calls.some((c) => /search\/jobs/.test(c))).toBe(false);
   });
 
+  it('a saved Collector with the app\'s own ruleset (1.3.118): saves only the ruleset, commits only breakers.yml, the run\'s copy names it, the saved Collector is untouched', async () => {
+    const CT = { arrayField: 'Records', timeField: 'eventTime' };
+    const t = setup({ group: 'default', source: { kind: 'saved', id: 'Windows', newRuleset: CT, breakerRulesets: ['AWS Ruleset'] } });
+    const before = JSON.stringify(t.g.savedJobs.get('Windows'));
+    t.g.pending.add(`${DIR}/outputs.yml`);
+    await t.store.saveRun(t.run);
+    const r = await t.until(finished);
+    expect(r.status).toBe('completed');
+    expect(JSON.stringify(t.g.savedJobs.get('Windows'))).toBe(before);
+    expect(t.cribl.breakerRulesets.some((x) => typeof x !== 'string' && x.id === 'chunker_json_array_records_eventtime')).toBe(true);
+    expect(t.g.commits).toHaveLength(1);
+    expect(t.g.commits[0].files).toEqual([`${DIR}/breakers.yml`]);
+    expect(t.g.deploys.map((d) => d.version)).toEqual([t.g.commits[0].commit]);
+    expect(t.g.pending.has(`${DIR}/outputs.yml`)).toBe(true);
+    const runs = [...t.g.collectRuns.values()];
+    expect(runs.length).toBe(r.chunks.length);
+    expect(runs.every((x) => JSON.stringify(x.body.input.breakerRulesets) === JSON.stringify(['chunker_json_array_records_eventtime', 'AWS Ruleset']))).toBe(true);
+  });
+
+  it('runBody: a saved Collector\'s run carries the run\'s rulesets only when it has some (1.3.118)', () => {
+    const job = { id: 'ct', type: 'collection', input: { type: 'collection', breakerRulesets: ['Stream default'] }, collector: { type: 's3', conf: {} } };
+    const plain = runBody(job, { source: { kind: 'saved', id: 'ct' } }, 0, 60, 'run');
+    expect((plain.input as any).breakerRulesets).toEqual(['Stream default']);
+    const picked = runBody(job, { source: { kind: 'saved', id: 'ct', breakerRulesets: ['AWS Ruleset'] } }, 0, 60, 'run');
+    expect((picked.input as any).breakerRulesets).toEqual(['AWS Ruleset']);
+    expect(job.input.breakerRulesets).toEqual(['Stream default']);
+  });
+
   it('saves a Lake Collector, commits only it, deploys, waits for the group, then sends to the Destination', async () => {
     const t = setup({ group: 'default', source: { kind: 'lake', dataset: 'windows_xml' }, output: 'devnull' });
     t.g.pending.add(`${DIR}/outputs.yml`); // someone else's uncommitted edit elsewhere: left alone

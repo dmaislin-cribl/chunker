@@ -5,7 +5,7 @@
 // remove it, and commits and deploys only its own files after the user's press. Never access keys:
 // a provider that signs in with keys can't be copied (the app stores no credentials).
 import type { CriblApi } from './api.js';
-import { appRulesetId, buildAppRuleset, collectorRulesets, sameRuleset } from './breakers.js';
+import { appRulesetId, buildAppRuleset, collectorRulesets, rulesetWhat, sameRuleset } from './breakers.js';
 import { buildCollector } from './collect.js';
 import type { ProviderAuth, S3Provider } from './collectSetup.js';
 export { s3Providers, type S3Provider } from './collectSetup.js';
@@ -84,7 +84,7 @@ export function describeCreate(spec: CreateCollectorSpec): string[] {
   if (s.kind === 'lake') lines.push(`It reads the Cribl Lake dataset ${s.dataset}.`);
   else {
     lines.push(`It reads s3://${s.bucket}${s.path ?? ''}${s.region ? ` in ${s.region}` : ''}, signing in with ${s.assumeRoleArn ? `the Workers' AWS role, then assuming ${s.assumeRoleArn}` : 'the Workers\' own AWS role'}. No access keys.`);
-    if (s.newRuleset) lines.push(`Save the Event Breaker ruleset ${appRulesetId(s.newRuleset)} (one JSON Array rule on ${s.newRuleset.arrayField}) if the group doesn't have it.`);
+    if (s.newRuleset) lines.push(`Save the Event Breaker ruleset ${appRulesetId(s.newRuleset)} (${rulesetWhat(s.newRuleset)}) if the group doesn't have it.`);
     else if (collectorRulesets(s).length) lines.push(`Break events with ${collectorRulesets(s).join(', ')}.`);
   }
   lines.push('Commit only the files this changes (jobs.yml, and breakers.yml for a new ruleset) and deploy the group. A deploy restarts its Workers\' processes.');

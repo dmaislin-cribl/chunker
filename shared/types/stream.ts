@@ -7,14 +7,24 @@ import type { LakeSearchVersion } from './lake.js';
  */
 export type CollectSource =
   /** A Collector already saved in the group; its own auth stays in Stream. */
-  | { kind: 'saved'; id: string }
+  | {
+    kind: 'saved'; id: string;
+    /** 1.3.118: Event Breaker rulesets for this run only, in the run's copy of the Collector (the saved one is never changed). Unset: the Collector's own. */
+    breakerRulesets?: string[];
+    /** 1.3.118: the app's own JSON Array ruleset for this run, saved in the group (breakers.yml only) at Start. */
+    newRuleset?: AppRulesetSpec;
+    /** 1.3.118: the user said no to the ruleset the app chose by itself: don't choose one again. */
+    noAutoRuleset?: true;
+    /** 1.3.118: a ruleset the app picked by itself from the group, with why. */
+    autoPick?: AutoPick;
+  }
   /** A Cribl Lake dataset: the app saves a cribl_lake Collector for it. */
   | { kind: 'lake'; dataset: string }
   /** An S3 bucket: the app saves an S3 Collector that signs in with the Workers' IAM role or an
    * AssumeRole ARN (with its External ID, which AWS treats as an identifier, not a secret). Never
    * access keys: the app stores no credentials. `fromDataset`: copied from this Cribl Search dataset
    * (shared/collectSetup.ts); '' while the user is still choosing one. */
-  | { kind: 's3'; bucket: string; path?: string; region?: string; assumeRoleArn?: string; externalId?: string; fromDataset?: string; breakerRulesets?: string[]; newRuleset?: AppRulesetSpec; keepWhole?: boolean };
+  | { kind: 's3'; bucket: string; path?: string; region?: string; assumeRoleArn?: string; externalId?: string; fromDataset?: string; breakerRulesets?: string[]; newRuleset?: AppRulesetSpec; keepWhole?: boolean; noAutoRuleset?: true; autoPick?: AutoPick };
 
 export interface CollectConfig {
   group: string;
@@ -56,10 +66,35 @@ export type LandTarget =
 /** Stream Replay setup: the Collector the chunks run, and the commit and deploy that make it live. */
 /** An Event Breaker ruleset the app makes for its Collector (1.3.92, shared/breakers.ts): one JSON Array rule. */
 export interface AppRulesetSpec {
-  /** The field that holds the records (CloudTrail: Records). */
+  /** The field that holds the records (CloudTrail: Records). Empty with `lines`. */
   arrayField: string;
   /** A field of each record to take `_time` from (CloudTrail: eventTime). */
   timeField?: string;
+  /**
+   * 1.3.118: no array: one event per line, each up to 134,217,728 bytes (for big single JSON events
+   * Stream's default cuts at 51,200 bytes). `arrayField` is ignored.
+   */
+  lines?: true;
+  /** 1.3.118: chosen by the app (from the names or a sample), with why; the user can say no. */
+  auto?: string;
+  /**
+   * 1.3.118: a copy of one of the group's rulesets (Cribl's own can't be edited, and the app never edits
+   * anyone else's), with every rule's Max event bytes raised to 134,217,728 and the named rules'
+   * conditions opened to `true`. `arrayField` is ignored.
+   */
+  copyOf?: RulesetCopy;
+}
+
+/** 1.3.118: a ruleset of the group the app picked by itself (already at Stream's highest limit). */
+export interface AutoPick { id: string; why: string }
+
+export interface RulesetCopy {
+  /** The ruleset copied. */
+  from: string;
+  /** Its rules as Stream returned them. */
+  rules: Array<Record<string, unknown>>;
+  /** Rules (by name) whose condition becomes `true`, so they apply to every file. */
+  opened?: string[];
 }
 
 export interface CollectSetup {

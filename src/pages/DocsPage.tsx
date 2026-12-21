@@ -994,8 +994,8 @@ export default function DocsPage() {
         </p>
         <ul>
           <li><strong>A saved Collector.</strong> Any Collector already saved in the group: S3, Cribl Lake, Azure Blob, Google Cloud
-            Storage, REST and so on. It keeps its own sign-in in Stream; the app only sets each run&apos;s time range, and changes nothing
-            in Stream. Use this for access keys or any setting the app doesn&apos;t offer.</li>
+            Storage, REST and so on. It keeps its own sign-in in Stream; the app only sets each run&apos;s time range (and, if you choose, the
+            run&apos;s Event Breaker rulesets), and never changes the saved Collector. Use this for access keys or any setting the app doesn&apos;t offer.</li>
           <li><strong>Create Collector</strong> (1.3.113), beside the saved Collectors, on the Stream map and through Ask Chunker, saves one
             to reuse: name it and Chunker saves <code>chunker_</code> and your name, marked Keep, so no cleanup rule removes it. Start from
             <em>a Cribl Search S3 provider</em> (Chunker copies only its region and how it signs in: the Workers&apos; own AWS role, or the role
@@ -1062,7 +1062,21 @@ export default function DocsPage() {
           applies its limit to each record, and no record is bigger than its file, so the app&apos;s own ruleset allows
           134,217,728 bytes (Stream&apos;s highest) per record: no record is ever cut. Choose <em>Let the app make it</em>, or copy the
           ruleset in Stream, set the rule&apos;s Max event bytes to 134,217,728 and pick the copy. For a saved Collector it shows
-          its rulesets and what to change in Stream. <em>Check a sample</em> runs the Collector in Preview, as
+          its rulesets. <strong>The app chooses the ruleset itself</strong> (1.3.118, Easy and Expert), so nobody needs to know
+          Stream&apos;s limits up front: from the names (CloudTrail, when nothing in use splits its records or what is in use cuts them
+          below 134,217,728 bytes), or else from a sample it checks by itself, once per source. Whole arrays of records get a JSON
+          Array ruleset on that field, with the time field it finds; events cut at the size limit get <code>chunker_lines_large</code>,
+          one event per line up to 134,217,728 bytes each. A notice says what it chose and why, with <em>Don&apos;t make it</em>,
+          which it remembers. It prefers the group&apos;s own ruleset for the data (Cribl&apos;s AWS Ruleset for CloudTrail); Cribl&apos;s
+          rulesets can&apos;t be edited and the app never edits anyone else&apos;s, so when that ruleset cuts events below 134,217,728
+          bytes it saves a copy, <code>chunker_&lt;name&gt;_large</code>, with every rule at 134,217,728 bytes, and a rule whose
+          condition misses the files applies to every file. Expert adds <em>Copy a ruleset with Stream&apos;s highest limit</em>, with
+          <em>Every file</em> per rule; <em>Test with the new ruleset</em> saves and deploys it so a sample can use it. Only
+          <code>breakers.yml</code> is committed. On the Stream map, a ruleset only a running Replay uses with a saved Collector is a
+          dashed line from that Collector. A run from a saved Collector can break events differently for that run only (1.3.118): pick other
+          rulesets, or let the app make its own JSON Array ruleset (CloudTrail: <code>chunker_json_array_records_eventtime</code>,
+          134,217,728 bytes per record). Only the run&apos;s copy of the Collector names them; the saved Collector is never changed.
+          For the app&apos;s own ruleset, Start saves it, commits only <code>breakers.yml</code> and deploys the group. <em>Check a sample</em> runs the Collector in Preview, as
           Stream&apos;s Run &gt; Preview does: nothing is sent. Stream starts a Preview job paused, so the app starts a capture, resumes
           the job, keeps up to 200 events for at most 20 seconds and stops once the job has ended. <em>Sample window</em> picks the first
           chunk, the last 24 hours, 7 or 30 days, or all time. It says how many came back, flags events Stream cut at the size limit

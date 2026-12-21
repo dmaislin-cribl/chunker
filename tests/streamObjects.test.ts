@@ -8,7 +8,7 @@ import { driveRun } from '../shared/driver.ts';
 import { createRun } from '../shared/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import {
-  DEFAULT_CLEANUP, type ObjRecord, UNDO_PREFIX, activeUses, cleanupGroup, cleanupSettings, confHash, dueFor, groupMap, inQuietHours, inventoryCsv, inventoryOf, isKindFile,
+  DEFAULT_CLEANUP, type ObjRecord, type RunLink, UNDO_PREFIX, activeUses, cleanupGroup, cleanupSettings, confHash, dueFor, groupMap, inQuietHours, inventoryCsv, inventoryOf, isKindFile,
   readGroup, readRecords, recordKey, restoreObject, runUses, sweepStreamObjects, touchRecord, undoCopy, type UndoEntry,
 } from '../shared/streamObjects.ts';
 import { DEFAULT_SETTINGS, type CollectConfig, type Run } from '../shared/types.ts';
@@ -111,6 +111,25 @@ describe('the inventory and the map', () => {
     expect(map.edges).toContainEqual({ from: 'in:in_s3_trail', to: 'rs:AWS Ruleset', mine: false });
     const mine = groupMap(snap, { onlyMine: true });
     expect(mine.nodes.every((n) => n.mine)).toBe(true);
+  });
+
+  it('a saved Collector\'s run-only ruleset (1.3.118): in use while the run is active, and a dashed edge on the map naming the run', async () => {
+    const cribl = new FakeCribl();
+    const f = (u: string, i?: RequestInit) => cribl.fetch(u, i);
+    const api = new CriblApi(f, '/api/v1');
+    const store = new RunStore(new KvStore(f, '/api/v1'));
+    const spec = { arrayField: 'Records', timeField: 'eventTime' };
+    const run = createRun(config({ name: 'ct replay', delivery: 'collect', query: '', collect: { group: 'default', source: { kind: 'saved', id: 'Windows', newRuleset: spec } } }), 'browser', 'rs1', 1_700_000_000_000);
+    await store.saveRun({ ...run, status: 'running' });
+    const links: RunLink[] = [];
+    const use = await activeUses(store, await store.summaries(), links);
+    const id = appRulesetId(spec);
+    expect(use.get(`default/ruleset/${id}`)).toEqual([{ id: 'rs1', name: 'ct replay' }]);
+    expect(links).toEqual([{ group: 'default', collector: 'Windows', rulesets: [id], run: { id: 'rs1', name: 'ct replay' } }]);
+    const map = groupMap(await readGroup(api, 'default'), { links });
+    expect(map.edges).toContainEqual({ from: 'job:Windows', to: `rs:${id}`, mine: true, runs: ['ct replay'] });
+    expect(map.nodes.find((n) => n.key === `rs:${id}`)).toMatchObject({ column: 'breakers', mine: true });
+    expect(groupMap(await readGroup(api, 'default')).edges.some((e) => e.to === `rs:${id}`)).toBe(false);
   });
 
   it('flags an object changed in Stream since the app saved it, and no rule removes it', async () => {

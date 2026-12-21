@@ -161,6 +161,19 @@ describe('plan_run and start_run', () => {
     expect(run!.config.send).toMatchObject({ group: 'prod' });
   });
 
+  it('Stream Replay of CloudTrail: the plan chooses the app\'s ruleset by itself, unless the user said no (1.3.118)', async () => {
+    const { ctx, store } = setup();
+    const spec = { name: 'ct', earliest: '-1d', chunk: '1h', delivery: 'collect', collect: { group: 'default', source: { kind: 's3', bucket: 'trail', path: '/AWSLogs/1/CloudTrail/' }, output: 'devnull' } };
+    const plan: any = await callTool(ctx, 'plan_run', { spec });
+    expect(plan.status, JSON.stringify(plan)).toBe('ok');
+    expect(plan.result.warnings.join(' ')).toMatch(/The app chose ruleset chunker_aws_ruleset_large because this looks like AWS CloudTrail.*AWS Ruleset is Cribl's own and can't be edited, so the app copies it and raised Max event bytes from 51,200 to 134,217,728/);
+    const done: any = await callTool(ctx, 'start_run', { spec, events: 1000 }, true);
+    expect(done.status, JSON.stringify(done)).toBe('ok');
+    expect((await store.getRun(done.result.runId))!.config.collect!.source).toMatchObject({ newRuleset: { copyOf: { from: 'AWS Ruleset' } } });
+    const no: any = await callTool(ctx, 'plan_run', { spec: { ...spec, collect: { ...spec.collect, source: { ...spec.collect.source, noAutoRuleset: true } } } });
+    expect(no.result.warnings.join(' ')).not.toMatch(/chose ruleset/);
+  });
+
   it('plans and starts a Stream Replay (collect) run without a query', async () => {
     const { ctx, store } = setup();
     const bad: any = await callTool(ctx, 'plan_run', { spec: { earliest: '-1d', chunk: '1h', delivery: 'collect', collect: { group: 'default', source: { kind: 's3', bucket: 'B!' } } } });

@@ -1,7 +1,8 @@
 // Part of Chunker's tool list (shared/agent/tools.ts; 1.3.109: split by area, same tools in the same order).
 
 import { collectText } from '../../collect.js';
-import { guessData } from '../../breakers.js';
+import { savedS3 } from '../../collectSetup.js';
+import { appRulesetId, applyAuto, autoRuleset, guessData, rulesetWhat, savedRulesets } from '../../breakers.js';
 import { detectDatatype, landAdvice, withLandOutput } from '../../landing.js';
 import { trialStartText } from '../../trial.js';
 import { chunkLimit, maxChunksOf, TOO_MANY_CHUNKS } from '../../chunkLimit.js';
@@ -52,7 +53,7 @@ export const SPEC_SCHEMA: Json = {
     delivery: { type: 'string', enum: SPEC_DELIVERIES, description: 'search (results stay in Search), direct (send each chunk to Stream), lake (stage in Lake, verify, deliver to destinations), export-lake, export-search (write to a dataset you keep), collect (Stream Replay: give collect, no query).' },
     collect: {
       type: 'object',
-      description: 'Stream Replay. source: {kind saved, id}, {kind lake, dataset} or {kind s3, bucket, path?, region?, assumeRoleArn?, externalId?, breakerRulesets?, newRuleset?: {arrayField, timeField?}} (no keys). CloudTrail: newRuleset {arrayField Records, timeField eventTime}. output: Destination id; none = Routes. land {kind lakehouse|lake, dataset, engine?, create?: {retentionDays, format?}, datatype?, widen?}: into one dataset (the app picks output). trial {seconds?}: send that window first, check where it landed, pause (resume continues).',
+      description: 'Stream Replay. source: {kind saved, id, breakerRulesets?, newRuleset?}, {kind lake, dataset} or {kind s3, bucket, path?, region?, assumeRoleArn?, externalId?, breakerRulesets?, newRuleset?: {arrayField, timeField?}} (no keys). CloudTrail: newRuleset {arrayField Records, timeField eventTime}. output: Destination id; none = Routes. land {kind lakehouse|lake, dataset, engine?, create?: {retentionDays, format?}, datatype?, widen?}: into one dataset (the app picks output). trial {seconds?}: send that window first, check where it landed, pause (resume continues).',
       properties: {
         group: { type: 'string' },
         source: { type: 'object', required: ['kind'] },
@@ -323,6 +324,18 @@ export async function planRun(ctx: ToolContext, args: Json): Promise<Plan | Tool
     const parts = vendorRunParts(v);
     spec = { ...spec, vendor: v, query: parts.query, ...(parts.splunk ? { splunk: parts.splunk } : {}), sourceLimit: parts.sourceLimit };
   }
+  if (spec && typeof spec === 'object' && spec.delivery === 'collect' && spec.collect?.source && spec.collect.source.kind !== 'lake') {
+    // 1.3.118: the ruleset the data needs, chosen as New run does (names, the rulesets in use).
+    const src = spec.collect.source;
+    if (!src.newRuleset && !src.autoPick && !src.noAutoRuleset && !(src.kind === 's3' && src.keepWhole)) {
+      const job = src.kind === 'saved' ? await ctx.api.savedCollector(spec.collect.group, src.id).catch(() => undefined) : undefined;
+      const auto = autoRuleset({
+        selected: src.breakerRulesets ?? savedRulesets(job), rulesets: await ctx.api.streamBreakers(spec.collect.group).catch(() => undefined),
+        ...(src.kind === 's3' ? { bucket: src.bucket, path: src.path, name: src.fromDataset } : { name: src.id, bucket: job ? savedS3(job)?.bucket : undefined, path: job ? savedS3(job)?.path : undefined }),
+      });
+      if (auto) spec = { ...spec, collect: { ...spec.collect, source: applyAuto(src, auto) } };
+    }
+  }
   if (spec && typeof spec === 'object' && spec.delivery === 'collect' && spec.collect?.land) {
     // 1.3.116: a landing picks its own Destination and, unless given, the datatype the names suggest.
     let c = withLandOutput(spec.collect, await ctx.api.streamOutputs(spec.collect.group).catch(() => []));
@@ -330,7 +343,7 @@ export async function planRun(ctx: ToolContext, args: Json): Promise<Plan | Tool
       const types = await ctx.api.searchDatatypes().then((l) => l.map((d) => ({ id: String(d.id) })), () => undefined);
       const src = c.source;
       const kind = guessData({ bucket: src.kind === 's3' ? src.bucket : undefined, path: src.kind === 's3' ? src.path : undefined, name: src.kind === 's3' ? src.fromDataset : src.kind === 'lake' ? src.dataset : src.id })?.kind;
-      const g = detectDatatype({ kind, splits: src.kind === 's3' && !!src.newRuleset, keepWhole: src.kind === 's3' && !!src.keepWhole, format: c.land.kind === 'lake' ? c.land.create?.format ?? 'json' : undefined }, types);
+      const g = detectDatatype({ kind, splits: src.kind !== 'lake' && !!src.newRuleset, keepWhole: src.kind === 's3' && !!src.keepWhole, format: c.land.kind === 'lake' ? c.land.create?.format ?? 'json' : undefined }, types);
       if (g.datatype && (c.land.kind === 'lakehouse' || c.land.create)) c = { ...c, land: { ...c.land, datatype: g.datatype } };
     }
     spec = { ...spec, collect: c };
@@ -463,8 +476,8 @@ export async function planRun(ctx: ToolContext, args: Json): Promise<Plan | Tool
   if (collecting && spec.collect) {
     const c = spec.collect;
     plan.warnings.push(c.source.kind === 'saved'
-      ? `Stream Replay: each chunk runs Collector ${c.source.id} in Worker Group ${c.group} over its own window; nothing changes in Stream. ${collectText(c)}.`
-      : `Stream Replay: at Start the app saves Collector ${collectorId(c.source)} in Worker Group ${c.group} (or reuses one an earlier run saved), commits only that change and deploys ${c.group}, then runs it once per chunk. Tell the user before start_run. It stops instead if ${c.group} has someone else's undeployed changes. ${collectText(c)}.`);
+      ? `Stream Replay: each chunk runs Collector ${c.source.id} in Worker Group ${c.group} over its own window; ${c.source.newRuleset ? `${c.source.newRuleset.auto ? `the app chose ruleset ${appRulesetId(c.source.newRuleset)} because ${c.source.newRuleset.auto} (${rulesetWhat(c.source.newRuleset)}; plan again with source.noAutoRuleset true if the user says no); ` : ''}at Start the app saves ruleset ${appRulesetId(c.source.newRuleset)} in ${c.group} for this run's copy of the Collector, commits only breakers.yml and deploys ${c.group} (tell the user before start_run); the saved Collector is not changed` : 'nothing changes in Stream'}. ${collectText(c)}.`
+      : `Stream Replay: ${c.source.kind === 's3' && c.source.newRuleset?.auto ? `The app chose ruleset ${appRulesetId(c.source.newRuleset)} because ${c.source.newRuleset.auto} (plan again with source.noAutoRuleset true if the user says no). At` : 'at'} Start the app saves Collector ${collectorId(c.source)} in Worker Group ${c.group} (or reuses one an earlier run saved), commits only that change and deploys ${c.group}, then runs it once per chunk. Tell the user before start_run. It stops instead if ${c.group} has someone else's undeployed changes. ${collectText(c)}.`);
     plan.warnings.push('A Collector run that failed after sending is not re-run (it may have sent some events); one that sent nothing is retried.');
     if (c.land) {
       const conf = !c.land.create ? (c.land.kind === 'lakehouse' ? await ctx.api.searchDatasetConfig(c.land.dataset).catch(() => undefined) : undefined) : undefined;

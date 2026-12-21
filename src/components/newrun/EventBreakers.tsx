@@ -5,8 +5,8 @@
 // Read-only toward Stream, except Test with the new ruleset (1.3.115): on the user's confirmed press it
 // saves the app's own ruleset, commits only breakers.yml and deploys, so the sample can use it.
 import { Alert, Button, Checkbox, Collapse, Link, Modal, Radio, RadioGroup, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
-import { useEffect, useMemo, useState } from 'react';
-import { appRulesetId, isRestarting, ruleLimit, breakerAdvice, guessData, keepWholeText, RULESETS_PLACE, rulesetSpecProblem, rulesetSummary, sampleVerdict, sampleWindow, SAMPLE_WINDOWS, savedRulesets, splitPreview, type BreakerRuleset, type SampleVerdict, type SampleWindowKey } from '../../../shared/breakers';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { appRulesetId, applyAuto, autoRuleset, copyRuleset, declineAuto, isShippedRuleset, ownRuleset, rulesetWhat, isRestarting, ruleLimit, breakerAdvice, guessData, keepWholeText, RULESETS_PLACE, rulesetSpecProblem, rulesetSummary, sampleVerdict, sampleWindow, SAMPLE_WINDOWS, savedRulesets, splitPreview, type BreakerRuleset, type SampleVerdict, type SampleWindowKey } from '../../../shared/breakers';
 import { SAMPLE_EVENTS, SAMPLE_SECONDS, type SampleLogLine } from '../../../shared/api';
 import { holdSample, sampleKey } from '../../lib/lastSample';
 import { collectErrorAdvice, savedS3 } from '../../../shared/collectSetup';
@@ -76,19 +76,44 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
     };
   }, [g, savedId]);
   const sourceKey = JSON.stringify(s);
+  // The sample stays when only the app's ruleset changes (the app chooses it from the sample itself).
+  const sampleKeyOf = JSON.stringify({ ...s, newRuleset: undefined, noAutoRuleset: undefined });
   useEffect(() => {
     setSample(undefined);
     setLog([]);
-  }, [g, sourceKey]);
+  }, [g, sampleKeyOf]);
 
   const list = rulesets?.group === g ? rulesets.list : undefined;
   const loaded = rulesets?.group === g;
   const job = savedJob?.id === savedId ? savedJob.job : undefined;
-  const selected = s.kind === 's3' ? (s.breakerRulesets ?? []) : s.kind === 'saved' ? savedRulesets(job) : [];
+  const own = s.kind === 'saved' ? savedRulesets(job) : [];
+  // 1.3.118: a saved Collector's run can use other rulesets than its own (its body only; Stream keeps the saved one).
+  const forRun = s.kind === 'saved' && (!!s.breakerRulesets || !!s.newRuleset);
+  const selected = s.kind === 's3' ? (s.breakerRulesets ?? []) : s.kind === 'saved' ? (s.breakerRulesets ?? (s.newRuleset ? [] : own)) : [];
   const hints = s.kind === 's3'
     ? { bucket: s.bucket, path: s.path, name: s.fromDataset || undefined, types: s.fromDataset && fromSearch?.datasetId === s.fromDataset ? fromSearch.types : undefined }
-    : s.kind === 'saved' ? { name: s.id, bucket: (job?.collector as any)?.conf?.bucket, path: (job?.collector as any)?.conf?.path } : {};
-  const making = s.kind === 's3' ? s.newRuleset : undefined;
+    : s.kind === 'saved' ? { name: s.id, bucket: job ? savedS3(job)?.bucket : undefined, path: job ? savedS3(job)?.path : undefined } : {};
+  const making = ownRuleset(s);
+  const keepWhole0 = s.kind === 's3' && !!s.keepWhole;
+  const declined = s.kind !== 'lake' && (!!s.noAutoRuleset || !!s.autoPick);
+  const ready = loaded && (s.kind === 's3' ? !!s.bucket : s.kind === 'saved' ? !!s.id && !!job : false);
+  // 1.3.118: the app chooses its own ruleset when the data needs one, so nobody has to know Stream's
+  // limits up front: from the names first (CloudTrail), then from a sample it checks by itself.
+  useEffect(() => {
+    if (!ready || making || declined || keepWhole0 || s.kind === 'lake') return;
+    const choice = autoRuleset({ selected, rulesets: list, ...hints });
+    if (choice) onSource(applyAuto(s, choice));
+  }, [ready, sourceKey, list]); // eslint-disable-line react-hooks/exhaustive-deps
+  const runRef = useRef<() => void>(undefined);
+  const autoSampled = useRef(new Set<string>());
+  useEffect(() => {
+    if (!ready || making || declined || keepWhole0 || sample || autoSampled.current.has(`${g}|${sampleKeyOf}`)) return;
+    const t = setTimeout(() => {
+      autoSampled.current.add(`${g}|${sampleKeyOf}`);
+      runRef.current?.();
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [ready, g, sampleKeyOf, !!making, declined, keepWhole0, !!sample]); // eslint-disable-line react-hooks/exhaustive-deps
   const advice = useMemo(() => (loaded && s.kind !== 'lake' ? breakerAdvice({ group: g, selected, rulesets: list, saved: s.kind === 'saved', making: !!making, keepWhole: s.kind === 's3' && !!s.keepWhole, ...hints }) : []), [loaded, g, list, sourceKey, job]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (s.kind === 'lake') return null;
@@ -96,17 +121,27 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
   if (s.kind === 's3' && !s.bucket) return null;
 
   const setRules = (ids: string[]) => {
-    if (s.kind !== 's3') return;
     // Stream tries the rulesets in order: keep the order they were picked in.
-    const keep = (s.breakerRulesets ?? []).filter((r) => ids.includes(r));
+    const keep = selected.filter((r) => ids.includes(r));
     const add = ids.filter((r) => !keep.includes(r));
     const next = [...keep, ...add];
-    onSource({ ...s, breakerRulesets: next.length ? next : undefined });
+    // A saved Collector's own rulesets, unchanged, are no override.
+    if (s.kind === 'saved' && !s.newRuleset && next.join('|') === own.join('|')) {
+      const { breakerRulesets: _b, ...rest } = s;
+      onSource(rest);
+      return;
+    }
+    onSource({ ...s, breakerRulesets: next.length || s.kind === 'saved' ? next : undefined });
   };
+  /** A ruleset the user sets or edits is theirs (no `auto`); saying no to the app's own choice is remembered. */
   const setMaking = (spec: AppRulesetSpec | undefined) => {
-    if (s.kind !== 's3') return;
     const { newRuleset: _n, ...rest } = s;
-    onSource(spec ? { ...rest, newRuleset: spec } : rest);
+    if (!spec) {
+      onSource(making?.auto ? declineAuto(s) : rest);
+      return;
+    }
+    const { auto: _a, ...mine } = spec;
+    onSource({ ...rest, newRuleset: mine });
   };
   // 1.3.94: arrays inside files (CloudTrail's Records) can be split at ingest or kept whole, to unroll in
   // Search with mv-expand and compare. Kept whole drops the app's ruleset and any picked JSON Array rule.
@@ -131,7 +166,8 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
   const missing = selected.filter((r) => list && !list.some((x) => x.id === r));
   // The ruleset the app would make isn't in Stream yet, so the sample runs without it and the app
   // works out what it would do to the events (splitPreview).
-  const sampleJob = s.kind === 'saved' ? job : buildCollector(s.kind === 's3' ? { ...s, newRuleset: undefined } : s, 'Sample check (not saved)');
+  const withRules = (j: Record<string, unknown> | undefined, rules: string[]) => (j ? { ...j, input: { ...(j.input as Record<string, unknown> | undefined), breakerRulesets: rules } } : undefined);
+  const sampleJob = s.kind === 'saved' ? (forRun ? withRules(job, selected) : job) : buildCollector(s.kind === 's3' ? { ...s, newRuleset: undefined } : s, 'Sample check (not saved)');
   const timeTokens = s.kind === 's3' ? /\$\{_time:/.test(s.path ?? '') : /\$\{_time:/.test(String((job?.collector as any)?.conf?.path ?? ''));
   const ctxFor = async (): Promise<CleanupCtx> => {
     const holder = `sample-${Date.now().toString(36)}`;
@@ -142,7 +178,9 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
   };
   /** withRuleset: the app's ruleset is in Stream now (Test with the new ruleset), so the sample uses it. */
   const runSample = async (opts: { withRuleset?: string; keepLog?: SampleLogLine[] } = {}) => {
-    const job0 = opts.withRuleset && s.kind === 's3' ? buildCollector({ ...s, newRuleset: undefined, breakerRulesets: [opts.withRuleset, ...selected.filter((r) => r !== opts.withRuleset)] }, 'Sample check (not saved)') : sampleJob;
+    const withOwn = opts.withRuleset ? [opts.withRuleset, ...selected.filter((r) => r !== opts.withRuleset)] : selected;
+    const job0 = opts.withRuleset && s.kind === 's3' ? buildCollector({ ...s, newRuleset: undefined, breakerRulesets: withOwn }, 'Sample check (not saved)')
+      : opts.withRuleset && s.kind === 'saved' ? withRules(job, withOwn) : sampleJob;
     if (!job0) return;
     const nowSec = Math.floor(Date.now() / 1000);
     const w = sampleWindow(winKey, win, nowSec, ignoreTime);
@@ -165,18 +203,26 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
       }
       const s3 = savedS3(job0);
       const used = opts.withRuleset ? [opts.withRuleset, ...selected.filter((x) => x !== opts.withRuleset)] : selected;
-      const verdict = sampleVerdict(r.events, {
+      const vctx = {
         selected: used.length || !job || !needsLakeRuleset(job) ? used : [LAKE_RULESET], group: g, maxEvents: SAMPLE_EVENTS, keepWhole: s.kind === 's3' && !!s.keepWhole, job: r.job, errors: r.errors,
-        advice: collectErrorAdvice(r.errors ?? r.job?.reason, { group: g, bucket: s3?.bucket, roleArn: s3?.roleArn }), windowLabel: w.label.toLowerCase(), limit: s.kind === 's3' ? ruleLimit(selected, list, !!making) : undefined,
-        ...(making && !opts.withRuleset ? { making } : {}), ...(ignoreTime ? { readSince: nowSec - 60 } : {}),
-      });
-      const split = making && !opts.withRuleset ? splitPreview(r.events, making) : undefined;
+        advice: collectErrorAdvice(r.errors ?? r.job?.reason, { group: g, bucket: s3?.bucket, roleArn: s3?.roleArn }), windowLabel: w.label.toLowerCase(), limit: ruleLimit(selected, list, !!making),
+        ...(ignoreTime ? { readSince: nowSec - 60 } : {}),
+      };
+      let verdict = sampleVerdict(r.events, { ...vctx, ...(making && !opts.withRuleset ? { making } : {}) });
+      // 1.3.118: what the sample shows decides the app's ruleset when nothing has yet.
+      const choice = !making && !opts.withRuleset && !declined ? autoRuleset({ selected, rulesets: list, verdict, keepWhole: keepWhole0, ...hints }) : undefined;
+      const chosen = choice && 'make' in choice ? choice.make : undefined;
+      if (chosen) verdict = sampleVerdict(r.events, { ...vctx, making: chosen });
+      const mk = chosen ?? making;
+      const split = mk && !opts.withRuleset ? splitPreview(r.events, mk) : undefined;
+      if (choice) onSource(applyAuto(s, choice));
       if (r.events.length) holdSample(sampleKey(g, s), r.events);
       setSample({ state: 'done', at: Date.now(), verdict, ...(split !== undefined && r.events.length ? { split } : {}), ...(opts.withRuleset ? { withRuleset: opts.withRuleset } : {}), shown: r.events.slice(0, 3).map((e) => (typeof e._raw === 'string' ? e._raw : JSON.stringify(e)).slice(0, 400)) });
     } catch (e) {
       setSample({ state: 'failed', at: Date.now(), message: errMsg(e) });
     }
   };
+  runRef.current = () => void runSample();
   const testWithRuleset = async () => {
     if (!making) return;
     setConfirmTest(false);
@@ -230,9 +276,9 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
 
   return (
     <div className="panel stack-sm" aria-label="Event breaking">
-      <SectionHead id="breaking" help="How the Collector cuts each file into events. Easy shows the recommended ruleset with Use and Check a sample over the first chunk; Expert adds the ruleset picker, Make a JSON Array ruleset, Keep each file whole, the sample window, Ignore event time and the debug log.">Event breaking</SectionHead>
+      <SectionHead id="breaking" help="How the Collector cuts each file into events. The app chooses its own ruleset when the data needs one (records in an array, events over 51,200 bytes) and says why, with Don't make it. Easy shows that, the recommended ruleset with Use and Check a sample over the first chunk; Expert adds the ruleset picker, Copy a ruleset with Stream's highest limit (with Every file per rule), Make a JSON Array ruleset, Make a ruleset for large events, Keep each file whole, the sample window, Ignore event time and the debug log.">Event breaking</SectionHead>
       <Text variant="body-sm-normal" color="subtle">
-        {`How the Collector cuts each file into events. Without a ruleset, Stream cuts on new lines and splits anything over 51,200 bytes. Rulesets are made in ${RULESETS_PLACE} (Worker Group ${g}); the app picks them, or makes one JSON Array ruleset of its own.`}
+        {`How the Collector cuts each file into events. Without a ruleset, Stream cuts on new lines and splits anything over 51,200 bytes. Rulesets are made in ${RULESETS_PLACE} (Worker Group ${g}); the app picks the right one for the data (from the names, or a sample it checks by itself), and when that ruleset cuts events below Stream's highest limit it saves a copy with the limit raised, since Cribl's own can't be edited. No setting to know up front.`}
       </Text>
       {showArrays && expert && (
         <div className="stack-xs">
@@ -244,9 +290,9 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
           {keepWhole && <Text variant="body-sm-normal" color="subtle">{keepWholeText(arrayField ?? 'Records')}</Text>}
         </div>
       )}
-      {s.kind === 's3' && expert && (
+      {(s.kind === 's3' || (s.kind === 'saved' && !!job)) && expert && (
         <SelectField
-          label="Event Breaker rulesets"
+          label={s.kind === 'saved' ? 'Event Breaker rulesets for this run' : 'Event Breaker rulesets'}
           selectionMode="multiple"
           canSearch
           showSelectAllButton={false}
@@ -257,32 +303,80 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
           helperText={loaded && !list ? `Could not list ${g}'s Event Breaker rulesets; the Collector uses Stream's default.` : selected.length > 1 ? `Stream tries them in this order: ${selected.join(', ')}. In each, the first rule whose condition matches the file wins.` : 'Stream tries each ruleset\'s rules in order; the first whose condition matches the file wins, else the default.'}
         />
       )}
-      {s.kind === 's3' && making && expert && (
+      {s.autoPick && !making?.auto && (
+        <Alert appearance="info" layout="inline" title={`The app picked ${s.autoPick.id}`}>
+          <div className="stack-xs">
+            <span>{`It chose this because ${s.autoPick.why}. Nothing is saved or deployed for it.`}</span>
+            <div className="row-tight"><Button size="sm" variant="tertiary" onClick={() => onSource(declineAuto(s))}>Don&apos;t use it</Button></div>
+          </div>
+        </Alert>
+      )}
+      {making?.auto && (
+        <Alert appearance="info" layout="inline" title={`The app makes ${appRulesetId(making)} at Start`}>
+          <div className="stack-xs">
+            <span>{`It chose this because ${making.auto}.${making.copyOf ? '' : ` It makes ${rulesetWhat(making)}.`} At Start it saves it in ${g}, commits only breakers.yml${s.kind === 's3' ? ' (with jobs.yml for its Collector)' : ''} and deploys ${g}${s.kind === 'saved' ? `; only this run's copy of Collector ${s.id} names it, and the saved Collector is not changed` : ''}. Nothing else in ${g} changes.`}</span>
+            <div className="row-tight">
+              <Button size="sm" variant="tertiary" onClick={() => setMaking(undefined)}>Don&apos;t make it</Button>
+            </div>
+          </div>
+        </Alert>
+      )}
+      {making && expert && (
         <div className="panel stack-sm" aria-label="Ruleset the app makes">
           <div className="row-between">
             <Text variant="body-sm-semibold">{`Ruleset the app makes: ${appRulesetId(making)}`}</Text>
             <Button size="sm" variant="tertiary" onClick={() => setMaking(undefined)}>Don&apos;t make it</Button>
           </div>
-          <div className="row-end">
+          {making.copyOf ? (
+            <div className="stack-xs">
+              <Text variant="body-sm-normal">{`A copy of ${making.copyOf.from} with every rule's Max event bytes at 134,217,728 (Stream's highest). Each rule keeps its type and settings; switch on Every file for a rule whose condition doesn't match these files.`}</Text>
+              {making.copyOf.rules.map((r, i) => {
+                const name = String(r.name ?? `rule ${i + 1}`);
+                const open = !!making.copyOf!.opened?.includes(name);
+                return (
+                  <div key={name} className="row-between">
+                    <Text variant="body-sm-normal">{`${name} (${String(r.type ?? 'rule')}${r.disabled === true ? ', off' : ''}): ${open ? 'every file' : `when ${String(r.condition ?? 'true')}`}; was ${(typeof r.maxEventBytes === 'number' ? r.maxEventBytes : 51_200).toLocaleString('en-US')} bytes`}</Text>
+                    <Checkbox checked={open} onChange={(e) => { const c = making.copyOf!; const opened = e.target.checked ? [...(c.opened ?? []), name] : (c.opened ?? []).filter((x) => x !== name); setMaking({ ...making, copyOf: { ...c, opened: opened.length ? opened : undefined } }); }}>Every file</Checkbox>
+                  </div>
+                );
+              })}
+            </div>
+          ) : making.lines ? <Text variant="body-sm-normal">{`One rule for every file: ${rulesetWhat(making)}, the highest Stream allows. For big single events (one JSON object per line) that Stream's default cuts at 51,200 bytes.`}</Text> : <div className="row-end">
             <div className="grow"><TextField label="Array field" required value={making.arrayField} onChange={(v: string) => setMaking({ ...making, arrayField: v.trim() })} appearance={makingProblem && /array/.test(makingProblem) ? 'danger' : 'default'} helperText="Each item of this array becomes one event (CloudTrail: Records)." /></div>
             <div className="grow"><TextField label="Time field (optional)" value={making.timeField ?? ''} onChange={(v: string) => setMaking({ ...making, timeField: v.trim() || undefined })} appearance={makingProblem && /time/.test(makingProblem) ? 'danger' : 'default'} helperText="A field of each item that holds its time (CloudTrail: eventTime)." /></div>
-          </div>
+          </div>}
           {makingProblem && <Text variant="body-sm-normal" color="attention">{makingProblem}</Text>}
-          <Text variant="body-sm-normal" color="subtle">{`One JSON Array rule that applies to every file this Collector reads. At Start the app saves it in ${g} with the Collector, then commits only those two files (breakers.yml and jobs.yml) and deploys ${g}. Anything else uncommitted in ${g} stays as it is. If someone else has uncommitted changes in those files, or commits not deployed yet, the run waits on hold instead of taking them along, and carries on by itself once they are committed or deployed.`}</Text>
+          <Text variant="body-sm-normal" color="subtle">{s.kind === 'saved' ? `${making.copyOf ? 'The copy' : `One ${making.lines ? '' : 'JSON Array '}rule that`} applies to every file this run reads. At Start the app saves it in ${g}, commits only breakers.yml and deploys ${g}; the run's copy of Collector ${s.id} names it, and the saved Collector is not changed. Anything else uncommitted in ${g} stays as it is. If someone else has uncommitted changes in breakers.yml, or commits not deployed yet, the run waits on hold instead of taking them along, and carries on by itself once they are committed or deployed.` : `${making.copyOf ? 'The copy' : `One ${making.lines ? '' : 'JSON Array '}rule that`} applies to every file this Collector reads. At Start the app saves it in ${g} with the Collector, then commits only those two files (breakers.yml and jobs.yml) and deploys ${g}. Anything else uncommitted in ${g} stays as it is. If someone else has uncommitted changes in those files, or commits not deployed yet, the run waits on hold instead of taking them along, and carries on by itself once they are committed or deployed.`}</Text>
         </div>
       )}
-      {s.kind === 's3' && !making && !keepWhole && expert && (
-        <div><Button size="sm" variant="tertiary" onClick={() => setMaking({ arrayField: 'Records', timeField: 'eventTime' })}>Make a JSON Array ruleset…</Button></div>
+      {(s.kind === 's3' || (s.kind === 'saved' && !!job)) && !making && !keepWhole && expert && (
+        <div className="row-tight">
+          <Button size="sm" variant="tertiary" onClick={() => setMaking({ arrayField: 'Records', timeField: 'eventTime' })}>Make a JSON Array ruleset…</Button>
+          <Button size="sm" variant="tertiary" onClick={() => setMaking({ arrayField: '', lines: true })}>Make a ruleset for large events</Button>
+        </div>
       )}
-      {s.kind === 'saved' && job && (
-        <Text variant="body-sm-normal">{selected.length ? `Collector ${s.id} breaks events with ${selected.join(', ')}.` : `Collector ${s.id} uses Stream's default event breaking (no ruleset).`} The app doesn't change a saved Collector: change its Event Breakers in Stream.</Text>
+      {(s.kind === 's3' || (s.kind === 'saved' && !!job)) && !making && !keepWhole && expert && !!list?.length && (
+        <SelectField
+          label="Copy a ruleset with Stream's highest limit"
+          placeholder="Pick one of the group's rulesets"
+          items={(list ?? []).filter((r) => !r.id.startsWith('chunker_')).map((r) => ({ id: r.id, label: r.id, description: `${isShippedRuleset(r) ? 'Cribl\'s own, read-only. ' : ''}${rulesetSummary(r)}` }))}
+          value={null}
+          onChange={(k: Key | null) => { const r = k ? list?.find((x) => x.id === String(k)) : undefined; if (r) setMaking(copyRuleset(r, { where: hints.bucket !== undefined || hints.path !== undefined ? `s3://${hints.bucket ?? ''}${hints.path ?? ''}` : undefined }).spec); }}
+          helperText="The app saves a copy (chunker_<name>_large) with every rule's Max event bytes at 134,217,728, and never edits the original. Test with the new ruleset saves and deploys it so a sample can use it."
+        />
+      )}
+      {s.kind === 'saved' && job && (expert || !making?.auto) && (
+        <>
+        <Text variant="body-sm-normal">{`${own.length ? `Collector ${s.id} breaks events with ${own.join(', ')}.` : `Collector ${s.id} uses Stream's default event breaking (no ruleset).`} ${forRun ? `This run uses ${[...(making ? [appRulesetId(making)] : []), ...selected].join(', ') || 'Stream\'s default'} instead, in its own copy of the Collector; the saved Collector is not changed.` : 'A run can use other rulesets (or one the app makes) in its own copy of the Collector; the saved Collector is never changed.'}`}</Text>
+        {forRun && <div><Button size="sm" variant="tertiary" onClick={() => { const { breakerRulesets: _b, newRuleset: _n, ...rest } = s; onSource(making?.auto || s.autoPick ? declineAuto(rest) : rest); }}>{own.length ? 'Use the Collector\'s own rulesets' : 'Use Stream\'s default'}</Button></div>}
+        </>
       )}
       {!expert && (
         <>
           <KeptFromExpert lines={[
-            ...(s.kind === 's3' && selected.length ? [`rulesets ${selected.join(', ')}`] : []),
+            ...((s.kind === 's3' || forRun) && selected.length ? [`rulesets ${selected.join(', ')}${forRun ? ' for this run' : ''}`] : []),
             ...(keepWhole ? ['each file kept whole'] : []),
-            ...(making ? [`the app makes ${appRulesetId(making)} at Start`] : []),
+            ...(making && !making.auto ? [`the app makes ${appRulesetId(making)} at Start`] : []),
             ...(winKey !== 'chunk' ? [`sample window: ${SAMPLE_WINDOWS.find((w) => w.key === winKey)?.label ?? winKey}`] : []),
             ...(ignoreTime ? ['event time ignored in the sample'] : []),
           ]} />
@@ -305,7 +399,7 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
         </Alert>
       ))}
       <div className="row-end">
-        {expert && <div className="grow">
+        {expert && <div className="grow sample-window">
           <SelectField
             label="Sample window"
             items={SAMPLE_WINDOWS.map((o) => ({ id: o.key, label: o.label, description: o.description }))}
@@ -316,7 +410,7 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
         </div>}
         <div className="row-tight">
           <Button size="sm" variant="secondary" pending={sample?.state === 'running'} disabled={!sampleJob} onClick={() => void runSample()}>Check a sample</Button>
-          {making && !makingProblem && s.kind === 's3' && expert && <Button size="sm" variant="tertiary" disabled={sample?.state === 'running'} onClick={() => setConfirmTest(true)}>Test with the new ruleset…</Button>}
+          {making && !makingProblem && expert && <Button size="sm" variant="tertiary" disabled={sample?.state === 'running'} onClick={() => setConfirmTest(true)}>Test with the new ruleset…</Button>}
           <Button size="sm" variant="tertiary" onClick={() => setGen((n) => n + 1)}>Reload rulesets</Button>
           <Link href={streamGroupUrl(g)} isExternal>{`Open ${g} in Stream`}</Link>
         </div>
@@ -329,7 +423,7 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
           <div className="stack-xs">
             {sample.verdict.lines.map((l) => <span key={l}>{l}</span>)}
             {sample.withRuleset && <span>{`This sample used ${sample.withRuleset}, saved and deployed in ${g} for it.`}</span>}
-            {making && !sample.withRuleset && sample.split !== undefined && <span>{`The ruleset the app makes at Start isn't in Stream yet, so this sample ran without it. With it, these would be ${sample.split.toLocaleString('en-US')} events, one per item of ${making.arrayField}.`}</span>}
+            {making && !sample.withRuleset && sample.split !== undefined && <span>{`The ruleset the app makes at Start isn't in Stream yet, so this sample ran without it. With it, these would be ${sample.split.toLocaleString('en-US')} events, one per ${making.arrayField ? `item of ${making.arrayField}` : 'record'}.`}</span>}
             {sample.shown.map((t, i) => <div key={i} className="mono" tabIndex={0} role="region" aria-label={`Sample event ${i + 1}`}>{t}{t.length >= 400 ? '…' : ''}</div>)}
           </div>
         </Alert>

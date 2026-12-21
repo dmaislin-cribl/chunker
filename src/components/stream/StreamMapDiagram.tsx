@@ -65,7 +65,11 @@ export default function StreamMapDiagram({ map, items, selected, open, onOpen }:
           const x2 = b.x;
           const y2 = b.y + NODE_H / 2;
           const mid = (x1 + x2) / 2;
-          return <path key={`${e.from}>${e.to}`} className={e.mine ? 'smap-edge smap-edge-mine' : 'smap-edge'} d={`M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`} />;
+          return (
+            <path key={`${e.from}>${e.to}`} className={`${e.mine ? 'smap-edge smap-edge-mine' : 'smap-edge'}${e.runs ? ' smap-edge-run' : ''}`} d={`M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`}>
+              {e.runs && <title>{`Only in ${e.runs.length === 1 ? 'run' : 'runs'} ${e.runs.join(', ')}: the run's own copy of the Collector uses this ruleset; the saved Collector doesn't.`}</title>}
+            </path>
+          );
         })}
         {map.nodes.map((n) => {
           const p = pos.get(n.key)!;

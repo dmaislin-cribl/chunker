@@ -3,7 +3,7 @@
 // run Collector jobs in Stream the way it runs searches.
 import { ApiError, type CriblApi } from '../api.js';
 import { collectErrorAdvice } from '../collectSetup.js';
-import { buildAppRuleset, collectorRulesets, isBreakersFile, sameRuleset } from '../breakers.js';
+import { buildAppRuleset, collectorRulesets, rulesetWhat, isBreakersFile, ownRuleset, sameRuleset } from '../breakers.js';
 import { WORKERS_SETTLE_MIN_MS, WORKERS_STEADY_MS, buildCollector, collectStatus, collectorId, isJobsFile, runBody, sameCollector, workersSettled } from '../collect.js';
 import { DEPLOY_WAIT_MS, buildLakeOutput, shortFiles, statusPaths, undeployedChanges } from '../streamRouting.js';
 import { isAppLakeOutput } from '../ids.js';
@@ -113,11 +113,18 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
     s.jobId = id;
     const have = await deps.api.savedCollector(g, id);
     const isSaved = cfg.source.kind === 'saved';
+    // 1.3.92: the app's own Event Breaker ruleset, made with the Collector when the run asks for one;
+    // 1.3.118: also for a saved Collector's run, which then names it in its own body only.
+    const spec = ownRuleset(cfg.source);
+    const wantRs = spec ? buildAppRuleset(spec) : undefined;
+    const haveRs = wantRs ? await deps.api.streamBreaker(g, String(wantRs.id)) : undefined;
+    const rsSame = !wantRs || sameRuleset(haveRs, wantRs);
+    const runRules = isSaved ? collectorRulesets(cfg.source) : [];
     if (isSaved) {
       if (!have) throw new Refused(`Worker Group ${g} has no saved Collector ${id}.`);
       if (have.type !== 'collection') throw new Refused(`${id} in Worker Group ${g} is not a Collector.`);
-      if (outSame && !s.outputSaved) {
-        ready(run, now, `Using Collector ${id} (${(have.collector as { type?: string } | undefined)?.type ?? 'collector'}) in Worker Group ${g}${target(cfg)}. Nothing changed in Stream.`);
+      if (outSame && !s.outputSaved && rsSame && !s.rulesetSaved) {
+        ready(run, now, `Using Collector ${id} (${(have.collector as { type?: string } | undefined)?.type ?? 'collector'}) in Worker Group ${g}${runRules.length ? `, breaking events with ${runRules.join(', ')} for this run (the saved Collector keeps its own Event Breakers)` : ''}${target(cfg)}. Nothing changed in Stream.`);
         return true;
       }
     }
@@ -126,11 +133,6 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
       if (cloud?.provider === 'azure') throw new Refused(`Worker Group ${g} runs on Azure, and Azure-based Workers have no AWS identity, so the S3 Collector couldn't sign in with a role. Save an S3 Collector with access keys (or a secret) in Stream and choose A saved Collector, or use an AWS-based group.`);
     }
     const want = cfg.source.kind === 'saved' ? undefined : buildCollector(cfg.source, `Saved by the Chunker app for Stream Replay (first used by run ${run.config.name}).`);
-    // 1.3.92: the app's own Event Breaker ruleset, made with the Collector when the run asks for one.
-    const spec = cfg.source.kind === 's3' ? cfg.source.newRuleset : undefined;
-    const wantRs = spec ? buildAppRuleset(spec) : undefined;
-    const haveRs = wantRs ? await deps.api.streamBreaker(g, String(wantRs.id)) : undefined;
-    const rsSame = !wantRs || sameRuleset(haveRs, wantRs);
     const jobsSame = !want || (!!have && sameCollector(have, want));
     // 1.3.76: saved in an earlier pass of this run (the commit failed or the engine stopped) still needs committing.
     const resumeCommit = (!!s.saved || !!s.rulesetSaved || !!s.outputSaved) && jobsSame && rsSame && outSame;
@@ -181,7 +183,7 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
       await deps.checkpoint?.(run);
       if (wantRs && rulesNow) {
         await deps.api.saveBreaker(g, wantRs, !!haveRs);
-        log(run, deps.now(), 'info', `${haveRs ? 'Updated' : 'Made'} Event Breaker ruleset ${String(wantRs.id)} in Worker Group ${g} (one event per item of ${spec!.arrayField}${spec!.timeField ? `, time from ${spec!.timeField}` : ''}).`);
+        log(run, deps.now(), 'info', `${haveRs ? 'Updated' : 'Made'} Event Breaker ruleset ${String(wantRs.id)} in Worker Group ${g} (${rulesetWhat(spec!)}).`);
       }
       if (jobsNow) await deps.api.saveCollector(g, want!, !!have);
       if (outsNow) {

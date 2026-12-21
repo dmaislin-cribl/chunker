@@ -55,7 +55,7 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
   const [gen, setGen] = useState(0);
   const appSaved = s.kind !== 'saved';
   const savedId = s.kind === 'saved' ? s.id : '';
-  const makesRuleset = s.kind === 's3' && !!s.newRuleset;
+  const makesRuleset = s.kind !== 'lake' && !!s.newRuleset;
 
   useEffect(() => {
     let live = true;
@@ -81,7 +81,7 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
   useEffect(() => {
     let live = true;
     setPreflight(undefined);
-    if (appSaved) readPreflight(api, g).then((p) => live && setPreflight({ uncommittedJobs: p.uncommitted.filter((f) => isJobsFile(f) || (makesRuleset && isBreakersFile(f))).map((f) => f.slice(`groups/${g}/`.length)), undeployed: p.undeployed.map((f) => f.slice(`groups/${g}/`.length)) }), () => undefined);
+    if (appSaved || makesRuleset) readPreflight(api, g).then((p) => live && setPreflight({ uncommittedJobs: p.uncommitted.filter((f) => (appSaved && isJobsFile(f)) || (makesRuleset && isBreakersFile(f))).map((f) => f.slice(`groups/${g}/`.length)), undeployed: p.undeployed.map((f) => f.slice(`groups/${g}/`.length)) }), () => undefined);
     return () => {
       live = false;
     };

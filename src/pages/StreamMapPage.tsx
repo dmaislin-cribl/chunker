@@ -3,7 +3,7 @@ import { Plus, Reload } from '@capra/icons';
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-  HISTORY_PREFIX, KIND_FILE, KIND_LABEL, UNDO_DAYS, UNDO_PREFIX, activeUses, cleanupSettings, groupMap, inventoryCsv, inventoryOf, newRecords, objLabel,
+  HISTORY_PREFIX, KIND_FILE, type RunLink, KIND_LABEL, UNDO_DAYS, UNDO_PREFIX, activeUses, cleanupSettings, groupMap, inventoryCsv, inventoryOf, newRecords, objLabel,
   readGroup, readRecords, recordKey, restoreObject, ruleClass, ruleText, runUses, type GroupSnapshot, type ObjItem, type ObjRecord, type UndoEntry,
 } from '../../shared/streamObjects';
 import HelpTip from '../components/HelpTip';
@@ -35,6 +35,8 @@ interface Loaded {
   errors: Map<string, string>;
   items: ObjItem[];
   activeUse: Map<string, Array<{ id: string; name: string }>>;
+  /** 1.3.118: rulesets active runs use with saved Collectors, in the runs' own copies. */
+  links: RunLink[];
   records: Map<string, ObjRecord>;
   undo: UndoEntry[];
   history: HistoryEntry[];
@@ -45,7 +47,8 @@ async function load(): Promise<Loaded> {
   const now = Date.now();
   const [groupList, summaries, records, settings] = await Promise.all([api.workerGroups(), store.summaries(), readRecords(store.kv), store.settings()]);
   const cleanup = cleanupSettings(settings);
-  const activeUse = await activeUses(store, summaries);
+  const links: RunLink[] = [];
+  const activeUse = await activeUses(store, summaries, links);
   const snaps = new Map<string, GroupSnapshot>();
   const errors = new Map<string, string>();
   await Promise.all(groupList.map(async (g) => {
@@ -67,7 +70,7 @@ async function load(): Promise<Loaded> {
   const undo = (await Promise.all(undoKeys.slice(0, 60).map((k) => store.kv.get<UndoEntry>(k).catch(() => undefined)))).filter((u): u is UndoEntry => !!u && now - u.at < UNDO_DAYS * 86_400_000);
   const histKeys = (await store.kv.keys(HISTORY_PREFIX).catch(() => [] as string[])).sort().reverse().slice(0, 30);
   const history = (await Promise.all(histKeys.map((k) => store.kv.get<HistoryEntry>(k).catch(() => undefined)))).filter((h): h is HistoryEntry => !!h);
-  return { groups: groupList.map((g) => g.id), snaps, errors, items, activeUse, records, undo: undo.sort((a, b) => b.at - a.at), history, cleanup };
+  return { groups: groupList.map((g) => g.id), snaps, errors, items, activeUse, links, records, undo: undo.sort((a, b) => b.at - a.at), history, cleanup };
 }
 
 const itemKey = (i: Pick<ObjItem, 'group' | 'kind' | 'id'>) => `${i.group}/${i.kind}/${i.id}`;
@@ -114,7 +117,7 @@ export default function StreamMapPage() {
 
   const g = group ?? data?.groups.find((x) => data.items.some((i) => i.group === x)) ?? data?.groups[0];
   const snap = g ? data?.snaps.get(g) : undefined;
-  const map = useMemo(() => (snap ? groupMap(snap, { onlyMine }) : undefined), [snap, onlyMine]);
+  const map = useMemo(() => (snap ? groupMap(snap, { onlyMine, links: data?.links }) : undefined), [snap, onlyMine, data?.links]);
   const groupItems = useMemo(() => new Map((data?.items ?? []).filter((i) => i.group === g).map((i) => [`${i.kind}/${i.id}`, i])), [data, g]);
   const openItem = open ? data?.items.find((i) => itemKey(i) === open) : undefined;
   const due = (data?.items ?? []).filter((i) => i.due);
@@ -214,7 +217,7 @@ export default function StreamMapPage() {
             </div>
             {snap?.partial && <div className="span-12"><Alert appearance="warning" layout="inline" title="Part of this group could not be read">{snap.partial.join(' ')}</Alert></div>}
             <div className="span-12 panel stack-sm">
-              <Text variant="body-sm-normal" color="subtle">Events come in through Sources and Collectors, are cut into events by Event Breakers, and go through the Routes from the top: each Route&apos;s filter decides, then its Pipeline, then its Destination. Collectors that skip the Routes go straight to their Pipeline. The app&apos;s objects are in colour; select one for details and cleanup. Everyone else&apos;s are greyed and can&apos;t be changed here.</Text>
+              <Text variant="body-sm-normal" color="subtle">Events come in through Sources and Collectors, are cut into events by Event Breakers, and go through the Routes from the top: each Route&apos;s filter decides, then its Pipeline, then its Destination. Collectors that skip the Routes go straight to their Pipeline. The app&apos;s objects are in colour; select one for details and cleanup. Everyone else&apos;s are greyed and can&apos;t be changed here. A dashed line from a saved Collector is an Event Breaker ruleset only a running Stream Replay uses, in its own copy of that Collector (hover it for the run); the saved Collector itself doesn&apos;t name it.</Text>
               {map && <StreamMapDiagram map={map} items={groupItems} selected={selected} open={open} onOpen={(k) => setOpen(`${g}/${k}`)} />}
             </div>
           </>

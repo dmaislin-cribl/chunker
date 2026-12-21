@@ -4,7 +4,7 @@
 // else's changes; holds instead, like cleanup), deploys, and waits for the Workers to run it. Start
 // later finds it in place and doesn't write it again; Remove takes it out the same way (cleanupGroup).
 import type { CriblApi } from './api.js';
-import { appRulesetId, buildAppRuleset, sameRuleset } from './breakers.js';
+import { appRulesetId, buildAppRuleset, rulesetWhat, sameRuleset } from './breakers.js';
 import { workersSettled } from './collect.js';
 import { GROUP_LOCK_MS } from './engine/stream.js';
 import { assertAppId } from './ids.js';
@@ -22,7 +22,7 @@ export interface SampleRulesetResult extends Pick<CleanupResult, 'commit' | 'dep
 export function describeSampleRuleset(group: string, spec: AppRulesetSpec): string[] {
   const id = appRulesetId(spec);
   return [
-    `Save the Event Breaker ruleset ${id} in Worker Group ${group}: one JSON Array rule on ${spec.arrayField}${spec.timeField ? `, with each event's time from ${spec.timeField}` : ''}.`,
+    `Save the Event Breaker ruleset ${id} in Worker Group ${group}: ${rulesetWhat(spec)}.`,
     `Commit only breakers.yml and deploy ${group}. A deploy restarts its Workers' processes; anything else uncommitted in ${group} stays as it is.`,
     'Wait until every Worker runs it, then check a sample with it. Nothing is sent anywhere.',
     'Afterwards, keep it (Start uses it as it is) or remove it, which commits and deploys breakers.yml again.',

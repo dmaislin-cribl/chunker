@@ -96,7 +96,7 @@ export function runStages(run: Run, steps: Record<FlowStepId, FlowStep>, validat
     const g = cfg.collect?.group ?? 'default';
     const app = cfg.collect?.source.kind !== 'saved';
     const src = cfg.collect?.source;
-    const rs = src?.kind === 's3' && src.newRuleset ? appRulesetId(src.newRuleset) : undefined;
+    const rs = src && src.kind !== 'lake' && src.newRuleset ? appRulesetId(src.newRuleset) : undefined;
     out.push({
       id: 'collector', title: 'Collector', step: 'data',
       state: c?.state === 'failed' ? 'error' : c?.state === 'ready' ? 'done' : halted ? 'skipped' : c?.hold ? 'waiting' : started ? 'active' : 'idle',
@@ -104,8 +104,8 @@ export function runStages(run: Run, steps: Record<FlowStepId, FlowStep>, validat
         : c?.hold && c.state === 'pending' ? `On hold: ${c.hold}`
         : c?.state === 'ready' ? `Collector ${id} ready in ${g}${c.commit ? ` (deployed ${c.commit.slice(0, 7)})` : ''}`
           : c?.deployedAt ? `Deployed ${g}; waiting for its Workers to run the new version`
-            : app ? `Saves Collector ${id}${rs ? ` and Event Breaker ruleset ${rs}` : ''} in ${g}, commits only ${rs ? 'those' : 'it'} and deploys ${g}` : `Checks Collector ${id} in ${g}`,
-      plan: app ? `saves Collector ${id}${rs ? ` and Event Breaker ruleset ${rs}` : ''} in ${g}, then commits and deploys only ${rs ? 'those' : 'it'}` : `uses Collector ${id} in ${g}`,
+            : app ? `Saves Collector ${id}${rs ? ` and Event Breaker ruleset ${rs}` : ''} in ${g}, commits only ${rs ? 'those' : 'it'} and deploys ${g}` : rs ? `Saves Event Breaker ruleset ${rs} in ${g} for this run (Collector ${id} is not changed), commits only breakers.yml and deploys ${g}` : `Checks Collector ${id} in ${g}`,
+      plan: app ? `saves Collector ${id}${rs ? ` and Event Breaker ruleset ${rs}` : ''} in ${g}, then commits and deploys only ${rs ? 'those' : 'it'}` : rs ? `saves Event Breaker ruleset ${rs} in ${g}, commits and deploys only breakers.yml, and runs Collector ${id} with it (the saved Collector is not changed)` : `uses Collector ${id} in ${g}`,
     });
   }
 

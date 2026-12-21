@@ -68,10 +68,12 @@ describe('breakers: pure', () => {
     expect(a[0]!.add).toBeUndefined();
   });
 
-  it('a saved Collector: says what to change in Stream, no button', () => {
+  it('a saved Collector: offers the app\'s ruleset or AWS Ruleset for this run only (1.3.118)', () => {
     const a = breakerAdvice({ group: 'default', selected: savedRulesets({ input: { breakerRulesets: [] } }), rulesets: parseRulesets([LIVE_AWS]), saved: true, name: 'cloudtrail_archive', path: '/AWSLogs/' });
-    expect(a[0]!.text).toMatch(/Collector cloudtrail_archive has no ruleset that does\. Add AWS Ruleset/);
-    expect(a[0]!.add).toBeUndefined();
+    expect(a[0]!.text).toMatch(/Collector cloudtrail_archive has no ruleset that does\. Let the app make its own ruleset, which allows 134,217,728 bytes/);
+    expect(a[0]!.text).toMatch(/for this run only \(Collector cloudtrail_archive itself is not changed\)/);
+    expect(a[0]!.add).toEqual(['AWS Ruleset']);
+    expect(a[0]!).toMatchObject({ make: { arrayField: 'Records', timeField: 'eventTime' }, preferMake: true });
     expect(savedRulesets({ input: { breakerRulesets: ['A', 2] } })).toEqual(['A']);
   });
 

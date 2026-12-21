@@ -565,10 +565,25 @@ export function newRecords(items: ObjItem[], records: Map<string, ObjRecord>, no
 }
 
 /** Active runs' objects: "group/kind/id" → runs (reads each active run in full; usually a few). */
-export async function activeUses(store: Pick<RunStore, 'getRun'>, summaries: RunSummary[]): Promise<Map<string, Array<{ id: string; name: string }>>> {
+/** 1.3.118: a Collector an active run reads with other rulesets than its own, in the run's body only. */
+export interface RunLink { group: string; collector: string; rulesets: string[]; run: { id: string; name: string } }
+
+export function runLinks(runs: Array<Run | undefined>): RunLink[] {
+  const out: RunLink[] = [];
+  for (const r of runs) {
+    const c = r?.config.collect;
+    if (!r || !c || c.source.kind !== 'saved') continue;
+    const rulesets = collectorRulesets(c.source);
+    if (c.source.breakerRulesets || c.source.newRuleset) out.push({ group: c.group, collector: c.source.id, rulesets, run: { id: r.id, name: r.config.name } });
+  }
+  return out;
+}
+
+export async function activeUses(store: Pick<RunStore, 'getRun'>, summaries: RunSummary[], links?: RunLink[]): Promise<Map<string, Array<{ id: string; name: string }>>> {
   const map = new Map<string, Array<{ id: string; name: string }>>();
   const active = summaries.filter((s) => ACTIVE.has(s.status));
   const runs = await Promise.all(active.map((s) => store.getRun(s.id).catch(() => undefined)));
+  if (links) links.push(...runLinks(runs));
   for (const r of runs) {
     if (!r) continue;
     for (const o of runObjects(r)) {
@@ -652,7 +667,8 @@ export interface MapNode {
   disabled?: boolean;
 }
 
-export interface MapEdge { from: string; to: string; mine: boolean }
+/** `runs`: the edge exists only in these active runs' own copy of a Collector (1.3.118), not in Stream. */
+export interface MapEdge { from: string; to: string; mine: boolean; runs?: string[] }
 
 export interface GroupMap {
   nodes: MapNode[];
@@ -662,7 +678,7 @@ export interface GroupMap {
 }
 
 /** The group's layout: Sources → Event Breakers → Routes → Pipelines → Destinations. `onlyMine` keeps the app's objects and what they connect to. */
-export function groupMap(snap: GroupSnapshot, opts: { onlyMine?: boolean; cap?: number } = {}): GroupMap {
+export function groupMap(snap: GroupSnapshot, opts: { onlyMine?: boolean; cap?: number; links?: RunLink[] } = {}): GroupMap {
   const cap = opts.cap ?? 25;
   const nodes = new Map<string, MapNode>();
   const edges: MapEdge[] = [];
@@ -704,6 +720,19 @@ export function groupMap(snap: GroupSnapshot, opts: { onlyMine?: boolean; cap?: 
     }
   }
   for (const b of snap.breakers) if (isAppId(b.id)) rsNode(String(b.id), true);
+  // 1.3.118: rulesets an active run uses with a saved Collector, in its own copy only (dashed).
+  for (const l of opts.links ?? []) {
+    if (l.group !== snap.group) continue;
+    const k = `job:${l.collector}`;
+    if (!nodes.has(k)) continue;
+    for (const r of l.rulesets) {
+      const to = rsNode(r, true);
+      const e = edges.find((x) => x.from === k && x.to === to);
+      if (e && !e.runs) continue;
+      if (e) e.runs = [...new Set([...(e.runs ?? []), l.run.name])];
+      else edges.push({ from: k, to, mine: true, runs: [l.run.name] });
+    }
+  }
   for (const r of snap.routes.routes) {
     const id = String(r.id ?? '');
     const app = isAppId(id);

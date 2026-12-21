@@ -75,7 +75,7 @@ export default function LandTargetPanel({ kind, value, onChange, showErr, output
   const src = value.source;
   const hints = useMemo(() => ({
     kind: guessData({ bucket: src.kind === 's3' ? src.bucket : undefined, path: src.kind === 's3' ? src.path : undefined, name: src.kind === 's3' ? src.fromDataset : src.kind === 'lake' ? src.dataset : src.id })?.kind,
-    splits: src.kind === 's3' && (!!src.newRuleset || !!src.breakerRulesets?.some((r) => /aws|cloudtrail|records/i.test(r))),
+    splits: src.kind !== 'lake' && (!!src.newRuleset || !!src.breakerRulesets?.some((r) => /aws|cloudtrail|records/i.test(r))),
     keepWhole: src.kind === 's3' && !!src.keepWhole,
     events: sample,
     format: kind === 'lake' ? land?.kind === 'lake' ? land.create?.format ?? 'json' : 'json' : undefined,
