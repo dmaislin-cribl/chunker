@@ -3,6 +3,10 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.122
+
+- **The range button says All time**: once All time is picked, the time range button reads *All time (found once the source is chosen)*, then *All time (finding the first event…)*, then *All time: <first event> - <end>*, instead of still showing the old dates beside the note. Choosing another source moves the range to that source's first event; picking any other range or quick button goes back to dates.
+
 ## 1.3.121
 
 - **All time before the source**: All time can be picked straight away, before the Collector, bucket or dataset is chosen, and while the first event is still being found. The picker says it is found once the source is chosen; New run remembers it and moves the range to the data's first event as soon as that is known. Picking any other range drops it. A source that has no All time (a path without time tokens) says why under the range.

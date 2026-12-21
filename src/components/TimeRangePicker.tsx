@@ -94,6 +94,8 @@ export interface TimeRangePickerProps {
    * (`note` says what happens then); the page applies it once the first event is known.
    */
   allTime?: { onPick: () => void; blocked?: string; busy?: boolean; note?: string };
+  /** 1.3.122: what the button shows instead of the dates, while All time is picked (waiting or applied). */
+  label?: string;
   /** 1.3.117 New run's Easy: Quick selections and Relative only, no Copy or Paste buttons. Left out: everything. */
   mode?: 'easy' | 'expert';
 }
@@ -279,8 +281,8 @@ export function TimeRangePicker(p: TimeRangePickerProps) {
       <div className="trp-row">
         <div className="trp-display" onPaste={(e) => { const t = e.clipboardData.getData('text'); if (t) { e.preventDefault(); pasteText(t); } }}>
           <Popover content={panel} isOpen={open} onOpenChange={openPanel} placement="bottomLeft" removeContentPadding>
-            <Button variant="secondary" leadingIcon={ClockOutlined} FORCE__className="trp-button" aria-label={`Time range ${rangeText(earliest, latest, endsNow, tz)}. Choose a range`}>
-              {rangeText(earliest, latest, endsNow, tz)}
+            <Button variant="secondary" leadingIcon={ClockOutlined} FORCE__className="trp-button" aria-label={`Time range ${p.label ?? rangeText(earliest, latest, endsNow, tz)}. Choose a range`}>
+              {p.label ?? rangeText(earliest, latest, endsNow, tz)}
             </Button>
           </Popover>
           <Tag size="sm">{tz === 'utc' ? 'UTC' : 'Local'}</Tag>

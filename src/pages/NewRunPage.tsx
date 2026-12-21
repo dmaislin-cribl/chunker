@@ -150,6 +150,8 @@ export type { NewRunState } from '../lib/templates';
 /** The Delivery radio: four modes, with export split by destination. */
 
 /** Why All time can't be applied yet, but will be once the source is chosen or loaded (1.3.121). */
+/** quickKey while the range is All time (not one of the quick buttons). */
+const ALL_TIME_KEY = 'all';
 const ALL_TIME_WAITING = new Set(['Pick a dataset first.', 'Loading datasets…', 'Choose the Collector first.', 'Loading the Collector…', 'Enter the bucket first.', 'Choose the dataset first.']);
 
 export default function NewRunPage() {
@@ -823,7 +825,8 @@ export default function NewRunPage() {
     setStartText(toInputSeconds(r.earliest, tz));
     setEndText(toInputSeconds(r.latest, tz));
     setSettledNote(true);
-    setQuickKey(undefined);
+    // 1.3.122: the button reads All time while this range stands (any other pick clears it).
+    setQuickKey(ALL_TIME_KEY);
     setTrimmed(undefined);
     Toast.success(`All time: ${fmtTime(r.earliest, tz).slice(0, 16)} (the first event's hour, ${METHOD_TEXT[x!.method]}) to ${SETTLE_SECONDS / 60} minutes ago.`);
   };
@@ -845,6 +848,10 @@ export default function NewRunPage() {
   };
   // Goals that copy a whole dataset start at All time once the first event is known.
   const [wantAllTime, setWantAllTime] = useState(!from && (initial.template === 'migrate' || initial.template === 'repartition' || initial.template === 'copy'));
+  // All time follows the source: choosing another one finds its first event and starts there.
+  useEffect(() => {
+    if (quickKey === ALL_TIME_KEY && extentKey) setWantAllTime(true);
+  }, [extentKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!wantAllTime || !extentNow?.x) return;
     setWantAllTime(false);
@@ -1275,6 +1282,9 @@ export default function NewRunPage() {
               tz={tz}
               nowSec={nowSec}
               quickKey={quickKey}
+              label={wantAllTime && (extentNow?.running || (!extentKey && allTimeWaiting))
+                ? `All time (${extentNow?.running ? 'finding the first event…' : 'found once the source is chosen'})`
+                : quickKey === ALL_TIME_KEY && earliest !== undefined && latest !== undefined ? `All time: ${fmtTime(earliest, tz).slice(0, 16)} - ${fmtTime(latest, tz).slice(0, 16)}` : undefined}
               error={showErr(earliest === undefined || latest === undefined) ? 'Choose a time range.' : earliest !== undefined && latest !== undefined && latest <= earliest ? 'The end must be after the start.' : undefined}
               onChange={(r) => {
                 stopFind();
