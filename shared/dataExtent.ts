@@ -18,7 +18,7 @@ import type { CriblApi, SearchDataset } from './api.js';
 import { BUCKET_TYPES, objectsExtentQuery, parseExtent } from './objectsRange.js';
 import { kqlString } from './query.js';
 
-export type ExtentMethod = 'lakehouse' | 'lake' | 'bucket' | 'search';
+export type ExtentMethod = 'lakehouse' | 'lake' | 'bucket' | 'search' | 'collector';
 
 export interface DataExtent {
   /** Epoch seconds of the first and last event (bucket: first object written, less a day). */
@@ -167,6 +167,7 @@ export const METHOD_TEXT: Record<ExtentMethod, string> = {
   lake: 'from the Lake objects\' hours, without reading them',
   bucket: 'from the oldest object in the bucket, less a day',
   search: 'from a search over all time',
+  collector: 'from the oldest folder the Collector lists, without reading the files',
 };
 
 /** What finding the first event does for these datasets, while it runs (1.3.87). */

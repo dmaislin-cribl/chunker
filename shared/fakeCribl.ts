@@ -2,6 +2,7 @@
 // app KV store. Jobs advance one status per poll so tests can step the engine deterministically.
 // Used by the tests (tests/fakeCribl.ts re-exports it) and by preview mode (src/lib/preview.ts).
 
+import { collectorPath, hasPathTime } from './collectExtent.js';
 export interface JobPlan {
   /** How long Cribl says it ran, reported as timeStarted/timeCompleted in the job list once it ends. */
   ranMs?: number;
@@ -231,6 +232,14 @@ export class FakeCribl {
   searchProviders = new Map<string, Record<string, unknown>>();
   /** Files a list-only Collector run finds. */
   collectListFound = 12;
+  /** 1.3.120: the times (epoch seconds) of the files a list run from the epoch finds through a path with time tokens (All time); default one a day for the last 30 days. */
+  collectFileTimes?: number[];
+  private listFound(b: { run: { earliest: number; latest: number } } & Record<string, unknown>): number {
+    if (b.run.earliest !== 0 || !hasPathTime(collectorPath(b))) return this.collectListFound;
+    const day = 86_400;
+    const start = Math.floor((Date.now() / 1000 - 30 * day) / day) * day;
+    return (this.collectFileTimes ?? Array.from({ length: 31 }, (_, i) => start + i * day)).filter((t) => t >= b.run.earliest && t < b.run.latest).length;
+  }
   /** Event Breaker rulesets in every Worker Group (live default has these among others). */
   breakerRulesets: Array<string | { id: string; description?: string; rules?: Array<Record<string, unknown>> }> = [
     { id: 'Cribl Search', rules: [{ name: 'Cribl Search', type: 'json', condition: 'true' }] },
@@ -789,7 +798,7 @@ export class FakeCribl {
         const id = `${Math.floor(this.clock / 1)}.${++this.collectSeq}.adhoc.${b.id ?? `${Math.floor(this.clock / 1000)}_fake`}`;
         const denied = this.collectAccessError?.(b);
         const plan = denied ? { polls: 1, final: 'failed' as const, events: 0, bytes: 0, failedTasks: 2, error: denied }
-          : b.run.mode === 'list' ? { polls: 1, final: 'finished' as const, events: 0, bytes: 0, discovered: this.collectListFound }
+          : b.run.mode === 'list' ? { polls: 1, final: 'finished' as const, events: 0, bytes: 0, discovered: this.listFound(b) }
           : b.run.mode === 'preview' ? { polls: 1, final: 'finished' as const, events: 0, bytes: 0 }
           : this.collectPlanner?.(b) ?? { polls: 1, final: 'finished' as const, events: 100, bytes: 50_000 };
         g.collectRuns.set(id, { id, body: b, polls: 0, state: b.run.mode === 'preview' ? 'paused' : 'pending', plan });

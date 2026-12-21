@@ -27,7 +27,7 @@ export interface DataExtentFind {
  * `extentKey`: the query's datasets when All time is open to them (undefined otherwise); a new key
  * starts a find that reads no data. `extentSets`: those datasets.
  */
-export function useDataExtent(extentKey: string | undefined, extentSets: SearchDataset[]): DataExtentFind {
+export function useDataExtent(extentKey: string | undefined, extentSets: SearchDataset[], finder?: (signal: AbortSignal) => Promise<DataExtent | undefined>): DataExtentFind {
   const [extent, setExtent] = useState<ExtentState>();
   const extentNow = extentKey && extent?.key === extentKey ? extent : undefined;
   const findGen = useRef(0);
@@ -40,7 +40,8 @@ export function useDataExtent(extentKey: string | undefined, extentSets: SearchD
     findCtl.current = ctl;
     setExtent({ key, running: true, since: Date.now() });
     try {
-      const x = await findExtent(api, extentSets, { allowSearch, timeoutMs: 300_000, signal: ctl.signal });
+      // 1.3.120: Stream Replay from a Collector whose path holds the date finds it by listing (shared/collectExtent.ts).
+      const x = finder ? await finder(ctl.signal) : await findExtent(api, extentSets, { allowSearch, timeoutMs: 300_000, signal: ctl.signal });
       if (my !== findGen.current) return { current: false };
       setExtent({ key, x });
       return { x, current: true };

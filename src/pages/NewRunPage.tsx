@@ -91,7 +91,8 @@ import BillyDrawer from '../components/BillyDrawer';
 import { CollectSourcePanel, CollectTargetPanel, DEFAULT_COLLECT } from '../components/newrun/CollectPanel';
 import { startText as landStartText } from '../components/newrun/LandTargetPanel';
 import { trialStartText } from '../../shared/trial';
-import { validateCollect, validateCollectTarget } from '../../shared/collect';
+import { buildCollector, validateCollect, validateCollectTarget } from '../../shared/collect';
+import { collectorAllTimeBlocked, collectorFirstEvent } from '../../shared/collectExtent';
 import StreamCapacity from '../components/newrun/StreamCapacity';
 import { cachedFieldNames } from '../components/FieldsDrawer';
 import { queryTips } from '../../shared/optimize';
@@ -766,12 +767,44 @@ export default function NewRunPage() {
   // first and last event; Lake datasets list their objects' hours and buckets their oldest object (both
   // read no data), found as soon as the datasets are picked. A range that starts well before the data is
   // trimmed to the first event's hour, with Undo. Migrate to Lakehouse and Re-partition start at All time.
-  const extentSets = useMemo(() => queryDatasets.map((id) => searchDatasets?.find((d) => d.id === id)).filter((d): d is SearchDataset => !!d), [queryDatasets, searchDatasets]);
-  const allTimeWhy = splunkCfg || vendorOn || collecting || hist
+  // 1.3.120: Stream Replay has All time too. A Lake dataset, a Search dataset copied into an S3
+  // Collector, or a saved Cribl Lake Collector use that dataset's extent (as a search would); a saved or
+  // S3 Collector whose path holds the date finds it from the folders it lists (shared/collectExtent.ts).
+  const cs = collect.source;
+  const savedKey = collecting && cs.kind === 'saved' && cs.id ? `${collect.group}|${cs.id}` : undefined;
+  const [savedJob, setSavedJob] = useState<{ key: string; job?: Record<string, unknown> }>();
+  useEffect(() => {
+    if (!savedKey || savedJob?.key === savedKey || cs.kind !== 'saved') return;
+    let live = true;
+    api.savedCollector(collect.group, cs.id).then((job) => { if (live) setSavedJob({ key: savedKey, job }); }, () => { if (live) setSavedJob({ key: savedKey }); });
+    return () => { live = false; };
+  }, [savedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const savedNow = savedKey && savedJob?.key === savedKey ? savedJob : undefined;
+  const savedLake = (savedNow?.job?.collector as { type?: string; conf?: { dataset?: unknown } } | undefined);
+  const collectIds = !collecting ? undefined
+    : cs.kind === 'lake' ? (cs.dataset ? [cs.dataset] : [])
+    : cs.kind === 's3' && cs.fromDataset ? [cs.fromDataset]
+    : savedLake?.type === 'cribl_lake' && typeof savedLake.conf?.dataset === 'string' ? [savedLake.conf.dataset] : undefined;
+  const listJob = useMemo(() => !collecting || collectIds ? undefined
+    : cs.kind === 'saved' ? savedNow?.job
+    : cs.kind === 's3' && cs.bucket ? buildCollector({ ...cs, newRuleset: undefined }, 'First event (not saved)') : undefined,
+  [collecting, collectIds, cs, savedNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const extentIds = collectIds ?? queryDatasets;
+  const extentSets = useMemo(() => extentIds.map((id) => searchDatasets?.find((d) => d.id === id)).filter((d): d is SearchDataset => !!d), [extentIds.join(','), searchDatasets]); // eslint-disable-line react-hooks/exhaustive-deps
+  const collectorWhy = !collecting || collectIds ? undefined
+    : cs.kind === 'saved' ? (!cs.id ? 'Choose the Collector first.' : savedNow ? (savedNow.job ? collectorAllTimeBlocked(savedNow.job) : 'Could not read the saved Collector.') : 'Loading the Collector…')
+    : cs.kind === 's3' && !cs.bucket ? 'Enter the bucket first.' : collectorAllTimeBlocked(listJob);
+  const allTimeWhy = splunkCfg || vendorOn || hist
     ? 'All time is for Cribl Lake, Lakehouse and bucket datasets.'
-    : !searchDatasets ? 'Loading datasets…' : extentSets.length < queryDatasets.length ? 'Some datasets in the query aren\'t in the list.' : allTimeBlocked(extentSets);
-  const extentKey = !allTimeWhy ? [...queryDatasets].sort().join(',') : undefined;
-  const { extentNow, runFind, stopFind: endFind } = useDataExtent(extentKey, extentSets);
+    : collecting && !collectIds ? collectorWhy
+    : collecting && !collectIds?.length ? 'Choose the dataset first.'
+    : !searchDatasets ? 'Loading datasets…' : extentSets.length < extentIds.length ? (collecting ? `${extentIds.join(', ')} isn't in Cribl Search's dataset list.` : 'Some datasets in the query aren\'t in the list.') : allTimeBlocked(extentSets);
+  const listKey = collecting && !collectIds && listJob ? `collector|${collect.group}|${cs.kind === 'saved' ? cs.id : JSON.stringify((listJob.collector as { conf?: unknown }).conf)}` : undefined;
+  const extentKey = allTimeWhy ? undefined : listKey ?? [...extentIds].sort().join(',');
+  const listFinder = useMemo(() => listKey && listJob
+    ? (signal: AbortSignal) => collectorFirstEvent(api, collect.group, listJob, { saved: cs.kind === 'saved', signal })
+    : undefined, [listKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { extentNow, runFind, stopFind: endFind } = useDataExtent(extentKey, extentSets, listFinder);
   // 1.3.96: Stop, or picking any other range while it runs, ends the find at once (its search is
   // cancelled in Cribl) and drops All time, so the range picked stays.
   const stopFind = () => {
@@ -781,7 +814,7 @@ export default function NewRunPage() {
   const applyAllTime = (x: DataExtent | undefined) => {
     const r = x && allTimeRange(x, settledEnd());
     if (!r) {
-      Toast.warning(x?.empty ? 'These datasets hold no events, so there is no first event to start from.' : 'Could not find where the data starts.');
+      Toast.warning(x?.empty ? (x.method === 'collector' ? 'The Collector lists no files, so there is no first event to start from.' : 'These datasets hold no events, so there is no first event to start from.') : 'Could not find where the data starts.');
       return;
     }
     setStartText(toInputSeconds(r.earliest, tz));
@@ -1259,7 +1292,7 @@ export default function NewRunPage() {
                 : `This goal usually starts at All time. ${allTimeWhy ?? ''} Set the time range yourself.`}</Text>
             )}
             {extentNow && (
-              <FirstEventStatus running={!!extentNow.running} since={extentNow.since} how={findingText(extentSets)} wantAllTime={wantAllTime}
+              <FirstEventStatus running={!!extentNow.running} since={extentNow.since} how={listKey ? 'Stream lists the Collector\'s oldest folders (read-only: no files are read, nothing is saved, and each list job is cancelled once it answers)' : findingText(extentSets)} wantAllTime={wantAllTime}
                 found={extentNow.x} stopped={!!extentNow.stopped} needsSearch={!extentNow.running && !extentNow.error && !extentNow.x && !extentNow.stopped} error={extentNow.error}
                 fmt={(t) => fmtTime(t, tz).slice(0, 16)} onStop={stopFind}
                 onSearch={() => { if (extentKey) void runFind(extentKey, true); }} />

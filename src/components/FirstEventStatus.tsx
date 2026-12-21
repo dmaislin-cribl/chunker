@@ -58,6 +58,6 @@ export default function FirstEventStatus(p: Props) {
   if (p.found && !p.found.empty && p.found.first !== undefined) {
     return <Text variant="body-sm-normal" color="subtle">{`The data starts ${p.fmt(p.found.first)} (${METHOD_TEXT[p.found.method]}). All time starts at that hour.`}</Text>;
   }
-  if (p.found?.empty) return <Text variant="body-sm-normal" color="subtle">These datasets hold no events yet.</Text>;
+  if (p.found?.empty) return <Text variant="body-sm-normal" color="subtle">{p.found.method === 'collector' ? 'The Collector lists no files yet.' : 'These datasets hold no events yet.'}</Text>;
   return null;
 }

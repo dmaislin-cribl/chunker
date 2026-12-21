@@ -200,7 +200,7 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
   cribl.breakerRulesets.push(rs);
   dg.savedJobs.set('chunker_s3_acme-cloudtrail-archive_b1x2y3', { id: 'chunker_s3_acme-cloudtrail-archive_b1x2y3', type: 'collection', description: 'Saved by the Chunker app for Stream Replay (preview)', collector: { type: 's3', conf: { bucket: "'acme-cloudtrail-archive'", path: '/AWSLogs/', awsAuthenticationMethod: 'auto' } }, input: { type: 'collection', breakerRulesets: [rs.id], sendToRoutes: true } });
   // 1.3.118: a CloudTrail Collector saved with Stream's default breaking: the app chooses its own ruleset for the run.
-  dg.savedJobs.set('chunker_cloudtrail_v2', { id: 'chunker_cloudtrail_v2', type: 'collection', collector: { type: 's3', conf: { bucket: "'acme-trail'", path: '/AWSLogs/123456789012/CloudTrail/' } }, input: { type: 'collection', sendToRoutes: true } });
+  dg.savedJobs.set('chunker_cloudtrail_v2', { id: 'chunker_cloudtrail_v2', type: 'collection', collector: { type: 's3', conf: { bucket: "'acme-trail'", path: '/AWSLogs/${account_id}/CloudTrail/${region}/${_time:%Y}/${_time:%m}/${_time:%d}/' } }, input: { type: 'collection', sendToRoutes: true } });
   dg.savedJobs.set('nightly_s3_replay', { id: 'nightly_s3_replay', type: 'collection', collector: { type: 's3', conf: { bucket: "'ops-archive'" } }, input: { type: 'collection', breakerRulesets: ['AWS Ruleset'], sendToRoutes: false, output: 's3_archive', pipeline: 'main' } });
   dg.inputs.set('in_s3_vpc', { id: 'in_s3_vpc', type: 's3', breakerRulesets: ['AWS Ruleset'], sendToRoutes: true });
   // 1.3.116: the Lakehouse Destination Stream Replay lands through.
