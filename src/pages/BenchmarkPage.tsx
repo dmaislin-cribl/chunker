@@ -1,12 +1,12 @@
 import {
-  Alert, Breadcrumb, Breadcrumbs, Button, Card, IconButton, Link, Menu, Modal, NumberField, PageHeader, Pill, Spinner, Step, Stepper, Table, Text, TextField, Toast, ToggleButtonGroup, defineColumns,
+  Alert, Breadcrumb, Breadcrumbs, Button, Card, Checkbox, IconButton, Link, Menu, Modal, NumberField, PageHeader, Pill, Spinner, Step, Stepper, Table, Text, TextField, Toast, ToggleButtonGroup, defineColumns,
 } from '@capra/core';
 import { Ellipsis, Reload } from '@capra/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  BENCH_PREFIX, COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, PHASE_TEXT, benchColors, benchQuery, benchTargets, failedCount, fmtMs, missingCount, reportModel, speedWords, testOf,
-  type BenchExec, type BenchTestId, type Benchmark, type ReportModel, type ScoreCell, type Scorecard,
+  BENCH_PREFIX, COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, PHASE_TEXT, availableTests, benchColors, benchQuery, benchTargets, builtTargets, isLibTest, libNeeds, libTestId, failedCount, fmtMs, missingCount, reportModel, speedWords, testOf,
+  type BenchExec, type BenchTestId, type Benchmark, type LibSearch, type ReportModel, type ScoreCell, type Scorecard,
 } from '../../shared/benchmark';
 import { SAMPLE_BENCH_ID, sampleBenchmark } from '../../shared/benchSample';
 import PerformanceCharts from '../components/bench/PerformanceCharts';
@@ -17,7 +17,7 @@ import { HelpHeading } from '../components/HelpTip';
 import { JobLink } from '../components/JobViewer';
 import EChart from '../components/viz/EChart';
 import { useVizColors, type VizColors } from '../components/viz/vizTheme';
-import { benchCommand, benches, deleteBenchmark, deleteCopies, exportBenchmark, fillIn, runAgain, type ExportKind } from '../lib/benchmarks';
+import { addSearches, benchCommand, benchLibrary, benches, deleteBenchmark, deleteCopies, exportBenchmark, fillIn, renameBenchmark, runAgain, type ExportKind } from '../lib/benchmarks';
 import { confirmDanger, confirmWarning } from '../lib/confirm';
 import { currentUser } from '../lib/env';
 import { fmtNum, fmtTime } from '../lib/format';
@@ -53,6 +53,8 @@ export default function BenchmarkPage() {
   const [level, setLevel] = useState<Level>('executive');
   const [againOpen, setAgainOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [allOpen, setAllOpen] = useState(false);
   const [timeoutDraft, setTimeoutDraft] = useState(60);
 
@@ -219,6 +221,8 @@ export default function BenchmarkPage() {
               <Menu.Item label="JSON (everything)" onPress={() => doExport('json')} />
             </Menu>
             {isSample && <Button variant="primary" onClick={() => navigate('/benchmarks/new')}>Start a benchmark</Button>}
+            {!isSample && <Button variant="secondary" onClick={() => setRenameOpen(true)}>Rename…</Button>}
+            {!isSample && <Button variant="secondary" onClick={() => setAddOpen(true)}>Add searches…</Button>}
             {!active && !isSample && <Button variant="primary" onClick={() => setAgainOpen(true)}>Run the searches again</Button>}
             {!isSample && <Menu trigger={<IconButton icon={Ellipsis} aria-label="More actions" variant="tertiary" />}>
               {!active && <Menu.Item label="Delete copies…" onPress={() => setDeleteOpen(true)} />}
@@ -293,7 +297,7 @@ export default function BenchmarkPage() {
               </div>
             </Alert>
           )}
-          {b.execs.some((e) => e.status === 'done') && <Comparison sc={model.scorecard} cmap={cmap} {...(searchable && !isSample ? { onRun: (test: BenchTestId, target: string) => fill('runMissing', { test, target }) } : {})} />}
+          {b.execs.some((e) => e.status === 'done') && <Comparison sc={model.scorecard} cmap={cmap} {...(isSample ? {} : { onRename: () => setRenameOpen(true) })} {...(searchable && !isSample ? { onRun: (test: BenchTestId, target: string) => fill('runMissing', { test, target }) } : {})} />}
           {b.execs.some((e) => e.status === 'done') && <PerformanceCharts m={model} colors={colors} colorOf={(k) => colorOf(k, cmap)} />}
 
           <div className="panel stack-md">
@@ -328,6 +332,8 @@ export default function BenchmarkPage() {
         </div>
       </div>
       {againOpen && <AgainModal b={b} onClose={() => setAgainOpen(false)} onDone={() => void load()} />}
+      {renameOpen && <RenameModal b={b} onClose={() => setRenameOpen(false)} onDone={() => void load()} />}
+      {addOpen && <AddSearchesModal b={b} onClose={() => setAddOpen(false)} onDone={() => void load()} />}
       {deleteOpen && <DeleteCopiesModal b={b} lakeId={settings.lakeId} onClose={() => setDeleteOpen(false)} onDone={() => void load()} />}
     </>
   );
@@ -337,7 +343,7 @@ export default function BenchmarkPage() {
 type ScoreRow = { id: string; title: string; records?: boolean; summary?: boolean } & Record<string, unknown>;
 
 /** 1.3.127: the review's comparison table: every dataset against every test, fastest marked, the totals and the ranking. */
-function Comparison({ sc, cmap, onRun }: { sc: Scorecard; cmap: ColorMap; onRun?: (test: BenchTestId, target: string) => void }) {
+function Comparison({ sc, cmap, onRun, onRename }: { sc: Scorecard; cmap: ColorMap; onRun?: (test: BenchTestId, target: string) => void; onRename?: () => void }) {
   const items: ScoreRow[] = [
     ...sc.rows.map((r): ScoreRow => ({ id: r.test, title: r.title, ...(r.records ? { records: true } : {}), ...Object.fromEntries(r.cells.map((c) => [`d_${c.target}`, c])) })),
     ...sc.summary.map((x, i): ScoreRow => ({ id: `sum${i}`, title: x.label, summary: true, ...Object.fromEntries(sc.columns.map((c, j) => [`d_${c.key}`, x.cells[j] ?? '—'])) })),
@@ -347,7 +353,8 @@ function Comparison({ sc, cmap, onRun }: { sc: Scorecard; cmap: ColorMap; onRun?
     ...sc.columns.map((c) => ({
       id: `d_${c.key}`,
       label: c.label,
-      resizing: { defaultWidth: 190, minWidth: 140 },
+      // 1.3.130: wide enough for the dataset's whole name (up to 360 px); drag a header's edge to resize.
+      resizing: { defaultWidth: Math.min(360, Math.max(190, 40 + c.label.length * 7.5)), minWidth: 140 },
       render: (v: unknown, r: ScoreRow) => {
         const x = v as ScoreCell | string | undefined;
         if (typeof x === 'string' || !x) return <Text variant="body-sm-semibold">{x ?? '—'}</Text>;
@@ -365,7 +372,10 @@ function Comparison({ sc, cmap, onRun }: { sc: Scorecard; cmap: ColorMap; onRun?
   ] as never);
   return (
     <div className="panel stack-sm" data-bench-comparison>
-      <HelpHeading as="h2" help="Median search time per test: Cribl's own job time, from starting to completing. A search that had to spin up compute was stopped and run again, so spin-up is never in a time. Fastest per test is marked.">Comparison</HelpHeading>
+      <div className="row-between">
+        <HelpHeading as="h2" help="Median search time per test: Cribl's own job time, from starting to completing. A search that had to spin up compute was stopped and run again, so spin-up is never in a time. Fastest per test is marked. Drag the edge of a column's header to make it wider or narrower.">Comparison</HelpHeading>
+        {onRename && <Button variant="tertiary" size="sm" onClick={onRename}>Rename datasets…</Button>}
+      </div>
       {sc.verdict && <Text variant="heading-xs">{sc.verdict}</Text>}
       {sc.ranking.length > 1 && (
         <ol className="bench-rank">
@@ -529,6 +539,102 @@ function AgainModal({ b, onClose, onDone }: { b: Benchmark; onClose: () => void;
         <NumberField label="Rounds to add" min={1} max={10} value={rounds} onChange={(v) => setRounds(Number.isFinite(v) ? Math.max(1, Math.min(10, Math.round(v))) : 1)} />
         <Text variant="body-sm-normal" color="subtle">{`${fmtNum(n)} searches, one at a time.`}</Text>
         {error && <Alert appearance="danger" layout="inline" title="Could not start">{error}</Alert>}
+      </div>
+    </Modal>
+  );
+}
+
+/** 1.3.130: rename the benchmark and each dataset as the report shows it. Empty = the app's name. */
+function RenameModal({ b, onClose, onDone }: { b: Benchmark; onClose: () => void; onDone: () => void }) {
+  const defaults = builtTargets(b);
+  const [name, setName] = useState(b.name);
+  const [labels, setLabels] = useState<Record<string, string>>(() => ({ ...b.spec.labels }));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const go = async () => {
+    if (!name.trim()) { setError('Give the benchmark a name.'); return; }
+    setBusy(true);
+    try {
+      const all: Record<string, string> = {};
+      for (const t of defaults) all[t.key] = labels[t.key] ?? '';
+      await renameBenchmark(b, { name, labels: all }, await currentUser().catch(() => undefined));
+      Toast.success(benchActive(b) ? 'The new names apply within a minute.' : 'Renamed.');
+      onDone();
+      onClose();
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal isOpen size="md" title="Rename" onClose={onClose} onIsOpenChange={(o) => !o && !busy && onClose()}
+      footer={<Modal.FooterActions><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={() => void go()} pending={busy}>Save names</Button></Modal.FooterActions>}>
+      <div className="stack-md" data-bench-rename>
+        <TextField label="Benchmark name" value={name} maxLength={120} onChange={setName} />
+        <Text>The names the report, the charts and every export use for each dataset. Leave one empty for the app's name, shown greyed. The datasets themselves aren't renamed.</Text>
+        {defaults.map((t) => (
+          <TextField key={t.key} label={t.label} helperText={t.datasetId} placeholder={t.label} maxLength={80}
+            value={labels[t.key] ?? ''} onChange={(v) => setLabels((m) => ({ ...m, [t.key]: v }))} />
+        ))}
+        {error && <Alert appearance="danger" layout="inline" title="Could not rename">{error}</Alert>}
+      </div>
+    </Modal>
+  );
+}
+
+/** 1.3.130: more searches for this benchmark. They run on every dataset over the same window, on the same copies. */
+function AddSearchesModal({ b, onClose, onDone }: { b: Benchmark; onClose: () => void; onDone: () => void }) {
+  const have = new Set(b.spec.tests);
+  const builtins = availableTests(b.spec.source.array, b.spec.fields, b.spec.custom).filter((t) => t.id !== 'custom' && !isLibTest(t.id) && !have.has(t.id));
+  const [library, setLibrary] = useState<LibSearch[]>();
+  const [picked, setPicked] = useState<BenchTestId[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  useEffect(() => { benchLibrary.list().then(setLibrary, (e: unknown) => { setLibrary([]); setError(errMsg(e)); }); }, []);
+  const lib = (library ?? []).filter((l) => !have.has(libTestId(l.id)));
+  const toggle = (id: BenchTestId, on: boolean) => setPicked((p) => (on ? [...new Set([...p, id])] : p.filter((x) => x !== id)));
+  const targets = benchTargets(b).length;
+  const n = picked.length * targets;
+  const go = async () => {
+    setBusy(true);
+    try {
+      const searches = lib.filter((l) => picked.includes(libTestId(l.id)));
+      const queued = await addSearches(b, picked, searches, await currentUser().catch(() => undefined));
+      Toast.success(queued === undefined ? 'The searches are added within a minute.' : queued ? `${fmtNum(queued)} searches will run on the same copies.` : 'Added: they run with the rest of the plan.');
+      onDone();
+      onClose();
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal isOpen size="md" title="Add searches" onClose={onClose} onIsOpenChange={(o) => !o && !busy && onClose()}
+      footer={<Modal.FooterActions><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={() => void go()} pending={busy} disabled={!picked.length}>Add them</Button></Modal.FooterActions>}>
+      <div className="stack-md" data-bench-add>
+        <Text>Each search runs once on every dataset in this benchmark ({fmtNum(targets)}), over the same window and on the same copies: nothing is copied again. The report adds them beside the others.</Text>
+        <Text as="h3" variant="heading-xs">Built-in searches</Text>
+        {builtins.length ? builtins.map((t) => (
+          <div key={t.id} className="stack-xs">
+            <Checkbox checked={picked.includes(t.id)} onChange={(e) => toggle(t.id, e.target.checked)}>{t.title}</Checkbox>
+            <Text variant="body-sm-normal" color="subtle">{t.what}</Text>
+          </div>
+        )) : <Text color="subtle">This benchmark already runs every built-in search its fields allow.</Text>}
+        <Text as="h3" variant="heading-xs">From your library</Text>
+        {library === undefined ? <Spinner /> : lib.length ? lib.map((l) => {
+          const needs = libNeeds(l.query, b.spec.fields);
+          const id = libTestId(l.id);
+          return (
+            <div key={l.id} className="stack-xs">
+              <Checkbox checked={picked.includes(id)} disabled={needs.length > 0} onChange={(e) => toggle(id, e.target.checked)}>{l.title}</Checkbox>
+              <Text variant="body-sm-normal" color="subtle">{needs.length ? `Needs ${needs.join(', ')}, which this benchmark didn't choose.` : l.what ?? 'Runs as written on every dataset.'}</Text>
+            </div>
+          );
+        }) : <Text color="subtle">No library searches left to add. Save one from New benchmark.</Text>}
+        {picked.length > 0 && <Text variant="body-sm-normal" color="subtle">{`${fmtNum(n)} searches, one at a time.`}</Text>}
+        {error && <Alert appearance="danger" layout="inline" title="Could not add them">{error}</Alert>}
       </div>
     </Modal>
   );

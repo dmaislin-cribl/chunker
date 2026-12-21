@@ -466,6 +466,10 @@ body:not(.dark) .wizard-bar { background: token('color.background.neutral.defaul
 .run-summary-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-summary-range, .run-summary-dest { display: inline-flex; align-items: center; gap: token('spacing.sm'); flex-wrap: wrap; min-width: 0; }
 .run-summary-query { font-size: 12px; color: token('color.foreground.subtle'); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 1.3.130: what the run did (busiest, slowest, retries, where events went), under the three parts. */
+.run-highlights { grid-column: 1 / -1; margin: 0; padding-top: token('spacing.md'); border-top: token('border.default'); display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: token('spacing.sm') token('spacing.lg'); }
+.run-highlight { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.run-highlight dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 900px) { .run-summary { grid-template-columns: minmax(0, 1fr); } .run-summary-arrow { transform: rotate(90deg); justify-self: start; } }
 .status-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: token('spacing.lg'); }
 @media (max-width: 900px) { .status-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -979,6 +983,25 @@ html { scroll-padding-top: calc(var(--pinned-top, 0px) + token('spacing.sm')); }
 .arcade-raw { max-block-size: 12rem; overflow: auto; margin: 0; padding: token('spacing.sm'); white-space: pre; font-size: 0.8rem; background: token('color.background.neutral.subtle'); border-radius: token('radius.md'); }
 .arcade-line { display: block; white-space: pre-wrap; word-break: break-all; font-size: 0.8rem; }
 .arcade-shop { margin-block-start: token('spacing.sm'); }
+/* 1.3.130: How to play, the level line, Defend's taller field, the high-score table. */
+.arcade-canvas.is-tall { block-size: 32rem; }
+.popout-root .arcade-canvas.is-tall { block-size: 38rem; }
+.arcade-how { border: token('border.default'); border-radius: token('radius.md'); padding: token('spacing.sm') token('spacing.md'); background: token('color.background.neutral.subtle'); }
+.arcade-how summary { cursor: pointer; }
+.arcade-how-body { display: flex; flex-direction: column; gap: token('spacing.sm'); margin-block-start: token('spacing.sm'); }
+.arcade-how-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: token('spacing.lg'); }
+@media (max-width: 900px) { .arcade-how-cols { grid-template-columns: minmax(0, 1fr); } }
+.arcade-how-list { margin: 0; padding-inline-start: token('spacing.lg'); display: flex; flex-direction: column; gap: token('spacing.xs'); }
+.arcade-round { flex-wrap: wrap; gap: token('spacing.sm'); }
+.arcade-scores { border-block-start: token('border.default'); padding-block-start: token('spacing.md'); }
+.arcade-score-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: token('spacing.xs') token('spacing.lg'); }
+.arcade-score-list li { display: grid; grid-template-columns: 2ch 4ch 9ch minmax(0, 1fr); align-items: baseline; gap: token('spacing.sm'); padding: token('spacing.xs') token('spacing.sm'); border-radius: token('radius.md'); font-variant-numeric: tabular-nums; }
+.arcade-score-list li.is-new { background: token('color.background.success.subtle'); }
+.arcade-score-rank { color: token('color.foreground.subtle'); text-align: end; }
+.arcade-score-initials { font-family: monospace; font-weight: 700; letter-spacing: 0.15em; }
+.arcade-score-points { font-weight: 600; text-align: end; }
+.arcade-initials { max-inline-size: 14rem; }
+
 
 /* 1.3.127: benchmark comparison table and ranking */
 .bench-score { display: inline-flex; flex-direction: column; align-items: flex-start; gap: token('spacing.xs'); }

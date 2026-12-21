@@ -1,13 +1,13 @@
 // One ECharts chart (Apache ECharts, Apache-2.0), themed with Capra's chart theme for the current mode.
 // Only the chart types and parts the app uses are loaded (tree-shaken), and only on pages that show one.
 import { BarChart, CustomChart, HeatmapChart, LineChart, SankeyChart } from 'echarts/charts';
-import { DataZoomComponent, GridComponent, MarkLineComponent, TooltipComponent, VisualMapComponent } from 'echarts/components';
+import { DataZoomComponent, GridComponent, LegendComponent, MarkLineComponent, TooltipComponent, VisualMapComponent } from 'echarts/components';
 import * as echarts from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import { useEffect, useRef } from 'react';
 import { echartsTheme, useDark } from './vizTheme';
 
-echarts.use([BarChart, CustomChart, HeatmapChart, LineChart, SankeyChart, DataZoomComponent, GridComponent, MarkLineComponent, TooltipComponent, VisualMapComponent, CanvasRenderer]);
+echarts.use([BarChart, CustomChart, HeatmapChart, LineChart, SankeyChart, DataZoomComponent, GridComponent, LegendComponent, MarkLineComponent, TooltipComponent, VisualMapComponent, CanvasRenderer]);
 echarts.registerTheme('capra-light', echartsTheme(false));
 echarts.registerTheme('capra-dark', echartsTheme(true));
 

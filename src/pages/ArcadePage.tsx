@@ -9,14 +9,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { arcadeChunks, arcadeStatus, chunkChanges, GAMES, TYCOON_UPGRADES, WAIT_TEXT, type ArcadeChunk, type GameId } from '../../shared/arcade';
 import { SIM_SPEEDS, type SimCommand } from '../../shared/arcadeSim';
+import type { ScoreGame } from '../../shared/arcadeScores';
 import { modelFromRun, flowLabels } from '../../shared/flowModel';
 import { CAPTURE_EVENTS, CAPTURE_SECONDS, captureFilter, capturedEvent } from '../../shared/liveCapture';
 import { errMsg } from '../../shared/text';
 import type { CommandType, Run } from '../../shared/types';
 import { rerunAdvice } from '../../shared/validate';
-import { createCatcher } from '../components/arcade/catcher';
-import { mountGame, type Game } from '../components/arcade/canvasGame';
-import { createDefend } from '../components/arcade/defend';
+import { HighScores, HowToPlay, ScoreEntry, type PendingScore } from '../components/arcade/ArcadeChrome';
+import { createBricks } from '../components/arcade/bricks';
+import { mountGame, type Game, type GamePhase, type GameRound } from '../components/arcade/canvasGame';
+import { createDefend, TOWERS, type Defend } from '../components/arcade/defend';
 import { BreakerPuzzle, FieldHunter, ReplayChallenge, TimeStamper, type EventSample } from '../components/arcade/MiniGames';
 import { createTycoon, type Tycoon } from '../components/arcade/tycoon';
 import { PageCrumbs } from '../components/ChunkMascot';
@@ -32,22 +34,72 @@ import { usePopout } from '../lib/popout';
 import { useLiveCounts } from '../lib/useLiveCounts';
 import { usePretendRun } from '../lib/usePretendRun';
 
-function GameCanvas({ game, title, colors, paused }: { game: Game; title: string; colors: VizColors; paused: boolean }) {
+function GameCanvas({ game, title, colors, paused, onOver, tall }: { game: Game; title: string; colors: VizColors; paused: boolean; onOver?: (points: number, level: number) => void; tall?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const c = useRef(colors);
   c.current = colors;
   const p = useRef(paused);
   p.current = paused;
+  const over = useRef(onOver);
+  over.current = onOver;
   const [score, setScore] = useState(game.score());
+  const [round, setRound] = useState<GameRound | undefined>(game.round?.());
+  const phase = useRef<GamePhase | undefined>(game.phase?.());
   useEffect(() => (ref.current ? mountGame(ref.current, game, () => c.current, () => p.current) : undefined), [game]);
   useEffect(() => {
-    const t = setInterval(() => setScore(game.score()), 500);
+    const t = setInterval(() => {
+      setScore(game.score());
+      setRound(game.round?.());
+      const now = game.phase?.();
+      // 1.3.130: a game that has just ended may have a score for the table.
+      if (now === 'over' && phase.current !== 'over') over.current?.(game.points?.() ?? 0, game.round?.().level ?? 1);
+      phase.current = now;
+    }, 300);
     return () => clearInterval(t);
   }, [game]);
   return (
     <div className="stack-xs">
-      <canvas ref={ref} className="arcade-canvas" tabIndex={0} aria-label={`${title}. Click or focus it, then use the arrow keys or the pointer.`} />
+      {round && (
+        <div className="row-between arcade-round" data-arcade-round>
+          <Text variant="body-sm-semibold">{`Level ${round.level} · Goal: ${round.goal}`}</Text>
+          {round.progress && <Text variant="body-sm-normal" color="subtle">{round.progress}</Text>}
+        </div>
+      )}
+      <canvas ref={ref} className={`arcade-canvas${tall ? ' is-tall' : ''}`} tabIndex={0} aria-label={`${title}. Click or focus it, then use the arrow keys or the pointer; Space or Enter starts.`} />
       <Text variant="body-sm-normal" color="subtle" aria-live="polite">{score}</Text>
+    </div>
+  );
+}
+
+const SCORE_GAME: Record<GameId, ScoreGame> = { bricks: 'bricks', tycoon: 'tycoon', defend: 'defend', waits: 'puzzles', replay: 'replay' };
+
+/** 1.3.130: the tower shop under Defend the Pipe: pick what to build, upgrade or sell the picked tower. */
+function DefendControls({ defend }: { defend: Defend }) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setTick((x) => x + 1), 300);
+    return () => clearInterval(t);
+  }, []);
+  const sel = defend.selected();
+  const coins = defend.coins();
+  return (
+    <div className="stack-xs arcade-shop" data-defend-towers>
+      <div className="row-wrap" role="group" aria-label="Tower to build">
+        {TOWERS.map((t) => (
+          <Button key={t.id} size="sm" variant={defend.buildType() === t.id ? 'primary' : 'secondary'} aria-pressed={defend.buildType() === t.id} disabled={coins < t.cost && defend.buildType() !== t.id}
+            onClick={() => { defend.pick(t.id); setTick((x) => x + 1); }}>{`${t.key} · ${t.title} · ${t.cost}`}</Button>
+        ))}
+      </div>
+      <Text variant="body-xs-normal" color="subtle">{TOWERS.find((t) => t.id === defend.buildType())?.what}</Text>
+      {sel && (
+        <div className="row-wrap">
+          <Text variant="body-sm-semibold">{`${sel.title}, level ${sel.level}`}</Text>
+          <Button size="sm" variant="secondary" disabled={sel.upgradeCost === undefined || coins < sel.upgradeCost} onClick={() => { defend.upgrade(); setTick((x) => x + 1); }}>
+            {sel.upgradeCost === undefined ? 'Fully upgraded' : `Upgrade (U) · ${sel.upgradeCost}`}
+          </Button>
+          <Button size="sm" variant="tertiary" onClick={() => { defend.sell(); setTick((x) => x + 1); }}>{`Sell (X) · +${sel.sellValue}`}</Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -143,7 +195,10 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
   const isPretend = !!pretend;
   const colors = useVizColors();
   const reduce = useReducedMotion();
-  const [game, setGame] = useState<GameId>('catcher');
+  const [game, setGame] = useState<GameId>('bricks');
+  const [pending, setPending] = useState<PendingScore>();
+  const [scoresVersion, setScoresVersion] = useState(0);
+  const [savedAt, setSavedAt] = useState<number>();
   const [hold, setHold] = useState(reduce);
   const [busy, setBusy] = useState<string>();
   const [puzzle, setPuzzle] = useState<'breaker' | 'field' | 'stamper'>('breaker');
@@ -153,11 +208,12 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
   const [capturing, setCapturing] = useState(false);
   const pop = usePopout(`chunker-arcade-${id}`, `${run.config.name || 'Run'}: Run Arcade · Chunker`, { width: 1100, height: 860 });
 
-  // One instance of each game per page, fed every time the run is read.
-  const games = useMemo(() => ({ catcher: createCatcher(), defend: createDefend() }), []);
   const model = useMemo(() => modelFromRun(run, flowLabels(run.config)), [run]);
   const dests = (model.allDestinations ?? []).map((d) => d.label);
   const sourceName = (model.allSources ?? [])[0] ?? 'Source';
+  // One instance of each game per page, fed every time the run is read.
+  const firstNames = useRef({ source: sourceName, dest: dests[0] ?? 'Destination' });
+  const games = useMemo(() => ({ bricks: createBricks(), defend: createDefend(firstNames.current.source, firstNames.current.dest) }), []);
   const tycoonRef = useRef<Tycoon>(undefined);
   if (!tycoonRef.current) tycoonRef.current = createTycoon(sourceName, dests);
   const tycoon = tycoonRef.current;
@@ -168,9 +224,8 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
     const changes = chunkChanges(prev.current, next, { earliest: run.config.earliest, latest: run.config.latest });
     prev.current = next;
     const s = arcadeStatus(run, isPretend ? run.updatedAt : Date.now());
-    const span = Math.max(1, run.config.latest - run.config.earliest);
-    games.catcher.running(next.filter((c) => c.status === 'running' || c.status === 'launching').map((c) => ((c.earliest + c.latest) / 2 - run.config.earliest) / span));
-    for (const g of [games.catcher, games.defend, tycoon] as Game[]) {
+    games.bricks.chunks(next);
+    for (const g of [games.bricks, games.defend, tycoon] as Game[]) {
       if (!g) continue;
       g.status(s);
       if (changes.length) g.feed(changes);
@@ -190,7 +245,7 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
       lastLive.current[job] = n;
       if (was === undefined || n <= was) continue;
       const pos = ((c.earliest + c.latest) / 2 - run.config.earliest) / span;
-      for (const g of [games.catcher, games.defend, tycoon] as Game[]) g?.flow?.(n - was, pos);
+      for (const g of [games.bricks, games.defend, tycoon] as Game[]) g?.flow?.(n - was, pos);
     }
   }, [liveCounts, run, games, tycoon, isPretend]);
   const liveSoFar = Object.values(liveCounts).reduce((a, l) => a + (l.events ?? 0), 0);
@@ -283,7 +338,11 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
   );
 
   const meta = GAMES.find((g) => g.id === game)!;
-  const canvasGame = game === 'catcher' ? games.catcher : game === 'defend' ? games.defend : game === 'tycoon' ? tycoon : undefined;
+  const canvasGame = game === 'bricks' ? games.bricks : game === 'defend' ? games.defend : game === 'tycoon' ? tycoon : undefined;
+  const scoreGame = SCORE_GAME[game];
+  const ended = (g: GameId) => (points: number, level: number) => {
+    if (points > 0) setPending({ game: SCORE_GAME[g], title: GAMES.find((x) => x.id === g)!.title, score: points, level, run: run.config.name, ...(isPretend ? { pretend: true } : {}) });
+  };
 
   const body = (
     <div className="stack-md">
@@ -333,7 +392,10 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
           </div>
         </Card.Header>
         <Card.Content>
-          {canvasGame && <GameCanvas key={game} game={canvasGame} title={meta.title} colors={colors} paused={hold} />}
+          <div className="stack-md">
+          <HowToPlay key={`how-${game}`} info={meta} />
+          {canvasGame && <GameCanvas key={`canvas-${game}`} game={canvasGame} title={meta.title} colors={colors} paused={hold} onOver={ended(game)} tall={game === 'defend'} />}
+          {game === 'defend' && <DefendControls defend={games.defend} />}
           {game === 'tycoon' && tycoon && (
             <div className="row-wrap arcade-shop">
               {TYCOON_UPGRADES.map((u) => (
@@ -342,6 +404,7 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
                 </Button>
               ))}
               <Button size="sm" variant="tertiary" onClick={() => setTick((x) => x + 1)}>Refresh the shop</Button>
+              <Button size="sm" variant="secondary" onClick={() => { tycoon.end(); setTick((x) => x + 1); }}>Cash out and save my score</Button>
             </div>
           )}
           {game === 'waits' && (
@@ -359,7 +422,15 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
               {puzzle === 'stamper' && <TimeStamper sample={sample} chunks={leaves} seed={seed} tz={tz} onScore={score} />}
             </div>
           )}
-          {game === 'replay' && <ReplayChallenge run={run} label={(c) => chunkText(c, tz)} onScore={score} />}
+          {game === 'replay' && <ReplayChallenge run={run} label={(c) => chunkText(c, tz)} onScore={score} onFinish={(n) => ended('replay')(n, 1)} />}
+          {game === 'waits' && (
+            <div className="row-wrap">
+              <Text variant="body-sm-normal">{`${points} puzzle points this visit.`}</Text>
+              <Button size="sm" variant="secondary" disabled={points <= 0} onClick={() => { ended('waits')(points, Math.max(1, Math.floor(points / 100) + 1)); setPoints(0); }}>Save my points to the table</Button>
+            </div>
+          )}
+          <HighScores game={scoreGame} title={meta.title} version={scoresVersion} {...(savedAt ? { highlight: savedAt } : {})} />
+          </div>
         </Card.Content>
       </Card>
     </div>
@@ -369,6 +440,7 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
     <div className="stack-sm">
       <div className="row-end"><Button variant="secondary" onClick={pop.open}>Pop out</Button></div>
       <PopoutHost pop={pop} inline={body} out={body} />
+      {pending && <ScoreEntry pending={pending} onDone={(at) => { setPending(undefined); if (at) { setSavedAt(at); setScoresVersion((v) => v + 1); } }} />}
     </div>
   );
 }

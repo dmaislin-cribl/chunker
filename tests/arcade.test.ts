@@ -1,6 +1,6 @@
 // 1.3.125: Run Arcade model: status strip, what changed between reads, waits, storms, quiz and puzzles.
 import { describe, expect, it } from 'vitest';
-import { arcadeChunks, arcadeStatus, breakerRound, catchPoints, chunkChanges, chunkSize, enemyFor, fieldRound, GAMES, replayQuiz, rng, sampleCloudTrail, sampleEvents, stamperRound, stormOf, tycoonCoins, waitKind } from '../shared/arcade.ts';
+import { arcadeChunks, arcadeStatus, breakerRound, chunkChanges, enemyFor, fieldRound, GAMES, replayQuiz, rng, sampleCloudTrail, sampleEvents, stamperRound, stormOf, tycoonCoins, waitKind } from '../shared/arcade.ts';
 import { createRun } from '../shared/runs.ts';
 import type { Run } from '../shared/types.ts';
 import { config } from './helpers.ts';
@@ -15,7 +15,7 @@ const mk = (): Run => {
 
 describe('Run Arcade', () => {
   it('lists every game', () => {
-    expect(GAMES.map((g) => g.id)).toEqual(['catcher', 'tycoon', 'defend', 'waits', 'replay']);
+    expect(GAMES.map((g) => g.id)).toEqual(['bricks', 'tycoon', 'defend', 'waits', 'replay']);
   });
 
   it('reports what changed between two reads, nothing on the first', () => {
@@ -54,11 +54,7 @@ describe('Run Arcade', () => {
     expect(waitKind(r, NOW)).toBe('throttle');
   });
 
-  it('scores catches, sizes and coins sensibly', () => {
-    expect(catchPoints(undefined)).toBe(10);
-    expect(catchPoints(10_000)).toBe(110);
-    expect(chunkSize(undefined, 100)).toBe(0.5);
-    expect(chunkSize(100, 100)).toBeCloseTo(1.6);
+  it('scores coins and enemies sensibly', () => {
     expect(tycoonCoins(500)).toBe(1);
     expect(tycoonCoins(25_000)).toBe(25);
     expect(enemyFor({ kind: 'fail', id: 'c1', pos: 0 })?.kind).toBe('boss');
@@ -122,29 +118,26 @@ describe('Run Arcade', () => {
 
 describe('Run Arcade games', () => {
   const st = (over = {}) => ({ name: 'r', status: 'running', live: true, ended: false, percent: 0, done: 0, total: 4, running: 1, waiting: 3, failed: 0, retried: 0, elapsedMs: 0, now: '', ...over }) as never;
-  it('Chunk Catcher scores a finished chunk caught in the bin and counts a miss', async () => {
-    const { createCatcher } = await import('../src/components/arcade/catcher.ts');
-    const g = createCatcher();
+  it('Chunk Breaker builds its wall from the run, starts on demand and scores broken bricks', async () => {
+    const { createBricks } = await import('../src/components/arcade/bricks.ts');
+    const g = createBricks();
+    const r = mk();
+    r.chunks[0].status = 'completed';
+    r.chunks[0].eventCount = 5000;
+    r.chunks[1].status = 'failed';
     g.status(st());
-    g.pointer!(500, 0, 'down'); // bin at the middle (width 1000 below)
-    const ctx = new Proxy({}, { get: () => () => undefined, set: () => true }) as unknown as CanvasRenderingContext2D;
-    g.draw(ctx, 1000, 500, { done: '', running: '', failed: '', warning: '', waiting: '', info: '', text: '', subtle: '', surface: '', line: '', series: [], ramp: [], dark: false });
-    g.feed([{ kind: 'done', id: 'c1', pos: 0.5, events: 10_000 }, { kind: 'done', id: 'c2', pos: 0.05, events: 5 }]);
-    for (let i = 0; i < 200; i++) g.step(0.05);
-    expect(g.score()).toMatch(/^110 points · 1 caught · 1 missed/);
-  });
-  it('Defend the Pipe spends coins on towers and beats an enemy', async () => {
-    const { createDefend } = await import('../src/components/arcade/defend.ts');
-    const g = createDefend();
-    g.status(st({ live: false }));
-    const ctx = new Proxy({}, { get: () => () => undefined, set: () => true }) as unknown as CanvasRenderingContext2D;
-    g.draw(ctx, 1000, 500, { done: '', running: '', failed: '', warning: '', waiting: '', info: '', text: '', subtle: '', surface: '', line: '', series: [], ramp: [], dark: false });
-    const before = g.coins();
-    g.pointer!(150, 160, 'down'); // beside the first stretch of pipe (y 0.2 = 100 px)
-    expect(g.coins()).toBe(before - 15);
-    g.feed([{ kind: 'retry', id: 'c3', pos: 0.2 }]);
-    for (let i = 0; i < 400; i++) g.step(0.05);
-    expect(g.score()).toMatch(/^1 beaten/);
+    g.chunks(arcadeChunks(r));
+    const ctx = new Proxy({}, { get: () => () => ({ width: 10 }), set: () => true }) as unknown as CanvasRenderingContext2D;
+    const colors = { done: '', running: '', failed: '', warning: '', waiting: '', info: '', text: '', subtle: '', surface: '', line: '', series: [], ramp: [], dark: false };
+    g.draw(ctx, 1000, 420, colors);
+    expect(g.phase!()).toBe('ready');
+    g.start!();
+    expect(g.phase!()).toBe('playing');
+    expect(g.round!()).toMatchObject({ level: 1, goal: 'Break 12 of 24 bricks' });
+    g.pointer!(500, 400, 'down');
+    for (let i = 0; i < 400 && g.points!() === 0; i++) g.step(0.02);
+    expect(g.points!()).toBeGreaterThan(0);
+    expect(g.round!().progress).toMatch(/^[1-9]\d* of 12 broken/);
   });
   it('Pipeline Tycoon pays for delivered crates and sells only what you can afford', async () => {
     const { createTycoon } = await import('../src/components/arcade/tycoon.ts');

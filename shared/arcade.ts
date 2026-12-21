@@ -5,6 +5,7 @@
 // Pure: the page feeds it the run as it changes, the games draw what comes back.
 // breakers.ts's own detector, so the puzzle's answer is what Stream Replay's advice would pick.
 import { arrayInside as arrayInsideFor } from './breakers.js';
+import { runHighlights } from './runHighlights.js';
 import { leafChunks } from './chunking.js';
 import { collectNow } from './collectNow.js';
 import { waitingReason } from './health.js';
@@ -14,14 +15,64 @@ import type { Chunk, Run } from './types.js';
 
 // ------------------------------------------------------------------ the games
 
-export type GameId = 'catcher' | 'tycoon' | 'defend' | 'waits' | 'replay';
+export type GameId = 'bricks' | 'tycoon' | 'defend' | 'waits' | 'replay';
 
-export const GAMES: Array<{ id: GameId; title: string; kind: string; blurb: string }> = [
-  { id: 'catcher', title: 'Chunk Catcher', kind: 'Arcade', blurb: 'Each real chunk drops from the time range when it finishes, as big as its events. Catch them in the bin; red ones are failures for the fix-me bin.' },
-  { id: 'tycoon', title: 'Pipeline Tycoon', kind: 'Strategy', blurb: 'The run as a factory: crates roll from the source to each destination at the run\'s real rate. Delivered events earn coins for upgrades; Stream backing up brings a storm.' },
-  { id: 'defend', title: 'Defend the Pipe', kind: 'Tower defence', blurb: 'Chunks march down the pipe. Real failures, retries, throttling and halved chunks come as enemies; place towers with the coins finished chunks earn.' },
-  { id: 'waits', title: 'Wait-time mini-games', kind: 'Puzzles', blurb: 'Breaker Puzzle, Field Hunter and Time Stamper, on the run\'s own events, for the quiet minutes: set-up, Lake settling, a paused tried window, a hold.' },
-  { id: 'replay', title: 'Replay challenge', kind: 'Quiz', blurb: 'Sixty seconds of questions about what this run really did: the busiest chunk, the slowest, retries, where the events went.' },
+export interface GameInfo {
+  id: GameId;
+  title: string;
+  kind: string;
+  blurb: string;
+  /** 1.3.130: what the game is, in a sentence or two. */
+  summary: string;
+  /** How to play: the controls and what to do. */
+  how: string[];
+  /** The goal of each level. */
+  levels: string;
+  /** How points are scored. */
+  scoring: string[];
+}
+
+export const GAMES: GameInfo[] = [
+  {
+    id: 'bricks', title: 'Chunk Breaker', kind: 'Breakout',
+    blurb: 'A breakout wall built from the run\'s own chunks, in time order. Finished chunks are gold, running ones glow, failed ones are armoured.',
+    summary: 'Every brick is one of the run\'s chunks, laid out left to right, top to bottom, in time order. Bounce the ball off your paddle to break them. The wall follows the run as you play: a chunk that finishes turns gold, one that fails gets armour, a halved chunk splits into two bricks.',
+    how: ['Move the paddle with the arrow keys, A and D, or the pointer.', 'Press Space, Enter or click to launch the ball and to start each level.', 'Where the ball hits the paddle sets its angle: the edges send it wide.', 'Catch the power-ups that fall from gold bricks: Wide paddle, Multi-ball and Slow ball.'],
+    levels: 'Each level asks you to break a number of bricks before you run out of balls. Later levels have more of the wall to break, a faster ball and tougher bricks.',
+    scoring: ['Gold (finished) brick: 30 points, more for chunks with more events.', 'Grey (waiting) brick: 10. Glowing (running) brick: 20. Armoured (failed) brick: 50, after 3 hits.', 'Hits in a row without touching the paddle multiply the points, up to ×5.', 'Clearing a level adds 200 × the level, plus 100 for every ball left.'],
+  },
+  {
+    id: 'tycoon', title: 'Pipeline Tycoon', kind: 'Strategy',
+    blurb: 'The run as a factory: crates roll from the source to each destination at the run\'s real rate. Delivered events earn coins for upgrades; Stream backing up brings a storm.',
+    summary: 'The run is a factory. The source sits on the left and each destination on the right; dots run along the belts as the run reads events, and every finished chunk rolls a crate to the destinations.',
+    how: ['Click a crate on the belt to grab a bonus before it is delivered.', 'Spend coins in the shop under the factory on looks: lamps, belt paint, a crane, the goat foreman, fireworks. They never change the run.', 'A storm rolls in while the run slows itself down (Stream backing up, throttling, sharing): crates grabbed in a storm pay double.'],
+    levels: 'Each level asks you to grab a number of crates off the belt before they are delivered: 3 at level 1, one more each level. Cash out to end the game and save your score.',
+    scoring: ['A delivered crate pays a coin for every thousand of its events.', 'A grabbed crate pays a bonus of 5 coins, 10 in a storm.', 'Your score is every coin earned, spent or not, plus 100 × the level reached.'],
+  },
+  {
+    id: 'defend', title: 'Defend the Pipe', kind: 'Tower defence',
+    blurb: 'Waves of gremlins march down the pipe, and the run\'s real failures, retries and halved chunks join them. Build and upgrade five kinds of towers to stop them.',
+    summary: 'Gremlins march down the pipe from the source to the destination in waves. The run\'s real trouble joins them: a failed chunk comes as a boss, a retry and a halved chunk as smaller foes. Build towers beside the pipe to stop them before they get through.',
+    how: ['Pick a tower with the buttons under the pipe (or keys 1 to 5), then click the ground beside the pipe to build it.', 'Click one of your towers to pick it, then Upgrade it (U) up to level 3, or Sell it (X) for half its cost.', 'Filter shoots fast at close range. Throttle slows everything near it. Aggregate fires shells that hit a group. Lookup laser hits hard from far away. Lake vault earns coins.', 'Press Space or click to send each wave.'],
+    levels: 'Each level is a wave: stop it, letting through no more than the wave allows. Every wave has more gremlins, and every third wave brings a big one. A finished chunk of the run pays coins.',
+    scoring: ['Each foe beaten scores its strength × 10; a boss scores 200.', 'A wave cleared adds 100 × the wave, and 150 more when no more got through than the wave allowed.', 'You have 20 lives: a foe that gets through costs 1, a boss 3. The game ends at 0.'],
+  },
+  {
+    id: 'waits', title: 'Wait-time mini-games', kind: 'Puzzles',
+    blurb: 'Breaker Puzzle, Field Hunter and Time Stamper, on the run\'s own events, for the quiet minutes: set-up, Lake settling, a paused tried window, a hold.',
+    summary: 'Three short puzzles on the run\'s own events (or a made-up sample that says so): the questions you answer when you set up event breaking, pick a field to search on, or check a chunk\'s time range.',
+    how: ['Breaker Puzzle: pick the field that holds the array of records, then the field that is each record\'s time.', 'Field Hunter: pick the field with the most distinct values, the best one to search for a single value.', 'Time Stamper: put each event in the chunk whose time range holds it.', 'New round deals another; Use real events takes a Live capture of a running Collector job.'],
+    levels: 'Each round is a level: get it right to keep your streak going. Save your points to the high-score table when you are done.',
+    scoring: ['Breaker: 50 for the records field, 30 for the time field.', 'Field Hunter: 40. Time Stamper: 20 for each event put in the right chunk.'],
+  },
+  {
+    id: 'replay', title: 'Replay challenge', kind: 'Quiz',
+    blurb: 'Sixty seconds of questions about what this run really did: the busiest chunk, the slowest, retries, where the events went.',
+    summary: 'Sixty seconds of questions about what this run really did. Every answer is also on the run\'s own page, in the summary under its status.',
+    how: ['Press Start, then pick an answer for each question before the minute is up.', 'Each answer says why, so you learn what the run did.'],
+    levels: 'One round is one minute. Play again for a better score.',
+    scoring: ['100 points for each right answer, plus a bonus for the seconds left when you finish.'],
+  },
 ];
 
 // ------------------------------------------------------------------ status strip
@@ -201,17 +252,6 @@ export function chunkChanges(prev: ArcadeChunk[] | undefined, next: ArcadeChunk[
 
 // ------------------------------------------------------------------ scoring
 
-/** Points for catching a finished chunk: more for more events, never nothing. */
-export function catchPoints(events: number | undefined): number {
-  return 10 + Math.round(Math.sqrt(Math.max(0, events ?? 0)));
-}
-
-/** A chunk's size on screen (0.5-1.6), from its events against the run's biggest so far. */
-export function chunkSize(events: number | undefined, biggest: number): number {
-  if (!events || biggest <= 0) return 0.5;
-  return 0.5 + 1.1 * Math.sqrt(Math.min(1, events / biggest));
-}
-
 /** Tycoon: coins for events delivered (one per thousand, at least one per finished chunk). */
 export function tycoonCoins(events: number | undefined): number {
   return Math.max(1, Math.floor((events ?? 0) / 1000));
@@ -274,6 +314,7 @@ const fmt = (n: number) => n.toLocaleString('en-US');
 export function replayQuiz(run: Run, seed: number, label: (c: ArcadeChunk) => string): QuizQuestion[] {
   const r = rng(seed);
   const cs = arcadeChunks(run);
+  const h = runHighlights(run);
   const done = cs.filter((c) => c.status === 'completed' && c.events !== undefined);
   const out: QuizQuestion[] = [];
   const pick = (correct: ArcadeChunk, pool: ArcadeChunk[]) => {
@@ -281,28 +322,39 @@ export function replayQuiz(run: Run, seed: number, label: (c: ArcadeChunk) => st
     const opts = shuffle([correct, ...others], r);
     return { options: opts.map(label), answer: opts.indexOf(correct) };
   };
-  if (done.length >= 2) {
-    const busiest = done.reduce((a, b) => ((b.events ?? 0) > (a.events ?? 0) ? b : a));
-    out.push({ id: 'busiest', text: 'Which chunk held the most events?', ...pick(busiest, done), why: `${busiest.id} (${label(busiest)}) had ${fmt(busiest.events ?? 0)} events.` });
-    const quietest = done.reduce((a, b) => ((b.events ?? 0) < (a.events ?? 0) ? b : a));
-    if (quietest.id !== busiest.id) out.push({ id: 'quietest', text: 'Which chunk held the fewest events?', ...pick(quietest, done), why: `${quietest.id} (${label(quietest)}) had ${fmt(quietest.events ?? 0)} events.` });
-  }
+  const byId = (id?: string) => cs.find((c) => c.id === id);
+  // The same facts the run page's summary shows (shared/runHighlights.ts).
+  const busiest = byId(h.busiest?.id);
+  if (busiest && done.length >= 2) out.push({ id: 'busiest', text: 'Which chunk held the most events?', ...pick(busiest, done), why: `${busiest.id} (${label(busiest)}) had ${fmt(h.busiest!.value)} events.` });
+  const quietest = byId(h.quietest?.id);
+  if (quietest) out.push({ id: 'quietest', text: 'Which chunk held the fewest events?', ...pick(quietest, done), why: `${quietest.id} (${label(quietest)}) had ${fmt(h.quietest!.value)} events.` });
   const timed = leafChunks(run.chunks).filter((c) => c.status === 'completed' && c.startedAt && c.completedAt);
-  if (timed.length >= 2) {
-    const slow = timed.reduce((a, b) => (b.completedAt! - b.startedAt! > a.completedAt! - a.startedAt! ? b : a));
-    const s = cs.find((c) => c.id === slow.id)!;
-    out.push({ id: 'slowest', text: 'Which chunk took the longest?', ...pick(s, cs.filter((c) => timed.some((t) => t.id === c.id))), why: `${s.id} (${label(s)}) took ${Math.round((slow.completedAt! - slow.startedAt!) / 1000)} seconds.` });
-  }
-  const total = done.reduce((n, c) => n + (c.events ?? 0), 0);
-  if (total > 0) {
+  const slow = byId(h.slowest?.id);
+  if (slow && timed.length >= 2) out.push({ id: 'slowest', text: 'Which chunk took the longest?', ...pick(slow, cs.filter((c) => timed.some((t) => t.id === c.id))), why: `${slow.id} (${label(slow)}) took ${Math.round(h.slowest!.value / 1000)} seconds.` });
+  if (h.events > 0) {
+    const total = h.events;
     const near = [0.5, 0.75, 1, 1.5, 2].map((f) => Math.round(total * f));
     const opts = shuffle([...new Set(shuffle(near.filter((x) => x !== total), r).slice(0, 3).concat(total))], r);
-    out.push({ id: 'total', text: 'About how many events have the finished chunks moved?', options: opts.map(fmt), answer: opts.indexOf(total), why: `${fmt(total)} events in ${fmt(done.length)} finished chunks.` });
+    out.push({ id: 'total', text: 'About how many events have the finished chunks moved?', options: opts.map(fmt), answer: opts.indexOf(total), why: `${fmt(total)} events in ${fmt(h.finished)} finished chunks.` });
   }
-  const retried = cs.filter((c) => c.attempts > 1).length;
   {
+    const retried = h.retried;
     const opts = shuffle([...new Set([retried, retried + 1, Math.max(0, retried - 1), retried + 3])], r);
     out.push({ id: 'retries', text: 'How many chunks needed more than one try?', options: opts.map(fmt), answer: opts.indexOf(retried), why: retried ? `${fmt(retried)} chunks ran more than once; the app retried them by itself.` : 'None: every chunk worked the first time.' });
+  }
+  // Where the events went.
+  const counted = h.dests.filter((d) => d.events !== undefined);
+  const short = (l: string) => l.replace(/^(Lake|Lakehouse): /, '');
+  if (counted.length >= 2) {
+    const top = counted.reduce((a, b) => ((b.events ?? 0) > (a.events ?? 0) ? b : a));
+    const opts = shuffle(counted.slice(0, 4).map((d) => short(d.label)), r);
+    out.push({ id: 'where', text: 'Which destination got the most events?', options: opts, answer: opts.indexOf(short(top.label)), why: h.dests.map((d) => `${short(d.label)}: ${d.events === undefined ? 'nothing yet' : fmt(d.events)}`).join(' · ') });
+  } else if (h.dests.length) {
+    const d = h.dests[0]!;
+    const right = short(d.label);
+    const decoys = shuffle(['Search history only', 'Stream devnull', 'A Lakehouse dataset', 'A Lake dataset', 'An S3 bucket', 'Splunk'].filter((x) => x !== right && !right.includes(x)), r).slice(0, 3);
+    const opts = shuffle([right, ...decoys], r);
+    out.push({ id: 'where', text: 'Where did the events go?', options: opts, answer: opts.indexOf(right), why: `${right}: ${d.events === undefined ? 'nothing counted yet' : `${fmt(d.events)} events`}, ${d.how}.` });
   }
   const st = runStats(run, Date.now());
   if (st.total > 0) {

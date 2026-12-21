@@ -144,6 +144,8 @@ export interface BenchmarkSpec {
   arrayModes?: ArrayMode[];
   /** 1.3.128: the library searches it runs (tests `lib:<id>`), as they were when it started. */
   searches?: LibSearch[];
+  /** 1.3.130: your own names for the datasets, by target key (Rename); left out = the built name. */
+  labels?: Record<string, string>;
 }
 
 export type ArrayMode = 'arrays' | 'expand';
@@ -336,6 +338,13 @@ export function otherLabel(o: Pick<BenchOther, 'datasetId' | 'from'>): string {
  * arrays variant right after it (record questions only; its other questions are the dataset's own).
  */
 export function benchTargets(b: Pick<Benchmark, 'spec' | 'copies'>): BenchTarget[] {
+  const names = b.spec.labels;
+  const built = builtTargets(b);
+  return names ? built.map((t) => (names[t.key]?.trim() ? { ...t, label: names[t.key]!.trim() } : t)) : built;
+}
+
+/** 1.3.130: the targets with the names the app gives them (what Rename shows as each default). */
+export function builtTargets(b: Pick<Benchmark, 'spec' | 'copies'>): BenchTarget[] {
   const base = baseTargets(b);
   const modes = b.spec.source.array ? b.spec.arrayModes ?? ['expand'] : ['expand'];
   if (!modes.includes('arrays')) return base;

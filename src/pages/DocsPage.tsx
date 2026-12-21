@@ -285,7 +285,12 @@ export default function DocsPage() {
             and timed-out searches again. They run one at a time and only read.</li>
           <li><em>Performance at a glance</em>, under the Comparison table: <em>Search time</em> (a bar per dataset for every test),
             <em>Times faster</em> (against the baseline, with the 1× line) and <em>All tests in a row</em>. Every bar carries its value and
-            each dataset keeps its colour. The HTML and PDF exports draw the same charts.</li>
+            each dataset keeps its colour. The legend sits on the chart, at the top. The HTML and PDF exports draw the same charts.</li>
+          <li><em>Rename…</em> (also <em>Rename datasets…</em> above the Comparison table) sets the benchmark&apos;s name and the name each
+            dataset shows in the report, the charts and every export; leave one empty for the app&apos;s name. The datasets keep their ids.
+            Drag the edge of a Comparison header to make a column wider or narrower.</li>
+          <li><em>Add searches…</em> adds built-in searches the benchmark doesn&apos;t run yet, or ones from your Search library. They run once on
+            every dataset over the same window, on the same copies, and join the report.</li>
           <li><em>Sample report</em> on Benchmarks opens a finished benchmark of Amazon S3 federated search against a Lakehouse copy of 24
             hours of CloudTrail. Its numbers are illustrative, not measured, and it says so first, on the page and in every export.</li>
           <li><em>Search library</em> (<code>/benchmarks/library</code>) keeps your own performance searches: KQL with
@@ -476,24 +481,35 @@ export default function DocsPage() {
           never touches the real run.
         </p>
         <ul>
-          <li><strong>Chunk Catcher</strong>: the bar on top is the run&apos;s time range, with its running chunks glowing. A finished chunk drops
-            from its place, as big as its events; catch it in the bin (arrow keys, A/D or the pointer) for points and a combo. Failed chunks
-            drop red into the fix-me tally, retries drop yellow, and sparks fall where running chunks read events.</li>
+          <li><strong>Chunk Breaker</strong> (1.3.130): a breakout wall of the run&apos;s chunks, left to right and top to bottom in time order.
+            Gold bricks are finished chunks, glowing ones running, grey ones waiting and armoured ones failed (3 hits); a halved chunk splits
+            into two bricks while you play. Move the paddle with the arrow keys, A/D or the pointer, and launch with Space, Enter or a click.
+            Each level asks for a number of bricks with 3 balls; later levels are faster with tougher bricks. Catch the W (wide), M (multi-ball)
+            and S (slow) power-ups; a chunk that really finishes drops one.</li>
           <li><strong>Pipeline Tycoon</strong>: the source on the left, the run&apos;s destinations on the right. Dots run along the belts as events are
             read; each finished chunk rolls a crate that pays coins for its events (one per thousand). Click a crate for a bonus. Coins buy
             looks (lamps, belt paint, a crane, the goat foreman, fireworks), never speed. A storm comes while the run slows itself down
-            (Stream backing up, throttling, sharing).</li>
-          <li><strong>Defend the Pipe</strong>: running chunks march as friendly packets. A failed chunk comes as a boss, a retry and a halved chunk as
-            smaller enemies; small gremlins come now and then just for fun. Click beside the pipe to build a tower (15 coins, from finished
-            chunks and events read).</li>
+            (Stream backing up, throttling, sharing). Each level asks you to grab crates (3 at level 1, one more each level);
+            <em>Cash out and save my score</em> ends the game.</li>
+          <li><strong>Defend the Pipe</strong> (rebuilt in 1.3.130): gremlins march down a drawn pipe from the source to the destination in waves,
+            and the run&apos;s trouble joins them: a failed chunk comes as a boss, a retry and a halved chunk as smaller foes. Pick a tower with
+            the buttons under the pipe (or keys 1 to 5) and click beside the pipe to build it: Filter (fast, close), Throttle (slows), Aggregate
+            (hits a group), Lookup laser (far, hard) and Lake vault. Click a tower to <em>Upgrade</em> it (U, up to level 3) or <em>Sell</em> it
+            (X, for half). Each wave lets only so many through; you have 20 lives. Finished chunks pay coins.</li>
           <li><strong>Wait-time mini-games</strong>, offered whenever the run waits (Stream set-up, Workers, a hold, a tried window, Lake settling,
             throttling, a pause): <em>Breaker Puzzle</em> (which field of a file holds the records, and which is each record&apos;s time, as
             Stream Replay&apos;s event breaking asks), <em>Field Hunter</em> (which field has the most different values) and <em>Time Stamper</em>
             (put each event in the chunk its time falls in). They use a finished chunk&apos;s results, or for Stream Replay a Live capture of a
             running Collector job (<em>Use real events</em>, 10 seconds, changes nothing); without either they say they use a made-up sample.</li>
           <li><strong>Replay challenge</strong>: one minute of questions about what this run did: its busiest, quietest and slowest chunks, the
-            events moved, retries and chunks. The answers come from the run.</li>
+            events moved, retries, chunks and where the events went. The answers come from the run, and the run&apos;s summary shows the same
+            facts.</li>
         </ul>
+        <p>
+          Every game has a <em>How to play</em> panel (what it is, the controls, the goal of each level and how it scores), shows its level and
+          goal above the canvas, and keeps a top-10 high-score table shared by everyone who uses Chunker. A score that makes the table asks for
+          3 initials, filled from your name; <em>Skip</em> leaves it off. Scores from a pretend run say so.
+        </p>
         <p>
           <em>Pop out</em> moves the whole arcade into its own window, which keeps going while the app&apos;s tab is in the background (1.3.124).
         </p>
@@ -1762,7 +1778,9 @@ export default function DocsPage() {
         <p>
           Under the run&apos;s status, the summary shows <em>Source → Time range → Destination</em> in full (1.3.97): the datasets (or
           the tool, Collector or bucket) and the query when it does more than name them, the exact range with its time zone, how long
-          it is and its chunks, and every destination with its kind and how the events get there.
+          it is and its chunks, and every destination with its kind and how the events get there. Under them (1.3.130) it lists what the
+          run really did: the events moved, the busiest, quietest and slowest chunks, retries (and failed or halved chunks) and the events
+          that went into each destination.
         </p>
         <p>
           <em>Parallel searches: N</em> at the top of a running or paused run changes how many searches run at a time. Running

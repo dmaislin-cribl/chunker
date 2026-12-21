@@ -1,10 +1,10 @@
 // Benchmarks in the browser (1.3.117): the store, start, commands, exports and deleting the copies.
 // The backend engine does the work (shared/engine/benchmark.ts); the page queues commands while a
 // benchmark is active and writes a finished one directly.
-import { BENCH_PREFIX, benchCsv, benchHtml, benchMarkdown, reportModel, type BenchTestId, type Benchmark } from '../../shared/benchmark';
+import { BENCH_PREFIX, benchCsv, benchHtml, benchMarkdown, reportModel, type BenchTestId, type Benchmark, type LibSearch } from '../../shared/benchmark';
 import { BenchLibrary } from '../../shared/benchLibrary';
 import { BenchStore, benchActive, type BenchCommand } from '../../shared/benchStore';
-import { rerun, retryFailed, runMissing } from '../../shared/engine/benchmark';
+import { addTests, renameBench, rerun, retryFailed, runMissing } from '../../shared/engine/benchmark';
 import { fileStamp, safeFileName } from '../../shared/resultsExport';
 import { kickBackend } from './backend';
 import { api, store } from './clients';
@@ -72,6 +72,34 @@ export async function fillIn(b: Benchmark, kind: 'runMissing' | 'retryFailed', b
   next.updatedAt = Date.now();
   await benches.save(next);
   kickBackend();
+  return n;
+}
+
+/** Renames the benchmark and its datasets' labels (1.3.130). Active: a command; idle: written directly. */
+export async function renameBenchmark(b: Benchmark, change: { name?: string; labels?: Record<string, string> }, by?: string): Promise<void> {
+  const fresh = (await benches.get(b.id)) ?? b;
+  if (benchActive(fresh)) {
+    await benchCommand(fresh, { kind: 'rename', at: Date.now(), ...(by ? { by } : {}), ...change });
+    return;
+  }
+  const next = structuredClone(fresh);
+  renameBench(next, Date.now(), change, by);
+  next.updatedAt = Date.now();
+  await benches.save(next);
+}
+
+/** Adds searches to a benchmark (1.3.130): they run on every dataset, on the same copies. Returns how many searches were queued (undefined when the engine takes it). */
+export async function addSearches(b: Benchmark, tests: BenchTestId[], searches: LibSearch[], by?: string): Promise<number | undefined> {
+  const fresh = (await benches.get(b.id)) ?? b;
+  if (benchActive(fresh)) {
+    await benchCommand(fresh, { kind: 'addTests', at: Date.now(), ...(by ? { by } : {}), tests, ...(searches.length ? { searches } : {}) });
+    return undefined;
+  }
+  const next = structuredClone(fresh);
+  const n = addTests(next, Date.now(), tests, searches, by);
+  next.updatedAt = Date.now();
+  await benches.save(next);
+  if (n) kickBackend();
   return n;
 }
 

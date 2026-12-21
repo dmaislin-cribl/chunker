@@ -3,7 +3,7 @@
 // job, or a finished chunk's results), else from a made-up sample that says so.
 import { Alert, Button, Card, Pill, Text } from '@capra/core';
 import { CircleCheck, CloseOutlined } from '@capra/icons';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { breakerRound, fieldRound, replayQuiz, sampleCloudTrail, sampleEvents, stamperRound, type ArcadeChunk, type QuizQuestion } from '../../../shared/arcade';
 import { profileFields } from '../../../shared/schema';
 import type { Run } from '../../../shared/types';
@@ -133,19 +133,33 @@ export function TimeStamper({ sample, chunks, seed, tz, onScore }: { sample: Eve
 }
 
 /** Sixty seconds of questions about what this run really did. */
-export function ReplayChallenge({ run, label, onScore }: { run: Run; label: (c: ArcadeChunk) => string; onScore: (n: number) => void }) {
+/** 1.3.130: 100 a right answer, 5 a second left when every question is answered. */
+export const replayPoints = (right: number, left: number) => right * 100 + Math.max(0, left) * 5;
+
+function ReplayDone({ points }: { points: number }) {
+  return <Text variant="body-sm-normal" color="subtle">{points > 0 ? 'A score good enough for the table asks for your initials.' : 'No points this round.'}</Text>;
+}
+
+export function ReplayChallenge({ run, label, onScore, onFinish }: { run: Run; label: (c: ArcadeChunk) => string; onScore: (n: number) => void; onFinish?: (score: number) => void }) {
   const [seed, setSeed] = useState(1);
   const [qs, setQs] = useState<QuizQuestion[]>();
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState<number>();
   const [right, setRight] = useState(0);
   const [left, setLeft] = useState(60);
+  const finished = useRef(false);
+  useEffect(() => {
+    if (!qs || finished.current || !(left <= 0 || i >= qs.length)) return;
+    finished.current = true;
+    onFinish?.(replayPoints(right, left));
+  }, [qs, left, i, right, onFinish]);
   useEffect(() => {
     if (!qs || left <= 0 || i >= qs.length) return;
     const t = setTimeout(() => setLeft((s) => s - 1), 1000);
     return () => clearTimeout(t);
   }, [qs, left, i]);
   const start = () => {
+    finished.current = false;
     const s = seed + 1;
     setSeed(s);
     setQs(replayQuiz(run, s, label));
@@ -167,7 +181,8 @@ export function ReplayChallenge({ run, label, onScore }: { run: Run; label: (c: 
   if (over) {
     return (
       <div className="stack-sm">
-        <Alert appearance={right === qs.length ? 'success' : 'info'} layout="inline" title={`${right} of ${qs.length} right`}>{left <= 0 && i < qs.length ? 'Time is up.' : `With ${left} seconds to spare.`}</Alert>
+        <Alert appearance={right === qs.length ? 'success' : 'info'} layout="inline" title={`${right} of ${qs.length} right · ${replayPoints(right, left)} points`}>{left <= 0 && i < qs.length ? 'Time is up.' : `With ${left} seconds to spare (${left * 5} bonus points).`}</Alert>
+        <ReplayDone points={replayPoints(right, left)} />
         <div><Button onClick={start}>Play again (new order)</Button></div>
       </div>
     );

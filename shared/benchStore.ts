@@ -6,7 +6,7 @@
 //   bench/cmd/<id>/<ms>     commands from the UI for an active benchmark
 // Only the engine writes an active benchmark's document; the UI queues commands. A benchmark that is
 // done or stopped is written by the UI directly (Run the searches again, rename).
-import { benchSummary, type BenchPhase, type BenchSummary, type BenchTestId, type Benchmark } from './benchmark.js';
+import { benchSummary, type BenchPhase, type BenchSummary, type BenchTestId, type Benchmark, type LibSearch } from './benchmark.js';
 import { isPacked, packDoc, unpackDoc } from './runDoc.js';
 import type { KvStore } from './store.js';
 
@@ -28,7 +28,11 @@ export type BenchCommand =
   | { kind: 'runMissing'; at: number; by?: string; test?: BenchTestId; target?: string }
   | { kind: 'retryFailed'; at: number; by?: string }
   /** 1.3.128: a longer (or shorter) timeout per search and per count; a count that didn't finish counts again. */
-  | { kind: 'timeout'; at: number; by?: string; minutes: number };
+  | { kind: 'timeout'; at: number; by?: string; minutes: number }
+  /** 1.3.130: rename the benchmark and its datasets (an empty name goes back to the built one). */
+  | { kind: 'rename'; at: number; by?: string; name?: string; labels?: Record<string, string> }
+  /** 1.3.130: more searches for an existing benchmark, run on the same datasets. */
+  | { kind: 'addTests'; at: number; by?: string; tests: BenchTestId[]; searches?: LibSearch[] };
 
 export class BenchStore {
   readonly kv: KvStore;

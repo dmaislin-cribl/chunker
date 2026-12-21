@@ -3,6 +3,18 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.130
+
+- **Chunk Breaker replaces Chunk Catcher.** A breakout game whose wall is the run's own chunks, in time order. A chunk that finishes turns its brick gold, a failed chunk gets armour (3 hits), a halved chunk splits into two bricks, and a running one glows. Each level asks for a number of bricks with 3 balls; later levels have a faster ball and tougher bricks. Power-ups: Wide paddle, Multi-ball and Slow ball, and a chunk that really finishes drops one. Hits in a row multiply the points up to ×5.
+- **Every game says what it is and how to play.** A **How to play** panel above each game gives what it is, the controls, the goal of each level and how it scores, and the game shows its level and goal above the canvas. Each game starts on a title screen and shows a screen between levels and at the end.
+- **High scores with initials.** Every game has a top-10 table shared by everyone who uses Chunker. A score that makes the table asks for 3 initials (filled from your name), with **Skip**. Puzzles have **Save my points to the table**; Tycoon has **Cash out and save my score**. Scores on a pretend run say so.
+- **Defend the Pipe, rebuilt.** A drawn pipe from the source to the destination, five towers (Filter, Throttle, Aggregate, Lookup laser, Lake vault) with upgrades to level 3 and selling for half, waves that grow with a big one every third wave, and the run's failed, retried and halved chunks as bosses and smaller foes. 20 lives. Finished chunks pay coins.
+- **Pipeline Tycoon levels.** Each level asks you to grab crates off the belt (3 at level 1, one more each level); **Cash out** ends the game with your score.
+- **What the run really did, on the run's page.** The run summary under the status now lists the events moved, the busiest, quietest and slowest chunks, retries (and failed or halved chunks) and how many events went into each destination. The Replay challenge asks about the same facts, including where the events went.
+- **Rename a benchmark and its datasets.** **Rename…** on a benchmark (and **Rename datasets…** above its Comparison table) sets the benchmark's name and the name each dataset shows in the report, the charts and every export. Leave one empty for the app's name. The datasets themselves aren't renamed.
+- **Add searches to a benchmark.** **Add searches…** offers the built-in searches it doesn't run yet and your Search library's. They run once on every dataset over the same window, on the same copies, and join the report.
+- **Performance at a glance:** the legend is on the chart, at the top, with large keys and the dashed baseline line. Comparison columns start wide enough for a dataset's whole name; drag a header's edge to resize.
+
 ## 1.3.129
 
 - **Arcade in the menu** (`/arcade`, after Visualizations): every game of the Run Arcade without a run.

@@ -1,7 +1,7 @@
 // 1.3.128: Performance at a glance: the benchmark's comparison charts (shared/benchCharts.ts chartData).
 // Search time per test with one bar per dataset, how many times faster than the baseline per test, and
 // the time every test took one after another. Each dataset keeps its benchmark colour (benchColors);
-// the legend names them and every bar carries its value, so nothing is told by colour alone.
+// the legend on the chart names them (1.3.130; it was a line above) and every bar carries its value, so nothing is told by colour alone.
 import { Text, ToggleButtonGroup } from '@capra/core';
 import { useMemo, useState } from 'react';
 import { chartData } from '../../../shared/benchCharts';
@@ -10,6 +10,7 @@ import { HelpHeading } from '../HelpTip';
 import EChart from '../viz/EChart';
 import type { VizColors } from '../viz/vizTheme';
 
+const BASELINE = 'Baseline (1×)';
 type View = 'time' | 'speedup' | 'total';
 const VIEWS: Array<{ key: View; text: string }> = [
   { key: 'time', text: 'Search time' },
@@ -29,11 +30,20 @@ export default function PerformanceCharts({ m, colors, colorOf }: Props) {
   const shown = view === 'speedup' ? d.compared : d.series;
   const rows = d.tests.length;
   const many = shown.length > 4;
+  // 1.3.130: the legend is drawn on the chart, at the top, with large keys. Rows are estimated from the
+  // names (ECharts wraps a plain legend) so the plot starts below it.
+  const legendNames = useMemo(() => (view === 'total' ? [] : [...shown.map((s) => s.label), ...(view === 'speedup' ? [BASELINE] : [])]), [view, shown]);
+  const legendRows = legendNames.length ? Math.max(1, Math.ceil(legendNames.reduce((n, t) => n + 46 + t.length * 7.4, 0) / 900)) : 0;
 
   const option = useMemo(() => {
     const label = { show: !many, position: 'right', color: colors.text, fontSize: 11 } as const;
     const axisText = { color: colors.subtle };
-    const grid = { left: 8, right: 72, top: 8, bottom: 24, containLabel: true };
+    const grid = { left: 8, right: 72, top: legendRows ? 16 + legendRows * 28 : 8, bottom: 24, containLabel: true };
+    const legend = {
+      top: 4, left: 8, right: 8, selectedMode: false, itemWidth: 22, itemHeight: 14, itemGap: 22,
+      textStyle: { color: colors.text, fontSize: 13, fontWeight: 600 },
+      data: legendNames.map((name) => (name === BASELINE ? { name, icon: 'path://M0,6h5v2h-5z M8,6h5v2h-5z M16,6h5v2h-5z', itemStyle: { color: colors.text } } : { name, icon: 'roundRect' })),
+    };
     const yAxis = { type: 'category', inverse: true, data: d.tests, axisTick: { show: false }, axisLabel: { color: colors.text, width: 210, overflow: 'truncate' } };
     if (view === 'total') {
       return {
@@ -51,6 +61,7 @@ export default function PerformanceCharts({ m, colors, colorOf }: Props) {
     const speed = view === 'speedup';
     return {
       grid,
+      legend,
       xAxis: speed
         ? { type: 'value', min: 0, axisLabel: { ...axisText, formatter: (v: number) => `${v}×` }, splitLine: { lineStyle: { color: colors.line, opacity: 0.6 } } }
         : { type: 'value', axisLabel: { ...axisText, formatter: (v: number) => `${v} s` }, splitLine: { lineStyle: { color: colors.line, opacity: 0.6 } } },
@@ -71,12 +82,12 @@ export default function PerformanceCharts({ m, colors, colorOf }: Props) {
         itemStyle: { color: colorOf(s.key), borderRadius: [0, 4, 4, 0], borderColor: colors.surface, borderWidth: 1 },
         label: { ...label, formatter: (p: { value: number }) => (speed ? fmtTimes(p.value) : fmtMs(p.value * 1000)) },
         ...(speed && j === 0 ? { markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: colors.text, type: 'dashed', width: 1.5 }, data: [{ xAxis: 1 }] } } : {}),
-      })),
+      })).concat(speed ? [{ type: 'line', name: BASELINE, data: [], itemStyle: { color: colors.text }, lineStyle: { color: colors.text, type: 'dashed' } } as never] : []),
     };
-  }, [d, view, shown, colors, colorOf, many]);
+  }, [d, view, shown, colors, colorOf, many, legendRows, legendNames]);
 
   if (d.series.length < 2 || !rows) return null;
-  const height = view === 'total' ? Math.max(8, d.totals.length * 3) : Math.max(14, rows * (shown.length * 1.1 + 0.9));
+  const height = view === 'total' ? Math.max(8, d.totals.length * 3) : Math.max(14, rows * (shown.length * 1.1 + 0.9)) + legendRows * 1.75;
   const what = view === 'time'
     ? 'Median search time for each test, one bar per dataset. Shorter is faster.'
     : view === 'speedup'
@@ -89,12 +100,8 @@ export default function PerformanceCharts({ m, colors, colorOf }: Props) {
         <ToggleButtonGroup aria-label="Chart" size="sm" disallowEmptySelection selectedKeys={new Set([view])} onSelectionChange={(k) => setView(([...k][0] as View) ?? view)} items={VIEWS} />
       </div>
       <Text variant="body-sm-normal" color="subtle">{what}</Text>
-      <ul className="bench-legend" aria-label="Datasets">
-        {(view === 'total' ? d.series : shown).map((s) => <li key={s.key}><span className="bench-swatch" style={{ background: colorOf(s.key) }} /><Text variant="body-sm-normal">{s.label}</Text></li>)}
-        {view === 'speedup' && <li><span className="bench-legend-line" aria-hidden /><Text variant="body-sm-normal">Baseline (1×)</Text></li>}
-      </ul>
       <div className="bench-chart-box" style={{ blockSize: `${height}rem` }}>
-        <EChart option={option} label={`${VIEWS.find((v) => v.key === view)!.text}: ${what}`} className="viz-chart bench-chart-fill" />
+        <EChart option={option} label={`${VIEWS.find((v) => v.key === view)!.text}: ${what}${legendNames.length ? ` Datasets: ${legendNames.join(', ')}.` : ''}`} className="viz-chart bench-chart-fill" />
       </div>
       {view === 'total' && (
         <Text variant="body-sm-normal">{d.totals.map((t) => `${t.label}: ${fmtMs(t.ms)}`).join(' · ')}</Text>

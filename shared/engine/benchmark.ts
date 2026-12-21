@@ -14,8 +14,8 @@ import { configFromSpec, type RunSpec } from '../agent/spec.js';
 import { PROVISIONING_GRACE_MS, isTerminalJobStatus, type CriblApi } from '../api.js';
 import { benchActive, type BenchCommand, type BenchStore } from '../benchStore.js';
 import {
-  answerOf, benchQuery, benchTargets, checkQuery, copyChunk, copyLabel, copyQuery, gradeChecks, missingExecs, readCheck, schedule, targetWindow,
-  COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, type BenchCopy, type BenchExec, type BenchTestId, type Benchmark, type CountCheck,
+  answerOf, benchQuery, benchTargets, builtTargets, checkQuery, isLibTest, libTestId, testOf, BENCH_TESTS, copyChunk, copyLabel, copyQuery, gradeChecks, missingExecs, readCheck, schedule, targetWindow,
+  COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, type BenchCopy, type BenchExec, type BenchTestId, type Benchmark, type CountCheck, type LibSearch,
 } from '../benchmark.js';
 import { saveNewRun } from '../commands.js';
 import { objectsQuery, parseObjects } from '../objects.js';
@@ -100,6 +100,10 @@ function applyCommand(b: Benchmark, cmd: BenchCommand, now: number): void {
     retryFailed(b, now, cmd.by);
   } else if (cmd.kind === 'timeout') {
     setTimeoutMinutes(b, now, cmd.minutes, cmd.by);
+  } else if (cmd.kind === 'rename') {
+    renameBench(b, now, cmd, cmd.by);
+  } else if (cmd.kind === 'addTests') {
+    addTests(b, now, cmd.tests, cmd.searches ?? [], cmd.by);
   }
 }
 
@@ -166,6 +170,59 @@ export function retryFailed(b: Benchmark, now: number, by?: string): number {
   reopen(b);
   log(b, now, 'info', `Running the ${failed.length} failed or timed-out ${failed.length === 1 ? 'search' : 'searches'} again${by ? ` (${by})` : ''}.`);
   return failed.length;
+}
+
+export const MAX_BENCH_NAME = 120;
+export const MAX_LABEL = 80;
+
+/**
+ * 1.3.130: clearer names. `name` renames the benchmark; `labels` names its datasets by target key (an
+ * empty name goes back to the built one). Every view and export reads the names from benchTargets.
+ */
+export function renameBench(b: Benchmark, now: number, change: { name?: string; labels?: Record<string, string> }, by?: string): boolean {
+  let changed = false;
+  const name = change.name?.trim().slice(0, MAX_BENCH_NAME);
+  if (name && name !== b.name) {
+    log(b, now, 'info', `Renamed${by ? ` by ${by}` : ''}: ${b.name} → ${name}.`);
+    b.name = name;
+    b.spec.name = name;
+    changed = true;
+  }
+  if (change.labels) {
+    const keys = new Set(builtTargets(b).map((t) => t.key));
+    const next: Record<string, string> = { ...b.spec.labels };
+    for (const [k, v] of Object.entries(change.labels)) {
+      if (!keys.has(k)) continue;
+      const clean = v.trim().slice(0, MAX_LABEL);
+      if (clean) next[k] = clean;
+      else delete next[k];
+    }
+    if (JSON.stringify(next) !== JSON.stringify(b.spec.labels ?? {})) {
+      if (Object.keys(next).length) b.spec.labels = next;
+      else delete b.spec.labels;
+      log(b, now, 'info', `Datasets renamed${by ? ` by ${by}` : ''}.`);
+      changed = true;
+    }
+  }
+  if (changed) b.updatedAt = now;
+  return changed;
+}
+
+/**
+ * 1.3.130: more searches for an existing benchmark: built-in tests it doesn't run yet and library
+ * searches (copied in as they are now). Once it has searched, they run at once on the same datasets
+ * and windows (runMissing); before that they join the plan. Returns the searches added to run.
+ */
+export function addTests(b: Benchmark, now: number, tests: BenchTestId[], searches: LibSearch[], by?: string): number {
+  const have = new Set(b.spec.tests);
+  const lib = searches.filter((l) => !have.has(libTestId(l.id)));
+  const ids = [...new Set([...tests.filter((t) => !isLibTest(t)), ...lib.map((l) => libTestId(l.id))])].filter((t) => !have.has(t) && (isLibTest(t) || BENCH_TESTS.some((x) => x.id === t)));
+  if (!ids.length) return 0;
+  b.spec.tests = [...b.spec.tests, ...ids];
+  if (lib.length) b.spec.searches = [...(b.spec.searches ?? []).filter((x) => !lib.some((l) => l.id === x.id)), ...lib.map((l) => structuredClone(l))];
+  log(b, now, 'info', `Searches added${by ? ` by ${by}` : ''}: ${ids.map((t) => testOf(t, b.spec).title).join(', ')}.`);
+  b.updatedAt = now;
+  return canAddSearches(b) ? runMissing(b, now, by) : 0;
 }
 
 /** Run the searches again on the same copies: new rounds after the last one. */

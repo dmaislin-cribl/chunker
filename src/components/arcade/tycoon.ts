@@ -5,11 +5,16 @@
 // slows the run down by itself (Stream backing up, throttling, sharing).
 import { TYCOON_UPGRADES, tycoonCoins, type ArcadeChange, type ArcadeStatus } from '../../../shared/arcade';
 import type { VizColors } from '../viz/vizTheme';
-import { ageFloaters, drawFloaters, label, rr, type Floater, type Game } from './canvasGame';
+import { ageFloaters, drawFloaters, drawOverlay, label, rr, type Floater, type Game, type GamePhase } from './canvasGame';
 
 interface Crate { lane: number; x: number; events?: number; fail?: boolean; clicked?: boolean }
 
+/** 1.3.130: crates to grab off the belt to finish level k: 3, 4, 5… (skill, not the run's size). */
+export const tycoonTarget = (k: number) => k + 2;
+
 export interface Tycoon extends Game {
+  /** Cash out: the game ends and its score may go on the table. */
+  end(): void;
   coins(): number;
   owned(): Set<string>;
   buy(id: string): boolean;
@@ -21,6 +26,20 @@ export function createTycoon(source: string, dests: string[]): Tycoon {
   let dots: Array<{ lane: number; x: number }> = [];
   let fl: Floater[] = [];
   let coins = 0, delivered = 0, events = 0, read = 0, t = 0, dotDebt = 0;
+  // 1.3.130: levels. The factory plays from the start (it follows the run); Cash out ends the game.
+  let phase: GamePhase = 'playing', level = 1, earned = 0, grabbed = 0;
+  const earn = (k: number) => {
+    coins += k;
+    earned += k;
+  };
+  const grab = () => {
+    grabbed++;
+    if (grabbed >= tycoonTarget(level)) {
+      grabbed = 0;
+      level++;
+      fl.push({ x: geo.w / 2, y: geo.h * 0.24, text: `Level ${level}!`, color: 'done', age: 0 });
+    }
+  };
   const owned = new Set<string>();
   let st: ArcadeStatus | undefined;
   let rain: Array<{ x: number; y: number }> = [];
@@ -30,6 +49,16 @@ export function createTycoon(source: string, dests: string[]): Tycoon {
   const belt0 = () => geo.w * 0.2, belt1 = () => geo.w * 0.8;
 
   return {
+    phase: () => phase,
+    round: () => ({ level, goal: `Grab ${tycoonTarget(level)} crates off the belt`, progress: `${grabbed} of ${tycoonTarget(level)} grabbed · ${earned.toLocaleString('en-US')} coins earned · ${coins.toLocaleString('en-US')} to spend` }),
+    points: () => (earned > 0 ? earned + 100 * level : 0),
+    end() { if (phase === 'playing') phase = 'over'; },
+    start() {
+      if (phase !== 'over') return;
+      coins = 0; earned = 0; level = 1; grabbed = 0; delivered = 0; events = 0; read = 0;
+      owned.clear();
+      phase = 'playing';
+    },
     coins: () => coins,
     owned: () => owned,
     buy(id) {
@@ -58,8 +87,10 @@ export function createTycoon(source: string, dests: string[]): Tycoon {
         const cx = belt0() + (belt1() - belt0()) * c.x;
         if (!c.clicked && !c.fail && Math.abs(cx - x) < 18 && Math.abs(laneY(c.lane) - y) < 18) {
           c.clicked = true;
-          coins += 5;
-          fl.push({ x: cx, y: laneY(c.lane) - 10, text: '+5 bonus', color: 'warning', age: 0 });
+          const k = st?.storm ? 10 : 5;
+          earn(k);
+          if (phase === 'playing') grab();
+          fl.push({ x: cx, y: laneY(c.lane) - 10, text: `+${k} bonus`, color: 'warning', age: 0 });
         }
       }
     },
@@ -81,7 +112,7 @@ export function createTycoon(source: string, dests: string[]): Tycoon {
         if (c.x >= 1) {
           if (!c.fail && c.lane === 0) {
             const k = tycoonCoins(c.events);
-            coins += k;
+            earn(k);
             delivered++;
             events += c.events ?? 0;
             fl.push({ x: belt1() + 30, y: laneY(0) - 14, text: `+${k}`, color: 'done', age: 0 });
@@ -193,7 +224,15 @@ export function createTycoon(source: string, dests: string[]): Tycoon {
         label(ctx, `${coins} coins · ${delivered} crates · ${events.toLocaleString('en-US')} events delivered${read ? ` · ${read.toLocaleString('en-US')} read by running chunks` : ''}`, w / 2, h * 0.12, c.text, 13, 'center', 600);
       }
       drawFloaters(ctx, fl, c);
-      if (!st?.live) label(ctx, st ? 'The run has ended: the factory is closed for the day.' : 'Reading the run…', w / 2, h * 0.2, c.subtle, 13, 'center');
+      if (!st?.live) label(ctx, st ? 'The run has ended: the factory is closed for the day. Cash out to save your score.' : 'Reading the run…', w / 2, h * 0.2, c.subtle, 13, 'center');
+      if (phase === 'over') {
+        drawOverlay(ctx, w, h, c, {
+          title: 'Cashed out',
+          lines: [`${(earned > 0 ? earned + 100 * level : 0).toLocaleString('en-US')} points: ${earned.toLocaleString('en-US')} coins earned, level ${level}.`, `${delivered} crates delivered · ${owned.size} of ${TYCOON_UPGRADES.length} upgrades bought.`],
+          cta: 'Press Space or click to open a new factory',
+          accent: 'done',
+        });
+      }
     },
     score: () => `${coins} coins · ${delivered} crates delivered · ${owned.size} of ${TYCOON_UPGRADES.length} upgrades`,
   };
