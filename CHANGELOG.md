@@ -3,6 +3,12 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.126
+
+- **The 3D River resizes instead of cutting off**: making the diagram narrower (the size buttons or the width slider) cut off the sides of the 3D River, because its height stayed the same and the camera kept its angle. Its height now follows its width, and on a narrow panel the camera widens its view, so the whole river shrinks or grows with the panel.
+- **Change the style in a pop-out**: the Style menu didn't open in a popped-out window: its list opened in the app's own window, out of sight. Menus, popovers and dialogs opened in a pop-out now open in that window.
+- **Chunks in the run's pop-out**: the run's popped-out *How the data is moving* lists the run's chunks under the diagram, with the same pills as the Chunks tab (All chunks, Running, Waiting, Done, Failed, Retried and the rest). While the run goes, it opens on Running and Waiting, and the Collector job viewer opens in that window.
+
 ## 1.3.125
 
 - **Run Arcade: play while a run works**: **Play while it runs** on a run's page opens games fed by the real run, with its status (progress, chunks, events so far, failures, time left, what it does now) and its own Pause, Resume, Re-run failed and Stop on top. The games only watch; nothing in them changes the run.

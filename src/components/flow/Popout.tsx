@@ -1,6 +1,7 @@
 import { Alert, Button, Text } from '@capra/core';
 import { ArrowDownLeftAndArrowUpRightToCenter } from '@capra/icons';
 import type { ReactNode } from 'react';
+import { UNSAFE_PortalProvider } from 'react-aria';
 import { createPortal } from 'react-dom';
 import type { PopoutState } from '../../lib/popout';
 
@@ -20,12 +21,16 @@ export default function PopoutHost({ pop, inline, out }: { pop: PopoutState; inl
           </div>
         </div>
         {createPortal(
+          // 1.3.126: menus, popovers and dialogs opened in the window open there too (React Aria
+          // otherwise portals them into the app's own document, out of sight: the Style menu didn't open).
+          <UNSAFE_PortalProvider getContainer={() => pop.container ?? null}>
           <div className="stack-sm">
             <div className="row-end">
               <Button size="sm" variant="secondary" leadingIcon={ArrowDownLeftAndArrowUpRightToCenter} onClick={pop.close}>Back to the app</Button>
             </div>
             {out}
-          </div>,
+          </div>
+          </UNSAFE_PortalProvider>,
           pop.container,
         )}
       </>

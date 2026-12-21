@@ -14,7 +14,7 @@
 
 .viz-stage { position: relative; inline-size: 100%; border-radius: token('radius.lg'); overflow: hidden; background: token('color.background.panel.solid'); border: 1px solid token('color.border.neutral.default'); }
 .viz-stage canvas { display: block; }
-.viz-river { block-size: 26rem; }
+.viz-river { aspect-ratio: 13 / 5; block-size: auto; min-block-size: 12rem; max-block-size: 34rem; }
 .viz-chart { inline-size: 100%; block-size: 18rem; }
 .viz-chart.tall { block-size: 24rem; }
 .viz-legend { display: flex; flex-wrap: wrap; gap: token('spacing.md'); align-items: center; }

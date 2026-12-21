@@ -187,7 +187,8 @@ const FILTERS: { id: ChunkFilter; label: string; test: (r: ChunkRow) => boolean 
   { id: 'mismatch', label: 'Differs from source', test: (r) => r.sourceMismatch },
 ];
 
-export function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segment; onClearSegment: () => void }) {
+/** `compact` (1.3.126, the run's pop-out): only the chunk table, shown at once (no cache card or query). */
+export function ChunksTab({ run, segment, onClearSegment, compact = false }: { run: Run; segment?: Segment; onClearSegment: () => void; compact?: boolean }) {
   const inFlight = run.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length;
   const liveCounts = useLiveCounts(run);
   const [collectJob, setCollectJob] = useState<string>();
@@ -214,7 +215,7 @@ export function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?
   const live = run.status === 'running' || run.status === 'paused';
   // 1.3.79: every run's table folds (Hide chunks); a finished run with problems opens with the table shown.
   const foldable = all.length > 0;
-  const [showChunks, setShowChunks] = useState(() => !(allDone || live));
+  const [showChunks, setShowChunks] = useState(() => compact || !(allDone || live));
   const folded = foldable && !showChunks && !segment && !text.trim() && !chosen?.size;
   const openWith = (f: ChunkFilter) => { setFilter(f); setShowChunks(true); };
   // 1.3.82: stop one running chunk or skip waiting ones; the rest of the run carries on.
@@ -246,7 +247,7 @@ export function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?
     ].filter(Boolean).join(', ')}`;
   return (
     <>
-      {c && (
+      {c && !compact && (
         <div className="span-12" id="run-cache">
           <Card>
             <Card.Header>
@@ -341,7 +342,7 @@ export function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?
         {collectJob && <CollectJobViewer run={run} jobId={collectJob} onClose={() => setCollectJob(undefined)} />}
       </div>
       )}
-      <div className="span-12 panel stack-sm">
+      {!compact && <div className="span-12 panel stack-sm">
         {run.config.delivery === 'collect' ? (
           <>
             <HelpHeading help="Stream Replay runs no search: each chunk is one run of this Collector in Cribl Stream over the chunk's own time window.">Collector</HelpHeading>
@@ -357,7 +358,7 @@ export function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?
           {run.config.chunkLabel} chunks · {run.flow ? `${Math.min(run.flow.limit, run.throttle?.limit ?? Infinity)} of up to ${run.config.concurrency} at a time (tuned to throughput)` : run.throttle ? `${run.throttle.limit} of ${run.config.concurrency} at a time (Cribl is throttling)` : `${run.config.concurrency} at a time`}{inFlight > run.config.concurrency ? ` (${inFlight} running now; no new ${run.config.delivery === 'collect' ? 'Collector run' : 'search'} starts until fewer than ${run.config.concurrency} are)` : ''} · {run.config.order === 'newest' ? 'newest first' : 'oldest first'} · {tzLabel(run.config.timeZone)}{run.config.delivery === 'collect' ? '' : ` · row limit ${fmtNum(run.config.rowLimit)}`}
           {run.config.autoSplit ? ' · auto-split on' : ''} · {run.config.retries} retries · created by {run.createdBy ?? 'unknown'}
         </Text>
-      </div>
+      </div>}
     </>
   );
 }

@@ -13,6 +13,7 @@ import { fmtTime } from '../../lib/format';
 import { useVizStyle } from '../../lib/vizStyle';
 import VizView from '../viz/VizStyles';
 import VizStyleMenu from '../viz/VizStyleMenu';
+import { ChunksTab } from '../run/ChunksTab';
 
 const STATUS: Record<Run['status'], { text: string; appearance: 'info' | 'success' | 'warning' | 'danger' | 'default' }> = {
   running: { text: 'Live', appearance: 'info' },
@@ -69,7 +70,10 @@ export default function LiveFlow({ run, onOpen }: { run: Run; onOpen: (step: Flo
     </Card.Header>
   );
 
+  // 1.3.126: the popped-out window also lists the chunks (Running and Waiting first while it runs, with
+  // the same pills: All chunks, Done, Failed, Retried…), so it is the whole picture on its own.
   const out = (
+    <div className="stack-md">
     <Card>
       {header(run.config.name ? `${run.config.name}: how the data is moving` : 'How the data is moving',
         'Click a step to open its detail in the app. Resize this window to resize the diagram.')}
@@ -77,6 +81,10 @@ export default function LiveFlow({ run, onOpen }: { run: Run; onOpen: (step: Flo
         <FlowDiagram model={model} onSelect={onOpen} size="full" title="How this run moves data" badge={menu} body={body} />
       </Card.Content>
     </Card>
+    <div className="content popout-chunks">
+      <ChunksTab run={run} onClearSegment={() => undefined} compact />
+    </div>
+    </div>
   );
   return (
     <Card>

@@ -13,6 +13,10 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { stateAt, type VizChunk, type VizState } from '../../../shared/runViz';
 import { useReducedMotion, useVizColors, type VizColors } from './vizTheme';
 
+/** The camera's vertical angle at the panel shape the scene is framed for (wide), 1.3.126. */
+const RIVER_FOV = 42;
+const RIVER_ASPECT = 2.6;
+
 interface Props {
   chunks: VizChunk[];
   /** Wall-clock time the scene shows, epoch ms. */
@@ -69,7 +73,7 @@ export default function RiverOfTime({ chunks, t, source, hub, destination, fmtTi
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(STAGE_BG);
     scene.fog = new THREE.FogExp2(STAGE_BG, 0.012);
-    const camera = new THREE.PerspectiveCamera(42, 2, 0.1, 400);
+    const camera = new THREE.PerspectiveCamera(RIVER_FOV, 2, 0.1, 400);
     camera.position.set(-5, 11, 29);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(2, 3, 0);
@@ -198,6 +202,10 @@ export default function RiverOfTime({ chunks, t, source, hub, destination, fmtTi
       renderer.domElement.style.blockSize = '100%';
       composer?.setSize(w, h);
       camera.aspect = w / Math.max(1, h);
+      // 1.3.126: keep the whole river in view at any width. The scene is framed for a wide panel
+      // (RIVER_ASPECT); a narrower one widens the vertical angle so the sides aren't cut off, and the
+      // scene shrinks instead.
+      camera.fov = camera.aspect >= RIVER_ASPECT ? RIVER_FOV : (2 * Math.atan(Math.tan((RIVER_FOV * Math.PI) / 360) * (RIVER_ASPECT / camera.aspect)) * 180) / Math.PI;
       camera.updateProjectionMatrix();
     };
     size();
