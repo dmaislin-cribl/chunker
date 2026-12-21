@@ -262,6 +262,8 @@ export interface Benchmark {
   checks: CountCheck[];
   /** First verify pass, for the settle wait. */
   verifyStartedAt?: number;
+  /** 1.3.130: datasets added after the searches ran (target keys): only they are counted and searched next. */
+  adding?: string[];
   /** Next pass not before (ms). */
   nextAt?: number;
   /** Why it is waiting for the user (a failed copy, counts that differ). */

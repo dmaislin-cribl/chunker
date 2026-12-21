@@ -291,6 +291,11 @@ export default function DocsPage() {
             Drag the edge of a Comparison header to make a column wider or narrower.</li>
           <li><em>Add searches…</em> adds built-in searches the benchmark doesn&apos;t run yet, or ones from your Search library. They run once on
             every dataset over the same window, on the same copies, and join the report.</li>
+          <li><em>Add datasets…</em>, on a finished or stopped benchmark, adds new columns to the same report: datasets already in Search
+            (a Lakehouse dataset you have, say), searched as they are, or a new Cribl Lake or Lakehouse copy of the baseline, made the way
+            the benchmark&apos;s copies are. Only the new datasets are counted, then every test runs on them over the same window; the
+            times already in the report stay. Lakehouse keeps an event&apos;s own time only inside its expected range (by default the last
+            30 days), so a copy of an older window can be re-timed; the count check says so.</li>
           <li><em>Sample report</em> on Benchmarks opens a finished benchmark of Amazon S3 federated search against a Lakehouse copy of 24
             hours of CloudTrail. Its numbers are illustrative, not measured, and it says so first, on the page and in every export.</li>
           <li><em>Search library</em> (<code>/benchmarks/library</code>) keeps your own performance searches: KQL with
@@ -495,7 +500,7 @@ export default function DocsPage() {
             and the run&apos;s trouble joins them: a failed chunk comes as a boss, a retry and a halved chunk as smaller foes. Pick a tower with
             the buttons under the pipe (or keys 1 to 5) and click beside the pipe to build it: Filter (fast, close), Throttle (slows), Aggregate
             (hits a group), Lookup laser (far, hard) and Lake vault. Click a tower to <em>Upgrade</em> it (U, up to level 3) or <em>Sell</em> it
-            (X, for half). Each wave lets only so many through; you have 20 lives. Finished chunks pay coins.</li>
+            (X, for half). Each wave lets only so many through; you have 20 lives. Coins come from beaten foes and the Lake vault; while a wave runs, the run&apos;s finished chunks pay 1 to 3 coins each, at most 20 a wave.</li>
           <li><strong>Wait-time mini-games</strong>, offered whenever the run waits (Stream set-up, Workers, a hold, a tried window, Lake settling,
             throttling, a pause): <em>Breaker Puzzle</em> (which field of a file holds the records, and which is each record&apos;s time, as
             Stream Replay&apos;s event breaking asks), <em>Field Hunter</em> (which field has the most different values) and <em>Time Stamper</em>

@@ -31,6 +31,10 @@ export const TOWERS: TowerType[] = [
 
 export const MAX_TOWER_LEVEL = 3;
 export const START_COINS = 40;
+/** The most coins the run itself (finished chunks and events read) pays in one wave. */
+export const RUN_PAY_PER_WAVE = 20;
+/** Coins for a finished chunk: 1, 2 from 1,000 events, 3 from 1,000,000. */
+export const chunkPay = (events?: number) => 1 + Math.min(2, Math.floor(Math.log10((events ?? 0) + 1) / 3));
 export const START_LIVES = 20;
 
 /** Wave k (from 1): how many gremlins, how tough and fast, a big one every third wave, how many may get through. */
@@ -114,7 +118,7 @@ export function createDefend(sourceName = 'Source', destName = 'Destination'): D
   let spawnIn = 0;
   let total = 0, stopped = 0, leaked = 0;
   let last: { wave: number; met: boolean; bonus: number; leaked: number; allowed: number } | undefined;
-  let nextId = 1, t = 0, vaultCool = 0, lastFlowPay = -3;
+  let nextId = 1, t = 0, vaultCool = 0, lastFlowPay = -6, runPaid = 0;
   let st: ArcadeStatus | undefined;
 
   // ------------------------------------------------------------ geometry
@@ -169,6 +173,7 @@ export function createDefend(sourceName = 'Source', destName = 'Destination'): D
   };
   const beginWave = (k: number) => {
     wave = k;
+    runPaid = 0;
     const w = waveFor(k);
     toSpawn = Array.from({ length: w.count }, () => spec('bug', w.hp, w.speed * (0.9 + Math.random() * 0.2)));
     if (w.boss) toSpawn.splice(Math.floor(w.count / 2), 0, spec('boss', 6 + 3 * k, w.speed * 0.6, `Wave ${k} boss`, 20));
@@ -256,11 +261,13 @@ export function createDefend(sourceName = 'Source', destName = 'Destination'): D
         }
         if (ch.kind === 'start') packets.push(0);
         if (ch.kind === 'done') {
-          // A finished chunk pays 3 to 10 coins (more for more events), so a busy run doesn't make towers free.
-          const k = 3 + Math.min(7, Math.round(Math.log10((ch.events ?? 0) + 1)));
+          // A finished chunk pays 1 to 3 coins (more for more events), only during a wave and at most
+          // RUN_PAY_PER_WAVE a wave, so a fast run (or the pretend run at 4×) doesn't make towers free.
+          const k = phase === 'playing' ? Math.min(chunkPay(ch.events), RUN_PAY_PER_WAVE - runPaid) : 0;
           coins += k;
+          runPaid += k;
           const [x, y] = along(1);
-          fl.push({ x: x - 20, y: y - 30, text: `${ch.id} done +${k}`, color: 'done', age: 0 });
+          fl.push({ x: x - 20, y: y - 30, text: k ? `${ch.id} done +${k}` : `${ch.id} done`, color: 'done', age: 0 });
           packets.push(0);
         }
       }
@@ -268,8 +275,9 @@ export function createDefend(sourceName = 'Source', destName = 'Destination'): D
     status(s) { st = s; },
     flow(n) {
       // Events read while a chunk runs pay a coin now and then (at most one every 3 s, during a wave).
-      if (phase === 'playing' && n > 0 && t - lastFlowPay >= 3) {
+      if (phase === 'playing' && n > 0 && t - lastFlowPay >= 6 && runPaid < RUN_PAY_PER_WAVE) {
         coins += 1;
+        runPaid += 1;
         lastFlowPay = t;
       }
       packets.push(0);

@@ -54,7 +54,7 @@ export const GAMES: GameInfo[] = [
     blurb: 'Waves of gremlins march down the pipe, and the run\'s real failures, retries and halved chunks join them. Build and upgrade five kinds of towers to stop them.',
     summary: 'Gremlins march down the pipe from the source to the destination in waves. The run\'s real trouble joins them: a failed chunk comes as a boss, a retry and a halved chunk as smaller foes. Build towers beside the pipe to stop them before they get through.',
     how: ['Pick a tower with the buttons under the pipe (or keys 1 to 5), then click the ground beside the pipe to build it.', 'Click one of your towers to pick it, then Upgrade it (U) up to level 3, or Sell it (X) for half its cost.', 'Filter shoots fast at close range. Throttle slows everything near it. Aggregate fires shells that hit a group. Lookup laser hits hard from far away. Lake vault earns coins.', 'Press Space or click to send each wave.'],
-    levels: 'Each level is a wave: stop it, letting through no more than the wave allows. Every wave has more gremlins, and every third wave brings a big one. A finished chunk of the run pays coins.',
+    levels: 'Each level is a wave: stop it, letting through no more than the wave allows. Every wave has more gremlins, and every third wave brings a big one. Coins come from beaten foes and the Lake vault; while a wave runs, the run\'s finished chunks pay 1 to 3 coins each, at most 20 a wave.',
     scoring: ['Each foe beaten scores its strength × 10; a boss scores 200.', 'A wave cleared adds 100 × the wave, and 150 more when no more got through than the wave allowed.', 'You have 20 lives: a foe that gets through costs 1, a boss 3. The game ends at 0.'],
   },
   {

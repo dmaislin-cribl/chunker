@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDefend, START_COINS, START_LIVES, TOWERS, waveFor } from '../src/components/arcade/defend';
+import { RUN_PAY_PER_WAVE, chunkPay, createDefend, START_COINS, START_LIVES, TOWERS, waveFor } from '../src/components/arcade/defend';
 
 const play = (g: ReturnType<typeof createDefend>, seconds: number, until?: () => boolean) => {
   for (let s = 0; s < seconds; s += 0.05) {
@@ -92,8 +92,17 @@ describe('Defend the Pipe', () => {
     expect(g.foes().some((f) => f.kind === 'retry' && f.label === 'c8 retried')).toBe(true);
     expect(g.round!().progress).toMatch(/^0 of 8 stopped · 0 through$/);
     g.feed([{ kind: 'done', id: 'c9', pos: 0.5, events: 5000 }]);
-    // A finished chunk pays 3 plus about one per power of ten of its events (5,000 → 4), at most 10.
-    expect(g.coins()).toBe(START_COINS + 3 + 4);
+    // A finished chunk pays 1 to 3 coins (5,000 events → 2), and the run pays at most RUN_PAY_PER_WAVE a wave.
+    expect(g.coins()).toBe(START_COINS + 2);
+    for (let i = 0; i < 30; i++) g.feed([{ kind: 'done', id: `d${i}`, pos: 0.5, events: 5_000_000 }]);
+    expect(g.coins()).toBe(START_COINS + RUN_PAY_PER_WAVE);
+    expect([chunkPay(0), chunkPay(998), chunkPay(5000), chunkPay(2_000_000)]).toEqual([1, 1, 2, 3]);
+  });
+
+  it('pays nothing for finished chunks between waves', () => {
+    const g = createDefend();
+    g.feed([{ kind: 'done', id: 'c1', pos: 0.5, events: 5000 }]);
+    expect(g.coins()).toBe(START_COINS);
   });
 
   it('ends when every life is gone, and starts again', () => {

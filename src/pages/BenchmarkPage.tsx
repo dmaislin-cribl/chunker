@@ -1,8 +1,11 @@
 import {
-  Alert, Breadcrumb, Breadcrumbs, Button, Card, Checkbox, IconButton, Link, Menu, Modal, NumberField, PageHeader, Pill, Spinner, Step, Stepper, Table, Text, TextField, Toast, ToggleButtonGroup, defineColumns,
+  Alert, Breadcrumb, Breadcrumbs, Button, Card, Checkbox, IconButton, Link, Menu, Modal, NumberField, PageHeader, Pill, SelectField, Spinner, Step, Stepper, Table, Text, TextField, Toast, ToggleButtonGroup, defineColumns,
 } from '@capra/core';
 import { Ellipsis, Reload } from '@capra/icons';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type Key } from 'react';
+import type { LakehouseEngine, SearchDataset } from '../../shared/api';
+import { inspectSource } from '../../shared/benchInspect';
+import { datasetKind } from '../../shared/datasetKinds';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   BENCH_PREFIX, COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, PHASE_TEXT, availableTests, benchColors, benchQuery, benchTargets, builtTargets, isLibTest, libNeeds, libTestId, failedCount, fmtMs, missingCount, reportModel, speedWords, testOf,
@@ -17,8 +20,9 @@ import { HelpHeading } from '../components/HelpTip';
 import { JobLink } from '../components/JobViewer';
 import EChart from '../components/viz/EChart';
 import { useVizColors, type VizColors } from '../components/viz/vizTheme';
-import { addSearches, benchCommand, benchLibrary, benches, deleteBenchmark, deleteCopies, exportBenchmark, fillIn, renameBenchmark, runAgain, type ExportKind } from '../lib/benchmarks';
+import { addBenchDatasets, addSearches, benchCommand, benchLibrary, benches, deleteBenchmark, deleteCopies, exportBenchmark, fillIn, renameBenchmark, runAgain, type ExportKind } from '../lib/benchmarks';
 import { confirmDanger, confirmWarning } from '../lib/confirm';
+import { api } from '../lib/clients';
 import { currentUser } from '../lib/env';
 import { fmtNum, fmtTime } from '../lib/format';
 import { useAppState } from '../lib/hooks';
@@ -55,6 +59,7 @@ export default function BenchmarkPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [addDsOpen, setAddDsOpen] = useState(false);
   const [allOpen, setAllOpen] = useState(false);
   const [timeoutDraft, setTimeoutDraft] = useState(60);
 
@@ -223,6 +228,7 @@ export default function BenchmarkPage() {
             {isSample && <Button variant="primary" onClick={() => navigate('/benchmarks/new')}>Start a benchmark</Button>}
             {!isSample && <Button variant="secondary" onClick={() => setRenameOpen(true)}>Rename…</Button>}
             {!isSample && <Button variant="secondary" onClick={() => setAddOpen(true)}>Add searches…</Button>}
+            {!active && !isSample && <Button variant="secondary" onClick={() => setAddDsOpen(true)}>Add datasets…</Button>}
             {!active && !isSample && <Button variant="primary" onClick={() => setAgainOpen(true)}>Run the searches again</Button>}
             {!isSample && <Menu trigger={<IconButton icon={Ellipsis} aria-label="More actions" variant="tertiary" />}>
               {!active && <Menu.Item label="Delete copies…" onPress={() => setDeleteOpen(true)} />}
@@ -333,6 +339,7 @@ export default function BenchmarkPage() {
       </div>
       {againOpen && <AgainModal b={b} onClose={() => setAgainOpen(false)} onDone={() => void load()} />}
       {renameOpen && <RenameModal b={b} onClose={() => setRenameOpen(false)} onDone={() => void load()} />}
+      {addDsOpen && <AddDatasetsModal b={b} lakeId={settings.lakeId} onClose={() => setAddDsOpen(false)} onDone={() => void load()} />}
       {addOpen && <AddSearchesModal b={b} onClose={() => setAddOpen(false)} onDone={() => void load()} />}
       {deleteOpen && <DeleteCopiesModal b={b} lakeId={settings.lakeId} onClose={() => setDeleteOpen(false)} onDone={() => void load()} />}
     </>
@@ -578,6 +585,100 @@ function RenameModal({ b, onClose, onDone }: { b: Benchmark; onClose: () => void
             value={labels[t.key] ?? ''} onChange={(v) => setLabels((m) => ({ ...m, [t.key]: v }))} />
         ))}
         {error && <Alert appearance="danger" layout="inline" title="Could not rename">{error}</Alert>}
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * 1.3.130: more datasets for this benchmark, as new columns of the same report: datasets already in
+ * Search (searched as they are), or a new Lake or Lakehouse copy of the baseline. Only they are counted
+ * and searched; the times already in the report stay.
+ */
+function AddDatasetsModal({ b, lakeId, onClose, onDone }: { b: Benchmark; lakeId: string; onClose: () => void; onDone: () => void }) {
+  const s = b.spec;
+  const [datasets, setDatasets] = useState<SearchDataset[] | string>();
+  const [engines, setEngines] = useState<LakehouseEngine[] | string>();
+  const [picked, setPicked] = useState<string[]>([]);
+  const [lake, setLake] = useState(false);
+  const [lakehouse, setLakehouse] = useState(false);
+  const [engine, setEngine] = useState<string | undefined>(s.lakehouse?.engineId);
+  const [busy, setBusy] = useState<string>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    api.searchDatasets().then(setDatasets, (e: unknown) => setDatasets(errMsg(e)));
+    api.listEngines().then((l) => {
+      const ok = l.filter((e) => !e.deleting);
+      setEngines(ok);
+      setEngine((cur) => cur ?? (ok.find((e) => e.status === 'ready') ?? ok[0])?.id);
+    }, (e: unknown) => setEngines(errMsg(e)));
+  }, []);
+  const inUse = new Set([s.source.datasetId, ...(s.others ?? []).map((o) => o.datasetId), ...b.copies.map((c) => c.datasetId)]);
+  const items = (Array.isArray(datasets) ? datasets : []).filter((d) => !d.view && !inUse.has(d.id)).map((d) => ({ id: d.id, label: d.id, description: datasetKind(d) }));
+  const canLake = !s.dests.includes('lake');
+  const canLakehouse = !s.dests.includes('lakehouse');
+  // Lakehouse keeps an event's own time only inside its expected range (by default the last 30 days).
+  const oldWindow = s.earliest < Date.now() / 1000 - 29 * 86_400;
+  const nothing = !picked.length && !(lake && canLake) && !(lakehouse && canLakehouse);
+  const go = async () => {
+    if (lakehouse && canLakehouse && !engine) { setError('Pick a Lakehouse engine for the copy.'); return; }
+    setError(undefined);
+    try {
+      const all = Array.isArray(datasets) ? datasets : [];
+      const others = [];
+      for (const id of picked) {
+        const d = all.find((x) => x.id === id);
+        let hasArray = false;
+        if (s.source.array) {
+          // Only whether each event holds the baseline's array of records (its fields come from the baseline).
+          setBusy(`Looking at ${id}…`);
+          const l = await inspectSource(api, id, s.earliest, s.latest).catch(() => undefined);
+          hasArray = !!l?.array && l.array.field === s.source.array.field;
+        }
+        others.push({ datasetId: id, ...(d ? { kind: datasetKind(d), type: d.type } : {}), ...(hasArray ? { hasArray: true } : {}) });
+      }
+      setBusy('Adding…');
+      const dests = [...(lake && canLake ? ['lake' as const] : []), ...(lakehouse && canLakehouse ? ['lakehouse' as const] : [])];
+      const n = await addBenchDatasets(b, {
+        others, dests,
+        ...(dests.includes('lake') ? { lake: s.lake ?? { lakeId, format: 'json', searchVersion: 'v2' } } : {}),
+        ...(dests.includes('lakehouse') && engine ? { lakehouse: { engineId: engine } } : {}),
+      }, await currentUser().catch(() => undefined));
+      Toast.success(n ? (dests.length ? 'Added. The copies run first, then every test runs on the new datasets.' : 'Added. Counting the new datasets, then every test runs on them.') : 'Nothing new to add.');
+      onDone();
+      onClose();
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusy(undefined);
+    }
+  };
+  const engineList = Array.isArray(engines) ? engines : [];
+  return (
+    <Modal isOpen size="md" title="Add datasets" onClose={onClose} onIsOpenChange={(o) => !o && !busy && onClose()}
+      footer={<Modal.FooterActions><Button variant="secondary" onClick={onClose} disabled={!!busy}>Cancel</Button><Button variant="primary" onClick={() => void go()} pending={!!busy} disabled={nothing}>Add them</Button></Modal.FooterActions>}>
+      <div className="stack-md" data-bench-add-datasets>
+        <Text>Each new dataset becomes a column of this report. It is counted over the same window, then every test runs on it, one search at a time. The times already in the report stay.</Text>
+        <SelectField label="Datasets already in Search" canSearch selectionMode="multiple" showSelectAllButton={false} items={items} value={picked}
+          onChange={(keys: Set<Key>) => setPicked([...keys].map(String))}
+          placeholder={datasets === undefined ? 'Loading datasets…' : typeof datasets === 'string' ? 'Could not list datasets' : 'Choose datasets'}
+          helperText={typeof datasets === 'string' ? `Could not list datasets: ${datasets}` : 'Searched as they are, like a Lakehouse or Lake dataset you already have. Ones holding the same kind of data as the baseline compare best: the searches use its fields.'} />
+        {(canLake || canLakehouse) && (
+          <div className="stack-sm">
+            <Text as="h3" variant="heading-xs">{`Or copy the baseline (${s.source.datasetId}) into`}</Text>
+            {canLake && <Checkbox checked={lake} onChange={(e) => setLake(e.target.checked)}>A new Cribl Lake dataset</Checkbox>}
+            {canLakehouse && <Checkbox checked={lakehouse} onChange={(e) => setLakehouse(e.target.checked)}>A new Lakehouse dataset</Checkbox>}
+            {lakehouse && canLakehouse && (
+              <SelectField label="Lakehouse engine" items={engineList.map((e) => ({ id: e.id, label: e.id, description: `${e.tierSize ?? ''} ${e.status ?? ''}`.trim() }))} value={engine ?? null}
+                onChange={(k: Key | null) => k && setEngine(String(k))}
+                placeholder={engines === undefined ? 'Loading engines…' : typeof engines === 'string' ? 'Could not list engines' : engineList.length ? 'Choose an engine' : 'No Lakehouse engine: create one on Datasets first'} />
+            )}
+            {(lake || lakehouse) && <Text variant="body-sm-normal" color="subtle">{`The copy is a Chunker run into a new chunker_bench_* dataset, kept ${s.retentionDays} days, made the way this benchmark's copies are${s.source.array ? ` (${s.shapes.join(' and ')} events)` : ''}.`}</Text>}
+            {lakehouse && canLakehouse && oldWindow && <Alert appearance="warning" layout="inline" title="This window is older than 30 days">Lakehouse keeps an event&apos;s own time only inside the dataset&apos;s expected range (by default the last 30 days). The copy&apos;s count check will say if events were re-timed.</Alert>}
+          </div>
+        )}
+        {busy && <Text variant="body-sm-normal" color="subtle">{busy}</Text>}
+        {error && <Alert appearance="danger" layout="inline" title="Could not add them">{error}</Alert>}
       </div>
     </Modal>
   );

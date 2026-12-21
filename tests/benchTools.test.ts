@@ -5,7 +5,7 @@ import { callTool, type ToolContext } from '../shared/agent/tools.ts';
 import { toolLinks } from '../shared/agent/context.ts';
 import { CriblApi } from '../shared/api.ts';
 import { BenchStore } from '../shared/benchStore.ts';
-import type { BenchmarkSpec } from '../shared/benchmark.ts';
+import { availableTests, type BenchmarkSpec } from '../shared/benchmark.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { FakeCribl } from './fakeCribl.ts';
 
@@ -94,5 +94,48 @@ describe('Ask Chunker benchmark tools', () => {
     expect(await callTool(s.ctx, 'benchmark_change', { action: 'start', planId: 'bench_9' }, true)).toMatchObject({ status: 'error' });
     const b = setup('backend');
     expect(await callTool(b.ctx, 'benchmarks', { action: 'plan', dataset: 'CloudTrail_V2' })).toMatchObject({ status: 'error', error: expect.stringMatching(/in the app/) });
+  });
+});
+
+describe('Ask Chunker: rename, add searches and add datasets (1.3.130)', () => {
+  it('renames, adds a search and a dataset to a finished benchmark, each after approval', async () => {
+    const s = setup();
+    await callTool(s.ctx, 'benchmarks', { action: 'plan', dataset: 'CloudTrail_V2', earliest: '-2h@h', latest: '-1h@h', dests: ['lake'], tests: ['count'] });
+    const go: any = await callTool(s.ctx, 'benchmark_change', { action: 'start', planId: 'bench_1' }, true);
+    const id = go.result.benchmarkId as string;
+    const b = (await s.benches.get(id))!;
+    b.phase = 'done';
+    await s.benches.save(b);
+
+    const ask: any = await callTool(s.ctx, 'benchmark_change', { action: 'rename', id, name: 'S3 vs Lakehouse', labels: { source: 'S3 (federated)' } });
+    expect(ask.status).toBe('needs_confirmation');
+    expect(ask.summary.join('\n')).toMatch(/→ S3 \(federated\)/);
+    const ren: any = await callTool(s.ctx, 'benchmark_change', { action: 'rename', id, name: 'S3 vs Lakehouse', labels: { source: 'S3 (federated)' } }, true);
+    expect(ren.result.name).toBe('S3 vs Lakehouse');
+    expect((await s.benches.get(id))!.spec.labels).toEqual({ source: 'S3 (federated)' });
+    expect((await callTool(s.ctx, 'benchmark_change', { action: 'rename', id, labels: { nope: 'x' } }, true)).status).toBe('error');
+
+    const spec = (await s.benches.get(id))!.spec;
+    const extra = availableTests(spec.source.array, spec.fields).find((t) => t.id !== 'custom' && !spec.tests.includes(t.id))?.id;
+    expect(extra).toBeDefined();
+    if (extra) {
+      const add: any = await callTool(s.ctx, 'benchmark_change', { action: 'add_searches', id, tests: [extra] }, true);
+      expect(add.error ?? add.status).toBe('ok');
+      expect((await s.benches.get(id))!.spec.tests).toContain(extra);
+    }
+    expect((await callTool(s.ctx, 'benchmark_change', { action: 'add_searches', id, tests: ['nonsense'] }, true)).status).toBe('error');
+
+    const done = (await s.benches.get(id))!;
+    done.phase = 'done';
+    await s.benches.save(done);
+    const askDs: any = await callTool(s.ctx, 'benchmark_change', { action: 'add_datasets', id, dests: ['lakehouse'] });
+    expect(askDs.status).toBe('needs_confirmation');
+    expect(askDs.summary.join('\n')).toMatch(/new Lakehouse copy of CloudTrail_V2 \(engine eng1\)/);
+    const ds: any = await callTool(s.ctx, 'benchmark_change', { action: 'add_datasets', id, dests: ['lakehouse'] }, true);
+    expect(ds.status).toBe('ok');
+    const after = (await s.benches.get(id))!;
+    expect(after.phase).toBe('copy');
+    expect(after.copies.some((c) => c.dest === 'lakehouse')).toBe(true);
+    expect((await callTool(s.ctx, 'benchmark_change', { action: 'add_datasets', id, others: ['missing_ds'] }, true)).status).toBe('error');
   });
 });

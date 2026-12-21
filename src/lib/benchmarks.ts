@@ -4,7 +4,7 @@
 import { BENCH_PREFIX, benchCsv, benchHtml, benchMarkdown, reportModel, type BenchTestId, type Benchmark, type LibSearch } from '../../shared/benchmark';
 import { BenchLibrary } from '../../shared/benchLibrary';
 import { BenchStore, benchActive, type BenchCommand } from '../../shared/benchStore';
-import { addTests, renameBench, rerun, retryFailed, runMissing } from '../../shared/engine/benchmark';
+import { addDatasets, addTests, renameBench, type AddDatasets, rerun, retryFailed, runMissing } from '../../shared/engine/benchmark';
 import { fileStamp, safeFileName } from '../../shared/resultsExport';
 import { kickBackend } from './backend';
 import { api, store } from './clients';
@@ -101,6 +101,16 @@ export async function addSearches(b: Benchmark, tests: BenchTestId[], searches: 
   await benches.save(next);
   if (n) kickBackend();
   return n;
+}
+
+/** Adds datasets to a finished or stopped benchmark (1.3.130), as new columns of the same report. Returns the new targets. */
+export async function addBenchDatasets(b: Benchmark, add: AddDatasets, by?: string): Promise<number> {
+  const fresh = structuredClone((await benches.get(b.id)) ?? b);
+  const added = addDatasets(fresh, Date.now(), add, by);
+  if (!added.length) return 0;
+  await benches.save(fresh);
+  kickBackend();
+  return added.length;
 }
 
 /** Deletes the copies' datasets (only the benchmark's own, chunker_bench_*). The benchmark and its report stay. */

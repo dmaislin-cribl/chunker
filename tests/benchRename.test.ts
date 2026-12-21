@@ -4,7 +4,11 @@ import {
   BENCH_TESTS, benchCopies, benchTargets, builtTargets, defaultTests, findRecordArray, libTestId, pickFields, reportModel, sampleRecords, schedule,
   type Benchmark, type BenchmarkSpec, type LibSearch,
 } from '../shared/benchmark.ts';
-import { addTests, renameBench } from '../shared/engine/benchmark.ts';
+import { addDatasets, addTests, driveBenchmarks, renameBench } from '../shared/engine/benchmark.ts';
+import { BenchStore } from '../shared/benchStore.ts';
+import { KvStore, RunStore } from '../shared/store.ts';
+import { CriblApi } from '../shared/api.ts';
+import { FakeCribl } from './fakeCribl.ts';
 import { profileFields } from '../shared/schema.ts';
 
 const NOW = Date.UTC(2026, 11, 21, 12);
@@ -75,5 +79,46 @@ describe('Add searches', () => {
     expect(addTests(b, NOW, [more.id], [])).toBe(0);
     expect(b.spec.tests).toContain(more.id);
     expect(b.execs).toHaveLength(0);
+  });
+});
+
+describe('Add datasets', () => {
+  it('adds a dataset to a finished benchmark: counts only it, runs every test on it, keeps the rest', async () => {
+    const cribl = new FakeCribl();
+    const kv = new KvStore(cribl.fetch, '/api/v1');
+    const bs = new BenchStore(kv);
+    let now = NOW;
+    cribl.planner = () => ({ polls: 1, final: 'completed', rows: [{ events: 10, records: 40, Count: 1 }] });
+    const deps = { api: new CriblApi(cribl.fetch, '/api/v1'), store: new RunStore(kv), bench: bs, now: () => now };
+    const b = ran(bench());
+    b.checks = benchTargets(b).filter((t) => !t.variantOf).map((t) => ({ key: t.key, jobId: `old_${t.key}`, events: 10, records: 40 }));
+    const oldExecs = b.execs.length;
+    const added = addDatasets(b, now, { others: [{ datasetId: 'cloudtrail_lakehouse', kind: 'Lakehouse' }, { datasetId: 'CloudTrail_V2' }] }, 'ana');
+    // The baseline is already in: only the new dataset is added.
+    expect(added).toEqual(['o2']);
+    expect(b.phase).toBe('verify');
+    expect(b.log.at(-1)!.message).toMatch(/Datasets added by ana: cloudtrail_lakehouse/);
+    await bs.save(b);
+    for (let i = 0; i < 40 && (await bs.get(b.id))!.phase !== 'done'; i++) { await driveBenchmarks(deps); now += 5000; }
+    const done = (await bs.get(b.id))!;
+    expect(done.phase).toBe('done');
+    // Only the new dataset was counted.
+    expect(done.checks.filter((c) => !String(c.jobId).startsWith('old_')).map((c) => c.key)).toEqual(['o2']);
+    const fresh = done.execs.slice(oldExecs);
+    expect(fresh.length).toBe(done.spec.tests.length);
+    expect(fresh.every((e) => e.target === 'o2' && e.status === 'done')).toBe(true);
+    expect(done.adding).toBeUndefined();
+    expect(benchTargets(done).map((t) => t.datasetId)).toContain('cloudtrail_lakehouse');
+  });
+
+  it('plans a new Lakehouse copy of the baseline, needs an engine, and refuses while running', () => {
+    const b = ran(bench());
+    expect(() => addDatasets(b, NOW, { dests: ['lakehouse'] })).toThrow(/needs a Lakehouse engine/);
+    const added = addDatasets(b, NOW, { dests: ['lakehouse'], lakehouse: { engineId: 'e1' } });
+    expect(added.length).toBeGreaterThan(0);
+    expect(b.phase).toBe('copy');
+    expect(b.copies.filter((c) => c.dest === 'lakehouse').every((c) => c.status === 'waiting')).toBe(true);
+    expect(b.spec.lakehouse).toEqual({ engineId: 'e1' });
+    expect(() => addDatasets(b, NOW, { others: [{ datasetId: 'x' }] })).toThrow(/still running/);
   });
 });

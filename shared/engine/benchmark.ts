@@ -14,8 +14,8 @@ import { configFromSpec, type RunSpec } from '../agent/spec.js';
 import { PROVISIONING_GRACE_MS, isTerminalJobStatus, type CriblApi } from '../api.js';
 import { benchActive, type BenchCommand, type BenchStore } from '../benchStore.js';
 import {
-  answerOf, benchQuery, benchTargets, builtTargets, checkQuery, isLibTest, libTestId, testOf, BENCH_TESTS, copyChunk, copyLabel, copyQuery, gradeChecks, missingExecs, readCheck, schedule, targetWindow,
-  COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, type BenchCopy, type BenchExec, type BenchTestId, type Benchmark, type CountCheck, type LibSearch,
+  answerOf, benchCopies, benchQuery, otherKey, benchTargets, builtTargets, checkQuery, isLibTest, libTestId, testOf, BENCH_TESTS, copyChunk, copyLabel, copyQuery, gradeChecks, missingExecs, readCheck, schedule, targetWindow,
+  COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, type BenchCopy, type BenchDest, type BenchExec, type BenchOther, type BenchmarkSpec, type BenchTestId, type Benchmark, type CountCheck, type LibSearch,
 } from '../benchmark.js';
 import { saveNewRun } from '../commands.js';
 import { objectsQuery, parseObjects } from '../objects.js';
@@ -225,6 +225,54 @@ export function addTests(b: Benchmark, now: number, tests: BenchTestId[], search
   return canAddSearches(b) ? runMissing(b, now, by) : 0;
 }
 
+/** 1.3.130: what Add datasets adds: datasets searched as they are, and copies of the baseline to make. */
+export interface AddDatasets {
+  others?: Array<Pick<BenchOther, 'datasetId' | 'kind' | 'type' | 'hasArray'>>;
+  dests?: BenchDest[];
+  lake?: BenchmarkSpec['lake'];
+  lakehouse?: BenchmarkSpec['lakehouse'];
+}
+
+/**
+ * 1.3.130: more datasets for a finished (or stopped) benchmark, as new columns of the same report.
+ * Datasets already in Search are searched as they are; a new Lake or Lakehouse copy of the baseline is
+ * made first. Only the new datasets are counted and then run every test, over the same window; the
+ * times already in the report stay. Returns the new datasets' target keys (empty: nothing added).
+ */
+export function addDatasets(b: Benchmark, now: number, add: AddDatasets, by?: string): string[] {
+  if (benchActive(b)) throw new Error(`"${b.name}" is still running: add datasets once it has finished, or stop it first.`);
+  const before = new Set(builtTargets(b).map((t) => t.key));
+  const s = b.spec;
+  const inUse = new Set([s.source.datasetId, ...(s.others ?? []).map((o) => o.datasetId), ...b.copies.map((c) => c.datasetId)]);
+  const others = (add.others ?? []).filter((o, i, l) => o.datasetId && !inUse.has(o.datasetId) && l.findIndex((x) => x.datasetId === o.datasetId) === i);
+  const used = (s.others ?? []).map((o) => Number(o.key.replace(/^o/, '')) || 0);
+  let n = Math.max(0, ...used);
+  if (others.length) s.others = [...(s.others ?? []), ...others.map((o): BenchOther => ({ ...o, key: otherKey(n++) }))];
+  const dests = (add.dests ?? []).filter((x, i, l) => !s.dests.includes(x) && l.indexOf(x) === i);
+  if (dests.includes('lakehouse') && !(add.lakehouse?.engineId ?? s.lakehouse?.engineId)) throw new Error('A Lakehouse copy needs a Lakehouse engine.');
+  if (dests.includes('lake') && !(add.lake?.lakeId ?? s.lake?.lakeId)) throw new Error('A Lake copy needs a Lake.');
+  if (dests.length) {
+    s.dests = [...s.dests, ...dests];
+    if (dests.includes('lake') && !s.lake && add.lake) s.lake = add.lake;
+    if (dests.includes('lakehouse') && add.lakehouse) s.lakehouse = add.lakehouse;
+    const have = new Set(b.copies.map((c) => c.key));
+    b.copies.push(...benchCopies(b.id, s).filter((c) => !have.has(c.key)).map((c) => ({ ...c, status: 'waiting' as const })));
+  }
+  const added = builtTargets(b).map((t) => t.key).filter((k) => !before.has(k));
+  if (!added.length) return [];
+  b.adding = [...new Set([...(b.adding ?? []), ...added])];
+  const copying = b.copies.some((c) => c.status !== 'completed' && !c.skipped);
+  b.phase = copying ? 'copy' : 'verify';
+  b.verifyStartedAt = now;
+  b.finishedAt = undefined;
+  b.nextAt = undefined;
+  b.hold = undefined;
+  const names = [...others.map((o) => o.datasetId), ...dests.map((x) => (x === 'lake' ? 'a Cribl Lake copy' : 'a Lakehouse copy'))];
+  log(b, now, 'info', `Datasets added${by ? ` by ${by}` : ''}: ${names.join(', ')}. ${copying ? 'The copies run first, then' : 'Counting them, then'} every test runs on them over the same window.`);
+  b.updatedAt = now;
+  return added;
+}
+
 /** Run the searches again on the same copies: new rounds after the last one. */
 export function rerun(b: Benchmark, now: number, repeats?: number, by?: string): void {
   if (b.phase !== 'done' && b.phase !== 'stopped') return;
@@ -266,6 +314,7 @@ export async function stepBenchmark(input: Benchmark, d: BenchDeps): Promise<{ b
 
 async function startCopies(b: Benchmark, d: BenchDeps, now: number): Promise<boolean> {
   for (const c of b.copies) {
+    if (c.status === 'completed' || c.skipped) continue;
     if (!spend(d, 6)) return true;
     const existing = await d.store.getRun(c.runId);
     if (!existing) {
@@ -320,7 +369,8 @@ async function waitCopies(b: Benchmark, d: BenchDeps, now: number): Promise<bool
     b.hold = undefined;
     b.phase = 'verify';
     b.verifyStartedAt = now;
-    b.checks = [];
+    // Datasets added later: the counts already in stay, only the new ones are counted.
+    if (!b.adding?.length) b.checks = [];
     log(b, now, 'info', b.copies.length ? 'Every copy finished. Checking that each holds what the source holds.' : 'No copies to make. Counting the events in each dataset\'s window.');
     changed = true;
   }
@@ -330,6 +380,16 @@ async function waitCopies(b: Benchmark, d: BenchDeps, now: number): Promise<bool
 async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean> {
   const targets = benchTargets(b);
   const s = b.spec;
+  // 1.3.130: datasets added to a benchmark that has counted: count only those.
+  const uncounted = b.checks.length ? targets.filter((t) => !t.variantOf && !b.checks.some((c) => c.key === t.key)) : [];
+  if (uncounted.length) {
+    if (!spend(d, uncounted.length)) return false;
+    for (const t of uncounted) {
+      const w = targetWindow(s, t);
+      b.checks.push({ key: t.key, jobId: await d.api.createJob(checkQuery(t, s.source.array), w.earliest, w.latest) });
+    }
+    return true;
+  }
   if (!b.checks.length) {
     if (!spend(d, targets.length + 2)) return false;
     const checks: CountCheck[] = [];
@@ -405,6 +465,11 @@ async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
   b.hold = undefined;
   b.phase = 'search';
   if (!b.execs.length) b.execs = schedule(b);
+  else if (b.adding?.length) {
+    const keys = new Set(b.adding);
+    b.execs.push(...missingExecs(b).filter((e) => keys.has(e.target)));
+  }
+  delete b.adding;
   return true;
 }
 
