@@ -147,7 +147,9 @@ export function newStreamGroup(): FakeStreamGroup {
 const onlyJobs = (files: unknown) => Array.isArray(files) && files.length > 0 && files.every((f) => /\/(jobs|breakers)\.yml$/.test(String(f)));
 /** 1.3.93: Stream cleanup and Put back commit by themselves (Settings or a press on the Stream map), only the app's config files. */
 const isCleanupCommit = (b: { files?: unknown; message?: unknown }) => /^Chunker: (clean up|put back) /.test(String(b.message ?? '')) && Array.isArray(b.files) && b.files.length > 0 && b.files.every((f) => /\/(jobs|breakers|outputs)\.yml$|\/pipelines\/route\.yml$/.test(String(f)));
-const engineMayCommit = (b: { files?: unknown; message?: unknown }) => onlyJobs(b.files) || isCleanupCommit(b);
+/** 1.3.116: a Stream Replay landing in Lake also commits the app's Lake Destination (outputs.yml), named in the message. */
+const isLandingCommit = (b: { files?: unknown; message?: unknown }) => /^Chunker: .*Lake Destination chunker_lake_\S+ for Stream Replay run /.test(String(b.message ?? '')) && Array.isArray(b.files) && b.files.length > 0 && b.files.every((f) => /\/(jobs|breakers|outputs)\.yml$/.test(String(f)));
+const engineMayCommit = (b: { files?: unknown; message?: unknown }) => onlyJobs(b.files) || isCleanupCommit(b) || isLandingCommit(b);
 
 export class FakeCribl {
   /** Orders commits across groups, for the git log dates. */
@@ -291,6 +293,10 @@ export class FakeCribl {
   searchLimits?: Record<string, unknown>;
   leaderCpus?: number;
   usageGroups?: Array<Record<string, unknown>>;
+  /** Search datatypes (GET /search/datatypes): a few of Cribl's own. */
+  searchDatatypeList: Record<string, unknown>[] = ['cloudtrail_event', 'aws_vpc_v2', 'aws_alb_accesslog', 'aws_elb_accesslog', 'aws_cloudfront_accesslog', 'generic_ndjson', 'generic_csv', 'cribl_lake_parquet'].map((id) => ({ id, lib: 'cribl', description: `${id} (Cribl)` }));
+  /** Ids of Search datasets PATCHed (1.3.116: widened for a landing). */
+  datasetPatches: string[] = [];
   /** Search datasets returned by GET /search/datasets. */
   searchDatasetList: Record<string, unknown>[] = [];
   /** Dataset views returned by GET /search/dataset/views; undefined answers 404 (the feature is off). */
@@ -548,6 +554,18 @@ export class FakeCribl {
     if (path === '/m/default_search/search/dataset-providers' && method === 'GET') return json({ items: [...this.searchProviders.values()], count: this.searchProviders.size });
     const sp = path.match(/^\/m\/default_search\/search\/dataset-providers\/([^/]+)$/);
     if (sp && method === 'GET' && this.searchProviders.has(decodeURIComponent(sp[1]))) return json({ items: [this.searchProviders.get(decodeURIComponent(sp[1]))] });
+    if (path === '/m/default_search/search/datatypes' && method === 'GET') return json({ items: this.searchDatatypeList, count: this.searchDatatypeList.length });
+    const sdm = path.match(/^\/m\/default_search\/search\/datasets\/([^/]+)$/);
+    if (sdm && (method === 'GET' || method === 'PATCH')) {
+      const id = decodeURIComponent(sdm[1]);
+      const at = this.searchDatasetList.findIndex((d) => d.id === id);
+      if (at < 0) return json({ message: 'not found' }, 404);
+      if (method === 'PATCH') {
+        this.searchDatasetList[at] = { ...JSON.parse(body ?? '{}'), id };
+        this.datasetPatches.push(id);
+      }
+      return json({ count: 1, items: [this.searchDatasetList[at]] });
+    }
     if (path === '/m/default_search/search/datasets' && method === 'POST') {
       const b = JSON.parse(body ?? '{}');
       if (this.searchDatasetList.some((d) => d.id === b.id)) return json({ message: `Dataset ${b.id} already exists` }, 409);
@@ -878,7 +896,7 @@ export class FakeCribl {
       if (dg[2] === 'deploy' && (method === 'POST' || method === 'PATCH')) {
         const v = JSON.parse(body ?? '{}').version;
         // Stream Replay may deploy exactly the commit of its own Collector (confirmed at Start in New run).
-        const jobsCommit = g.commits.find((c) => c.commit === v && (onlyJobs(c.files) || isCleanupCommit(c)));
+        const jobsCommit = g.commits.find((c) => c.commit === v && engineMayCommit(c));
         if (!this.userApproved && !jobsCommit) GUARD_VIOLATIONS.push(`${method} ${path}: the engine must never deploy (only a person, after review)`);
         g.deploys.push({ version: v, method });
         g.deployed = v;

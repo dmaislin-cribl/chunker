@@ -7,6 +7,8 @@
 // window's count is floor(rate x end) - floor(rate x start), so chunks sum to the whole range.
 
 import { ARCHIVE_DOC, ARCHIVE_SUM, archiveRow } from './archive.js';
+import { BENCH_DOC, BENCH_SUM } from './benchStore.js';
+import { benchCopies, benchSummary, benchTargets, schedule, testOf, type BenchExec, type Benchmark, type BenchmarkSpec } from './benchmark.js';
 import { lineageKey, type LineageEntry } from './lineage.js';
 import { createRun } from './runs.js';
 import { summarize } from './store.js';
@@ -199,6 +201,8 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
   dg.savedJobs.set('chunker_s3_acme-cloudtrail-archive_b1x2y3', { id: 'chunker_s3_acme-cloudtrail-archive_b1x2y3', type: 'collection', description: 'Saved by the Chunker app for Stream Replay (preview)', collector: { type: 's3', conf: { bucket: "'acme-cloudtrail-archive'", path: '/AWSLogs/', awsAuthenticationMethod: 'auto' } }, input: { type: 'collection', breakerRulesets: [rs.id], sendToRoutes: true } });
   dg.savedJobs.set('nightly_s3_replay', { id: 'nightly_s3_replay', type: 'collection', collector: { type: 's3', conf: { bucket: "'ops-archive'" } }, input: { type: 'collection', breakerRulesets: ['AWS Ruleset'], sendToRoutes: false, output: 's3_archive', pipeline: 'main' } });
   dg.inputs.set('in_s3_vpc', { id: 'in_s3_vpc', type: 's3', breakerRulesets: ['AWS Ruleset'], sendToRoutes: true });
+  // 1.3.116: the Lakehouse Destination Stream Replay lands through.
+  dg.outputs.set('CS_Lakehouse_Engine', { id: 'CS_Lakehouse_Engine', type: 'cribl_search_engine', url: 'https://search.preview.example.com:10200' });
   dg.outputs.set('chunker_lake_old_replay', { id: 'chunker_lake_old_replay', type: 'cribl_lake', destPath: 'old_replay' });
   dg.routes.routes.unshift({ id: 'chunker_r0ld_lake', name: 'Chunker: old replay', filter: "sc_route=='r0ld_lake'", pipeline: 'passthru', output: 'chunker_lake_old_replay', final: true, disabled: true });
 
@@ -225,6 +229,7 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
     { id: 'firewall_logs', type: 'cribl_lake', provider: 'cribl_lake', searchVersion: 'v2', description: 'Firewall traffic (made up for the preview)' },
     { id: 'web_access', type: 'cribl_lake', provider: 'cribl_lake', description: 'Web server access logs (made up)' },
     { id: 'security_lake_cloudtrail', type: 's3', provider: 's3', bucket: 'aws-security-data-lake-us-east-1-preview', path: '/ext/AWS/CloudTrail/2.0/region=${region}/accountId=${accountId}/eventDay=${eventDay}', description: 'Amazon Security Lake, partitioned by day (made up)' },
+    { id: 'cloudtrail_lh', type: 'cribl_search', provider: 'lakehouse', engine: 'preview_engine', retentionPeriod: 30, expectedRelativeTimeRange: { earliest: '-30d', latest: '7d' }, description: 'CloudTrail in Lakehouse, 30 days (made up)' },
     { id: 'app_events', type: 'cribl_search', provider: 'lakehouse', engine: 'preview_engine', description: 'A Lakehouse dataset (made up)', minEventTime: (Math.floor(Date.now() / 3_600_000) - 30 * 24) * 3_600_000, maxEventTime: Date.now(), totalEventCount: 41_250_000 },
     { id: 'dns_logs', type: 'cribl_lake', provider: 'cribl_lake', description: 'DNS queries (made up)' },
     { id: 'windows_security', type: 'cribl_lake', provider: 'cribl_lake', description: 'Windows Security event log (made up)' },
@@ -250,6 +255,10 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
     query: 'dataset="okta_archive"',
   };
   cribl.kv.set(lineageKey(lineage.datasetId, lineage.runId), JSON.stringify(lineage));
+  // 1.3.117: a finished benchmark with made-up timings, so Benchmarks has a report to read in preview.
+  const bench = previewBenchmark(end);
+  cribl.kv.set(`${BENCH_DOC}${bench.id}`, JSON.stringify(bench));
+  cribl.kv.set(`${BENCH_SUM}${bench.id}`, JSON.stringify(benchSummary(bench)));
   // 1.3.111: a deleted test run in the run archive, so Runs > Archive has one to run again or restore.
   const test = createRun({
     name: 'Firewall test: one day of denies', query: 'dataset="firewall_logs" | where action == "deny"', earliest: end - day, latest: end,
@@ -293,6 +302,32 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
   const showRun = { ...show, status: 'completed_with_errors' as const, startedAt: showStart, finishedAt: Math.max(...lanes) + 2_000, updatedAt: Math.max(...lanes) + 2_000, chunks: showChunks };
   cribl.kv.set(`runs/doc/${showRun.id}`, JSON.stringify(showRun));
   cribl.kv.set(`runs/sum/${showRun.id}`, JSON.stringify(summarize(showRun)));
+  // 1.3.116: a Stream Replay run paused after its tried window, so the run page shows the trial card.
+  const trialAt = showStart + 2 * 3_600_000;
+  const tr = createRun({
+    name: 'CloudTrail replay into Lakehouse (tried window)', query: '', earliest: end - 6 * 3600, latest: end,
+    chunkSeconds: 3600, chunkLabel: '1 hour', order: 'oldest', concurrency: 2, delivery: 'collect', rowLimit: 50_000, autoSplit: true,
+    minChunkSeconds: 60, retries: 3, jobTimeoutMinutes: 60, timeZone: 'utc', extraFields: [],
+    collect: {
+      group: 'default', source: { kind: 'saved', id: 'CloudTrail_S3' }, output: 'CS_Lakehouse_Engine',
+      land: { kind: 'lakehouse', dataset: 'cloudtrail_replay', engine: 'preview_engine', create: { retentionDays: 30 }, datatype: 'cloudtrail_event' },
+      trial: { seconds: 900 },
+    },
+  }, 'backend', 'preview_trial_run', trialAt);
+  const trialChunk = tr.trial?.chunkId;
+  const trialRun = {
+    ...tr, status: 'paused' as const, startedAt: trialAt, pausedAt: trialAt + 420_000, updatedAt: trialAt + 420_000, pauseWhy: 'trial' as const,
+    pauses: [{ at: trialAt + 420_000 }],
+    chunks: tr.chunks.map((c) => (c.id === trialChunk ? { ...c, status: 'completed' as const, launchedAt: trialAt, startedAt: trialAt + 1_000, completedAt: trialAt + 95_000, eventCount: 12_480, sentCount: 12_480 } : c)),
+    trial: tr.trial && {
+      ...tr.trial, state: 'paused' as const, sentAt: trialAt + 95_000, checkedAt: trialAt + 420_000, sent: 12_480, settled: true,
+      counts: { found: 12_480, retimed: 0, readTime: 0, inMain: 0 }, verdict: 'landed' as const,
+      why: 'All 12,480 events are in cloudtrail_replay with their own time and datatype cloudtrail_event.',
+      sample: [0, 1, 2].map((i) => ({ _time: tr.trial!.earliest + 60 * (i + 1), dataset: 'cloudtrail_replay', datatype: 'cloudtrail_event', eventName: ['AssumeRole', 'GetObject', 'DescribeInstances'][i] })),
+    },
+  };
+  cribl.kv.set(`runs/doc/${trialRun.id}`, JSON.stringify(trialRun));
+  cribl.kv.set(`runs/sum/${trialRun.id}`, JSON.stringify(summarize(trialRun as never)));
   cribl.engines.set('preview_engine', { id: 'preview_engine', tierSize: 'small', status: 'ready', polls: 0 });
   cribl.notificationTargetList = [
     { id: 'system_email', type: 'smtp' },
@@ -425,4 +460,46 @@ export function restore(cribl: FakeCribl, providers: Providers, mem: PreviewMemo
   cribl.notificationTargetList = s.targets;
   Object.assign(mem, s.memory);
   if (Array.isArray(s.otherJobs)) cribl.otherJobs = s.otherJobs;
+}
+
+/** A finished CloudTrail benchmark (made-up numbers): one hour, whole and split, into Lake and Lakehouse. */
+export function previewBenchmark(end: number): Benchmark {
+  const earliest = end - 3600;
+  const spec: BenchmarkSpec = {
+    name: 'CloudTrail hour: S3 vs Lake vs Lakehouse',
+    source: { datasetId: 'cloudtrail_archive', kind: 'Amazon S3', type: 's3', array: { field: 'Records', perEvent: 40, timeField: 'eventTime', keys: ['eventTime', 'eventName', 'eventSource', 'awsRegion', 'sourceIPAddress', 'eventID', 'userIdentity'] } },
+    earliest, latest: end, timeZone: 'utc', shapes: ['whole', 'split'], dests: ['lake', 'lakehouse'],
+    lake: { lakeId: 'default', format: 'json', searchVersion: 'v2' }, lakehouse: { engineId: 'preview_engine' }, retentionDays: 7,
+    tests: ['show', 'count', 'records', 'groupBy', 'needle', 'timechart', 'term', 'distinct', 'top10', 'narrow'],
+    fields: { groupBy: 'eventName', needle: { field: 'eventID', value: 'b1f4c2d0-7e11-4a52-9f3a-2a9d0c7e5b61' }, timeBy: 'awsRegion', filter: { field: 'eventSource', value: 's3.amazonaws.com' }, project: ['eventName', 'awsRegion'] },
+    n: 100, repeats: 2, timeoutMinutes: 10,
+  };
+  const id = 'previewbench1';
+  const at = (end + 3600) * 1000;
+  const copies = benchCopies(id, spec).map((c, i) => ({ ...c, status: 'completed' as const, events: c.shape === 'split' ? 48_000 : 1_200, copyMs: 140_000 + i * 35_000, ...(c.dest === 'lake' ? { bytes: c.shape === 'split' ? 61_000_000 : 52_000_000 } : {}) }));
+  const b: Benchmark = { v: 1, id, name: spec.name, createdAt: at, createdBy: 'preview user', updatedAt: at + 1_800_000, phase: 'done', spec, copies, checks: [], execs: [], env: { engine: { id: 'preview_engine', size: 'small' }, lake: { format: 'json', searchVersion: 'v2' }, sourceBytes: 48_000_000 }, log: [], finishedAt: at + 1_800_000 };
+  const base: Record<string, number> = { source: 9_000, lk_whole: 3_800, lk_split: 2_100, lh_whole: 1_200, lh_split: 420 };
+  const stored = Object.fromEntries(benchTargets(b).map((t) => [t.key, t.stored]));
+  b.checks = benchTargets(b).map((t) => ({ key: t.key, events: t.stored === 'split' ? 48_000 : 1_200, ...(t.stored === 'whole' ? { records: 48_000 } : {}), first: earliest, last: end - 1, expected: t.key === 'source' ? undefined : t.stored === 'split' ? 48_000 : 1_200, ok: true }));
+  let clock = at + 600_000;
+  b.execs = schedule(b).map((e, i): BenchExec => {
+    const weight = e.test === 'show' ? 0.3 : e.test === 'records' || e.test === 'timechart' ? 1.6 : e.test === 'narrow' ? 0.4 : 1;
+    const warm = e.round > 0 ? 0.8 : 1;
+    const runMs = Math.round(base[e.target]! * weight * warm * (1 + ((i * 37) % 11) / 50));
+    const waitMs = e.round === 0 && e.target.startsWith('lh') ? 900 : 120;
+    const createdAt = clock;
+    clock += runMs + waitMs + 400;
+    const shape = stored[e.target];
+    const answer = testOf(e.test).compare === 'none' ? (e.test === 'show' ? '100 rows' : '15 rows')
+      : e.test === 'records' ? '48000' : e.test === 'groupBy' || e.test === 'top10' ? 'AssumeRole=14410, GetObject=12230, PutObject=8120'
+      : e.test === 'timechart' ? '60 points' : e.test === 'distinct' ? '47990' : e.test === 'needle' || e.test === 'term' ? '1'
+      : shape === 'split' ? '48000' : e.test === 'narrow' ? '120' : '1200';
+    return { ...e, status: 'done', jobId: `preview_bench_${i}`, createdAt, startedAt: createdAt + waitMs, completedAt: createdAt + waitMs + runMs, totalMs: waitMs + runMs, waitMs, runMs, events: shape === 'split' ? 48_000 : 1_200, bytes: e.target === 'source' ? 48_000_000 : 20_000_000, results: 1, answer, others: i % 9 === 4 ? 1 : 0 };
+  });
+  b.log = [
+    { at: at, level: 'info', message: 'Started 4 copy runs.' },
+    { at: at + 420_000, level: 'info', message: 'Every copy holds what the source holds.' },
+    { at: at + 1_800_000, level: 'info', message: `Done: ${b.execs.length} searches.` },
+  ];
+  return b;
 }

@@ -10,6 +10,7 @@ import { type RunStore } from '../../store.js';
 import type { EngineKind, RunConfig } from '../../types.js';
 import { type RunSpec } from '../spec.js';
 import { iso } from '../kit.js';
+import type { BenchmarkSpec } from '../../benchmark.js';
 
 export interface ToolContext {
   api: CriblApi;
@@ -25,6 +26,8 @@ export interface ToolContext {
    * whole spec, so Billy's tool list doesn't repeat the spec schema four times.
    */
   plans?: Map<string, RunSpec>;
+  /** Benchmark plans from `benchmarks {action: plan}` in this chat (1.3.117), started by planId. */
+  benchPlans?: Map<string, BenchmarkSpec>;
   /** The app's own chat only (1.3.115): opens New run filled in with `from` at wizard step `step` (0-2). */
   ui?: { openNewRun(state: { from: RunConfig; step: number }): void };
   /** The app's id as the platform gives it (window.CRIBL_APP_ID), to tell this app's search jobs apart. */

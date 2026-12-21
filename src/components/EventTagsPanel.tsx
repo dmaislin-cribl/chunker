@@ -2,7 +2,9 @@ import { Alert, Button, Checkbox, IconButton, Pill, Text, TextField } from '@cap
 import { Plus, Trash } from '@capra/icons';
 import { useState } from 'react';
 import { DEFAULT_TAG_FIELD, MAX_TAGS, resolveTag, validateTags, type TagSuggestion } from '../../shared/tags';
-import { HelpHeading } from './HelpTip';
+import { easyLines } from '../../shared/sectionModes';
+import { useSectionMode } from '../lib/mode';
+import SectionHead, { FixInExpert, KeptFromExpert } from './newrun/SectionHead';
 
 interface Props {
   on: boolean;
@@ -27,11 +29,28 @@ export default function EventTagsPanel({ on, setOn, field, setField, templates, 
   };
   const err = on && templates.length ? validateTags({ field, templates, values: [] }) : undefined;
   const offered = suggestions.filter((s) => !templates.includes(s.tag));
+  const [mode] = useSectionMode('tags');
+  // 1.3.117: Easy is one checkbox; Expert names the field and adds your own tags.
+  const help = 'Adds one field to every event the run sends or writes, holding a list of tags, for example ss_tags=["ss_26120514", "replay"]. Find a run\'s events later with | where tostring(ss_tags) contains "ss_26120514". Tokens such as {YYmmddHH} are filled in when each run starts (UTC).';
+  if (mode === 'easy') {
+    const first = suggestions[0]?.tag;
+    return (
+      <div className="panel stack-md">
+        <SectionHead id="tags" help={help}>Event tags</SectionHead>
+        <Checkbox checked={on} onChange={(e) => { setOn(e.target.checked); if (e.target.checked && !templates.length && first) setTemplates([first]); }}>Tag every event with this run</Checkbox>
+        {on && (
+          <Text variant="body-sm-normal" color="subtle">
+            {templates.length ? `Every event gets ${field || DEFAULT_TAG_FIELD} = [${templates.map((t) => preview(t)).join(', ')}] if the run starts now.` : 'No tag yet: Expert adds one.'}
+          </Text>
+        )}
+        <KeptFromExpert lines={on ? easyLines('tags', { tags: { field, templates, values: [] } }, { retries: 0, jobTimeoutMinutes: 0, rowLimit: 0 }) : []} />
+        <FixInExpert id="tags" problems={err ? [err] : []} />
+      </div>
+    );
+  }
   return (
     <div className="panel stack-md">
-      <HelpHeading help={'Adds one field to every event the run sends or writes, holding a list of tags, for example ss_tags=["ss_26120514", "replay"]. Find a run\'s events later with | where tostring(ss_tags) contains "ss_26120514". Tokens such as {YYmmddHH} are filled in when each run starts (UTC).'}>
-        Event tags
-      </HelpHeading>
+      <SectionHead id="tags" help={help}>Event tags</SectionHead>
       <Checkbox checked={on} onChange={(e) => setOn(e.target.checked)}>Add tags to every event</Checkbox>
       {on && (
         <div className="stack-md">

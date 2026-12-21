@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import GoalTiles from '../GoalTiles';
 import { TEMPLATES, type Template } from '../../lib/templates';
 import {
-  DEMO_DATASETS, DEMO_DEFAULTS, demoModel, METHOD_LABEL, stepExplanation, stepTitle, type DemoChoices, type FlowMethod, type FlowStepId,
+  DEMO_DATASETS, DEMO_DEFAULTS, demoConfig, demoModel, METHOD_LABEL, simulatedRun, simWall, stepExplanation, stepTitle, type DemoChoices, type FlowMethod, type FlowStepId,
 } from '../../../shared/flowModel';
 import FlowDiagram from './FlowDiagram';
 import DeliveryExplainer, { DeliveryTiles } from '../DeliveryExplainer';
@@ -13,6 +13,10 @@ import { usePanelView } from '../../lib/collapse';
 import { usePopout } from '../../lib/popout';
 import PopoutHost from './Popout';
 import { useFlowClock } from './useFlowClock';
+import { vizScene } from '../../../shared/runViz';
+import { useVizStyle } from '../../lib/vizStyle';
+import VizView from '../viz/VizStyles';
+import VizStyleMenu from '../viz/VizStyleMenu';
 
 const RANGES = [{ key: '7', text: '7 days' }, { key: '30', text: '30 days' }, { key: '365', text: '1 year' }];
 const SIZES = [{ key: '3600', text: '1 hour' }, { key: '21600', text: '6 hours' }, { key: '86400', text: '1 day' }, { key: '604800', text: '1 week' }];
@@ -58,6 +62,10 @@ export default function FlowDemo({ method = DEMO_DEFAULTS.method, fixed, control
   const pop = usePopout(`chunker-flow-${collapseKey ?? 'demo'}`, 'Example run · Chunker');
   const clock = useFlowClock(ref, periodMs, undefined, !!pop.container);
   const model = useMemo(() => demoModel(c, clock.t), [c, clock.t]);
+  // Welcome's example (the goals demo) follows the Welcome style; Help's per-method demos keep the steps.
+  const [chosen, setStyle] = useVizStyle('welcome');
+  const style = goals ? chosen : 'classic';
+  const scene = useMemo(() => (style === 'classic' ? undefined : vizScene(simulatedRun(demoConfig(c), clock.t), simWall(clock.t))), [style, c, clock.t]);
   const set = (patch: Partial<DemoChoices>) => {
     setC((x) => ({ ...x, ...patch }));
     clock.restart();
@@ -73,9 +81,11 @@ export default function FlowDemo({ method = DEMO_DEFAULTS.method, fixed, control
           size={collapseKey && !out ? view.size : 'full'}
           onSizeChange={collapseKey && !out ? view.setSize : undefined}
           onPopOut={collapseKey && !out ? pop.open : undefined}
+          body={scene && style !== 'classic' ? <VizView style={style} scene={scene} t={simWall(clock.t)} playing={clock.playing} /> : undefined}
           badge={
             <div className="row-tight">
               <Pill variant="muted" appearance="highlight" inline>Made-up data</Pill>
+              {goals && <VizStyleMenu panel="welcome" style={style} onChange={setStyle} />}
               <Button size="sm" variant="tertiary" leadingIcon={clock.playing ? Pause : Play} onClick={() => clock.setPlaying(!clock.playing)}>
                 {clock.playing ? 'Pause' : 'Play'}
               </Button>

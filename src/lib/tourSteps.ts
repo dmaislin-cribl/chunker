@@ -38,7 +38,7 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'menu', title: 'Everything is in the menu', pose: 'hello', target: 'menu',
-    body: ['Runs shows what is going on, New run starts one, and Schedules, Continuous Copy, Datasets, Stream map and Cleanup are here too. Help is at the bottom.'],
+    body: ['Runs shows what is going on, New run starts one, and Schedules, Continuous Copy, Benchmarks, Datasets, Stream map, Visualizations and Cleanup are here too. Help is at the bottom.'],
   },
   {
     id: 'goals', title: 'Start from a goal', pose: 'hello', route: '/runs/new', target: 'goals',
@@ -52,7 +52,7 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'sources', title: 'Step 1 of 3: Sources', pose: 'running', route: '/runs/new', target: 'step-head', wizardStep: 0,
-    body: ['Each step opens by saying what it decides. Here we picked Stream Replay: the Sources step chooses the Worker Group, the Collector that reads your S3 bucket or Lake dataset, and the time range.'],
+    body: ['Each step opens by saying what it decides. Here we picked Stream Replay: the Sources step chooses the Worker Group, the Collector that reads your S3 bucket or Lake dataset, and the time range.', 'Each section has its own Easy | Expert switch at its top right. Easy shows what most runs need; Expert adds every control, and the app remembers your choice per section.'],
   },
   {
     id: 'preview', title: 'See the run before it starts', pose: 'running', route: '/runs/new', target: 'preview', wizardStep: 0,

@@ -1,5 +1,6 @@
 
 
+import TrialCard from '../components/run/TrialCard';
 import { confirmText } from '../../shared/alertConfirm';
 import { maxChunksOf } from '../../shared/chunkLimit';
 import { waitProgress } from '../../shared/progress';
@@ -358,7 +359,7 @@ export default function RunDetailPage() {
     if (canSend) return { appearance: 'danger', text: `Delivery failed part-way. Fix the cause, then choose ${sendLabel}.`, action: { label: sendLabel, onClick: confirmSend, pending: busy === 'Send' } };
     if (run.status === 'waiting_to_send' && run.cache?.sendRequested) return { appearance: 'info', text: `Delivering the cache to ${destText}.` };
     if (held.length && run.status === 'running') return { appearance: 'warning', text: `On hold: commit and deploy Worker Group ${[...new Set(held.map((x) => x.group))].join(', ')} in Stream. The run starts sending by itself once it is deployed.`, action: { label: 'Show the steps', onClick: () => openTarget('stream') } };
-    if (paused) return { appearance: 'warning', text: `Paused. ${fmtNum(unfinished)} ${unfinished === 1 ? 'chunk is' : 'chunks are'} waiting.`, action: { label: 'Resume', onClick: () => void command('resume', 'Resume', 'Resuming. The next chunks start within a minute.'), pending: busy === 'Resume' } };
+    if (paused) return { appearance: 'warning', text: `${run.pauseWhy === 'trial' ? 'Paused after the tried window: check it above.' : 'Paused.'} ${fmtNum(unfinished)} ${unfinished === 1 ? 'chunk is' : 'chunks are'} waiting.`, action: { label: run.pauseWhy === 'trial' ? 'Continue' : 'Resume', onClick: () => void command('resume', 'Resume', 'Resuming. The next chunks start within a minute.'), pending: busy === 'Resume' } };
     if (run.status === 'running') return {
       appearance: failed ? 'warning' : 'info',
       text: run.countCheck && run.countCheck.state !== 'completed' && run.countCheck.state !== 'failed'
@@ -556,7 +557,14 @@ export default function RunDetailPage() {
             </Alert>
           </div>
         )}
-        {paused && (
+        {run.trial && run.trial.state !== 'done' && (
+          <div className="span-12">
+            <TrialCard run={run} onStop={confirmStop}
+              onContinue={() => command('resume', 'Continue', 'Continuing. The rest of the run starts within a minute.')}
+              onCheck={() => command('trialCheck', 'Check again', 'Checking the tried window again.')} />
+          </div>
+        )}
+        {paused && run.pauseWhy !== 'trial' && (
           <div className="span-12">
             <Alert appearance="warning" title={inFlight ? 'Pausing' : 'Paused'} action={{ label: 'Resume', onClick: () => command('resume', 'Resume', 'Resuming. The next chunks start within a minute.') }}>
               <div className="chunk-alert-row">

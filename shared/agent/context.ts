@@ -75,6 +75,11 @@ export function toolLinks(name: string, args: Json, outcome?: ToolOutcome, max =
   add(args.runId);
   if (outcome?.status === 'ok') walk(outcome.result, 0);
   const out: AppLink[] = [...runs].map(([id, label]) => ({ label: label ? `Open ${label}` : `Open run ${id}`, to: `/runs/${encodeURIComponent(id)}` }));
+  if (name === 'benchmarks' || name === 'benchmark_change') {
+    const r = outcome?.status === 'ok' ? (outcome.result as Json | undefined) : undefined;
+    const id = typeof r?.benchmarkId === 'string' ? r.benchmarkId : typeof args.id === 'string' && outcome?.status !== 'error' ? args.id : undefined;
+    out.push(id ? { label: 'Open the benchmark', to: `/benchmarks/${encodeURIComponent(id)}` } : { label: 'Open Benchmarks', to: '/benchmarks' });
+  }
   const page = PAGE_LINKS[name];
   if (page && outcome?.status !== 'error') out.push({ label: `Open ${page.label}`, to: page.to });
   return out;

@@ -5,6 +5,7 @@
 // Times: data time (a chunk's window) is epoch seconds, as in the run; wall-clock times (when a search
 // started and finished) are epoch ms.
 
+import { collectDestination } from './landing.js';
 import { leafChunks } from './chunking.js';
 import { datasetsInQuery } from './query.js';
 import { runDestinations, describeDestination } from './deliver.js';
@@ -207,7 +208,7 @@ export function eventFlow(run: Run, chunks: VizChunk[]): { nodes: FlowNode[]; li
     const stream = c.delivery === 'collect' ? searched : node(`Stream ${group}`, 'stream');
     const sent = sum(leaves.map((x) => x.sentCount ?? (x.status === 'completed' ? x.eventCount : undefined)));
     if (c.delivery === 'direct') link(searched, stream, sent);
-    const outs = c.collect?.output ? [c.collect.output] : c.send?.routing?.outputs?.length ? c.send.routing.outputs : ['Routes in Stream'];
+    const outs = collectDestination(c.collect) ? [collectDestination(c.collect)!] : c.send?.routing?.outputs?.length ? c.send.routing.outputs : ['Routes in Stream'];
     for (const o of outs) link(stream, node(o, 'destination'), (sent - dropped) / outs.length);
   } else if (c.delivery === 'lake' && c.lake) {
     const cache = node(`Lake cache ${c.lake.datasetId}`, 'cache');
@@ -226,7 +227,7 @@ export function eventFlow(run: Run, chunks: VizChunk[]): { nodes: FlowNode[]; li
 
 export type ArchKind = 'source' | 'search' | 'cache' | 'stream' | 'route' | 'destination' | 'dataset';
 export interface ArchNode { id: string; kind: ArchKind; label: string; detail?: string }
-export interface ArchEdge { id: string; source: string; target: string; label?: string; active: boolean }
+export interface ArchEdge { id: string; source: string; target: string; label?: string; active: boolean; /** Events along it, when known (system Sankey). */ value?: number }
 
 /** The run's path through Cribl, left to right, for the architecture view. */
 export function architecture(run: Run, chunks: VizChunk[]): { nodes: ArchNode[]; edges: ArchEdge[] } {
@@ -244,7 +245,7 @@ export function architecture(run: Run, chunks: VizChunk[]): { nodes: ArchNode[];
   if (c.delivery === 'collect' && c.collect) {
     const col = add({ id: 'collector', kind: 'stream', label: `Collector in ${c.collect.group}`, detail: `${chunks.length} chunks, one Collector run each` });
     edge(src, col, found ? fmt(found) : undefined);
-    const outs = c.collect.output ? [c.collect.output] : [];
+    const outs = collectDestination(c.collect) ? [collectDestination(c.collect)!] : [];
     if (!outs.length) {
       const r = add({ id: 'routes', kind: 'route', label: 'Routes', detail: `Worker Group ${c.collect.group}` });
       edge(col, r);
@@ -293,14 +294,56 @@ export function systemFlow(summaries: RunSummary[], opts: { onlyActive?: boolean
     const run = add({ id: `run:${s.id}`, kind: 'search', label: s.name, detail: `${s.done}/${s.total} chunks · ${s.status.replace(/_/g, ' ')}` });
     for (const ds of sources.length ? sources : [s.delivery === 'collect' ? 'Stream Replay' : 'Cribl Search']) {
       const id = add({ id: `src:${ds}`, kind: 'source', label: ds, detail: 'source' });
-      edges.set(`${id}->${run}`, { id: `${id}->${run}`, source: id, target: run, active: going });
+      edges.set(`${id}->${run}`, { id: `${id}->${run}`, source: id, target: run, active: going, value: s.events ? s.events / Math.max(1, sources.length) : undefined });
     }
     const targets = s.target ? s.target.split(TARGET_SEP).map((t) => t.trim()).filter(Boolean) : [];
     const outs = targets.length ? targets : [s.delivery === 'search' ? 'Search history' : s.datasetId ?? s.delivery];
     for (const t of outs) {
       const id = add({ id: `dst:${t}`, kind: s.delivery === 'direct' || s.delivery === 'collect' ? 'destination' : 'dataset', label: t, detail: 'destination' });
-      edges.set(`${run}->${id}`, { id: `${run}->${id}`, source: run, target: id, label: s.events ? `${s.events.toLocaleString('en-US')} events` : undefined, active: going });
+      edges.set(`${run}->${id}`, { id: `${run}->${id}`, source: run, target: id, label: s.events ? `${s.events.toLocaleString('en-US')} events` : undefined, active: going, value: s.events ? s.events / outs.length : undefined });
     }
   }
   return { nodes: [...nodes.values()], edges: [...edges.values()], runs: rows.length };
+}
+
+/** Where a run's events end up, one label per destination (the styles' terminals and bins). */
+export function destinationLabels(run: Run): string[] {
+  const c = run.config;
+  if (c.delivery === 'search') return ['Search history'];
+  if (c.delivery === 'export' && c.export) return [`${c.export.kind === 'search' ? 'Lakehouse' : 'Lake'} ${c.export.datasetId}`];
+  if (c.delivery === 'collect') return [collectDestination(c.collect) ?? `Routes in ${c.collect?.group ?? 'Stream'}`];
+  const d = runDestinations(c);
+  if (d.length) return d.map(describeDestination);
+  return c.delivery === 'lake' ? [`Lake cache ${c.lake?.datasetId ?? ''}`.trim()] : [`Stream ${c.send?.group ?? 'default'}`];
+}
+
+/** What every visualization style draws (1.3.116), from a real run or a simulated one. */
+export interface VizScene {
+  chunks: VizChunk[];
+  /** Wall-clock span of the searches, epoch ms. */
+  t0: number;
+  t1: number;
+  source: string;
+  /** Cribl Search, or the Collector for Stream Replay. */
+  hub: string;
+  destinations: string[];
+  flow: { nodes: FlowNode[]; links: FlowLink[] };
+  lanes: number;
+  going: boolean;
+}
+
+export function vizScene(run: Run, now = Date.now()): VizScene {
+  const chunks = vizChunks(run, now);
+  const { t0, t1 } = runClock(run, chunks, now);
+  return {
+    chunks,
+    t0,
+    t1,
+    source: sourceLabel(run.config).label,
+    hub: run.config.delivery === 'collect' ? `Collector in ${run.config.collect?.group ?? 'Stream'}` : 'Cribl Search',
+    destinations: destinationLabels(run),
+    flow: eventFlow(run, chunks),
+    lanes: Math.max(1, run.config.concurrency, ...chunks.map((c) => (c.lane ?? -1) + 1)),
+    going: run.status === 'running' || run.status === 'paused',
+  };
 }

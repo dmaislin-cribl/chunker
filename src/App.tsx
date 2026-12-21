@@ -1,5 +1,5 @@
 import { RouterProvider, Toast, VerticalNavigation } from '@capra/core';
-import { ClockOutlined, Cog, Database, HomeOutlined, Lightbulb, Plus, CircleInfo, QuestionCircleOutlined, Search, Copilot, Table, MonitoringOutlined, CopyOutlined, DiagramSankey } from '@capra/icons';
+import { ClockOutlined, Cog, Database, HomeOutlined, Lightbulb, Plus, CircleInfo, QuestionCircleOutlined, Search, Copilot, Table, MonitoringOutlined, CopyOutlined, DiagramSankey, Gauge, Palette } from '@capra/icons';
 import { Suspense, forwardRef, lazy, useEffect, useRef, useState, type AnchorHTMLAttributes } from 'react';
 import { pageKey, pinnedOffset } from './lib/stepFlow';
 import { Link as RouterLink, Navigate, Route, Routes, useHref, useLocation, useNavigate, useParams, type NavigateOptions } from 'react-router-dom';
@@ -28,6 +28,10 @@ const LogsPage = lazy(() => import('./pages/LogsPage'));
 const JobsPage = lazy(() => import('./pages/JobsPage'));
 const SchedulesPage = lazy(() => import('./pages/SchedulesPage'));
 const CopiesPage = lazy(() => import('./pages/CopiesPage'));
+const BenchmarksPage = lazy(() => import('./pages/BenchmarksPage'));
+const NewBenchmarkPage = lazy(() => import('./pages/NewBenchmarkPage'));
+const BenchmarkPage = lazy(() => import('./pages/BenchmarkPage'));
+const VizPage = lazy(() => import('./pages/VizPage'));
 const TemplatesPage = lazy(() => import('./pages/TemplatesPage'));
 const ArchivePage = lazy(() => import('./pages/ArchivePage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
@@ -117,9 +121,11 @@ export default function App() {
               <VerticalNavigation.Item as={NavLink} label="New run" icon={<Plus />} href="/runs/new" isActive={pathname === '/runs/new' || is('/templates')} />
               <VerticalNavigation.Item as={NavLink} label="Schedules" icon={<ClockOutlined />} href="/schedules" isActive={is('/schedules')} />
               <VerticalNavigation.Item as={NavLink} label="Continuous Copy" icon={<CopyOutlined />} href="/copies" isActive={is('/copies')} />
+              <VerticalNavigation.Item as={NavLink} label="Benchmarks" icon={<Gauge />} href="/benchmarks" isActive={is('/benchmarks')} />
               <VerticalNavigation.Item as={NavLink} label="Datasets" icon={<Table />} href="/explore" isActive={is('/explore')} />
               <VerticalNavigation.Item as={NavLink} label="Jobs and logs" icon={<Search />} href="/jobs" isActive={is('/jobs') || is('/logs')} />
               <VerticalNavigation.Item as={NavLink} label="Stream map" icon={<DiagramSankey />} href="/stream/map" isActive={is('/stream')} />
+              <VerticalNavigation.Item as={NavLink} label="Visualizations" icon={<Palette />} href="/viz" isActive={is('/viz')} />
               <VerticalNavigation.Item as={NavLink} label="Cleanup" icon={<Database />} href="/cleanup/lake" isActive={is('/cleanup')} />
             </VerticalNavigation.ItemList>
             <VerticalNavigation.Footer>
@@ -158,8 +164,12 @@ export default function App() {
               <Route path="/jobs" element={<JobsPage />} />
               <Route path="/schedules" element={<SchedulesPage />} />
               <Route path="/copies" element={<CopiesPage />} />
+              <Route path="/benchmarks" element={<BenchmarksPage />} />
+              <Route path="/benchmarks/new" element={<NewBenchmarkPage />} />
+              <Route path="/benchmarks/:id" element={<BenchmarkPage />} />
               <Route path="/templates" element={<TemplatesPage />} />
               <Route path="/archive" element={<ArchivePage />} />
+              <Route path="/viz" element={<VizPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/health" element={<HealthPage />} />
               <Route path="/logs" element={<LogsPage />} />

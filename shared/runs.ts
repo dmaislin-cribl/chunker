@@ -7,6 +7,7 @@ import { validateAlertLimit, validateNotify } from './notify.js';
 import { validateDestinations } from './deliver.js';
 import { TARGET_SEP } from './store.js';
 import { countChunks, planChunks } from './chunking.js';
+import { trialSeconds, withTrialChunk } from './trial.js';
 import { checkQuery, validateEventTime, validateExportTarget, validateExtraField, validateSendTarget } from './query.js';
 import { resolveTags, validateTags } from './tags.js';
 import { jobTool, splunkProblems } from './splunk.js';
@@ -140,13 +141,19 @@ export function withDatasetSuffix(config: RunConfig, atMs: number): RunConfig {
 export function createRun(config: RunConfig, engine: EngineKind, id: string, now: number, createdBy?: string): Run {
   config = withDatasetSuffix(config, now);
   if (config.tags) config = { ...config, tags: resolveTags(config.tags, now, id) };
+  let chunks = config.source?.kind === 'history' ? historyChunks(config.source) : planChunks(config.earliest, config.latest, config.chunkSeconds);
+  // Try a short window first (1.3.116): carved out of the first chunk in launch order.
+  const tried = config.delivery === 'collect' ? trialSeconds(config.collect) : undefined;
+  const t = tried !== undefined ? withTrialChunk(chunks, config.order, tried) : undefined;
+  if (t) chunks = t.chunks;
   return {
     id,
     v: 2,
     config,
     engine,
     status: 'running',
-    chunks: config.source?.kind === 'history' ? historyChunks(config.source) : planChunks(config.earliest, config.latest, config.chunkSeconds),
+    chunks,
+    ...(t?.trial ? { trial: { state: 'sending' as const, ...t.trial } } : {}),
     cache:
       config.delivery === 'lake'
         ? { create: 'pending', verify: 'pending', send: 'pending', cleanup: 'pending' }

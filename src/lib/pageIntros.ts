@@ -2,7 +2,7 @@
 // without Chunker, and what Chunker does about it. Plain data, tested in tests/pageIntros.test.ts.
 // Keep it honest: every claim here must match what the page and the engine really do.
 
-export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help';
+export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz';
 
 export interface PageIntro {
   /** One line: the value of the page. */
@@ -43,6 +43,13 @@ export const PAGE_INTROS: Record<IntroId, PageIntro> = {
     without: 'Keeping a copy current usually means a scheduled search that copies "the last hour", and hoping it ran. When one fails, or Cribl was busy, that hour is quietly missing. Finding which hours are missing takes a count over the whole dataset, and events that arrived late, after the search ran, are never copied at all.',
     with: 'Chunker copies a window only once it ended 10 minutes ago, so late events are in. Its copied-up-to mark moves only past windows copied in full, so a failed window is copied again by the next run, never skipped. After a pause or an outage it catches up a few windows per run, and Cribl\'s System Messages say when a copy falls behind. Each copy below shows how far it has copied, what is waiting and every window it copied, with Pause, Resume and Skip a window.',
     how: 'Each check starts one small run, one search per window. A copy keeps its newest 48 runs and deletes older finished ones; it never deletes the copied data. To start one, pick the goal Keep a copy in New run.',
+  },
+  benchmarks: {
+    title: 'Show how much faster the same searches are on Lake and Lakehouse',
+    value: 'A benchmark copies one time window of a source into Cribl Lake, Lakehouse or both, checks that every copy holds what the source holds, then times the same plain searches on the source and on every copy over exactly that window.',
+    without: 'Comparing storage by hand means copying data yourself, guessing whether the copy is complete, running a few searches when it suits you and reading timings off the screen. Windows differ, a busy minute skews one side, and the numbers rarely make it into something a manager can read.',
+    with: 'Chunker finds arrays of records inside the events (like CloudTrail Records) and asks whether to keep events whole, split them into one event per record, or both. It runs one search at a time over identical windows, keeps the wait for compute apart from the search time, checks every dataset gave the same answer, and writes the report at three levels: executive, intermediate and expert.',
+    how: 'Each copy is a normal run you can follow on Runs, into a new dataset kept 7 days. Export the report as PDF, HTML, CSV, Markdown or JSON. Run the searches again to add rounds on the same copies, and delete the copies when you are done.',
   },
   datasets: {
     title: 'Know a dataset before you move it',
@@ -107,5 +114,12 @@ export const PAGE_INTROS: Record<IntroId, PageIntro> = {
     value: 'Everything Chunker does, page by page, with how each delivery works, what each check proves and what to do when something goes wrong.',
     without: 'Long jobs in Cribl involve limits and behaviour that are documented in many places, or not at all. Most people learn them from a failed run.',
     with: 'Here they are in one place, written for this app. Ask Chunker in the menu can also answer questions about your own runs and settings.',
+  },
+  viz: {
+    title: 'See a run the way that suits you, on every panel',
+    value: 'Visualizations sets how each panel draws a run: the step boxes, a metro map, a particle Sankey, a chunk calendar, a conveyor or the 3D river, and shows every style on the same example run.',
+    without: 'A long run is thousands of searches. A list of chunks or a progress bar says how far it got, but not where the time went, which part of the range is still missing, how many searches run at once or where the events ended up.',
+    with: 'Chunker draws the same run in several ways from the run itself: trains on tracks for the parallel searches, bands as wide as the events that reached each destination, the whole time range as a calendar of chunks, or chunks riding a belt into their destinations. Each panel has its own Style menu and remembers your choice.',
+    how: 'Your choices are saved for you only, in the app\'s store, never in the browser. Hover anything for its numbers. With reduced motion turned on in your system, nothing moves.',
   },
 };

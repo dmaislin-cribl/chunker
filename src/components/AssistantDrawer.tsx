@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { NewRunState } from '../lib/templates';
 import { newUuid } from '../../shared/api';
+import type { BenchmarkSpec } from '../../shared/benchmark';
 import { CHAT_AGENTS } from '../../shared/billy';
 import { pageContext, toolLinks, type AppLink } from '../../shared/agent/context';
 import { AgentLoop, CriblCopilotTransport, FallbackTransport, MAX_AGENT_STEPS, TextProtocolTransport, type Approval, type LoopEnd, type LoopEvent } from '../../shared/agent/loop';
@@ -97,6 +98,7 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState<string>();
   const plans = useRef(new Map<string, RunSpec>());
+  const benchPlans = useRef(new Map<string, BenchmarkSpec>());
   const loopRef = useRef<AgentLoop | undefined>(undefined);
   const abort = useRef<AbortController | undefined>(undefined);
   const latest = useRef<Turn[]>([]);
@@ -127,7 +129,7 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
     return new AgentLoop({
       transport: new FallbackTransport(native, text),
       readOnly: (name) => findTool(name)?.readOnly ?? true,
-      runTool: async (name, args, confirm) => callTool({ ...(await toolContext()), plans: plans.current, appId: APP_ID, ui: { openNewRun: (s) => navigate('/runs/new', { state: { from: s.from, step: s.step } satisfies NewRunState }) } }, name, args, confirm),
+      runTool: async (name, args, confirm) => callTool({ ...(await toolContext()), plans: plans.current, benchPlans: benchPlans.current, appId: APP_ID, ui: { openNewRun: (s) => navigate('/runs/new', { state: { from: s.from, step: s.step } satisfies NewRunState }) } }, name, args, confirm),
       onEvent: (e) => {
         if (e.type === 'status') setBusy(e.text);
         else if (e.type === 'turn' && e.calls.length) setBusy(`Running ${[...new Set(e.calls.map((c) => titleOf(c.name)))].join(', ')}…`);
@@ -194,6 +196,7 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
     was?.abort();
     loopRef.current = undefined;
     plans.current = new Map();
+    benchPlans.current = new Map();
     setTurns([]);
     setBusy(undefined);
   }

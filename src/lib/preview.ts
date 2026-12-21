@@ -13,6 +13,8 @@ import { newMemory, previewRouter, restore, seedPreview, snapshot, type PreviewS
 import { fireDueSchedules } from '../../shared/scheduler';
 import { CriblApi } from '../../shared/api';
 import { KvStore, RunStore } from '../../shared/store';
+import { BenchStore } from '../../shared/benchStore';
+import { driveBenchmarks } from '../../shared/engine/benchmark';
 
 const FLAG = 'chunker-preview';
 const STATE = 'chunker-preview-state';
@@ -113,6 +115,7 @@ function simulator(): Sim {
   const f = (u: string, i?: RequestInit) => fetch(u, i);
   const api = new CriblApi(f, '/api/v1');
   const store = new RunStore(new KvStore(f, '/api/v1'));
+  const bench = new BenchStore(store.kv);
   const peers = new SharingPeers(() => api.listJobs({ limit: SHARING_JOBS }).then((r) => r.items), ['chunker']);
   let busy = false;
   const tick = async () => {
@@ -132,6 +135,8 @@ function simulator(): Sim {
         const r = await driveRun(id, { api, store, engine: 'backend', sharing: s, otherSearches: peers.otherSearches, peers: peers.peers }).catch((e) => { console.warn('Chunker preview: engine pass failed', e); return undefined; });
         if (r) peers.seen(r.id, isSearching(r));
       }
+      // Benchmarks (1.3.117), as backend/engine.ts drives them.
+      await driveBenchmarks({ api, store, bench, now: () => Date.now() }).catch((e) => console.warn('Chunker preview: benchmark pass failed', e));
     } catch (e) {
       // 1.3.108: a failed pass is logged, not left as an unhandled rejection every tick.
       console.warn('Chunker preview: engine tick failed', e);

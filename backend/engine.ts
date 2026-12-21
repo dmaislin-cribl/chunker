@@ -19,6 +19,9 @@ import { fireDueSchedules } from '../shared/scheduler.js';
 import { cleanupAlertSearches, isAlertCleanupMinute } from '../shared/alertCleanup.js';
 import { isSweepMinute, sweepStreamObjects } from '../shared/streamObjects.js';
 import { KvStore, RunStore } from '../shared/store.js';
+import { BenchStore } from '../shared/benchStore.js';
+import { driveBenchmarks } from '../shared/engine/benchmark.js';
+import type { Benchmark } from '../shared/benchmark.js';
 import { API_BASE, APP_ID, CALL_BUDGET_PER_TICK, CALL_LIMIT_TTL_MS, callBudgetFor, ENGINE_VERSION, LEASE_TTL_MS, TICK_WORK_MS } from './env.js';
 import { errMsg } from '../shared/text.js';
 
@@ -74,6 +77,7 @@ export async function onRequest(request: Request, context: Context): Promise<Res
   const counted = stats.wrap((u, i) => fetch(u, i));
   const api = new CriblApi(counted, API_BASE, budget);
   const store = new RunStore(new KvStore(counted, API_BASE, budget));
+  const bench = new BenchStore(store.kv);
   const holder = context.invocationId ?? `tick-${started}-${Math.random().toString(36).slice(2, 8)}`;
 
   // Scheduled runs first (one KV list call when nothing is due), so a run a schedule starts is
@@ -109,7 +113,9 @@ export async function onRequest(request: Request, context: Context): Promise<Res
     await cleanup();
     return json({ ok: false, error: `Could not list the runs: ${active.message}`, scheduled: fired.started, calls: budget.used }, 202);
   }
-  if (!active.length) {
+  // Benchmarks (1.3.117): driven with the runs, one list call per tick.
+  let benchIds = await bench.activeIds().catch(() => [] as string[]);
+  if (!active.length && !benchIds.length) {
     await cleanup();
     return json({ ok: true, idle: true, scheduled: fired.started, calls: budget.used });
   }
@@ -132,17 +138,24 @@ export async function onRequest(request: Request, context: Context): Promise<Res
     const read = () => api.listJobs({ limit: SHARING_JOBS }).then((r) => r.items);
     const peers = (sharingPeers ??= new SharingPeers(read, [context.appId]));
     peers.setRead(read);
+    const benchCache = new Map<string, Benchmark>();
     for (;;) {
       // A refused list (the callback limiter's 429) ends this tick's passes; the next tick goes on.
-      const ids = await store.activeRunIds('backend').catch((e: unknown) => {
+      const ids = passes === 0 ? active : await store.activeRunIds('backend').catch((e: unknown) => {
         errors.push(`listing active runs: ${errMsg(e)}`);
         return [] as string[];
       });
-      if (!ids.length) break;
+      if (!ids.length && !benchIds.length) break;
       passes++;
+      if (benchIds.length) {
+        const r = await driveBenchmarks({ api, store, bench, now: () => Date.now(), canSpend: (n) => budget.remaining - n >= 4 + HEALTH_WRITE_CALLS, otherSearches: () => (budget.remaining >= 8 + HEALTH_WRITE_CALLS ? peers.otherSearches() : Promise.resolve(undefined)) }, { ids: benchIds, cache: benchCache });
+        benchIds = r.active;
+        driven += r.driven;
+        errors.push(...r.errors);
+      }
       // Start from a different run each pass, so one busy run can't use the whole call budget
       // every tick and starve the others.
-      const offset = (Math.floor(started / 60_000) + passes) % ids.length;
+      const offset = ids.length ? (Math.floor(started / 60_000) + passes) % ids.length : 0;
       for (const id of [...ids.slice(offset), ...ids.slice(0, offset)]) {
         // Keep room for the Health write at the end of the tick (it counts toward the budget too).
         if (budget.remaining < 6 + HEALTH_WRITE_CALLS) break;

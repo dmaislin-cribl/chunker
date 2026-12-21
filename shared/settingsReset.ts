@@ -52,6 +52,7 @@ export function settingsAreFactory(s: Settings): boolean {
 export function factoryPrefs(p: UserPrefs): UserPrefs {
   const out: UserPrefs = { ...p };
   delete out.mode;
+  delete out.sectionModes;
   delete out.collapsed;
   delete out.sizes;
   delete out.welcomeAtStart;
@@ -60,5 +61,5 @@ export function factoryPrefs(p: UserPrefs): UserPrefs {
 }
 
 export function prefsAreFactory(p: UserPrefs): boolean {
-  return p.mode === undefined && !Object.keys(p.collapsed ?? {}).length && !Object.keys(p.sizes ?? {}).length && p.welcomeAtStart === undefined;
+  return p.mode === undefined && !Object.keys(p.sectionModes ?? {}).length && !Object.keys(p.collapsed ?? {}).length && !Object.keys(p.sizes ?? {}).length && p.welcomeAtStart === undefined;
 }

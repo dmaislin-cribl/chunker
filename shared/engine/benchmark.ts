@@ -1,0 +1,381 @@
+// The benchmark engine (1.3.117): one pass over a benchmark, driven by the backend tick (and preview's
+// made-up tick). Every pass tolerates running twice: copy runs have deterministic ids, a job in flight is
+// kept in the document, and a finished search is never run again.
+//
+// copy    one Chunker export run per copy (shared/commands.ts saveNewRun, so it runs like any run)
+// wait    until every copy run ends; a failed copy holds the benchmark (fix or re-run it, or Search anyway)
+// verify  one count per dataset; the copies must hold what the source holds (settles up to VERIFY_SETTLE_MS)
+// search  one search at a time, in the schedule's order, timed with Cribl's own job timestamps
+// done
+import { configFromSpec, type RunSpec } from '../agent/spec.js';
+import { isTerminalJobStatus, type CriblApi } from '../api.js';
+import { benchActive, type BenchCommand, type BenchStore } from '../benchStore.js';
+import {
+  answerOf, benchQuery, benchTargets, checkQuery, copyChunk, copyLabel, copyQuery, gradeChecks, readCheck, schedule,
+  type BenchCopy, type Benchmark, type CountCheck,
+} from '../benchmark.js';
+import { saveNewRun } from '../commands.js';
+import { objectsQuery, parseObjects } from '../objects.js';
+import type { OtherSearches } from '../sharing.js';
+import { summarize, type RunStore } from '../store.js';
+import { errMsg } from '../text.js';
+
+/** Counts that differ right after a copy may still be settling (Lake files closing): check again for this long. */
+export const VERIFY_SETTLE_MS = 10 * 60_000;
+export const VERIFY_RETRY_MS = 60_000;
+/** A count search that runs longer than this fails the check. */
+export const CHECK_TIMEOUT_MS = 15 * 60_000;
+const LOG_MAX = 200;
+const OBJECTS_KEY = '__objects';
+
+export interface BenchDeps {
+  api: CriblApi;
+  store: RunStore;
+  bench: BenchStore;
+  now: () => number;
+  /** False when the tick's call budget can't take `n` more calls. */
+  canSpend?: (n: number) => boolean;
+  /** Searches outside the app, for the report's "load at the time". */
+  otherSearches?: () => Promise<OtherSearches | undefined>;
+}
+
+function log(b: Benchmark, at: number, level: 'info' | 'warn' | 'error', message: string): void {
+  b.log.push({ at, level, message });
+  if (b.log.length > LOG_MAX) b.log.splice(0, b.log.length - LOG_MAX);
+}
+
+const spend = (d: BenchDeps, n: number) => d.canSpend?.(n) ?? true;
+
+/** The copy run's settings: an export into a new dataset, chunked, one tag per attempt (exact counts). */
+export async function copyConfig(b: Benchmark, c: BenchCopy, store: RunStore) {
+  const s = b.spec;
+  const settings = await store.settings();
+  const spec: RunSpec = {
+    name: `Benchmark ${b.name}: ${copyLabel(c, !!s.source.array)}`,
+    query: copyQuery(s.source, c.shape),
+    earliest: s.earliest,
+    latest: s.latest,
+    delivery: c.dest === 'lake' ? 'export-lake' : 'export-search',
+    dataset: c.datasetId,
+    createDataset: true,
+    retentionDays: s.retentionDays,
+    datasetSuffix: false,
+    chunk: copyChunk(s.latest - s.earliest),
+    concurrency: s.copyConcurrency ?? 2,
+    tee: false,
+    waitForEach: false,
+    ...(s.timeZone ? { timeZone: s.timeZone } : {}),
+    ...(c.dest === 'lake' ? { lakeFormat: s.lake?.format ?? 'json', lakeVersion: s.lake?.searchVersion ?? 'v2' } : { engine: s.lakehouse?.engineId }),
+  };
+  const r = configFromSpec(spec, settings, { runId: c.runId, nowSec: Math.floor(Date.now() / 1000) });
+  if (!r.config) throw new Error(r.errors.join(' '));
+  const config = { ...r.config, benchId: b.id };
+  if (config.export && c.dest === 'lake' && s.lake?.lakeId) config.export = { ...config.export, lakeId: s.lake.lakeId };
+  return config;
+}
+
+function applyCommand(b: Benchmark, cmd: BenchCommand, now: number): void {
+  if (cmd.kind === 'stop') {
+    if (!benchActive(b)) return;
+    b.phase = 'stopped';
+    b.finishedAt = now;
+    log(b, now, 'warn', `Stopped${cmd.by ? ` by ${cmd.by}` : ''}. Copies and the searches already timed are kept.`);
+  } else if (cmd.kind === 'searchAnyway') {
+    if (!b.hold) return;
+    b.searchAnyway = true;
+    log(b, now, 'warn', `Search anyway${cmd.by ? ` (${cmd.by})` : ''}: ${b.hold}`);
+    b.hold = undefined;
+  } else if (cmd.kind === 'rerun') {
+    rerun(b, now, cmd.repeats, cmd.by);
+  }
+}
+
+/** Run the searches again on the same copies: new rounds after the last one. */
+export function rerun(b: Benchmark, now: number, repeats?: number, by?: string): void {
+  if (b.phase !== 'done' && b.phase !== 'stopped') return;
+  const from = b.execs.reduce((m, e) => Math.max(m, e.round + 1), 0);
+  const spec = { ...b.spec, repeats: Math.max(1, Math.min(10, repeats ?? b.spec.repeats)) };
+  b.execs.push(...schedule({ ...b, spec }, from));
+  b.phase = 'search';
+  b.finishedAt = undefined;
+  b.nextAt = undefined;
+  log(b, now, 'info', `Running the searches again${by ? ` (${by})` : ''}: ${spec.repeats} more ${spec.repeats === 1 ? 'round' : 'rounds'}.`);
+}
+
+/**
+ * One pass. Returns the benchmark and whether it changed (a pass that only polled a running search
+ * doesn't save, which keeps the tick's calls down).
+ */
+export async function stepBenchmark(input: Benchmark, d: BenchDeps): Promise<{ b: Benchmark; changed: boolean }> {
+  const b: Benchmark = structuredClone(input);
+  const now = d.now();
+  let changed = false;
+  if (b.nextAt && now < b.nextAt) return { b, changed };
+  if (b.nextAt) { b.nextAt = undefined; changed = true; }
+  try {
+    switch (b.phase) {
+      case 'copy': changed = (await startCopies(b, d, now)) || changed; break;
+      case 'wait': changed = (await waitCopies(b, d, now)) || changed; break;
+      case 'verify': changed = (await verify(b, d, now)) || changed; break;
+      case 'search': changed = (await search(b, d, now)) || changed; break;
+      default: break;
+    }
+  } catch (e) {
+    log(b, now, 'error', `Pass failed, trying again in a minute: ${errMsg(e)}`);
+    b.nextAt = now + 60_000;
+    changed = true;
+  }
+  if (changed) b.updatedAt = now;
+  return { b, changed };
+}
+
+async function startCopies(b: Benchmark, d: BenchDeps, now: number): Promise<boolean> {
+  for (const c of b.copies) {
+    if (!spend(d, 6)) return true;
+    const existing = await d.store.getRun(c.runId);
+    if (!existing) {
+      const config = await copyConfig(b, c, d.store);
+      await saveNewRun({ api: d.api, store: d.store, now: d.now, user: b.createdBy }, config, 'backend', c.runId);
+      log(b, now, 'info', `Started the copy into ${c.datasetId} (run ${c.runId}).`);
+    }
+    c.status = 'running';
+  }
+  b.phase = 'wait';
+  return true;
+}
+
+const FINISHED = new Set(['completed', 'completed_with_errors', 'failed', 'canceled']);
+
+async function waitCopies(b: Benchmark, d: BenchDeps, now: number): Promise<boolean> {
+  let changed = false;
+  const failed: string[] = [];
+  for (const c of b.copies) {
+    if (c.status === 'completed' || c.skipped) continue;
+    if (!spend(d, 2)) return changed;
+    const run = await d.store.getRun(c.runId);
+    if (!run) {
+      failed.push(`the copy run ${c.runId} is gone`);
+      continue;
+    }
+    if (!FINISHED.has(run.status)) {
+      if (c.status !== 'running') { c.status = 'running'; changed = true; }
+      continue;
+    }
+    if (run.status === 'completed') {
+      const sum = summarize(run);
+      c.status = 'completed';
+      c.events = sum.events;
+      if (run.startedAt && run.finishedAt) c.copyMs = run.finishedAt - run.startedAt;
+      log(b, now, 'info', `Copy into ${c.datasetId} finished: ${sum.events?.toLocaleString('en-US') ?? 'an unknown number of'} events.`);
+      changed = true;
+    } else {
+      if (c.status !== 'failed') { c.status = 'failed'; changed = true; }
+      failed.push(`${copyLabel(c, !!b.spec.source.array)} ${run.status === 'canceled' ? 'was stopped' : 'did not finish in full'} (run ${c.runId})`);
+    }
+  }
+  if (failed.length && !b.searchAnyway) {
+    const hold = `Waiting: ${failed.join('; ')}. Open the copy run and re-run what failed, or choose Search anyway to leave it out.`;
+    if (b.hold !== hold) { b.hold = hold; log(b, now, 'warn', hold); changed = true; }
+    return changed;
+  }
+  if (failed.length && b.searchAnyway) {
+    for (const c of b.copies) if (c.status !== 'completed' && !c.skipped) { c.skipped = true; log(b, now, 'warn', `Left out ${c.datasetId}: its copy didn't finish.`); }
+  }
+  if (b.copies.every((c) => c.status === 'completed' || c.skipped)) {
+    b.hold = undefined;
+    b.phase = 'verify';
+    b.verifyStartedAt = now;
+    b.checks = [];
+    log(b, now, 'info', 'Every copy finished. Checking that each holds what the source holds.');
+    changed = true;
+  }
+  return changed;
+}
+
+async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean> {
+  const targets = benchTargets(b);
+  const s = b.spec;
+  if (!b.checks.length) {
+    if (!spend(d, targets.length + 2)) return false;
+    const checks: CountCheck[] = [];
+    for (const t of targets) {
+      const jobId = await d.api.createJob(checkQuery(t, s.source.array), s.earliest, s.latest);
+      checks.push({ key: t.key, jobId });
+    }
+    // Stored sizes of the source and the Lake copies (Lakehouse doesn't list objects): best effort.
+    const listable = [s.source.datasetId, ...b.copies.filter((c) => c.dest === 'lake' && !c.skipped).map((c) => c.datasetId)];
+    const objects = await d.api.createJob(objectsQuery(listable), s.earliest, s.latest).catch(() => undefined);
+    if (objects) checks.push({ key: OBJECTS_KEY, jobId: objects });
+    b.checks = checks;
+    return true;
+  }
+  const pending = b.checks.filter((c) => c.jobId && c.events === undefined && !c.error);
+  if (pending.length) {
+    if (!spend(d, 1 + pending.length)) return false;
+    const states = await d.api.jobStates(pending.map((c) => c.jobId!));
+    let changed = false;
+    for (const c of pending) {
+      const st = states.get(c.jobId!)?.status ?? (await d.api.jobStatus(c.jobId!).catch(() => 'unknown'));
+      if (!isTerminalJobStatus(st)) {
+        if (now - (b.verifyStartedAt ?? now) > CHECK_TIMEOUT_MS + VERIFY_SETTLE_MS) { c.error = 'The count search did not finish.'; changed = true; }
+        continue;
+      }
+      changed = true;
+      if (st !== 'completed') {
+        c.error = (await d.api.jobFailureReason(c.jobId!).catch(() => undefined)) ?? `The count search ${st}.`;
+        continue;
+      }
+      const { rows } = await d.api.results(c.jobId!, c.key === OBJECTS_KEY ? 100 : 5);
+      if (c.key === OBJECTS_KEY) {
+        const o = parseObjects(rows, []);
+        b.env.sourceBytes = o.datasets.find((x) => x.id === s.source.datasetId)?.bytes;
+        for (const cp of b.copies) { const x = o.datasets.find((y) => y.id === cp.datasetId); if (x?.bytes) cp.bytes = x.bytes; }
+        c.events = 0;
+      } else Object.assign(c, readCheck(c.key, rows), { jobId: c.jobId });
+    }
+    return changed;
+  }
+  // Every count is in.
+  const graded = gradeChecks(b, b.checks.filter((c) => c.key !== OBJECTS_KEY));
+  b.checks = [...graded.checks, ...b.checks.filter((c) => c.key === OBJECTS_KEY)];
+  if (!graded.ok && !b.searchAnyway) {
+    if (now - (b.verifyStartedAt ?? now) < VERIFY_SETTLE_MS) {
+      log(b, now, 'info', `Counts don't match yet (${graded.problems.join(' ')}). Counting again in a minute: a copy can take a few minutes to settle.`);
+      b.checks = [];
+      b.nextAt = now + VERIFY_RETRY_MS;
+      return true;
+    }
+    const hold = `The copies don't hold what the source holds: ${graded.problems.join(' ')} Check the copy runs, or choose Search anyway.`;
+    if (b.hold !== hold) { b.hold = hold; log(b, now, 'warn', hold); return true; }
+    return false;
+  }
+  if (!graded.ok) log(b, now, 'warn', `Searching anyway: ${graded.problems.join(' ')}`);
+  else log(b, now, 'info', 'Every copy holds what the source holds. Starting the searches.');
+  await readEnv(b, d);
+  b.hold = undefined;
+  b.phase = 'search';
+  if (!b.execs.length) b.execs = schedule(b);
+  return true;
+}
+
+async function readEnv(b: Benchmark, d: BenchDeps): Promise<void> {
+  const s = b.spec;
+  if (s.dests.includes('lakehouse') && s.lakehouse?.engineId && spend(d, 1)) {
+    const e = await d.api.getEngine(s.lakehouse.engineId).catch(() => undefined);
+    b.env.engine = { id: s.lakehouse.engineId, ...(e?.tierSize ? { size: e.tierSize } : {}) };
+  }
+  if (s.dests.includes('lake')) b.env.lake = { format: s.lake?.format ?? 'json', searchVersion: s.lake?.searchVersion ?? 'v2' };
+}
+
+async function search(b: Benchmark, d: BenchDeps, now: number): Promise<boolean> {
+  const cur = b.execs.find((e) => e.status === 'running');
+  const timeoutMs = b.spec.timeoutMinutes * 60_000;
+  if (cur?.jobId) {
+    if (!spend(d, 4)) return false;
+    const st = (await d.api.jobStates([cur.jobId])).get(cur.jobId);
+    const status = st?.status ?? (await d.api.jobStatus(cur.jobId).catch(() => 'unknown'));
+    if (!isTerminalJobStatus(status)) {
+      if (now - (cur.submittedAt ?? now) <= timeoutMs) return false;
+      await d.api.cancelJob(cur.jobId).catch(() => false);
+      cur.status = 'timeout';
+      cur.error = `Did not finish in ${b.spec.timeoutMinutes} minutes (canceled).`;
+      log(b, now, 'warn', `${cur.test} on ${cur.target}: timed out.`);
+      return true;
+    }
+    const job = await d.api.getJob(cur.jobId).catch(() => undefined);
+    if (job?.created) cur.createdAt = job.created;
+    if (job?.started) cur.startedAt = job.started;
+    if (job?.completed) cur.completedAt = job.completed;
+    if (cur.startedAt && cur.completedAt) cur.runMs = Math.max(0, cur.completedAt - cur.startedAt);
+    else if (st?.ranMs !== undefined) cur.runMs = st.ranMs;
+    if (cur.createdAt && cur.completedAt) cur.totalMs = Math.max(0, cur.completedAt - cur.createdAt);
+    if (cur.createdAt && cur.startedAt) cur.waitMs = Math.max(0, cur.startedAt - cur.createdAt);
+    if (status !== 'completed') {
+      cur.status = 'failed';
+      cur.error = (await d.api.jobFailureReason(cur.jobId).catch(() => undefined)) ?? `The search ${status}.`;
+      cur.runMs = undefined;
+      log(b, now, 'warn', `${cur.test} on ${cur.target}: ${cur.error}`);
+      return true;
+    }
+    const stats = await d.api.readStats(cur.jobId).catch(() => ({} as { bytes?: number; events?: number }));
+    if (stats.bytes !== undefined) cur.bytes = stats.bytes;
+    if (stats.events !== undefined) cur.events = stats.events;
+    const res = await d.api.results(cur.jobId, 20).catch(() => ({ rows: [] as Record<string, unknown>[], total: undefined }));
+    cur.results = res.total ?? res.rows.length;
+    cur.answer = answerOf(cur.test, res.rows);
+    cur.status = 'done';
+    if (cur.runMs === undefined) cur.runMs = cur.totalMs ?? Math.max(0, now - (cur.submittedAt ?? now));
+    return true;
+  }
+  const next = b.execs.find((e) => e.status === 'pending');
+  if (!next) {
+    b.phase = 'done';
+    b.finishedAt = now;
+    log(b, now, 'info', `Done: ${b.execs.filter((e) => e.status === 'done').length} searches timed, ${b.execs.filter((e) => e.status !== 'done').length} failed.`);
+    return true;
+  }
+  if (!spend(d, 3)) return false;
+  let query: string;
+  try {
+    query = benchQuery(b, next.test, next.target);
+  } catch (e) {
+    next.status = 'failed';
+    next.error = errMsg(e);
+    return true;
+  }
+  const others = await d.otherSearches?.().catch(() => undefined);
+  try {
+    next.jobId = await d.api.createJob(query, next.earliest, next.latest);
+    next.status = 'running';
+    next.submittedAt = now;
+    if (others) next.others = others.outside;
+  } catch (e) {
+    next.status = 'failed';
+    next.error = `Cribl refused the search: ${errMsg(e)}`;
+    log(b, now, 'warn', `${next.test} on ${next.target}: ${next.error}`);
+  }
+  return true;
+}
+
+/**
+ * Drives every active benchmark once (the backend tick calls it each pass, preview too): its commands,
+ * one step, and a save when something changed.
+ */
+export async function driveBenchmarks(d: BenchDeps, opts: { ids?: string[]; cache?: Map<string, Benchmark> } = {}): Promise<{ driven: number; active: string[]; errors: string[] }> {
+  const ids = opts.ids ?? (await d.bench.activeIds());
+  const errors: string[] = [];
+  const active: string[] = [];
+  let driven = 0;
+  for (const id of ids) {
+    if (!spend(d, 6)) { active.push(id); continue; }
+    try {
+      // Only the engine writes an active benchmark, so within one tick its last save is still current.
+      const cur = opts.cache?.get(id) ?? (await d.bench.get(id));
+      if (!cur) { await d.bench.kv.delete(`bench/active/${id}`).catch(() => undefined); continue; }
+      const { commands, keys } = await d.bench.peekCommands(id);
+      let b = cur;
+      let changed = false;
+      if (commands.length) {
+        b = structuredClone(cur);
+        for (const c of commands) applyCommand(b, c, d.now());
+        b.updatedAt = d.now();
+        changed = true;
+      }
+      if (benchActive(b)) {
+        const r = await stepBenchmark(b, d);
+        b = r.b;
+        changed ||= r.changed;
+      }
+      if (changed) await d.bench.save(b);
+      if (keys.length) await d.bench.ackCommands(keys);
+      opts.cache?.set(id, b);
+      if (benchActive(b)) active.push(id);
+      driven++;
+    } catch (e) {
+      opts.cache?.delete(id);
+      active.push(id);
+      errors.push(`${id}: ${errMsg(e)}`);
+    }
+  }
+  return { driven, active, errors };
+}

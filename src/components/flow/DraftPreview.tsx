@@ -2,7 +2,11 @@ import { Button, Pill } from '@capra/core';
 import { Pause, Play, Reload } from '@capra/icons';
 import { memo, useMemo, useRef } from 'react';
 import { countChunks } from '../../../shared/chunking';
-import { flowLabels, modelFromRun, simulatedRun, type FlowStepId } from '../../../shared/flowModel';
+import { flowLabels, modelFromRun, simulatedRun, simWall, type FlowStepId } from '../../../shared/flowModel';
+import { vizScene } from '../../../shared/runViz';
+import { useVizStyle } from '../../lib/vizStyle';
+import VizView from '../viz/VizStyles';
+import VizStyleMenu from '../viz/VizStyleMenu';
 import type { RunConfig } from '../../../shared/types';
 import FlowDiagram from './FlowDiagram';
 import { usePanelView } from '../../lib/collapse';
@@ -42,6 +46,8 @@ function DraftPreview({ config, eventsPerChunk, selected, onSelect, pending }: P
     const n = countChunks(config.earliest, config.latest, config.chunkSeconds);
     return n > PREVIEW_MAX_CHUNKS ? { ...config, latest: config.earliest + PREVIEW_MAX_CHUNKS * config.chunkSeconds } : config;
   }, [config, valid]);
+  const [style, setStyle] = useVizStyle('newrun');
+  const scene = useMemo(() => (style === 'classic' ? undefined : vizScene(simulatedRun(cfg, clock.t, { eventsPerChunk }), simWall(clock.t))), [style, cfg, clock.t, eventsPerChunk]);
   const model = useMemo(() => {
     const m = modelFromRun(simulatedRun(cfg, clock.t, { eventsPerChunk }), flowLabels(cfg));
     const withRange = valid ? { ...m, rangeLabel: flowLabels(config).rangeLabel } : m;
@@ -58,9 +64,11 @@ function DraftPreview({ config, eventsPerChunk, selected, onSelect, pending }: P
         onSizeChange={out ? undefined : view.setSize}
         onPopOut={out ? undefined : pop.open}
         title={valid ? 'Your run, step by step' : 'Your run (set a time range to see your own chunks)'}
+        body={scene && style !== 'classic' ? <VizView style={style} scene={scene} t={simWall(clock.t)} playing={clock.playing} /> : undefined}
         badge={
           <div className="row-tight">
             <Pill variant="muted" appearance="highlight" inline>Preview, nothing runs yet</Pill>
+            <VizStyleMenu panel="newrun" style={style} onChange={setStyle} />
             <Button size="sm" variant="tertiary" leadingIcon={clock.playing ? Pause : Play} onClick={() => clock.setPlaying(!clock.playing)}>
               {clock.playing ? 'Pause' : 'Play'}
             </Button>

@@ -1,0 +1,100 @@
+// Where benchmarks live in the app's KV store (1.3.117):
+//   bench/doc/<id>          the document (gzipped and split like a run when big, shared/runDoc.ts)
+//   bench/part/<id>/<gen>/n its other parts
+//   bench/sum/<id>          the row for the Benchmarks list
+//   bench/active/<id>       present while the engine has work (copy, wait, verify, search)
+//   bench/cmd/<id>/<ms>     commands from the UI for an active benchmark
+// Only the engine writes an active benchmark's document; the UI queues commands. A benchmark that is
+// done or stopped is written by the UI directly (Run the searches again, rename).
+import { benchSummary, type BenchPhase, type BenchSummary, type Benchmark } from './benchmark.js';
+import { isPacked, packDoc, unpackDoc } from './runDoc.js';
+import type { KvStore } from './store.js';
+
+export const BENCH_DOC = 'bench/doc/';
+export const BENCH_SUM = 'bench/sum/';
+export const BENCH_ACTIVE = 'bench/active/';
+export const BENCH_CMD = 'bench/cmd/';
+const partPrefix = (id: string) => `bench/part/${id}/`;
+const partKey = (id: string, gen: string, n: number) => `${partPrefix(id)}${gen}/${n}`;
+
+const ACTIVE = new Set<BenchPhase>(['copy', 'wait', 'verify', 'search']);
+export const benchActive = (b: Pick<Benchmark, 'phase'>) => ACTIVE.has(b.phase);
+
+export type BenchCommand =
+  | { kind: 'stop'; at: number; by?: string }
+  | { kind: 'searchAnyway'; at: number; by?: string }
+  | { kind: 'rerun'; at: number; by?: string; repeats?: number };
+
+export class BenchStore {
+  readonly kv: KvStore;
+  constructor(kv: KvStore) {
+    this.kv = kv;
+  }
+
+  async get(id: string): Promise<Benchmark | undefined> {
+    const head = await this.kv.get<unknown>(`${BENCH_DOC}${id}`);
+    if (!isPacked(head)) return head as Benchmark | undefined;
+    const rest: string[] = [];
+    if (head.parts > 1 && head.gen) {
+      for (let n = 1; n < head.parts; n++) {
+        const part = await this.kv.get<string>(partKey(id, head.gen, n));
+        if (typeof part !== 'string') throw new Error(`Benchmark "${id}" is stored in parts and part ${n} is missing.`);
+        rest.push(part);
+      }
+    }
+    return unpackDoc<Benchmark>(head, rest);
+  }
+
+  /** Writes the document, its row and its active marker (marker first when it becomes active, deleted last). */
+  async save(b: Benchmark): Promise<void> {
+    const gen = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const { head, parts } = packDoc(b, gen);
+    const old = parts.length || isPacked(head) ? await this.kv.keys(partPrefix(b.id)).catch(() => [] as string[]) : [];
+    if (benchActive(b)) await this.kv.put(`${BENCH_ACTIVE}${b.id}`, b.updatedAt);
+    for (const [i, part] of parts.entries()) await this.kv.put(partKey(b.id, gen, i + 1), part);
+    await this.kv.put(`${BENCH_DOC}${b.id}`, head);
+    await this.kv.put(`${BENCH_SUM}${b.id}`, benchSummary(b));
+    for (const k of old) if (!k.startsWith(`${partPrefix(b.id)}${gen}/`)) await this.kv.delete(k).catch(() => undefined);
+    if (!benchActive(b)) await this.kv.delete(`${BENCH_ACTIVE}${b.id}`).catch(() => undefined);
+  }
+
+  async list(): Promise<BenchSummary[]> {
+    const keys = await this.kv.keys(BENCH_SUM);
+    const rows = await Promise.all(keys.map((k) => this.kv.get<BenchSummary>(k).catch(() => undefined)));
+    return rows.filter((r): r is BenchSummary => !!r).sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  async activeIds(): Promise<string[]> {
+    return (await this.kv.keys(BENCH_ACTIVE)).map((k) => k.slice(BENCH_ACTIVE.length));
+  }
+
+  /** Deletes the benchmark's record only: its copies (datasets) and copy runs stay. */
+  async delete(id: string): Promise<void> {
+    await this.kv.delete(`${BENCH_ACTIVE}${id}`).catch(() => undefined);
+    await this.kv.delete(`${BENCH_SUM}${id}`);
+    await this.kv.delete(`${BENCH_DOC}${id}`);
+    for (const k of await this.kv.keys(partPrefix(id)).catch(() => [] as string[])) await this.kv.delete(k).catch(() => undefined);
+    for (const k of await this.kv.keys(`${BENCH_CMD}${id}/`).catch(() => [] as string[])) await this.kv.delete(k).catch(() => undefined);
+  }
+
+  async queueCommand(id: string, cmd: BenchCommand): Promise<void> {
+    await this.kv.put(`${BENCH_CMD}${id}/${cmd.at}${Math.random().toString(36).slice(2, 5)}`, cmd);
+  }
+
+  /** Commands waiting for the benchmark, oldest first, with their keys (deleted once applied and saved). */
+  async peekCommands(id: string): Promise<{ commands: BenchCommand[]; keys: string[] }> {
+    const keys = (await this.kv.keys(`${BENCH_CMD}${id}/`)).sort();
+    const commands: BenchCommand[] = [];
+    const kept: string[] = [];
+    for (const k of keys) {
+      const c = await this.kv.get<BenchCommand>(k).catch(() => undefined);
+      kept.push(k);
+      if (c) commands.push(c);
+    }
+    return { commands, keys: kept };
+  }
+
+  async ackCommands(keys: string[]): Promise<void> {
+    for (const k of keys) await this.kv.delete(k).catch(() => undefined);
+  }
+}

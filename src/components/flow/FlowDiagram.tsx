@@ -35,6 +35,8 @@ interface Props {
   onSizeChange?: (s: PanelSize) => void;
   /** A Pop out button in the caption (src/lib/popout.ts). */
   onPopOut?: () => void;
+  /** Another style of the visualization library (1.3.117) drawn instead of the step boxes; the caption stays. */
+  body?: ReactNode;
 }
 
 type BoxId = Exclude<FlowStepId, 'notify'>;
@@ -76,7 +78,7 @@ function wrap(text: string, n: number): string[] {
 
 const fmtShort = (n?: number) => (n === undefined ? '—' : n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : fmtNum(n));
 
-export default function FlowDiagram({ model, selected, onSelect, showSteps, badge, title, collapsed, onToggleCollapsed, size = 'medium', onSizeChange, onPopOut }: Props) {
+export default function FlowDiagram({ model, selected, onSelect, showSteps, badge, title, collapsed, onToggleCollapsed, size = 'medium', onSizeChange, onPopOut, body }: Props) {
   const m = model;
   const interactive = !!onSelect;
   const btn = (step: FlowStepId) =>
@@ -223,7 +225,8 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
           </div>
         </div>
       )}
-      {!collapsed && (<>
+      {!collapsed && body && <div className="flow-body" style={typeof size === 'number' ? { maxInlineSize: `${size}px` } : undefined}>{body}</div>}
+      {!collapsed && !body && (<>
       <div className="flow-scroll">
           <svg viewBox={`0 44 1140 ${380 + notifyExtra}`} className="flow-svg" style={typeof size === 'number' ? { maxInlineSize: `${size}px` } : undefined} role="group" aria-label={`${METHOD_LABEL[m.method]}: how this run moves data`}>
             <defs>

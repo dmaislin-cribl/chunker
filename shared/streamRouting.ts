@@ -21,7 +21,7 @@ export { lakeOutputId, MARKER_FIELD, markerFor, sharedRouteKey, targetMarker };
  * A Cribl Lake Destination for one dataset, with the settings Cribl gives one made in its UI (as on
  * a real Cloud org): Lake storage `cribl_lake`, gzip, JSON. Fields left out take Cribl's defaults.
  */
-export function buildLakeOutput(datasetId: string): RawConf {
+export function buildLakeOutput(datasetId: string, format: 'json' | 'parquet' = 'json'): RawConf {
   return {
     id: lakeOutputId(datasetId),
     type: 'cribl_lake',
@@ -29,7 +29,7 @@ export function buildLakeOutput(datasetId: string): RawConf {
     storageLocationId: 'cribl_lake',
     dynamicDataset: false,
     compress: 'gzip',
-    format: 'json',
+    format,
     onBackpressure: 'block',
     systemFields: ['cribl_pipe'],
     streamtags: [],

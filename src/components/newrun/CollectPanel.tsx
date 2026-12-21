@@ -1,5 +1,6 @@
 // Stream Replay in New run: the Collector that reads the data (Sources) and where Stream sends it
 // (Destinations). The engine checks the same things again at Start (shared/engine/collect.ts).
+import { useSectionMode } from '../../lib/mode';
 import { Alert, Button, Radio, RadioGroup, SelectField, Text, TextField, type Key } from '@capra/core';
 import { Plus, Reload } from '@capra/icons';
 import { useEffect, useState } from 'react';
@@ -14,6 +15,9 @@ import { api } from '../../lib/clients';
 import CollectorGuide from './CollectorGuide';
 import EventBreakers from './EventBreakers';
 import CreateCollectorModal from '../stream/CreateCollectorModal';
+import TrialFields from './TrialFields';
+import SectionHead from './SectionHead';
+import LandTargetPanel, { type LandOutputs } from './LandTargetPanel';
 import { errMsg } from '../../../shared/text';
 
 /** Starts on Straight to a Destination, with none chosen yet (the replay is usually for one place). */
@@ -23,7 +27,16 @@ interface GroupInfo {
   collectors?: Array<{ id: string; type?: string; description?: string }>;
   outputs?: Array<{ id: string; type: string }>;
   pipelines?: string[];
+  /** 1.3.116: where landing can go (Lakehouse and Lake Destinations). */
+  land?: LandOutputs;
   error?: string;
+}
+
+function landOutputs(raw: Array<Record<string, unknown>>): LandOutputs {
+  return {
+    lakehouse: raw.filter((o) => o.type === 'cribl_search_engine').map((o) => String(o.id)).sort(),
+    lake: raw.filter((o) => o.type === 'cribl_lake').map((o) => ({ id: String(o.id), dataset: typeof o.destPath === 'string' ? o.destPath : undefined, format: typeof o.format === 'string' ? o.format : undefined, dynamic: o.dynamicDataset === true })),
+  };
 }
 
 const cache = new Map<string, Promise<GroupInfo>>();
@@ -32,7 +45,7 @@ function loadGroup(group: string, fresh = false): Promise<GroupInfo> {
   let p = cache.get(group);
   if (!p) {
     p = Promise.all([api.savedCollectors(group), api.streamOutputs(group).catch(() => undefined), api.streamPipelines(group).catch(() => undefined)])
-      .then(([collectors, outputs, pipelines]) => ({ collectors, outputs: outputs ? pickableOutputs(outputs) : undefined, pipelines }))
+      .then(([collectors, outputs, pipelines]) => ({ collectors, outputs: outputs ? pickableOutputs(outputs) : undefined, land: outputs ? landOutputs(outputs) : undefined, pipelines }))
       .catch((e: unknown) => ({ error: errMsg(e) }));
     cache.set(group, p);
   }
@@ -67,6 +80,7 @@ type SourceChoice = CollectSource['kind'] | 'search';
 
 /** Sources, for Stream Replay: the Worker Group and the Collector that reads the data. */
 export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showErr, firstChunk }: SourceProps) {
+  const [sourceMode] = useSectionMode('collectSource');
   const [info, reload] = useGroup(value.group);
   const [creating, setCreating] = useState(false);
   const [lake, setLake] = useState<Array<{ id: string; description?: string }>>();
@@ -140,6 +154,7 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
 
   return (
     <div className="panel stack-md">
+      <SectionHead id="collectSource" help="Where the Collector reads: a saved Collector, a Cribl Lake dataset, an S3 bucket or a Cribl Search S3 dataset. Expert adds the region, the role to assume and its External ID (Easy shows them once they are set).">Where the Collector reads</SectionHead>
       <Text variant="body-md-normal">
         Stream Replay reads the data with a Collector in Cribl Stream, one chunk of time per Collector run, and sends it through the Worker Group. No search runs.
       </Text>
@@ -236,14 +251,15 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
             placeholder="/firewall/${_time:%Y}/${_time:%m}/${_time:%d}/"
             helperText="With time tokens like ${_time:%Y}/${_time:%m}/${_time:%d}, each chunk lists only its own folders, which makes long replays much faster."
           />
-          <TextField label="Region" value={s.region ?? ''} onChange={(v: string) => setSource({ ...s, region: v.trim() || undefined })} placeholder="us-east-1" />
-          <TextField
+          {(sourceMode === 'expert' || !!s.region) && <TextField label="Region" value={s.region ?? ''} onChange={(v: string) => setSource({ ...s, region: v.trim() || undefined })} placeholder="us-east-1" />}
+          {(sourceMode === 'expert' || !!s.assumeRoleArn) && <TextField
             label="Role to assume (optional)"
             value={s.assumeRoleArn ?? ''}
             onChange={(v: string) => setSource({ ...s, assumeRoleArn: v.trim() || undefined })}
             placeholder="arn:aws:iam::123456789012:role/stream-replay"
             helperText="The Collector signs in with the Workers' own IAM role, and assumes this role when you give one. The app never takes access keys: for keys, save the Collector in Stream and choose A saved Collector."
-          />
+          />}
+          {sourceMode === 'easy' && !s.region && !s.assumeRoleArn && <Text variant="body-sm-normal" color="subtle">The Collector signs in with the Workers&apos; own IAM role. Expert sets a region or a role to assume.</Text>}
           {s.assumeRoleArn && (
             <TextField
               label="External ID (optional)"
@@ -288,22 +304,46 @@ interface TargetProps {
   value: CollectConfig;
   onChange: (c: CollectConfig) => void;
   showErr: (bad: boolean) => boolean;
+  lakeId: string;
+  /** The run's time range (seconds), for the landing checks. */
+  range: { earliest: number; latest: number };
+  /** The run's chunks, for Try a short window first. */
+  chunk: { seconds: number; label: string };
 }
 
-/** Destinations, for Stream Replay: the group's Routes decide, or straight to one Destination. */
-export function CollectTargetPanel({ value, onChange, showErr }: TargetProps) {
+type TargetChoice = 'lakehouse' | 'lake' | 'output' | 'routes';
+
+/** Destinations, for Stream Replay: a Lakehouse or Lake dataset (1.3.116), one Destination, or the group's Routes. */
+export function CollectTargetPanel({ value, onChange, showErr, lakeId, range, chunk }: TargetProps) {
   const [info, reload] = useGroup(value.group);
-  const direct = value.output !== undefined;
+  const [mode] = useSectionMode('collectTarget');
+  const choice: TargetChoice = value.land ? value.land.kind : value.output !== undefined ? 'output' : 'routes';
   const outputItems = (info?.outputs ?? []).map((o) => ({ id: o.id, label: o.id, description: o.type === 'cribl_search_engine' ? 'cribl_search_engine (Lakehouse)' : o.type }));
   const pipeline = value.pipeline || PASSTHRU;
   const pipelineItems = [...new Set([PASSTHRU, ...(info?.pipelines ?? []), pipeline])].map((id) => ({ id, label: id, description: id === PASSTHRU ? 'Events unchanged (recommended)' : undefined }));
+  const pick = (c: TargetChoice) => {
+    if (c === choice) return;
+    if (c === 'routes') onChange({ ...value, land: undefined, output: undefined, pipeline: undefined });
+    else if (c === 'output') onChange({ ...value, land: undefined, output: '' });
+    // The landing panel fills in the dataset and its Destination.
+    // Landing in a dataset tries a short window first unless the user turned it off (1.3.116).
+    else onChange({ ...value, trial: value.trial ?? { seconds: 900 }, land: c === 'lake' ? { kind: 'lake', dataset: '', create: { retentionDays: 365, format: 'json' } } : { kind: 'lakehouse', dataset: '' }, output: c === 'lakehouse' ? info?.land?.lakehouse[0] ?? '' : '' });
+  };
   return (
     <div className="stack-md">
-      <RadioGroup name="collect-target" aria-label="Where Stream sends the events" layout="horizontal" value={direct ? 'output' : 'routes'} onChange={(e) => onChange(e.target.value === 'output' ? { ...value, output: value.output ?? '' } : { ...value, output: undefined, pipeline: undefined })}>
-        <Radio value="output">Straight to a Destination</Radio>
+      <RadioGroup name="collect-target" aria-label="Where Stream sends the events" value={choice} onChange={(e) => pick(e.target.value as TargetChoice)}>
+        <Radio value="lakehouse">Into a Lakehouse dataset</Radio>
+        <Radio value="lake">Into a Cribl Lake dataset</Radio>
+        <Radio value="output">Straight to another Destination</Radio>
         <Radio value="routes">{`Through ${value.group}'s Routes`}</Radio>
       </RadioGroup>
-      {direct ? (
+      {(choice === 'lakehouse' || choice === 'lake') && (
+        <>
+          <LandTargetPanel kind={choice} value={value} onChange={onChange} showErr={showErr} outputs={info?.land} lakeId={lakeId} range={range} />
+          <div className="row-end"><Button size="sm" variant="tertiary" leadingIcon={Reload} onClick={reload}>Reload Destinations</Button></div>
+        </>
+      )}
+      {choice === 'output' && (
         <div className="stack-sm">
           <div className="row-end">
             <div className="grow">
@@ -316,18 +356,22 @@ export function CollectTargetPanel({ value, onChange, showErr }: TargetProps) {
                 onChange={(k: Key | null) => k && onChange({ ...value, output: String(k) })}
                 canSearch
                 appearance={showErr(!value.output) || info?.error ? 'danger' : 'default'}
-                helperText={info?.error ? `Could not list the Destinations in ${value.group} (${info.error}).` : 'Any Destination in the group: Cribl Lake, Lakehouse, a SIEM, S3 and so on. The Collector sends to it directly, so the group\'s Routes are left as they are.'}
+                helperText={info?.error ? `Could not list the Destinations in ${value.group} (${info.error}).` : 'Any Destination in the group: a SIEM, S3, Cribl Lake, Lakehouse and so on. The Collector sends to it directly, so the group\'s Routes are left as they are. For a Lake or Lakehouse dataset, the choices above also set where the events land.'}
               />
             </div>
             <Button size="sm" variant="tertiary" leadingIcon={Reload} onClick={reload}>Reload</Button>
           </div>
-          <SelectField label="Pipeline" items={pipelineItems} value={pipeline} onChange={(k: Key | null) => k && onChange({ ...value, pipeline: String(k) === PASSTHRU ? undefined : String(k) })} canSearch />
+          {mode === 'expert'
+            ? <SelectField label="Pipeline" items={pipelineItems} value={pipeline} onChange={(k: Key | null) => k && onChange({ ...value, pipeline: String(k) === PASSTHRU ? undefined : String(k) })} canSearch />
+            : <Text variant="body-sm-normal" color="subtle">{`Through Pipeline ${pipeline}${pipeline === PASSTHRU ? ' (events unchanged)' : ''}. Expert changes it.`}</Text>}
         </div>
-      ) : (
+      )}
+      {choice === 'routes' && (
         <Text variant="body-sm-normal" color="subtle">
-          {`The Collector sends its events into ${value.group}'s Routes, which decide where they go, the same as any other data in that group. Nothing is added to the Routing table.`}
+          {`The Collector sends its events into ${value.group}'s Routes, which decide where they go, the same as any other data in that group. Nothing is added to the Routing table. For a replay into one place, a choice above is usually better: Routes also send to anything else that matches.`}
         </Text>
       )}
+      <TrialFields value={value} onChange={onChange} chunkSeconds={chunk.seconds} chunkLabel={chunk.label} easy={mode === 'easy'} />
     </div>
   );
 }

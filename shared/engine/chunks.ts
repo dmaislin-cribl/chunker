@@ -1,4 +1,5 @@
 // Chunk searches: launch, poll, throttle on 429/queue-full, split, adapt sizes.
+import { trialAllows } from './trial.js';
 import { ApiError, PROVISIONING_GRACE_MS, isTerminalJobStatus, type JobStateItem } from '../api.js';
 import { isUnstarted, launchOrder, leafChunks, splitChunk } from '../chunking.js';
 import { isStalled, launchAllowance, progressDue, recordProgress, tuneFlow } from '../flow.js';
@@ -544,6 +545,7 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
   for (const c of launchOrder(run.chunks, run.config.order) as PollErrors[]) {
     if (batch.length >= slots) break;
     if (c.status !== 'pending' || (!run.startNow && (c.notBefore ?? 0) > now0) || c.resume) continue;
+    if (!trialAllows(run, c.id)) continue;
     // One save for the batch, then a create (and the run's save after) per chunk.
     if (deps.canSpend && !deps.canSpend(calls + (batch.length ? 1 : 4))) break;
     calls += batch.length ? 1 : 4;

@@ -5,6 +5,7 @@
 // arrival check, the late recount, cleanup) and drops the ones the run doesn't use, so the stage
 // track under the diagram matches the run exactly. Pure; tested in tests/runStages.test.ts.
 
+import { collectDestination } from './landing.js';
 import { appRulesetId } from './breakers.js';
 import { collectorId } from './collect.js';
 import { arrivalApplies, arrivalState } from './arrival.js';
@@ -126,7 +127,7 @@ export function runStages(run: Run, steps: Record<FlowStepId, FlowStep>, validat
     });
   }
   if (cfg.delivery !== 'search') {
-    out.push({ id: 'deliver', title: 'Deliver', step: 'deliver', state: steps.deliver.state, detail: steps.deliver.detail, plan: lake ? 'delivers the cache to its destinations' : cfg.delivery === 'direct' ? 'sends each chunk to Stream as it finishes' : collecting ? `sends each chunk on from Stream ${cfg.collect?.output ? `to ${cfg.collect.output}` : 'by its Routes'} as its Collector run reads it` : 'writes each chunk to the dataset as it finishes' });
+    out.push({ id: 'deliver', title: 'Deliver', step: 'deliver', state: steps.deliver.state, detail: steps.deliver.detail, plan: lake ? 'delivers the cache to its destinations' : cfg.delivery === 'direct' ? 'sends each chunk to Stream as it finishes' : collecting ? `sends each chunk on from Stream ${collectDestination(cfg.collect) ? `to ${collectDestination(cfg.collect)}` : 'by its Routes'} as its Collector run reads it` : 'writes each chunk to the dataset as it finishes' });
   }
 
   // ---- after delivery

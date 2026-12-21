@@ -15,6 +15,7 @@
 //   create means the group's job limit is reached (docs.cribl.io Stream API, Jobs).
 import { EXTERNAL_ID, ROLE_ARN } from './collectSetup.js';
 import { collectorRulesets, rulesHash } from './breakers.js';
+import { landText, validateLand, withLandFields } from './landing.js';
 import type { CollectConfig, CollectSource } from './types.js';
 
 export const COLLECTOR_PREFIX = 'chunker_';
@@ -88,9 +89,10 @@ export function sameCollector(have: Record<string, unknown> | undefined, want: R
  * The body that runs a saved Collector over one chunk: the job as saved, collecting (mode 'run')
  * over [earliest, latest), and, when the run names a Destination, straight to it instead of Routes.
  */
-export function runBody(job: Record<string, unknown>, cfg: Pick<CollectConfig, 'output' | 'pipeline'>, earliest: number, latest: number, mode: 'run' | 'list' | 'preview' = 'run'): Record<string, unknown> {
+export function runBody(job: Record<string, unknown>, cfg: Pick<CollectConfig, 'output' | 'pipeline' | 'land'>, earliest: number, latest: number, mode: 'run' | 'list' | 'preview' = 'run'): Record<string, unknown> {
   const { history: _h, savedState: _s, ...rest } = job;
-  const input = { ...(job.input as Record<string, unknown> | undefined) };
+  // 1.3.116: a Lakehouse landing adds dataset (and datatype) to every event of this run only.
+  const input = withLandFields({ ...(job.input as Record<string, unknown> | undefined) }, cfg.land);
   // 1.3.95, live on demo: a Lake Collector with no ruleset breaks Lake's NDJSON with Stream's default
   // rule, so each event keeps the whole record and gets the time it was read; the run's time range
   // then filters every one (discoveredEvents == filteredEvents, 0 collected). Cribl's own `Cribl`
@@ -195,7 +197,7 @@ export const isJobsFile = (path: string) => /(^|\/)local\/cribl\/jobs\.yml$/.tes
 export function collectText(cfg: CollectConfig | undefined): string {
   if (!cfg) return 'Stream Replay (no Collector set)';
   const from = cfg.source.kind === 'saved' ? `Collector ${cfg.source.id}` : cfg.source.kind === 'lake' ? `Lake dataset ${cfg.source.dataset}` : `S3 bucket ${cfg.source.bucket}${cfg.source.path ? cfg.source.path.startsWith('/') ? cfg.source.path : `/${cfg.source.path}` : ''}${cfg.source.fromDataset ? ` (from Search dataset ${cfg.source.fromDataset})` : ''}`;
-  return `${from} through Stream group ${cfg.group}, ${cfg.output ? `to Destination ${cfg.output}` : "by the group's Routes"}`;
+  return `${from} through Stream group ${cfg.group}, ${cfg.land ? `into ${landText(cfg.land)}` : cfg.output ? `to Destination ${cfg.output}` : "by the group's Routes"}`;
 }
 
 const BUCKET = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
@@ -222,6 +224,7 @@ export function validateCollect(cfg: CollectConfig | undefined): string[] {
 export function validateCollectTarget(cfg: CollectConfig | undefined): string[] {
   if (!cfg) return [];
   const out: string[] = [];
+  if (cfg.land) return validateLand(cfg.land, cfg.output);
   if (cfg.output === '') out.push('Stream Replay: choose the Destination, or send through the group\'s Routes.');
   if (cfg.pipeline && !cfg.output) out.push('Stream Replay: a Pipeline needs a Destination to send to.');
   return out;

@@ -8,6 +8,7 @@ import { Alert, Button, Checkbox, Collapse, Link, Modal, Radio, RadioGroup, Sele
 import { useEffect, useMemo, useState } from 'react';
 import { appRulesetId, isRestarting, ruleLimit, breakerAdvice, guessData, keepWholeText, RULESETS_PLACE, rulesetSpecProblem, rulesetSummary, sampleVerdict, sampleWindow, SAMPLE_WINDOWS, savedRulesets, splitPreview, type BreakerRuleset, type SampleVerdict, type SampleWindowKey } from '../../../shared/breakers';
 import { SAMPLE_EVENTS, SAMPLE_SECONDS, type SampleLogLine } from '../../../shared/api';
+import { holdSample, sampleKey } from '../../lib/lastSample';
 import { collectErrorAdvice, savedS3 } from '../../../shared/collectSetup';
 import { buildCollector, LAKE_RULESET, needsLakeRuleset } from '../../../shared/collect';
 import type { SearchS3Source } from '../../../shared/collectSetup';
@@ -19,6 +20,8 @@ import { cleanupGroup, type CleanupCtx } from '../../../shared/streamObjects';
 import { streamGroupUrl } from '../../lib/criblLinks';
 import { writeClipboard } from '../../lib/clipboard';
 import { errMsg } from '../../../shared/text';
+import { useSectionMode } from '../../lib/mode';
+import SectionHead, { FixInExpert, KeptFromExpert } from './SectionHead';
 
 const cache = new Map<string, Promise<BreakerRuleset[] | undefined>>();
 function rulesetsOf(group: string, fresh = false): Promise<BreakerRuleset[] | undefined> {
@@ -48,6 +51,8 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
   const [gen, setGen] = useState(0);
   const [savedJob, setSavedJob] = useState<{ id: string; job?: Record<string, unknown> }>();
   const [sample, setSample] = useState<Sample>();
+  const [mode] = useSectionMode('breaking');
+  const expert = mode === 'expert';
   const [winKey, setWinKey] = useState<SampleWindowKey>('chunk');
   const [log, setLog] = useState<SampleLogLine[]>([]);
   const [ignoreTime, setIgnoreTime] = useState(false);
@@ -166,6 +171,7 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
         ...(making && !opts.withRuleset ? { making } : {}), ...(ignoreTime ? { readSince: nowSec - 60 } : {}),
       });
       const split = making && !opts.withRuleset ? splitPreview(r.events, making) : undefined;
+      if (r.events.length) holdSample(sampleKey(g, s), r.events);
       setSample({ state: 'done', at: Date.now(), verdict, ...(split !== undefined && r.events.length ? { split } : {}), ...(opts.withRuleset ? { withRuleset: opts.withRuleset } : {}), shown: r.events.slice(0, 3).map((e) => (typeof e._raw === 'string' ? e._raw : JSON.stringify(e)).slice(0, 400)) });
     } catch (e) {
       setSample({ state: 'failed', at: Date.now(), message: errMsg(e) });
@@ -224,11 +230,11 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
 
   return (
     <div className="panel stack-sm" aria-label="Event breaking">
-      <Text variant="heading-sm">Event breaking</Text>
+      <SectionHead id="breaking" help="How the Collector cuts each file into events. Easy shows the recommended ruleset with Use and Check a sample over the first chunk; Expert adds the ruleset picker, Make a JSON Array ruleset, Keep each file whole, the sample window, Ignore event time and the debug log.">Event breaking</SectionHead>
       <Text variant="body-sm-normal" color="subtle">
         {`How the Collector cuts each file into events. Without a ruleset, Stream cuts on new lines and splits anything over 51,200 bytes. Rulesets are made in ${RULESETS_PLACE} (Worker Group ${g}); the app picks them, or makes one JSON Array ruleset of its own.`}
       </Text>
-      {showArrays && (
+      {showArrays && expert && (
         <div className="stack-xs">
           <Text variant="body-sm-semibold">{`Records in an array${arrayField ? ` (${arrayField})` : ''}`}</Text>
           <RadioGroup name="breaker-arrays" aria-label="Records in an array" value={keepWhole ? 'whole' : 'split'} onChange={(e) => setArrays(e.target.value === 'whole')}>
@@ -238,7 +244,7 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
           {keepWhole && <Text variant="body-sm-normal" color="subtle">{keepWholeText(arrayField ?? 'Records')}</Text>}
         </div>
       )}
-      {s.kind === 's3' && (
+      {s.kind === 's3' && expert && (
         <SelectField
           label="Event Breaker rulesets"
           selectionMode="multiple"
@@ -251,7 +257,7 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
           helperText={loaded && !list ? `Could not list ${g}'s Event Breaker rulesets; the Collector uses Stream's default.` : selected.length > 1 ? `Stream tries them in this order: ${selected.join(', ')}. In each, the first rule whose condition matches the file wins.` : 'Stream tries each ruleset\'s rules in order; the first whose condition matches the file wins, else the default.'}
         />
       )}
-      {s.kind === 's3' && making && (
+      {s.kind === 's3' && making && expert && (
         <div className="panel stack-sm" aria-label="Ruleset the app makes">
           <div className="row-between">
             <Text variant="body-sm-semibold">{`Ruleset the app makes: ${appRulesetId(making)}`}</Text>
@@ -265,11 +271,23 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
           <Text variant="body-sm-normal" color="subtle">{`One JSON Array rule that applies to every file this Collector reads. At Start the app saves it in ${g} with the Collector, then commits only those two files (breakers.yml and jobs.yml) and deploys ${g}. Anything else uncommitted in ${g} stays as it is. If someone else has uncommitted changes in those files, or commits not deployed yet, the run waits on hold instead of taking them along, and carries on by itself once they are committed or deployed.`}</Text>
         </div>
       )}
-      {s.kind === 's3' && !making && !keepWhole && (
+      {s.kind === 's3' && !making && !keepWhole && expert && (
         <div><Button size="sm" variant="tertiary" onClick={() => setMaking({ arrayField: 'Records', timeField: 'eventTime' })}>Make a JSON Array ruleset…</Button></div>
       )}
       {s.kind === 'saved' && job && (
         <Text variant="body-sm-normal">{selected.length ? `Collector ${s.id} breaks events with ${selected.join(', ')}.` : `Collector ${s.id} uses Stream's default event breaking (no ruleset).`} The app doesn't change a saved Collector: change its Event Breakers in Stream.</Text>
+      )}
+      {!expert && (
+        <>
+          <KeptFromExpert lines={[
+            ...(s.kind === 's3' && selected.length ? [`rulesets ${selected.join(', ')}`] : []),
+            ...(keepWhole ? ['each file kept whole'] : []),
+            ...(making ? [`the app makes ${appRulesetId(making)} at Start`] : []),
+            ...(winKey !== 'chunk' ? [`sample window: ${SAMPLE_WINDOWS.find((w) => w.key === winKey)?.label ?? winKey}`] : []),
+            ...(ignoreTime ? ['event time ignored in the sample'] : []),
+          ]} />
+          <FixInExpert id="breaking" problems={making && makingProblem ? [makingProblem] : []} />
+        </>
       )}
       {missing.length > 0 && <Alert appearance="warning" layout="inline" title="Ruleset not in this group">{`${g} has no ruleset named ${missing.join(', ')}, so Stream skips it.`}</Alert>}
       {advice.map((a) => (
@@ -287,7 +305,7 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
         </Alert>
       ))}
       <div className="row-end">
-        <div className="grow">
+        {expert && <div className="grow">
           <SelectField
             label="Sample window"
             items={SAMPLE_WINDOWS.map((o) => ({ id: o.key, label: o.label, description: o.description }))}
@@ -295,15 +313,15 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
             onChange={(k: Key | null) => k && setWinKey(String(k) as SampleWindowKey)}
             helperText={ignoreTime ? `Reads the files in this window, and keeps events whatever their time (the window ends an hour from now)${timeTokens ? ', so Stream lists every time folder up to now' : ''}.` : winKey === 'all' && timeTokens ? 'All time: the path has time folders, so Stream lists them from the oldest. On a big bucket that takes a while; the sample still stops after 20 seconds.' : 'The time range the Preview reads. Widen it when the first chunk has no files.'}
           />
-        </div>
+        </div>}
         <div className="row-tight">
           <Button size="sm" variant="secondary" pending={sample?.state === 'running'} disabled={!sampleJob} onClick={() => void runSample()}>Check a sample</Button>
-          {making && !makingProblem && s.kind === 's3' && <Button size="sm" variant="tertiary" disabled={sample?.state === 'running'} onClick={() => setConfirmTest(true)}>Test with the new ruleset…</Button>}
+          {making && !makingProblem && s.kind === 's3' && expert && <Button size="sm" variant="tertiary" disabled={sample?.state === 'running'} onClick={() => setConfirmTest(true)}>Test with the new ruleset…</Button>}
           <Button size="sm" variant="tertiary" onClick={() => setGen((n) => n + 1)}>Reload rulesets</Button>
           <Link href={streamGroupUrl(g)} isExternal>{`Open ${g} in Stream`}</Link>
         </div>
       </div>
-      <Checkbox checked={ignoreTime} onChange={(e) => setIgnoreTime(e.target.checked)}>Ignore event time: keep events stamped with the time they were read, to see what the breakers make</Checkbox>
+      {expert && <Checkbox checked={ignoreTime} onChange={(e) => setIgnoreTime(e.target.checked)}>Ignore event time: keep events stamped with the time they were read, to see what the breakers make</Checkbox>}
       <Text variant="body-sm-normal" color="subtle">{`Check a sample runs the Collector in Preview over the sample window, as Stream's Run > Preview does: it sends nothing anywhere. The app starts a capture, resumes the job (Stream starts Preview jobs paused), keeps up to ${SAMPLE_EVENTS} events for at most ${SAMPLE_SECONDS} seconds, then stops the job.`}</Text>
       {sample?.state === 'failed' && <Alert appearance="danger" layout="inline" title="The sample check didn't run">{sample.message}</Alert>}
       {sample?.state === 'done' && (
@@ -343,7 +361,7 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
           </div>
         </Modal>
       )}
-      {log.length > 0 && (
+      {log.length > 0 && expert && (
         <Collapse
           title={`Debug log (${log.length} ${log.length === 1 ? 'step' : 'steps'})`}
           headingLevel={4}

@@ -12,6 +12,8 @@ import type { CollectConfig } from '../../../shared/types';
 import { api } from '../../lib/clients';
 import { streamGroupUrl } from '../../lib/criblLinks';
 import { errMsg } from '../../../shared/text';
+import { useSectionMode } from '../../lib/mode';
+import SectionHead, { FixInExpert } from './SectionHead';
 
 const STATE: Record<GuideState, { text: string; appearance: 'success' | 'info' | 'warning' | 'danger' }> = {
   done: { text: 'Ready', appearance: 'success' },
@@ -41,6 +43,7 @@ interface Props {
 }
 
 export default function CollectorGuide({ value, collectors, fromSearch, window: win }: Props) {
+  const [mode] = useSectionMode('collectorGuide');
   const g = value.group;
   const s = value.source;
   const [cloud, setCloud] = useState<GroupCloud>();
@@ -118,10 +121,8 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
   if (!steps.length) return null;
   return (
     <div className="panel stack-sm" aria-label="Collector setup">
-      <div className="row-between">
-        <Text variant="heading-sm">Collector setup</Text>
-        <Button size="sm" variant="tertiary" leadingIcon={Reload} onClick={() => setGen((n) => n + 1)}>Check again</Button>
-      </div>
+      <SectionHead id="collectorGuide" help="What the Collector needs before it can read, checked against Stream now. Easy shows each check and Check access; Expert adds the Workers' ARN and the policies to copy." extra={
+        <Button size="sm" variant="tertiary" leadingIcon={Reload} onClick={() => setGen((n) => n + 1)}>Check again</Button>} />
       <Text variant="body-sm-normal" color="subtle">What the Collector needs before it can read, checked against Stream now. Nothing here changes Stream or AWS.</Text>
       <ol className="guide-steps">
         {steps.map((st, i) => (
@@ -132,7 +133,7 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
             </div>
             <Text variant="body-sm-normal">{st.text}</Text>
             {st.more?.map((m) => <Text key={m} variant="body-sm-normal" color="subtle">{m}</Text>)}
-            {st.id === 'identity' && showArn && (
+            {st.id === 'identity' && showArn && mode === 'expert' && (
               <TextField
                 label="Worker ARN for this group"
                 value={workerArn}
@@ -142,7 +143,7 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
                 helperText={arnBad ? 'That isn\'t an IAM role ARN (arn:aws:iam::<account>:role/<name>).' : 'Optional. Paste it from Cribl.Cloud, Access > Trust, when it differs from the one shown. Kept in this browser only.'}
               />
             )}
-            {st.code && (
+            {st.code && mode === 'expert' && (
               <div className="stack-xs">
                 <div className="row-tight">
                   <Text variant="body-sm-normal" color="subtle">{st.code.label}</Text>
@@ -151,6 +152,7 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
                 <div className="mono" tabIndex={0} role="region" aria-label={st.code.label}>{st.code.text}</div>
               </div>
             )}
+            {st.code && mode === 'easy' && st.state !== 'done' && <Text variant="body-sm-normal" color="subtle">{`Expert shows the ${st.code.label.toLowerCase()} to copy.`}</Text>}
             {st.id === 'check' && (
               <div className="row-tight">
                 <Button size="sm" variant="secondary" pending={check?.state === 'running'} disabled={!job || blocked} onClick={() => void runCheck()}>Check access</Button>
@@ -161,6 +163,7 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
           </li>
         ))}
       </ol>
+      <FixInExpert id="collectorGuide" problems={arnBad ? ['The Worker ARN isn\'t an IAM role ARN.'] : []} />
     </div>
   );
 }

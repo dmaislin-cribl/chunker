@@ -1,14 +1,15 @@
 import { CONCURRENCY_LIMIT, capacityText } from '../../shared/searchCapacity';
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
-import { Alert, Breadcrumb, Breadcrumbs, Button, Checkbox, NumberField, PageHeader, Radio, RadioGroup, RadioTile, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
+import { Alert, Breadcrumb, Breadcrumbs, Button, Checkbox, NumberField, PageHeader, Pill, Radio, RadioGroup, RadioTile, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
 import { useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS, type Settings } from '../../shared/types';
 import { chunkLimit, DEFAULT_HISTORY_MARGIN, MAX_CHUNKS_CAP } from '../../shared/chunkLimit';
 import { useAppState } from '../lib/hooks';
 import HelpTip, { HelpHeading } from '../components/HelpTip';
 import ChangeLog from '../components/ChangeLog';
-import { resetModeLocal, useMode, type Mode } from '../lib/mode';
+import { resetModeLocal, resetSections, setSectionMode, useMode, useModePrefs, type Mode } from '../lib/mode';
+import { sectionsSetApart } from '../../shared/sectionModes';
 import type { SharingMode } from '../../shared/sharing';
 import { factoryPrefs, factorySettings, panelIsDefault, prefsAreFactory, resetPanel, settingsAreFactory, type SettingsPanel } from '../../shared/settingsReset';
 import { savePref } from '../lib/collapse';
@@ -22,6 +23,7 @@ import { errMsg } from '../../shared/text';
 export default function SettingsPage() {
   const { settings, saveSettings, settingsError, backend, recheckBackend } = useAppState();
   const [mode, setMode] = useMode();
+  const apart = sectionsSetApart(useModePrefs());
   const capacity = useSearchCapacity();
   const [s, setS] = useState<Settings>(settings);
   const [saving, setSaving] = useState(false);
@@ -88,13 +90,32 @@ export default function SettingsPage() {
 
         <div className="span-12 panel stack-md">
           <div className="row-between">
-            <HelpHeading help="The mode every New run starts in: Easy unless you change it here. Your own choice, saved for you only (not for everyone using the app). The switch at the top of New run changes one run only.">Easy or Expert mode</HelpHeading>
-            <Button size="sm" variant="tertiary" disabled={mode === 'easy'} aria-label="Reset Easy or Expert mode to defaults" onClick={() => { setMode('easy'); Toast.info('Back to Easy mode (saved for you).'); }}>Reset to defaults</Button>
+            <HelpHeading help="Every section of New run has its own Easy | Expert switch, remembered for you only (not for everyone using the app). This is the default for every section you haven't switched; New run's All sections switch sets it too.">Easy or Expert mode</HelpHeading>
+            <Button size="sm" variant="tertiary" disabled={mode === 'easy' && !apart.length} aria-label="Reset Easy or Expert mode to defaults" onClick={() => { setMode('easy'); resetSections(); Toast.info('Every section back to Easy (saved for you).'); }}>Reset to defaults</Button>
           </div>
           <RadioGroup name="mode" aria-label="Mode" layout="horizontal" FORCE__className="tile-grid" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-            <RadioTile value="easy" description="New run measures your data and picks the chunk size, parallel searches and safeguards, then shows what it chose and why. Chunk, retry and limit settings stay hidden." FORCE__className="tile-even">Easy (recommended)</RadioTile>
-            <RadioTile value="expert" description="New run shows every chunk setting: Safer, Balanced or Faster, sizing by time or by events per search, parallel searches, when to start, retries, timeouts and limits." FORCE__className="tile-even">Expert</RadioTile>
+            <RadioTile value="easy" description="Each section shows what most runs need: New run measures your data and picks the chunks, parallel searches and safeguards, then shows what it chose and why. Anything set in Expert is still listed." FORCE__className="tile-even">Easy (recommended)</RadioTile>
+            <RadioTile value="expert" description="Each section shows every control: chunk sizes and order, parallel searches, when to start, retries, timeouts, limits, delivery and notification details." FORCE__className="tile-even">Expert</RadioTile>
           </RadioGroup>
+          {apart.length ? (
+            <div className="stack-xs">
+              <div className="row-between">
+                <Text variant="body-sm-semibold">{`Set differently on New run (${apart.length})`}</Text>
+                <Button size="sm" variant="tertiary" onClick={() => { resetSections(); Toast.info(`Every section follows the default (${mode === 'easy' ? 'Easy' : 'Expert'}) again.`); }}>Follow the default</Button>
+              </div>
+              <ul className="plain-list stack-xs">
+                {apart.map(({ section, mode: m }) => (
+                  <li key={section.id} className="row-tight">
+                    <Text variant="body-sm-normal">{`${['Sources', 'Processing', 'Destinations'][section.step]}: ${section.title}`}</Text>
+                    <Pill variant="muted" appearance="info">{m === 'easy' ? 'Easy' : 'Expert'}</Pill>
+                    <Button size="sm" variant="tertiary" aria-label={`${section.title}: follow the default`} onClick={() => setSectionMode(section.id, mode)}>Follow the default</Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <Text variant="body-sm-normal" color="subtle">Every section follows the default. Switch one on New run and it is listed here.</Text>
+          )}
         </div>
 
         <div className="span-6 panel stack-md">

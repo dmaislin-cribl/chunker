@@ -37,3 +37,30 @@
 .viz-river-dark { background: #0b0d12; border-color: #1d2533; }
 .viz-river-label { position: absolute; pointer-events: none; color: #edeef0; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.02em; text-shadow: 0 1px 2px #000; white-space: nowrap; }
 .viz-river-label.static { position: static; }
+
+/* 1.3.117 visualization library: the 2D styles (VizStyles.tsx). Marks take their colours from the
+   validated palette in shared/vizStyles.ts; text, lines and surfaces from Capra tokens. */
+.vz-stage { padding: token('spacing.sm'); }
+.vz-svg { display: block; inline-size: 100%; block-size: auto; overflow: visible; }
+.vz-empty { display: grid; place-items: center; min-block-size: 8rem; }
+.vz-label { fill: token('color.foreground.default'); font-size: 15px; font-weight: 600; }
+.vz-note { fill: token('color.foreground.subtle'); font-size: 13px; font-variant-numeric: tabular-nums; }
+.vz-halo { paint-order: stroke; stroke: token('color.background.panel.solid'); stroke-width: 4px; stroke-linejoin: round; }
+.vz-track { stroke: token('color.border.neutral.default'); stroke-width: 4; stroke-linecap: round; }
+.vz-track:hover { stroke: token('color.border.neutral.strong'); }
+.vz-line { fill: none; stroke-width: 5; stroke-linecap: round; }
+.vz-station { fill: token('color.background.panel.solid'); stroke-width: 3; }
+.vz-retry { stroke: token('color.foreground.default'); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.vz-cross { fill: none; stroke-width: 2; stroke-linecap: round; }
+.vz-band { fill-opacity: 0.42; transition: fill-opacity 120ms; }
+.vz-band:hover { fill-opacity: 0.7; }
+.vz-hair { fill: none; stroke-width: 2; stroke-dasharray: 4 4; }
+.vz-node { fill: token('color.foreground.subtle'); }
+.vz-belt { fill: token('color.background.neutral.subtle'); stroke: token('color.border.neutral.strong'); stroke-width: 1.5; }
+.vz-belt-tread { stroke: token('color.border.neutral.strong'); stroke-width: 2; stroke-dasharray: 6 10; }
+.vz-belt-tread.moving { animation: vz-tread 0.8s linear infinite; }
+@keyframes vz-tread { to { stroke-dashoffset: -16; } }
+.vz-roller { fill: token('color.background.panel.solid'); stroke: token('color.border.neutral.strong'); stroke-width: 1.5; }
+.vz-bin { fill: token('color.background.panel.solid'); stroke: token('color.border.neutral.strong'); stroke-width: 1.5; }
+.vz-chute { fill: none; stroke-width: 2; stroke-dasharray: 2 4; opacity: 0.8; }
+@media (prefers-reduced-motion: reduce) { .vz-belt-tread.moving { animation: none; } .vz-band { transition: none; } }

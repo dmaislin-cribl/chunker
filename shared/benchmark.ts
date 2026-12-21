@@ -1,0 +1,1125 @@
+// Benchmarks (1.3.117): copy one time window of a source into Lake and Lakehouse datasets, then time the
+// same plain-language searches on the source and on every copy, over exactly the same window.
+// Pure: the wizard, the engine (shared/engine/benchmark.ts), the report and the tests read this file.
+//
+// Fairness rules, built in and stated in the report:
+//  - Searches start only once every copy holds what the source holds (whole copies: the same events;
+//    split copies: one event per record of the source).
+//  - Every dataset is searched over the same earliest and latest.
+//  - One search at a time; the order of datasets rotates each round.
+//  - Times come from Cribl's own job timestamps: waiting for compute is kept apart from searching.
+//  - When the source holds arrays of records, the record questions are asked of every dataset: whole
+//    events unroll the array at search time, split copies already hold one record per event.
+import { kqlString } from './query.js';
+import { eventTimeValue } from './query.js';
+import type { FieldProfile } from './schema.js';
+import { fmtBytes } from './text.js';
+import type { TimeZoneMode } from './types.js';
+
+export type BenchShape = 'whole' | 'split';
+export type BenchDest = 'lake' | 'lakehouse';
+/** How a dataset stores the data: flat (no array of records), whole (each event holds an array), split (one record per event). */
+export type StoredShape = 'flat' | 'whole' | 'split';
+
+export const BENCH_PREFIX = 'chunker_bench_';
+
+export interface RecordArray {
+  /** The field holding the array (CloudTrail: Records). */
+  field: string;
+  /** Records per event in the sample (average, rounded). */
+  perEvent: number;
+  /** The record's own time field, when it has one (CloudTrail: eventTime). */
+  timeField?: string;
+  /** Top-level keys of the records, most common first (at most RECORD_KEYS_MAX). */
+  keys: string[];
+}
+
+export interface BenchSource {
+  datasetId: string;
+  /** Readable kind (shared/datasetKinds.ts), for the report. */
+  kind?: string;
+  /** Cribl's dataset type (s3, cribl_lake, cribl_search…). */
+  type?: string;
+  array?: RecordArray;
+}
+
+export type BenchTestId =
+  | 'show' | 'count' | 'records' | 'groupBy' | 'needle' | 'timechart'
+  | 'term' | 'filterCount' | 'distinct' | 'top10' | 'newest' | 'project' | 'narrow' | 'custom';
+
+export interface BenchFields {
+  /** Low or medium cardinality: Count by, Top 10 and the timechart's split. */
+  groupBy?: string;
+  /** High cardinality (not _time) and one of its values: Find one value, Search a term. */
+  needle?: { field: string; value: string; type?: ValueType };
+  /** The timechart's split (low cardinality). */
+  timeBy?: string;
+  /** A common value of a field: Filter, then count. */
+  filter?: { field: string; value: string; type?: ValueType };
+  /** Few columns. */
+  project?: string[];
+}
+
+export interface BenchmarkSpec {
+  name: string;
+  source: BenchSource;
+  /** Epoch seconds. */
+  earliest: number;
+  latest: number;
+  timeZone?: TimeZoneMode;
+  shapes: BenchShape[];
+  dests: BenchDest[];
+  lake?: { lakeId: string; format: 'json' | 'parquet'; searchVersion?: 'v1' | 'v2' };
+  lakehouse?: { engineId: string };
+  retentionDays: number;
+  tests: BenchTestId[];
+  fields: BenchFields;
+  /** Rows for Show N, Newest N and Few columns. */
+  n: number;
+  repeats: number;
+  timeoutMinutes: number;
+  /** Your own search: stages after the dataset (`| summarize …`). */
+  custom?: string;
+  /** Parallel searches at a time for the copy runs. */
+  copyConcurrency?: number;
+}
+
+export interface BenchCopy {
+  key: string;
+  shape: BenchShape;
+  dest: BenchDest;
+  datasetId: string;
+  runId: string;
+  /** Copy run outcome, read from the run. */
+  status?: 'waiting' | 'running' | 'completed' | 'failed';
+  /** What the run wrote. */
+  events?: number;
+  /** Copy run start to finish. */
+  copyMs?: number;
+  /** Stored bytes (Lake only, from .show objects). */
+  bytes?: number;
+  /** Left out of the searches after the user chose Search anyway past a failed copy. */
+  skipped?: boolean;
+}
+
+/** One dataset the searches run on: the source (baseline) or a copy. */
+export interface BenchTarget {
+  key: string;
+  label: string;
+  datasetId: string;
+  stored: StoredShape;
+  role: 'source' | BenchDest;
+}
+
+export interface CountCheck {
+  key: string;
+  events?: number;
+  /** Records inside the events (whole events with an array). */
+  records?: number;
+  first?: number;
+  last?: number;
+  /** What this dataset should hold, and whether it does. */
+  expected?: number;
+  ok?: boolean;
+  error?: string;
+  jobId?: string;
+}
+
+export type ExecStatus = 'pending' | 'running' | 'done' | 'failed' | 'timeout';
+
+export interface BenchExec {
+  test: BenchTestId;
+  target: string;
+  round: number;
+  earliest: number;
+  latest: number;
+  status: ExecStatus;
+  jobId?: string;
+  submittedAt?: number;
+  /** Cribl's job timestamps (ms). */
+  createdAt?: number;
+  startedAt?: number;
+  completedAt?: number;
+  /** completed − created, started − created, completed − started. */
+  totalMs?: number;
+  waitMs?: number;
+  runMs?: number;
+  bytes?: number;
+  events?: number;
+  results?: number;
+  answer?: string;
+  error?: string;
+  /** Searches from outside the app running when this one started. */
+  others?: number;
+}
+
+export type BenchPhase = 'copy' | 'wait' | 'verify' | 'search' | 'done' | 'stopped';
+
+export interface BenchLog {
+  at: number;
+  level: 'info' | 'warn' | 'error';
+  message: string;
+}
+
+export interface BenchEnv {
+  engine?: { id: string; size?: string };
+  lake?: { format?: string; searchVersion?: string };
+  sourceBytes?: number;
+}
+
+export interface Benchmark {
+  v: 1;
+  id: string;
+  name: string;
+  createdAt: number;
+  createdBy?: string;
+  updatedAt: number;
+  phase: BenchPhase;
+  spec: BenchmarkSpec;
+  copies: BenchCopy[];
+  checks: CountCheck[];
+  /** First verify pass, for the settle wait. */
+  verifyStartedAt?: number;
+  /** Next pass not before (ms). */
+  nextAt?: number;
+  /** Why it is waiting for the user (a failed copy, counts that differ). */
+  hold?: string;
+  /** Search anyway: the user accepted counts that differ or a failed copy. */
+  searchAnyway?: boolean;
+  execs: BenchExec[];
+  env: BenchEnv;
+  log: BenchLog[];
+  finishedAt?: number;
+}
+
+export interface BenchSummary {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  phase: BenchPhase;
+  hold?: string;
+  source: string;
+  earliest: number;
+  latest: number;
+  timeZone?: TimeZoneMode;
+  copies: Array<Pick<BenchCopy, 'shape' | 'dest' | 'datasetId'>>;
+  done: number;
+  total: number;
+  headline?: string;
+}
+
+// ---- Ids and names -------------------------------------------------------------------------------
+
+export function newBenchId(now = Date.now()): string {
+  return `b${now.toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+}
+
+export const copyKey = (dest: BenchDest, shape: BenchShape) => `${dest === 'lake' ? 'lk' : 'lh'}_${shape}`;
+
+export function copyDatasetId(benchId: string, dest: BenchDest, shape: BenchShape): string {
+  return `${BENCH_PREFIX}${benchId}_${copyKey(dest, shape)}`;
+}
+
+/** The copy run's id: deterministic, so a repeated engine pass finds the run it already made. */
+export const copyRunId = (benchId: string, key: string) => `${benchId}${key.replace('_', '')}`;
+
+export const DEST_LABEL: Record<BenchDest, string> = { lake: 'Cribl Lake', lakehouse: 'Lakehouse' };
+export const SHAPE_LABEL: Record<BenchShape, string> = { whole: 'whole events', split: 'one event per record' };
+
+export function copyLabel(c: Pick<BenchCopy, 'dest' | 'shape'>, withShape: boolean): string {
+  return withShape ? `${DEST_LABEL[c.dest]} (${SHAPE_LABEL[c.shape]})` : DEST_LABEL[c.dest];
+}
+
+export function benchCopies(benchId: string, spec: BenchmarkSpec): BenchCopy[] {
+  const shapes: BenchShape[] = spec.source.array ? spec.shapes : ['whole'];
+  return spec.dests.flatMap((dest) => shapes.map((shape) => {
+    const key = copyKey(dest, shape);
+    return { key, shape, dest, datasetId: copyDatasetId(benchId, dest, shape), runId: copyRunId(benchId, key) };
+  }));
+}
+
+/** The source first (the baseline), then each copy that wasn't left out. */
+export function benchTargets(b: Pick<Benchmark, 'spec' | 'copies'>): BenchTarget[] {
+  const arr = !!b.spec.source.array;
+  const both = arr && new Set(b.copies.map((c) => c.shape)).size > 1;
+  return [
+    { key: 'source', label: `Source: ${b.spec.source.datasetId}`, datasetId: b.spec.source.datasetId, stored: arr ? 'whole' : 'flat', role: 'source' },
+    ...b.copies.filter((c) => !c.skipped).map((c): BenchTarget => ({
+      key: c.key,
+      label: copyLabel(c, both),
+      datasetId: c.datasetId,
+      stored: !arr ? 'flat' : c.shape,
+      role: c.dest,
+    })),
+  ];
+}
+
+// ---- Looking at the source -----------------------------------------------------------------------
+
+const RECORD_KEYS_MAX = 40;
+const TIME_FIELDS = ['eventTime', 'timestamp', '@timestamp', 'time', 'Time', 'TimeGenerated', 'date', 'ts'];
+const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+function objectOf(row: Record<string, unknown>): Record<string, unknown> | undefined {
+  const raw = row._raw;
+  if (typeof raw === 'string' && raw.trimStart().startsWith('{')) {
+    try {
+      const v = JSON.parse(raw);
+      if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>;
+    } catch {
+      // not whole JSON
+    }
+  }
+  return undefined;
+}
+
+const isRecordList = (x: unknown): x is Record<string, unknown>[] =>
+  Array.isArray(x) && x.length > 0 && x.every((e) => !!e && typeof e === 'object' && !Array.isArray(e));
+
+/**
+ * An array of records inside the sampled events (CloudTrail's Records): the field found in most
+ * events, read from `_raw` JSON (what a copy keeps) or from a top-level field. Needs at least half
+ * the sample to have it.
+ */
+/** Fields Cribl adds to every event, not part of the data. */
+const EVENT_META = new Set(['dataset', 'source', 'host', 'sourcetype', 'datatype', 'index', 'cribl_breaker', 'cribl_pipe', 'cribl_host']);
+const MAX_FIELDS_BESIDE = 4;
+
+export function findRecordArray(rows: Record<string, unknown>[]): RecordArray | undefined {
+  if (!rows.length) return undefined;
+  const seen = new Map<string, { events: number; records: number; keys: Map<string, number> }>();
+  for (const row of rows) {
+    const obj = objectOf(row);
+    const candidates = new Map<string, Record<string, unknown>[]>();
+    for (const src of [obj, row]) {
+      if (!src) continue;
+      // A records array is the event's content (CloudTrail's {"Records":[…]}), not one field among many:
+      // an event with many other fields beside the array (CloudTrail's own `resources`) is a record itself.
+      const others = Object.keys(src).filter((k) => !k.startsWith('_') && !EVENT_META.has(k)).length - 1;
+      if (others > MAX_FIELDS_BESIDE) continue;
+      for (const [f, v] of Object.entries(src)) if (!f.startsWith('_') && isRecordList(v) && !candidates.has(f)) candidates.set(f, v);
+    }
+    // Only one array per event counts: the longest.
+    const best = [...candidates.entries()].sort((a, b) => b[1].length - a[1].length)[0];
+    if (!best || !IDENT.test(best[0])) continue;
+    const [field, list] = best;
+    let s = seen.get(field);
+    if (!s) seen.set(field, (s = { events: 0, records: 0, keys: new Map() }));
+    s.events++;
+    s.records += list.length;
+    for (const r of list.slice(0, 50)) for (const k of Object.keys(r)) s.keys.set(k, (s.keys.get(k) ?? 0) + 1);
+  }
+  const top = [...seen.entries()].sort((a, b) => b[1].events - a[1].events)[0];
+  if (!top || top[1].events < rows.length / 2) return undefined;
+  const [field, s] = top;
+  const keys = [...s.keys.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k).filter((k) => IDENT.test(k)).slice(0, RECORD_KEYS_MAX);
+  const timeField = TIME_FIELDS.find((t) => keys.includes(t));
+  return { field, perEvent: Math.max(1, Math.round(s.records / s.events)), ...(timeField ? { timeField } : {}), keys };
+}
+
+/** The records inside the sample, flattened, to profile their fields. */
+export function sampleRecords(rows: Record<string, unknown>[], field: string, max = 2000): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  for (const row of rows) {
+    const list = (objectOf(row)?.[field] ?? row[field]);
+    if (isRecordList(list)) for (const r of list) { out.push(r); if (out.length >= max) return out; }
+  }
+  return out;
+}
+
+export type Cardinality = 'low' | 'medium' | 'high';
+
+/** Low: few distinct values for the sample; high: nearly every event different. */
+export function cardinality(p: Pick<FieldProfile, 'distinct' | 'present' | 'distinctCapped'>): Cardinality {
+  if (p.distinctCapped) return 'high';
+  const ratio = p.present ? p.distinct / p.present : 0;
+  if (p.distinct <= 20 || ratio < 0.05) return 'low';
+  if (ratio > 0.5) return 'high';
+  return 'medium';
+}
+
+const scalar = (p: FieldProfile) => p.types[0] === 'string' || p.types[0] === 'number' || p.types[0] === 'boolean';
+const usable = (p: FieldProfile) => !p.name.startsWith('_') && IDENT.test(p.name) && scalar(p) && p.coverage >= 0.5;
+
+/** Suggested fields for the tests, from the profile of the events (or of the records). */
+export type ValueType = 'string' | 'number' | 'boolean';
+/** The value type to quote a field's value by (strings unless the sample says otherwise). */
+export function typeOf(p: Pick<FieldProfile, 'types'>): { type?: ValueType } {
+  const t = p.types[0];
+  return t === 'number' || t === 'boolean' ? { type: t } : {};
+}
+
+export function pickFields(profiles: FieldProfile[]): BenchFields {
+  // Strings first: a group or a filter on a boolean or number field says little about the data.
+  const ok = profiles.filter(usable).sort((a, b) => Number(a.types[0] !== 'string') - Number(b.types[0] !== 'string'));
+  const low = ok.filter((p) => cardinality(p) !== 'high' && p.distinct > 1).sort((a, b) => Number(a.types[0] !== 'string') - Number(b.types[0] !== 'string') || b.coverage - a.coverage || a.distinct - b.distinct);
+  const high = ok.filter((p) => cardinality(p) === 'high' && p.top.length).sort((a, b) => b.distinct - a.distinct || b.coverage - a.coverage);
+  const groupBy = low.find((p) => p.distinct >= 3)?.name ?? low[0]?.name;
+  const timeBy = [...low].sort((a, b) => a.distinct - b.distinct).find((p) => p.distinct >= 2 && p.distinct <= 12)?.name ?? groupBy;
+  const needleP = high[0];
+  const needle = needleP ? { field: needleP.name, value: needleP.top[0]!.value, ...typeOf(needleP) } : undefined;
+  const str = (p: FieldProfile) => p.types[0] === 'string' && p.top.length > 0;
+  const filterP = low.find((p) => p.name !== groupBy && str(p)) ?? low.find(str) ?? low.find((p) => p.top.length);
+  const filter = filterP ? { field: filterP.name, value: filterP.top[0]!.value, ...typeOf(filterP) } : undefined;
+  const project = [groupBy, needle?.field, ...ok.map((p) => p.name)].filter((x, i, a): x is string => !!x && a.indexOf(x) === i).slice(0, 3);
+  return { ...(groupBy ? { groupBy } : {}), ...(needle ? { needle } : {}), ...(timeBy ? { timeBy } : {}), ...(filter ? { filter } : {}), ...(project.length ? { project } : {}) };
+}
+
+// ---- The tests -----------------------------------------------------------------------------------
+
+export interface QueryCtx {
+  dataset: string;
+  stored: StoredShape;
+  array?: RecordArray;
+  fields: BenchFields;
+  n: number;
+  /** The window's length in seconds (for the timechart's bin). */
+  seconds: number;
+  custom?: string;
+}
+
+/** Which datasets must agree on the answer: all of them, or those that store the data the same way. */
+export type Compare = 'all' | 'stored' | 'none';
+
+export interface BenchTest {
+  id: BenchTestId;
+  title: string;
+  /** One sentence: what it shows. */
+  what: string;
+  /** What makes one dataset faster for it (Intermediate level). */
+  why: string;
+  compare: Compare;
+  /** Off unless chosen. */
+  optional?: boolean;
+  /** Only with an array of records. */
+  arrayOnly?: boolean;
+  /** Fields it needs (a test without them is left out). */
+  needs?: Array<keyof BenchFields>;
+  /** Asks about the records: whole events unroll the array first. */
+  records?: boolean;
+  query: (c: QueryCtx) => string;
+}
+
+const ref = (name: string) => (IDENT.test(name) ? name : `['${name.replace(/'/g, "\\'")}']`);
+const ds = (c: QueryCtx) => `dataset=${kqlString(c.dataset)}`;
+const needleOf = (c: QueryCtx) => c.fields.needle!;
+/** A value as KQL: a boolean or number field compared with a string ("true") matches nothing. */
+export function kqlValue(v: { value: string; type?: ValueType }): string {
+  const t = v.value.trim();
+  if (v.type === 'boolean' && /^(true|false)$/i.test(t)) return t.toLowerCase();
+  if (v.type === 'number' && /^-?\d+(\.\d+)?(e-?\d+)?$/i.test(t)) return t;
+  return kqlString(v.value);
+}
+
+/** The fields a record test reads, so the unroll stage extends only those. */
+function fieldsUsed(id: BenchTestId, f: BenchFields): string[] {
+  switch (id) {
+    case 'groupBy': return [f.groupBy!];
+    case 'needle': return [f.needle!.field];
+    case 'timechart': return [f.timeBy ?? f.groupBy!];
+    case 'filterCount': return [f.filter!.field];
+    case 'distinct': return [f.needle!.field];
+    case 'top10': return [f.needle!.field];
+    case 'project': return f.project ?? [];
+    default: return [];
+  }
+}
+
+/** Whole events with an array: one row per record, with the fields the test reads lifted to the top. */
+export function unrollStage(array: RecordArray, fields: string[]): string {
+  const lift = fields.filter((x, i, a) => a.indexOf(x) === i).map((f) => `${ref(f)}=_bench_r.${ref(f)}`);
+  return `extend _bench_o=parse_json(_raw) | extend _bench_r=_bench_o.${ref(array.field)} | mv-expand _bench_r${lift.length ? ` | extend ${lift.join(', ')}` : ''} | project-away _bench_o, _bench_r`;
+}
+
+/** The start of a record test: the dataset, unrolled when it stores whole events. */
+function recordsOf(c: QueryCtx, id: BenchTestId): string {
+  if (c.stored !== 'whole' || !c.array) return ds(c);
+  return `${ds(c)} | ${unrollStage(c.array, fieldsUsed(id, c.fields))}`;
+}
+
+/** A bin for the timechart that gives about 60 points. */
+export function timechartSpan(seconds: number): string {
+  const nice = [60, 300, 600, 900, 1800, 3600, 7200, 14_400, 21_600, 43_200, 86_400];
+  const s = nice.find((x) => seconds / x <= 60) ?? 86_400;
+  return s % 3600 === 0 ? `${s / 3600}h` : `${s / 60}m`;
+}
+
+export const BENCH_TESTS: readonly BenchTest[] = [
+  {
+    id: 'show', title: 'Show N events', compare: 'none',
+    what: 'Returns the first events it finds, with no other terms. The quickest answer a dataset can give.',
+    why: 'Nothing to filter or add up: the search stops once it has N events, so this mostly shows how fast a dataset starts answering (finding and opening the first files, or the engine replying).',
+    query: (c) => `${ds(c)} | limit ${c.n}`,
+  },
+  {
+    id: 'count', title: 'Count the events', compare: 'stored',
+    what: 'Counts every stored event in the window.',
+    why: 'Every event in the window is counted, so this shows how fast the whole window is read. Lakehouse keeps counts ready on its engine; Lake and S3 read the files in the window.',
+    query: (c) => `${ds(c)} | summarize Count=count()`,
+  },
+  {
+    id: 'records', title: 'Count the records', compare: 'all', arrayOnly: true, records: true,
+    what: 'Counts the records inside the events. Whole events have to unroll their array at search time first.',
+    why: 'A split copy already holds one record per event, so it just counts. Whole events are parsed and unrolled on every search: that is the price of not splitting at ingest.',
+    query: (c) => `${recordsOf(c, 'records')} | summarize Records=count()`,
+  },
+  {
+    id: 'groupBy', title: 'Count by a field', compare: 'all', records: true, needs: ['groupBy'],
+    what: 'Counts events for each value of a field, most first.',
+    why: 'Reads one field of every event. Column-oriented storage (Parquet in Lake, Lakehouse) reads only that column; JSON files are read and parsed whole.',
+    query: (c) => `${recordsOf(c, 'groupBy')} | summarize Count=count() by ${ref(c.fields.groupBy!)} | sort by Count desc`,
+  },
+  {
+    id: 'needle', title: 'Find one value of a high-cardinality field', compare: 'all', records: true, needs: ['needle'],
+    what: 'Looks for one exact value of a field that is different in nearly every event (a needle in a haystack).',
+    why: 'Lakehouse can skip what can\'t match; Lake and S3 read every file in the window to find a few events.',
+    query: (c) => `${recordsOf(c, 'needle')} | where ${ref(needleOf(c).field)} == ${kqlValue(needleOf(c))} | summarize Count=count()`,
+  },
+  {
+    id: 'timechart', title: 'Events over time', compare: 'all', records: true, needs: ['groupBy'],
+    what: 'Counts events per time bucket, split by a field: the data behind a timechart.',
+    why: 'A full read of the window grouped by time and one field: what most dashboards ask over and over.',
+    query: (c) => `${recordsOf(c, 'timechart')} | timestats span=${timechartSpan(c.seconds)} Count=count() by ${ref(c.fields.timeBy ?? c.fields.groupBy!)}`,
+  },
+  {
+    id: 'term', title: 'Search a term anywhere', compare: 'stored', needs: ['needle'],
+    what: 'Free-text search for the same value in the whole event, without naming the field.',
+    why: 'Compare with Find one value: naming the field lets a dataset narrow faster than a text search through every event.',
+    query: (c) => `${ds(c)} ${kqlString(needleOf(c).value)} | summarize Count=count()`,
+  },
+  {
+    id: 'filterCount', title: 'Filter, then count', compare: 'all', records: true, needs: ['filter'],
+    what: 'Keeps events with a common value of a field, then counts them.',
+    why: 'A typical first question in an investigation. A filter on a common value still reads much of the window.',
+    query: (c) => `${recordsOf(c, 'filterCount')} | where ${ref(c.fields.filter!.field)} == ${kqlValue(c.fields.filter!)} | summarize Count=count()`,
+  },
+  {
+    id: 'distinct', title: 'Distinct values', compare: 'all', records: true, needs: ['needle'],
+    what: 'Counts the different values of a high-cardinality field.',
+    why: 'Heavier than a count: every value has to be kept and compared. Shows how a dataset copes with many distinct values.',
+    query: (c) => `${recordsOf(c, 'distinct')} | summarize Distinct=dcount(${ref(needleOf(c).field)})`,
+  },
+  {
+    id: 'top10', title: 'Top 10 of a high-cardinality field', compare: 'all', records: true, needs: ['needle'],
+    what: 'The 10 most common values of a field that has many.',
+    why: 'Groups by a field with many values, then keeps the 10 largest: more work to group than Count by a field.',
+    query: (c) => `${recordsOf(c, 'top10')} | summarize Count=count() by ${ref(needleOf(c).field)} | top 10 by Count`,
+  },
+  {
+    id: 'newest', title: 'Newest N, sorted', compare: 'none',
+    what: 'The N most recent events, newest first.',
+    why: 'Sorting needs every event in the window before the first can be returned, unlike Show N events.',
+    query: (c) => `${ds(c)} | sort by _time desc | limit ${c.n}`,
+  },
+  {
+    id: 'project', title: 'Few columns', compare: 'none', records: true, needs: ['project'],
+    what: 'Returns N events with only a few fields.',
+    why: 'Column-oriented storage reads only the columns asked for; row-oriented files are read whole.',
+    query: (c) => `${recordsOf(c, 'project')} | project _time, ${(c.fields.project ?? []).map(ref).join(', ')} | limit ${c.n}`,
+  },
+  {
+    id: 'narrow', title: 'A narrow slice of time', compare: 'stored',
+    what: 'Counts the events in only the last tenth of the window.',
+    why: 'Shows pruning by time: a dataset that knows which files or parts hold which times reads only those.',
+    query: (c) => `${ds(c)} | summarize Count=count()`,
+  },
+  {
+    id: 'custom', title: 'Your own search', compare: 'none', optional: true,
+    what: 'Your own stages after the dataset, run the same way on every dataset.',
+    why: 'Whatever your search does: the same rules apply (same window, one at a time).',
+    query: (c) => `${ds(c)} ${(c.custom ?? '').trim().replace(/^\|?\s*/, '| ')}`,
+  },
+];
+
+export const testOf = (id: BenchTestId): BenchTest => BENCH_TESTS.find((t) => t.id === id)!;
+
+/** The tests that can run for this source and these fields. */
+export function availableTests(array: RecordArray | undefined, fields: BenchFields, custom?: string): BenchTest[] {
+  return BENCH_TESTS.filter((t) => (!t.arrayOnly || !!array) && (t.needs ?? []).every((k) => fields[k] !== undefined && (!Array.isArray(fields[k]) || (fields[k] as unknown[]).length > 0)) && (t.id !== 'custom' || !!custom?.trim()));
+}
+
+/** On by default: every available test that isn't optional. */
+export function defaultTests(array: RecordArray | undefined, fields: BenchFields): BenchTestId[] {
+  return availableTests(array, fields).filter((t) => !t.optional).map((t) => t.id);
+}
+
+/** The window a test reads: the whole one, or its last tenth for A narrow slice. */
+export function testWindow(id: BenchTestId, earliest: number, latest: number): { earliest: number; latest: number } {
+  if (id !== 'narrow') return { earliest, latest };
+  return { earliest: Math.floor(latest - Math.max(60, (latest - earliest) / 10)), latest };
+}
+
+export function benchQuery(b: Pick<Benchmark, 'spec' | 'copies'>, test: BenchTestId, targetKey: string): string {
+  const t = benchTargets(b).find((x) => x.key === targetKey);
+  if (!t) throw new Error(`No dataset ${targetKey} in this benchmark.`);
+  const s = b.spec;
+  return testOf(test).query({ dataset: t.datasetId, stored: t.stored, array: s.source.array, fields: s.fields, n: s.n, seconds: s.latest - s.earliest, custom: s.custom });
+}
+
+// ---- Copying -------------------------------------------------------------------------------------
+
+/**
+ * The copy query for one shape. Whole: the source as it is. Split: one event per record, `_raw` the
+ * record's JSON and its top-level keys as fields. Each record keeps its file's `_time`, so every
+ * dataset answers over exactly the same records (the record's own time stays in its time field).
+ */
+export function copyQuery(source: BenchSource, shape: BenchShape): string {
+  const base = `dataset=${kqlString(source.datasetId)}`;
+  const a = source.array;
+  if (shape === 'whole' || !a) return base;
+  const keys = a.keys.length ? a.keys : [];
+  const lift = keys.map((k) => `${ref(k)}=_bench_r.${ref(k)}`);
+  return [
+    base,
+    'extend _bench_o=parse_json(_raw)',
+    `extend _bench_r=_bench_o.${ref(a.field)}`,
+    'mv-expand _bench_r',
+    `extend _raw=tostring(_bench_r)${lift.length ? `, ${lift.join(', ')}` : ''}`,
+    `project _time, _raw${keys.length ? `, ${keys.map(ref).join(', ')}` : ''}`,
+  ].join(' | ');
+}
+
+/** The record's own time as epoch seconds (for the report's check that records stay in the window). */
+export function recordTimeExpr(a: RecordArray): string | undefined {
+  return a.timeField ? eventTimeValue({ field: a.timeField, unit: 'auto' }) : undefined;
+}
+
+/** A chunk size that keeps a copy to at most about 24 chunks, never more than 6 hours. */
+export function copyChunk(seconds: number): string {
+  const sizes: Array<[number, string]> = [[300, '5m'], [900, '15m'], [1800, '30m'], [3600, '1h'], [7200, '2h'], [21_600, '6h']];
+  return (sizes.find(([s]) => seconds / s <= 24) ?? sizes[sizes.length - 1]!)[1];
+}
+
+/** The count search Verify runs on one dataset: events, records inside them (whole with an array), first and last. */
+export function checkQuery(t: Pick<BenchTarget, 'datasetId' | 'stored'>, array?: RecordArray): string {
+  const base = `dataset=${kqlString(t.datasetId)}`;
+  if (t.stored === 'whole' && array) {
+    return `${base} | extend _bench_n=array_length(parse_json(_raw).${ref(array.field)}) | summarize events=count(), records=sum(_bench_n), first=min(_time), last=max(_time)`;
+  }
+  return `${base} | summarize events=count(), first=min(_time), last=max(_time)`;
+}
+
+const num = (v: unknown): number | undefined => {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : typeof v === 'number' ? v : NaN;
+  return Number.isFinite(n) ? n : undefined;
+};
+
+export function readCheck(key: string, rows: Record<string, unknown>[]): CountCheck {
+  const r = rows[0] ?? {};
+  const events = num(r.events) ?? 0;
+  const out: CountCheck = { key, events };
+  const records = num(r.records);
+  if (records !== undefined) out.records = records;
+  const first = num(r.first);
+  const last = num(r.last);
+  if (first !== undefined) out.first = first;
+  if (last !== undefined) out.last = last;
+  return out;
+}
+
+/**
+ * The verify gate: what each copy should hold, from the source's count. Whole copies hold the source's
+ * events; split copies hold its records (or its events when the source has no array).
+ */
+export function gradeChecks(b: Pick<Benchmark, 'spec' | 'copies'>, checks: CountCheck[]): { checks: CountCheck[]; ok: boolean; problems: string[] } {
+  const src = checks.find((c) => c.key === 'source');
+  const problems: string[] = [];
+  if (!src || src.error) return { checks, ok: false, problems: [`The source could not be counted${src?.error ? `: ${src.error}` : '.'}`] };
+  const arr = !!b.spec.source.array;
+  const out = checks.map((c) => {
+    if (c.key === 'source') return c;
+    const copy = b.copies.find((x) => x.key === c.key);
+    if (!copy) return c;
+    const expected = copy.shape === 'split' && arr ? src.records ?? src.events ?? 0 : src.events ?? 0;
+    const ok = !c.error && c.events === expected && (c.first === undefined || c.first >= b.spec.earliest - 1) && (c.last === undefined || c.last < b.spec.latest + 1);
+    if (!ok) {
+      const label = copyLabel(copy, arr);
+      problems.push(c.error ? `${label}: ${c.error}`
+        : c.events !== expected ? `${label} holds ${(c.events ?? 0).toLocaleString('en-US')} events; the source has ${expected.toLocaleString('en-US')}${copy.shape === 'split' && arr ? ' records' : ''}.`
+        : `${label}: some events' time is outside the window (Lakehouse moves events outside a dataset's expected time range to now).`);
+    }
+    return { ...c, expected, ok };
+  });
+  return { checks: out, ok: problems.length === 0, problems };
+}
+
+// ---- The search schedule -------------------------------------------------------------------------
+
+/**
+ * Every search, in the order it runs: test by test, every dataset once per round. The dataset order
+ * rotates each round, so no dataset always goes first (and finds the source warm).
+ */
+export function schedule(b: Pick<Benchmark, 'spec' | 'copies'>, fromRound = 0): BenchExec[] {
+  const targets = benchTargets(b);
+  const s = b.spec;
+  const out: BenchExec[] = [];
+  for (let r = fromRound; r < fromRound + s.repeats; r++) {
+    for (const test of s.tests) {
+      const w = testWindow(test, s.earliest, s.latest);
+      const k = r % targets.length;
+      for (const t of [...targets.slice(k), ...targets.slice(0, k)]) out.push({ test, target: t.key, round: r, earliest: w.earliest, latest: w.latest, status: 'pending' });
+    }
+  }
+  return out;
+}
+
+/** A short form of a test's answer, compared across datasets. */
+export function answerOf(test: BenchTestId, rows: Record<string, unknown>[]): string | undefined {
+  const f = testOf(test);
+  if (f.compare === 'none') return `${rows.length} rows`;
+  if (test === 'groupBy' || test === 'top10') {
+    const key = (r: Record<string, unknown>) => Object.entries(r).find(([k]) => k !== 'Count' && !k.startsWith('_'))?.[1];
+    return rows.slice(0, 5).map((r) => `${String(key(r))}=${num(r.Count) ?? '?'}`).join(', ');
+  }
+  if (test === 'timechart') return `${rows.length} points`;
+  const r = rows[0];
+  if (!r) return '0';
+  const v = num(r.Count ?? r.Records ?? r.Distinct);
+  return v === undefined ? undefined : String(v);
+}
+
+export interface AnswerCheck {
+  test: BenchTestId;
+  agree: boolean;
+  /** Each dataset's answer (latest round). */
+  answers: Array<{ target: string; answer?: string }>;
+  note?: string;
+}
+
+/** Datasets that should agree, for one test. dcount is approximate: within 2%. */
+export function answersAgree(b: Pick<Benchmark, 'spec' | 'copies' | 'execs'>): AnswerCheck[] {
+  const targets = benchTargets(b);
+  return b.spec.tests.flatMap((test) => {
+    const t = testOf(test);
+    if (t.compare === 'none') return [];
+    const latest = new Map<string, string | undefined>();
+    for (const e of b.execs) if (e.test === test && e.status === 'done') latest.set(e.target, e.answer);
+    const answers = targets.map((x) => ({ target: x.key, answer: latest.get(x.key) }));
+    const groups = t.compare === 'all' ? [targets] : [...new Set(targets.map((x) => x.stored))].map((s) => targets.filter((x) => x.stored === s));
+    let agree = true;
+    for (const g of groups) {
+      const vals = g.map((x) => latest.get(x.key)).filter((v): v is string => v !== undefined);
+      if (vals.length < 2) continue;
+      if (test === 'distinct') {
+        const ns = vals.map(Number);
+        const hi = Math.max(...ns);
+        if (hi > 0 && (hi - Math.min(...ns)) / hi > 0.02) agree = false;
+      } else if (new Set(vals).size > 1) agree = false;
+    }
+    const note = t.compare === 'stored' && new Set(targets.map((x) => x.stored)).size > 1 ? 'Compared among datasets that store the data the same way: whole events and split records count differently by design.' : undefined;
+    return [{ test, agree, answers, ...(note ? { note } : {}) }];
+  });
+}
+
+// ---- Results -------------------------------------------------------------------------------------
+
+export function median(xs: number[]): number | undefined {
+  if (!xs.length) return undefined;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1]! + s[m]!) / 2;
+}
+
+export function geoMean(xs: number[]): number | undefined {
+  const ok = xs.filter((x) => x > 0 && Number.isFinite(x));
+  if (!ok.length) return undefined;
+  return Math.exp(ok.reduce((a, x) => a + Math.log(x), 0) / ok.length);
+}
+
+export interface Cell {
+  target: string;
+  /** Median search time (Cribl: started to completed) over the rounds that finished. */
+  runMs?: number;
+  /** Median total (created to completed: waiting for compute plus searching). */
+  totalMs?: number;
+  waitMs?: number;
+  /** First round, and the median of the rest. */
+  coldMs?: number;
+  warmMs?: number;
+  bytes?: number;
+  events?: number;
+  done: number;
+  failed: number;
+  /** Baseline run time ÷ this one (> 1 = faster than the source). */
+  speedup?: number;
+  error?: string;
+}
+
+export interface TestRow {
+  test: BenchTestId;
+  cells: Cell[];
+  /** The fastest dataset (lowest median run time). */
+  fastest?: string;
+}
+
+export function testRows(b: Pick<Benchmark, 'spec' | 'copies' | 'execs'>): TestRow[] {
+  const targets = benchTargets(b);
+  return b.spec.tests.map((test) => {
+    const cells = targets.map((t): Cell => {
+      const xs = b.execs.filter((e) => e.test === test && e.target === t.key);
+      const done = xs.filter((e) => e.status === 'done' && e.runMs !== undefined);
+      const runs = done.map((e) => e.runMs!);
+      const first = done.find((e) => e.round === Math.min(...done.map((d) => d.round)));
+      const warm = done.filter((e) => e !== first).map((e) => e.runMs!);
+      const failed = xs.filter((e) => e.status === 'failed' || e.status === 'timeout');
+      return {
+        target: t.key,
+        runMs: median(runs),
+        totalMs: median(done.map((e) => e.totalMs ?? e.runMs!)),
+        waitMs: median(done.map((e) => e.waitMs ?? 0)),
+        ...(first ? { coldMs: first.runMs } : {}),
+        ...(warm.length ? { warmMs: median(warm) } : {}),
+        bytes: median(done.filter((e) => e.bytes !== undefined).map((e) => e.bytes!)),
+        events: median(done.filter((e) => e.events !== undefined).map((e) => e.events!)),
+        done: done.length,
+        failed: failed.length,
+        ...(failed[0]?.error ? { error: failed[0].error } : failed[0] ? { error: failed[0].status === 'timeout' ? 'Timed out' : 'Failed' } : {}),
+      };
+    });
+    const base = cells.find((c) => c.target === 'source')?.runMs;
+    for (const c of cells) if (base !== undefined && c.runMs) c.speedup = base / c.runMs;
+    const ranked = cells.filter((c) => c.runMs !== undefined).sort((a, z) => a.runMs! - z.runMs!);
+    return { test, cells, ...(ranked[0] ? { fastest: ranked[0].target } : {}) };
+  });
+}
+
+export interface TargetResult {
+  target: BenchTarget;
+  /** Geometric mean of the per-test speedups vs the source (tests both finished). */
+  speedup?: number;
+  /** Sum of the per-test medians. */
+  totalMs?: number;
+  /** Tests this dataset answered fastest. */
+  wins: number;
+  tests: number;
+  failed: number;
+}
+
+export function targetResults(b: Pick<Benchmark, 'spec' | 'copies' | 'execs'>, rows = testRows(b)): TargetResult[] {
+  return benchTargets(b).map((target) => {
+    const cells = rows.map((r) => r.cells.find((c) => c.target === target.key)!).filter(Boolean);
+    const ok = cells.filter((c) => c.runMs !== undefined);
+    return {
+      target,
+      speedup: target.key === 'source' ? 1 : geoMean(ok.map((c) => c.speedup ?? NaN)),
+      totalMs: ok.length ? ok.reduce((a, c) => a + c.runMs!, 0) : undefined,
+      wins: rows.filter((r) => r.fastest === target.key).length,
+      tests: ok.length,
+      failed: cells.filter((c) => c.failed > 0 && c.runMs === undefined).length,
+    };
+  });
+}
+
+// ---- Words ---------------------------------------------------------------------------------------
+
+export function fmtMs(ms: number | undefined): string {
+  if (ms === undefined) return '—';
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} s`;
+  const m = Math.floor(ms / 60_000);
+  return `${m} min ${Math.round((ms % 60_000) / 1000)} s`;
+}
+
+export function fmtTimes(x: number | undefined): string {
+  if (x === undefined) return '—';
+  if (x >= 10) return `${Math.round(x)}×`;
+  return `${x.toFixed(1)}×`;
+}
+
+/** "9× faster" / "1.4× slower" / "about the same". */
+export function speedWords(x: number | undefined): string {
+  if (x === undefined) return 'not compared';
+  if (x >= 1.1) return `${fmtTimes(x)} faster`;
+  if (x <= 0.9) return `${fmtTimes(1 / x)} slower`;
+  return 'about the same speed';
+}
+
+/** One line for the list and the executive summary. */
+export function headline(b: Pick<Benchmark, 'spec' | 'copies' | 'execs'>): string | undefined {
+  const res = targetResults(b).filter((r) => r.target.key !== 'source' && r.speedup !== undefined && r.tests > 0);
+  if (!res.length) return undefined;
+  const n = Math.max(...res.map((r) => r.tests));
+  const parts = res.sort((a, z) => (z.speedup ?? 0) - (a.speedup ?? 0)).map((r) => `${r.target.label} ${speedWords(r.speedup)}`);
+  return `On the same ${n} ${n === 1 ? 'search' : 'searches'} over the same window: ${parts.join('; ')} than the source (typical search, geometric mean).`;
+}
+
+export function benchSummary(b: Benchmark): BenchSummary {
+  return {
+    id: b.id,
+    name: b.name,
+    createdAt: b.createdAt,
+    updatedAt: b.updatedAt,
+    phase: b.phase,
+    ...(b.hold ? { hold: b.hold } : {}),
+    source: b.spec.source.datasetId,
+    earliest: b.spec.earliest,
+    latest: b.spec.latest,
+    ...(b.spec.timeZone ? { timeZone: b.spec.timeZone } : {}),
+    copies: b.copies.map((c) => ({ shape: c.shape, dest: c.dest, datasetId: c.datasetId })),
+    done: b.execs.filter((e) => e.status !== 'pending' && e.status !== 'running').length,
+    total: b.execs.length,
+    ...(headline(b) ? { headline: headline(b) } : {}),
+  };
+}
+
+export const PHASE_TEXT: Record<BenchPhase, string> = {
+  copy: 'Starting the copies',
+  wait: 'Copying',
+  verify: 'Checking the copies',
+  search: 'Running the searches',
+  done: 'Done',
+  stopped: 'Stopped',
+};
+
+/** Problems that stop Start. */
+export function validateSpec(s: BenchmarkSpec, nowSec = Date.now() / 1000): string[] {
+  const out: string[] = [];
+  if (!s.source.datasetId) out.push('Choose the source dataset.');
+  if (!(s.latest > s.earliest)) out.push('The window must end after it starts.');
+  if (s.latest > nowSec + 60) out.push('The window can\'t end in the future: the copy would miss what arrives later.');
+  if (!s.dests.length) out.push('Choose Lake, Lakehouse or both.');
+  if (s.source.array && !s.shapes.length) out.push('Choose whole events, one event per record, or both.');
+  if (s.dests.includes('lakehouse') && !s.lakehouse?.engineId) out.push('Choose the Lakehouse engine.');
+  if (s.dests.includes('lake') && !s.lake?.lakeId) out.push('Choose the Lake.');
+  if (!s.tests.length) out.push('Choose at least one search.');
+  if (!(s.repeats >= 1 && s.repeats <= 10)) out.push('Repeats must be from 1 to 10.');
+  if (!(s.n >= 1 && s.n <= 10_000)) out.push('N must be from 1 to 10,000.');
+  if (!(s.timeoutMinutes >= 1 && s.timeoutMinutes <= 60)) out.push('The timeout per search must be from 1 to 60 minutes.');
+  if (s.tests.includes('custom') && !s.custom?.trim()) out.push('Write your own search, or untick it.');
+  if (s.custom && /\b(export|send|collect)\b/i.test(s.custom)) out.push('Your own search can\'t write anywhere (export, send or collect).');
+  return out;
+}
+
+/** Warnings that don't stop Start. */
+export function specWarnings(s: BenchmarkSpec, nowSec = Date.now() / 1000): string[] {
+  const out: string[] = [];
+  if (s.dests.includes('lakehouse') && s.earliest < nowSec - 29 * 86_400) out.push('Lakehouse keeps an event\'s own time only inside its dataset\'s expected time range (by default the last 30 days). Older events get the time they arrived, and the copy check will say so. Pick a window in the last 29 days.');
+  if (s.latest - s.earliest > 2 * 86_400) out.push('A window over 2 days makes long copies and slow source searches. A day or less is plenty to compare.');
+  if (s.source.array && s.shapes.includes('whole') && s.latest - s.earliest > 6 * 3600) out.push('Unrolling whole events at search time can run out of memory over long windows (it did on CloudTrail live). A failed search is recorded as failed, never as a time.');
+  return out;
+}
+
+/** Every search the benchmark will run. */
+export const searchCount = (s: BenchmarkSpec, copies: number) => s.tests.length * (copies + 1) * s.repeats;
+
+// ---- The report ----------------------------------------------------------------------------------
+
+export interface ReportModel {
+  title: string;
+  window: string;
+  headline?: string;
+  heroes: Array<{ label: string; value: string; detail: string }>;
+  executive: string[];
+  caveats: string[];
+  targets: TargetResult[];
+  tests: Array<{ test: BenchTest; row: TestRow; sentence: string; agree?: AnswerCheck }>;
+  copies: Array<{ label: string; datasetId: string; events?: number; copyMs?: number; bytes?: number; check?: CountCheck }>;
+  method: string[];
+  env: string[];
+}
+
+const label = (targets: BenchTarget[], key: string) => targets.find((t) => t.key === key)?.label ?? key;
+
+function testSentence(row: TestRow, targets: BenchTarget[]): string {
+  const ok = row.cells.filter((c) => c.runMs !== undefined);
+  const failed = row.cells.filter((c) => c.runMs === undefined && c.failed > 0);
+  const fail = failed.length ? ` ${failed.map((c) => `${label(targets, c.target)}: ${c.error ?? 'failed'}`).join('; ')}.` : '';
+  if (!ok.length) return `No dataset finished this search.${fail}`;
+  const fastest = ok.reduce((a, c) => (c.runMs! < a.runMs! ? c : a));
+  const base = row.cells.find((c) => c.target === 'source');
+  const vs = fastest.target !== 'source' && base?.runMs ? `, ${speedWords(fastest.speedup)} than the source (${fmtMs(base.runMs)})` : '';
+  return `${label(targets, fastest.target)} answered fastest in ${fmtMs(fastest.runMs)}${vs}.${fail}`;
+}
+
+/** Everything the three levels show, in one place, for the page and every export. */
+export function reportModel(b: Benchmark, fmtTime: (sec: number) => string = (s) => new Date(s * 1000).toISOString().slice(0, 16).replace('T', ' ')): ReportModel {
+  const targets = benchTargets(b);
+  const rows = testRows(b);
+  const res = targetResults(b, rows);
+  const agree = answersAgree(b);
+  const s = b.spec;
+  const arr = s.source.array;
+  const copies = res.filter((r) => r.target.key !== 'source' && r.speedup !== undefined);
+  const best = [...copies].sort((a, z) => (z.speedup ?? 0) - (a.speedup ?? 0))[0];
+  const searches = b.execs.filter((e) => e.status === 'done').length;
+  const failed = b.execs.filter((e) => e.status === 'failed' || e.status === 'timeout').length;
+  const hours = (s.latest - s.earliest) / 3600;
+  const window = `${fmtTime(s.earliest)} to ${fmtTime(s.latest)}${s.timeZone === 'local' ? ' (local time)' : ' UTC'}, ${hours < 1 ? `${Math.round(hours * 60)} minutes` : `${+hours.toFixed(1)} ${+hours.toFixed(1) === 1 ? 'hour' : 'hours'}`}`;
+  const src = b.checks.find((c) => c.key === 'source');
+
+  const heroes: ReportModel['heroes'] = [];
+  if (best) heroes.push({ label: 'Fastest copy', value: speedWords(best.speedup), detail: `${best.target.label}, against the source, typical search` });
+  const wins = [...res].sort((a, z) => z.wins - a.wins)[0];
+  if (wins && wins.wins) heroes.push({ label: 'Fastest most often', value: wins.target.label, detail: `Fastest on ${wins.wins} of ${rows.length} searches` });
+  heroes.push({ label: 'Searches timed', value: searches.toLocaleString('en-US'), detail: `${s.tests.length} tests on ${targets.length} datasets${s.repeats > 1 ? `, ${s.repeats} rounds` : ''}${failed ? `; ${failed} failed` : ''}` });
+
+  const executive: string[] = [];
+  if (best?.speedup !== undefined) {
+    executive.push(`The same questions, asked of the same ${window.split(', ').pop()} of ${s.source.datasetId}, came back ${speedWords(best.speedup)} from ${best.target.label} than from the source${s.source.kind ? ` (${s.source.kind})` : ''}.`);
+    executive.push('Faster answers mean shorter investigations and dashboards that load while people wait, and less compute spent per question.');
+  } else {
+    executive.push('The searches have not finished on enough datasets to compare yet.');
+  }
+  const split = res.find((r) => r.target.stored === 'split');
+  const whole = res.find((r) => r.target.stored === 'whole' && r.target.key !== 'source');
+  if (arr && split?.totalMs && whole?.totalMs) {
+    executive.push(`Splitting each ${arr.field} array into one event per record made the record questions ${speedWords(whole.totalMs / split.totalMs)} overall: whole events must be unrolled on every search.`);
+  }
+  for (const r of copies) if (r.target.key !== best?.target.key) executive.push(`${r.target.label}: ${speedWords(r.speedup)} than the source.`);
+
+  const caveats: string[] = [
+    `One window, ${s.repeats === 1 ? 'one round' : `${s.repeats} rounds`}: results depend on the data, the window and what else Cribl was running. Run the searches again to add rounds.`,
+  ];
+  if (b.searchAnyway) caveats.push('Searched anyway: at least one copy didn\'t hold what the source holds when the searches started, so its answers can differ.');
+  const disagree = agree.filter((a) => !a.agree);
+  if (disagree.length) caveats.push(`Answers differed for ${disagree.map((a) => testOf(a.test).title).join(', ')}: see the Expert level.`);
+  const busy = b.execs.filter((e) => (e.others ?? 0) > 0).length;
+  if (busy) caveats.push(`${busy} of the searches ran while other searches were running in Cribl Search; times can be higher for those.`);
+
+  const copyRows = b.copies.map((c) => ({ label: copyLabel(c, !!arr && new Set(b.copies.map((x) => x.shape)).size > 1), datasetId: c.datasetId, events: c.events, copyMs: c.copyMs, bytes: c.bytes, check: b.checks.find((x) => x.key === c.key) }));
+
+  const method = [
+    `Window: ${window}. Every dataset was searched over exactly this window (A narrow slice: its last tenth).`,
+    `Copies: one Chunker run per copy (Search export, chunked like any run${arr ? `; split copies unroll ${arr.field} so each record is one event and keeps its file's _time` : ''}).`,
+    'Verify: searches start only once each copy holds what the source holds (whole copies: the same events; split copies: one event per record).',
+    'One search at a time. Each round runs every test on every dataset, and the order of datasets rotates each round.',
+    'Search time is Cribl\'s own: from the job starting to completing. Waiting for compute (provisioning, queue) is shown apart and not counted.',
+    arr ? `Record questions (marked) are asked of every dataset: datasets holding whole events unroll ${arr.field} at search time first.` : 'The source has no array of records: every dataset holds the same events.',
+    'Speedup = the source\'s median search time ÷ the dataset\'s, per test; the overall figure is the geometric mean over the tests both finished.',
+    'A failed or timed-out search is recorded as failed, never as a time.',
+  ];
+  const env = [
+    `Source: ${s.source.datasetId}${s.source.kind ? ` (${s.source.kind})` : ''}${src?.events !== undefined ? `, ${src.events.toLocaleString('en-US')} events${src.records !== undefined ? ` holding ${src.records.toLocaleString('en-US')} records` : ''} in the window` : ''}${b.env.sourceBytes ? `, ${fmtBytes(b.env.sourceBytes)} stored` : ''}.`,
+    ...(s.dests.includes('lake') ? [`Cribl Lake: ${s.lake?.lakeId ?? 'default'}, ${(b.env.lake?.format ?? s.lake?.format ?? 'json').toUpperCase()}${b.env.lake?.searchVersion ?? s.lake?.searchVersion ? `, Search ${b.env.lake?.searchVersion ?? s.lake?.searchVersion}` : ''}.`] : []),
+    ...(s.dests.includes('lakehouse') ? [`Lakehouse engine: ${b.env.engine?.id ?? s.lakehouse?.engineId}${b.env.engine?.size ? ` (${b.env.engine.size})` : ''}.`] : []),
+    `Tests: ${s.tests.length}; rounds: ${s.repeats}; N = ${s.n}; timeout ${s.timeoutMinutes} minutes per search.`,
+    ...(arr ? [`Records: ${arr.field}, about ${arr.perEvent} per event${arr.timeField ? `; each record's own time is in ${arr.timeField}` : ''}.`] : []),
+  ];
+
+  return {
+    title: b.name,
+    window,
+    ...(headline(b) ? { headline: headline(b) } : {}),
+    heroes,
+    executive,
+    caveats,
+    targets: res,
+    tests: rows.map((row) => {
+      const t = testOf(row.test);
+      return { test: t, row, sentence: testSentence(row, targets), agree: agree.find((a) => a.test === row.test) };
+    }),
+    copies: copyRows,
+    method,
+    env,
+  };
+}
+
+// ---- Exports -------------------------------------------------------------------------------------
+
+const csv = (v: unknown) => {
+  const s = v === undefined || v === null ? '' : String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+export const CSV_HEADER = ['test', 'title', 'dataset', 'dataset_id', 'stored', 'round', 'status', 'search_ms', 'wait_ms', 'total_ms', 'bytes_read', 'events_read', 'results', 'answer', 'other_searches', 'earliest', 'latest', 'job_id', 'error', 'query'];
+
+/** One row per search execution. */
+export function benchCsv(b: Benchmark): string {
+  const targets = benchTargets(b);
+  const lines = [CSV_HEADER.join(',')];
+  for (const e of b.execs) {
+    const t = targets.find((x) => x.key === e.target);
+    let q = '';
+    try { q = benchQuery(b, e.test, e.target); } catch { /* a copy left out */ }
+    lines.push([e.test, testOf(e.test).title, t?.label ?? e.target, t?.datasetId, t?.stored, e.round + 1, e.status, e.runMs, e.waitMs, e.totalMs, e.bytes, e.events, e.results, e.answer, e.others, new Date(e.earliest * 1000).toISOString(), new Date(e.latest * 1000).toISOString(), e.jobId, e.error, q].map(csv).join(','));
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+const mdCell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+
+/** The whole report (three levels) as Markdown. */
+export function benchMarkdown(b: Benchmark, m = reportModel(b)): string {
+  const targets = m.targets.map((r) => r.target);
+  const out: string[] = [`# ${m.title}`, '', `Benchmark ${b.id}. ${m.window}.`, ''];
+  out.push('## Executive summary', '');
+  if (m.headline) out.push(`**${m.headline}**`, '');
+  for (const h of m.heroes) out.push(`- **${h.label}:** ${h.value} (${h.detail})`);
+  out.push('', ...m.executive.map((x) => `${x}`), '', ...m.caveats.map((x) => `> ${x}`), '');
+  out.push('## Test by test', '');
+  for (const t of m.tests) {
+    out.push(`### ${t.test.title}${t.test.records ? ' (record question)' : ''}`, '', t.test.what, '', `*Why:* ${t.test.why}`, '');
+    out.push(`| Dataset | Search time | Speedup vs source | Wait for compute |`, '|---|---|---|---|');
+    for (const c of t.row.cells) out.push(`| ${mdCell(label(targets, c.target))} | ${c.runMs !== undefined ? fmtMs(c.runMs) : mdCell(c.error ?? '—')} | ${c.target === 'source' ? 'baseline' : fmtTimes(c.speedup)} | ${fmtMs(c.waitMs)} |`);
+    out.push('', t.sentence, '');
+  }
+  out.push('## Copies', '', '| Copy | Dataset | Events | Copy time | Stored | Check |', '|---|---|---|---|---|---|');
+  for (const c of m.copies) out.push(`| ${mdCell(c.label)} | ${c.datasetId} | ${c.events?.toLocaleString('en-US') ?? '—'} | ${fmtMs(c.copyMs)} | ${c.bytes ? fmtBytes(c.bytes) : '—'} | ${c.check?.ok === undefined ? '—' : c.check.ok ? 'matches the source' : 'differs'} |`);
+  out.push('', '## Expert detail', '', '### Method', '', ...m.method.map((x) => `- ${x}`), '', '### Environment', '', ...m.env.map((x) => `- ${x}`), '', '### Every search', '');
+  out.push('| Test | Dataset | Round | Status | Search | Wait | Bytes read | Events read | Results | Answer |', '|---|---|---|---|---|---|---|---|---|---|');
+  for (const e of b.execs) out.push(`| ${testOf(e.test).title} | ${mdCell(label(targets, e.target))} | ${e.round + 1} | ${e.status}${e.error ? `: ${mdCell(e.error.slice(0, 120))}` : ''} | ${fmtMs(e.runMs)} | ${fmtMs(e.waitMs)} | ${e.bytes !== undefined ? fmtBytes(e.bytes) : '—'} | ${e.events?.toLocaleString('en-US') ?? '—'} | ${e.results?.toLocaleString('en-US') ?? '—'} | ${mdCell(e.answer ?? '—')} |`);
+  out.push('', '### Queries', '');
+  for (const t of m.tests) for (const x of targets) {
+    try { out.push(`- ${t.test.title}, ${x.label}: \`${benchQuery(b, t.test.id, x.key).replace(/`/g, "'")}\``); } catch { /* left out */ }
+  }
+  const checks = answersAgree(b);
+  if (checks.length) {
+    out.push('', '### Answer checks', '');
+    for (const a of checks) out.push(`- ${testOf(a.test).title}: ${a.agree ? 'the same on every dataset compared' : 'answers differ'} (${a.answers.map((x) => `${label(targets, x.target)} ${x.answer ?? '—'}`).join('; ')})${a.note ? `. ${a.note}` : ''}`);
+  }
+  return `${out.join('\n')}\n`;
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Fixed colours per dataset role for the HTML report (light page, validated with the dataviz checker). */
+/**
+ * One fixed colour per dataset key (the source grey, each copy its own hue), the same on the page and in
+ * the exports. Categorical slots 1-4 of the dataviz reference palette, in this order: checked with its
+ * validator in light and dark (lightness, chroma, colour-blind and normal-vision separation). Three are
+ * under 3:1 on white, so every bar carries its value as text too.
+ */
+export const BENCH_COLORS: Record<'light' | 'dark', Record<string, string>> = {
+  light: { source: '#8a8a8a', lk_whole: '#257de0', lk_split: '#f47230', lh_whole: '#00b894', lh_split: '#f2a600' },
+  dark: { source: '#8a8a8a', lk_whole: '#338ced', lk_split: '#e76624', lh_whole: '#00a888', lh_split: '#d28e05' },
+};
+export const benchColor = (key: string, dark = false) => BENCH_COLORS[dark ? 'dark' : 'light'][key] ?? '#8a8a8a';
+
+function htmlBars(cells: Array<{ name: string; ms?: number; color: string; note?: string }>): string {
+  const max = Math.max(1, ...cells.map((c) => c.ms ?? 0));
+  return `<table class="bars">${cells.map((c) => `<tr><th>${esc(c.name)}</th><td><div class="track">${c.ms !== undefined ? `<div class="bar" style="width:${Math.max(1, (c.ms / max) * 100).toFixed(1)}%;background:${c.color}"></div>` : ''}</div></td><td class="v">${c.ms !== undefined ? esc(fmtMs(c.ms)) : esc(c.note ?? '—')}</td></tr>`).join('')}</table>`;
+}
+
+/** A self-contained HTML report (all three levels), to open and print to PDF. */
+export function benchHtml(b: Benchmark, m = reportModel(b)): string {
+  const targets = m.targets.map((r) => r.target);
+  const color = (key: string) => benchColor(key);
+  const p = (s: string) => `<p>${esc(s)}</p>`;
+  const body: string[] = [];
+  body.push(`<h1>${esc(m.title)}</h1><p class="sub">${esc(m.window)}</p>`);
+  body.push('<h2>Executive summary</h2>');
+  if (m.headline) body.push(`<p class="headline">${esc(m.headline)}</p>`);
+  body.push(`<div class="heroes">${m.heroes.map((h) => `<div class="hero"><div class="hl">${esc(h.label)}</div><div class="hv">${esc(h.value)}</div><div class="hd">${esc(h.detail)}</div></div>`).join('')}</div>`);
+  body.push(htmlBars(m.targets.map((r) => ({ name: r.target.label, ms: r.totalMs, color: color(r.target.key) }))));
+  body.push('<p class="cap">Sum of the median search time of every test, per dataset. Shorter is faster.</p>');
+  body.push(...m.executive.map(p), ...m.caveats.map((c) => `<p class="note">${esc(c)}</p>`));
+  body.push('<h2>Test by test</h2>');
+  for (const t of m.tests) {
+    body.push(`<section class="test"><h3>${esc(t.test.title)}${t.test.records ? ' <span class="tag">record question</span>' : ''}</h3>${p(t.test.what)}<p class="why">${esc(t.test.why)}</p>`);
+    body.push(htmlBars(t.row.cells.map((c) => ({ name: label(targets, c.target), ms: c.runMs, color: color(c.target), note: c.error }))));
+    body.push(`${p(t.sentence)}</section>`);
+  }
+  body.push('<h2>Copies</h2><table class="grid"><tr><th>Copy</th><th>Dataset</th><th>Events</th><th>Copy time</th><th>Stored</th><th>Check</th></tr>');
+  for (const c of m.copies) body.push(`<tr><td>${esc(c.label)}</td><td><code>${esc(c.datasetId)}</code></td><td>${c.events?.toLocaleString('en-US') ?? '—'}</td><td>${esc(fmtMs(c.copyMs))}</td><td>${c.bytes ? esc(fmtBytes(c.bytes)) : '—'}</td><td>${c.check?.ok === undefined ? '—' : c.check.ok ? 'matches the source' : 'differs'}</td></tr>`);
+  body.push('</table><h2>Expert detail</h2><h3>Method</h3><ul>', ...m.method.map((x) => `<li>${esc(x)}</li>`), '</ul><h3>Environment</h3><ul>', ...m.env.map((x) => `<li>${esc(x)}</li>`), '</ul>');
+  body.push('<h3>Every search</h3><table class="grid small"><tr><th>Test</th><th>Dataset</th><th>Round</th><th>Status</th><th>Search</th><th>Wait</th><th>Bytes read</th><th>Events read</th><th>Results</th><th>Answer</th></tr>');
+  for (const e of b.execs) body.push(`<tr><td>${esc(testOf(e.test).title)}</td><td>${esc(label(targets, e.target))}</td><td>${e.round + 1}</td><td>${esc(e.status)}${e.error ? `: ${esc(e.error.slice(0, 120))}` : ''}</td><td>${esc(fmtMs(e.runMs))}</td><td>${esc(fmtMs(e.waitMs))}</td><td>${e.bytes !== undefined ? esc(fmtBytes(e.bytes)) : '—'}</td><td>${e.events?.toLocaleString('en-US') ?? '—'}</td><td>${e.results?.toLocaleString('en-US') ?? '—'}</td><td>${esc(e.answer ?? '—')}</td></tr>`);
+  body.push('</table><h3>Queries</h3><ul class="q">');
+  for (const t of m.tests) for (const x of targets) {
+    try { body.push(`<li><b>${esc(t.test.title)}, ${esc(x.label)}:</b> <code>${esc(benchQuery(b, t.test.id, x.key))}</code></li>`); } catch { /* left out */ }
+  }
+  body.push('</ul>');
+  const css = 'body{font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;color:#1f2328;max-width:960px;margin:24px auto;padding:0 24px}h1{font-size:24px;margin:0}h2{font-size:19px;margin-top:32px;border-bottom:1px solid #d0d7de;padding-bottom:4px}h3{font-size:15px;margin:16px 0 4px}.sub,.cap{color:#59636e}.headline{font-size:16px;font-weight:600}.heroes{display:flex;gap:12px;margin:12px 0}.hero{flex:1;border:1px solid #d0d7de;border-radius:8px;padding:10px}.hl{color:#59636e;font-size:12px}.hv{font-size:20px;font-weight:600}.hd{font-size:12px;color:#59636e}.note{color:#59636e;font-size:13px;border-left:3px solid #d0d7de;padding-left:8px}.why{color:#59636e}.tag{font-size:11px;font-weight:400;border:1px solid #d0d7de;border-radius:10px;padding:0 6px}.bars{width:100%;border-collapse:collapse}.bars th{text-align:left;font-weight:400;width:32%;padding:2px 8px 2px 0}.bars .v{width:90px;text-align:right;font-variant-numeric:tabular-nums}.track{background:#f6f8fa;height:14px;border-radius:0 4px 4px 0}.bar{height:14px;border-radius:0 4px 4px 0}.grid{border-collapse:collapse;width:100%}.grid th,.grid td{border:1px solid #d0d7de;padding:4px 6px;text-align:left;vertical-align:top}.small{font-size:12px}code{font-size:12px;word-break:break-all}.q li{margin-bottom:4px}section.test{break-inside:avoid}@media print{body{margin:0}h2{break-after:avoid}}';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(m.title)}</title><style>${css}</style></head><body>${body.join('\n')}<p class="cap">Made with Chunker.</p></body></html>`;
+}

@@ -1,3 +1,4 @@
+import { recheckTrial } from './trial.js';
 import { waitsForEach } from '../pacing.js';
 // User commands (pause, resume, stop, retry, resize, deliver…) applied to a saved run.
 import { CONCURRENCY_LIMIT } from '../searchCapacity.js';
@@ -67,10 +68,17 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       log(run, now, 'info', `Paused by ${cmd.by ?? 'user'}. No new chunks start${inFlight ? `; ${inFlight} running ${inFlight === 1 ? 'chunk finishes' : 'chunks finish'} first` : ''}.`);
       break;
     }
+    case 'trialCheck': {
+      if (recheckTrial(run, now)) log(run, now, 'info', `Checking the tried window again (${cmd.by ?? 'user'}).`);
+      break;
+    }
     case 'resume': {
       if (run.status !== 'paused') break;
       run.status = 'running';
       delete run.pausedAt;
+      // Continue after the tried window (1.3.116): the rest of the run launches as usual.
+      if (run.pauseWhy === 'trial' && run.trial) run.trial.state = 'done';
+      delete run.pauseWhy;
       // 1.3.101: Resume starts the next chunk at once (on the engine's next pass, which the UI asks for
       // straight away), not after the pause after each chunk, the launch gap or a retry's backoff.
       run.startNow = true;

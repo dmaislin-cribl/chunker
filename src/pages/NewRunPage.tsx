@@ -89,6 +89,8 @@ import { appMemberIds, useSearchCapacity } from '../lib/useSearchCapacity';
 import { effectiveResultsLimit, groupFor, type UsageGroup } from '../../shared/usageGroups';
 import BillyDrawer from '../components/BillyDrawer';
 import { CollectSourcePanel, CollectTargetPanel, DEFAULT_COLLECT } from '../components/newrun/CollectPanel';
+import { startText as landStartText } from '../components/newrun/LandTargetPanel';
+import { trialStartText } from '../../shared/trial';
 import { validateCollect, validateCollectTarget } from '../../shared/collect';
 import StreamCapacity from '../components/newrun/StreamCapacity';
 import { cachedFieldNames } from '../components/FieldsDrawer';
@@ -112,7 +114,9 @@ import DeliveryExplainer from '../components/DeliveryExplainer';
 import HelpTip, { HelpHeading, WithHelp } from '../components/HelpTip';
 import EasyChunks, { ExplainSteps } from '../components/newrun/EasyChunks';
 import { explainChunking, type ExplainSource } from '../../shared/chunkExplain';
-import { useMode } from '../lib/mode';
+import { setAllSections, useModePrefs, useSectionMode } from '../lib/mode';
+import { easyLines, SECTION_IDS, sectionMode } from '../../shared/sectionModes';
+import SectionHead, { FixInExpert, KeptFromExpert } from '../components/newrun/SectionHead';
 import { defaultRunBase, defaultRunName } from '../../shared/runName';
 import SplunkPanel, { draftFromConfig, draftQuery, draftSpl, draftToConfig, type SplunkDraft } from '../components/SplunkPanel';
 import { SPLUNK_ONESHOT_LIMIT, jobTool, oneshotQuery, splunkSizeQuery, testPaged } from '../../shared/splunk';
@@ -328,12 +332,16 @@ export default function NewRunPage() {
   const [allTips, setAllTips] = useState(false);
   // Step by step (the default) or every setting on one page.
   const [view, setView] = useState<'wizard' | 'form'>('wizard');
-  // Easy (the default) chooses the chunks and shows why; Expert shows every chunk setting. Saved per user.
-  // 1.3.74: Settings holds the default mode (Easy unless changed there); the switch here applies to
-  // this New run only and is not saved, so one Expert visit doesn't make Expert the default.
-  const [savedMode] = useMode();
-  const [modePick, setMode] = useState<'easy' | 'expert' | undefined>(undefined);
-  const mode = modePick ?? savedMode;
+  // 1.3.117: Easy or Expert per section, remembered per user (src/lib/mode.ts, shared/sectionModes.ts).
+  // The header's "All sections" sets the default (Settings has it too) and every section follows it.
+  const [chunksMode, setChunksMode] = useSectionMode('chunks');
+  const [runMode] = useSectionMode('howItRuns');
+  const [limitsMode] = useSectionMode('limits');
+  const [validateMode] = useSectionMode('validate');
+  const [searchMode] = useSectionMode('search');
+  const [rangeMode] = useSectionMode('range');
+  const [renaming, setRenaming] = useState(false);
+  const modePrefs = useModePrefs();
   const [wstep, setWstep] = useState(() => Math.min(2, Math.max(0, Math.round(initial.step ?? 0))));
   // The furthest wizard step reached: the preview draws later steps as not chosen yet.
   const [reached, setReached] = useState(0);
@@ -917,7 +925,7 @@ export default function NewRunPage() {
     [sizingInput, suggestion, estimate, splunkPaged, explainSource.kind, vendorName, concurrency], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Easy mode keeps a new run on the recommended, Balanced, time-sized chunks. A copied run keeps its own.
-  const easy = mode === 'easy' && !hist;
+  const easy = chunksMode === 'easy' && !hist;
   useEffect(() => {
     if (!easy || from) return;
     setSizeBy('time');
@@ -1143,6 +1151,10 @@ export default function NewRunPage() {
       lines.push(autoSend ? 'Deliver automatically is on: delivery starts once the cache is complete and its totals check out, with no further confirmation.' : 'Deliver automatically is off: when the cache is complete the run waits, and the run page asks you to confirm before anything is delivered.');
     }
     if (delivery === 'search') lines.push('Results stay in Cribl Search; nothing is sent.');
+    // 1.3.116: Stream Replay into one dataset: what is created or changed first.
+    if (config.collect?.land) lines.push(landStartText(config.collect.land, config.collect));
+    const tried = trialStartText(config.collect, config.chunkSeconds);
+    if (tried) lines.push(tried);
     if (config.eventTime) lines.push(`Each event's _time is set from ${config.eventTime.field} before it is written, so it is filed under its own hour.`);
     if (delivery === 'export') {
       const c = config.export?.create;
@@ -1200,8 +1212,7 @@ export default function NewRunPage() {
   // Start, End and quick ranges: set in step 1 (Data), above the query, for Test query and the run; step 2 shows it as one line.
   const rangePicker = (
     <>
-            <div className="row-between">
-              <HelpHeading help="The whole range the run covers, split into back-to-back chunks with no gaps or overlaps. Click the range to pick it the way Cribl Search does (quick selections, relative times like -7d@d, a calendar, or around a time), or use a quick range. Copy and Paste date range use Search's own format, so a range copied in Search pastes here.">Time range</HelpHeading>
+            <SectionHead id="range" help="The whole range the run covers, split into back-to-back chunks with no gaps or overlaps. Click the range to pick it the way Cribl Search does (quick selections, relative times like -7d@d, a calendar). Expert adds the Date range and Around tabs, and Copy and Paste date range in Search's own format." extra={
               <ToggleButtonGroup
                 aria-label="Time zone"
                 size="sm"
@@ -1209,9 +1220,9 @@ export default function NewRunPage() {
                 selectedKeys={new Set([tz])}
                 onSelectionChange={(k) => changeTz(([...k][0] as TimeZoneMode) ?? tz)}
                 items={[{ key: 'local', text: 'Local' }, { key: 'utc', text: 'UTC' }]}
-              />
-            </div>
+              />} />
             <TimeRangePicker
+              mode={rangeMode}
               earliest={earliest}
               latest={latest}
               endsNow={endsNow}
@@ -1303,7 +1314,7 @@ export default function NewRunPage() {
 
   const searchBody = (
     <>
-            {splunkOn ? <Text variant="body-md-semibold">Time range, name and search</Text> : <HelpHeading help="The KQL query each chunk runs. Pick a dataset to set dataset=, open Fields to keep only some fields, and Test query to check results before starting. Don't add export or send yourself; Delivery adds them.">Search</HelpHeading>}
+            <SectionHead id="search" help="The query each chunk runs. Pick a dataset to set dataset=, and Test query to check results before starting. Don't add export or send yourself; Delivery adds them. Expert adds Simple or KQL, the API limit, Test over, events to read, Fields and every query tip.">{splunkOn ? 'Time range, name and search' : 'Search'}</SectionHead>
             {view === 'wizard' && <div className="stack-sm">{rangePicker}</div>}
             {!builtBy && <SelectField
               label="Datasets"
@@ -1323,8 +1334,13 @@ export default function NewRunPage() {
               }
             />}
             {!hist && <ComputeStatusLine v2={queryDatasets.filter((id) => searchDatasets?.find((d) => d.id === id)?.searchVersion === 'v2')} />}
-            <TextField label="Run name" value={name} onChange={(v) => { setName(v); setNameTyped(true); }} placeholder="Backfill firewall logs" helperText={nameTyped ? 'Shown in Runs and in the cache dataset description.' : 'Filled in for you (what it does, the datasets it reads, then YYYYMMDDHHmm). Type over it to rename.'} />
-            {sourceQuery && (
+            {searchMode === 'easy' && !renaming && name.trim() ? (
+              <div className="row-tight">
+                <Text variant="body-sm-normal">{`Run name: ${name}`}</Text>
+                <Button size="sm" variant="tertiary" onClick={() => setRenaming(true)}>Rename</Button>
+              </div>
+            ) : <TextField label="Run name" value={name} onChange={(v) => { setName(v); setNameTyped(true); }} placeholder="Backfill firewall logs" helperText={nameTyped ? 'Shown in Runs and in the cache dataset description.' : 'Filled in for you (what it does, the datasets it reads, then YYYYMMDDHHmm). Type over it to rename.'} />}
+            {sourceQuery && searchMode === 'expert' && (
               <div className="row-between">
                 <Text variant="body-sm-semibold">Query</Text>
                 <ToggleButtonGroup aria-label="Query view" size="sm" disallowEmptySelection selectedKeys={new Set([queryView])}
@@ -1372,7 +1388,7 @@ export default function NewRunPage() {
             {issues.map((i) => (
               <Alert key={i.message} layout="inline" appearance={i.level === 'error' ? 'danger' : 'warning'}>{i.message}</Alert>
             ))}
-            {httpSource && !splunkPaged && !vendorOn && !simpleQuery && (
+            {httpSource && !splunkPaged && !vendorOn && !simpleQuery && searchMode === 'expert' && (
               <div className="field-pair">
                 <NumberField label="API limit per request (optional)" min={0} value={sourceLimit}
                   onChange={(v) => setSourceLimit(Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0)}
@@ -1387,24 +1403,31 @@ export default function NewRunPage() {
               </Alert>
             )}
             {tips.length > 0 && (
-              <QueryTips tips={allTips ? tips : tips.slice(0, 3)} more={allTips ? 0 : Math.max(0, tips.length - 3)} onMore={() => setAllTips(true)} onFix={(q) => setQuery(q)} />
+              <QueryTips tips={allTips && searchMode === 'expert' ? tips : tips.slice(0, 3)} more={allTips || searchMode === 'easy' ? 0 : Math.max(0, tips.length - 3)} onMore={() => setAllTips(true)} onFix={(q) => setQuery(q)} />
             )}
             <div className="row">
               <Button leadingIcon={Search} onClick={runTest} disabled={!query.trim() || (testOn === 'first' && !plan.length) || (testOn === 'range' && (earliest === undefined || latest === undefined || latest <= earliest))} pending={test?.state === 'running'}>
                 Test query
               </Button>
               <Button variant="secondary" leadingIcon={Copilot} onClick={() => setBillyOpen(true)}>Ask Chunker</Button>
-              <Button variant="secondary" leadingIcon={TableIcon} onClick={() => setFieldsOpen(true)} disabled={!queryDataset || (!!builtBy && !fieldsSample)}>
+              {searchMode === 'expert' && <Button variant="secondary" leadingIcon={TableIcon} onClick={() => setFieldsOpen(true)} disabled={!queryDataset || (!!builtBy && !fieldsSample)}>
                 {builtBy ? (projected ? `Fields: ${projected.length} kept` : 'Fields') : queryDataset ? (projected ? `Fields: ${projected.length} kept` : queryDatasets.length > 1 ? `Fields in ${queryDatasets.length} datasets` : `Fields in ${queryDataset}`) : 'Fields'}
-              </Button>
+              </Button>}
             </div>
-            <div className="row">
+            {searchMode === 'easy' && <KeptFromExpert lines={[
+              ...(sourceQuery && queryView === 'advanced' ? ['the query shown as KQL'] : []),
+              ...(sourceLimit > 0 && httpSource ? [`API limit ${sourceLimit.toLocaleString('en-US')} per request`] : []),
+              ...(testOver !== 'all' ? [`Test over: ${testOverItems(allTimeOk).find((i) => i.id === testOver)?.label ?? testOver}`] : []),
+              ...(testEventsIn !== undefined && testN !== testEventsOf(undefined) ? [`Test query reads ${testN.toLocaleString('en-US')} events`] : []),
+              ...(projected ? [`${projected.length} fields kept`] : []),
+            ]} />}
+            {searchMode === 'expert' && <div className="row">
               <SelectField label="Test over" items={testOverItems(allTimeOk)} value={testOn} onChange={(k: Key | null) => setTestOver((k ?? 'range') as TestOver)} />
               {!splunkPaged && (
                 <NumberField label="Events to read" min={TEST_MIN_EVENTS} max={TEST_MAX_EVENTS} step={10} value={testN}
                   helperText={`${TEST_MIN_EVENTS} to ${TEST_MAX_EVENTS.toLocaleString()}; 20 by default.`} onChange={(n: number) => setTestEvents(Number.isFinite(n) ? n : undefined)} />
               )}
-            </div>
+            </div>}
             <Text variant="body-sm-normal" color="subtle">{testOn === 'all' ? `Test query runs it over all time with | limit ${testN.toLocaleString()} and no sort, so Cribl stops at the first ${testN.toLocaleString()} events it finds, and says when they start and end: use that to set the time range. Nothing is sent or copied.` : `Test query runs it with | limit ${testN.toLocaleString()} over ${testLabel}${builtBy ? `, asking ${builtBy} for that window` : ", with {{earliest}} and {{latest}} filled from it"}. Nothing is sent or copied. ${testOver === 'range' ? (view === 'wizard' ? 'That is the Time range above, which the run covers too.' : 'The time range is set below.') : 'The run itself covers the Time range above.'}${builtBy && !splunkPaged ? ' Fields samples the same window.' : ''}`}</Text>
             {!allTimeOk && testOver === 'all' && <Text variant="body-sm-normal" color="subtle">{`All time isn't offered here: ${builtBy ? `${builtBy} would be asked for everything it holds` : httpSource ? 'a Generic HTTP API dataset would be asked for everything it holds' : '{{earliest}} and {{latest}} would be filled with 1970'}, so the test uses the run's time range.`}</Text>}
             <FieldsDrawer datasetIds={queryDatasets} v2Datasets={queryDatasets.filter((id) => searchDatasets?.find((d) => d.id === id)?.searchVersion === 'v2')} query={query} isOpen={fieldsOpen} onClose={() => setFieldsOpen(false)} onCountBy={countBy} {...(fieldsSample ? { sample: fieldsSample } : {})}
@@ -1658,19 +1681,24 @@ export default function NewRunPage() {
               maxResults={maxResults}
               setMaxResults={(v) => { setMaxResults(v); setRowLimitTouched(false); }}
             />
-            {/* 1.3.79: the way back to Easy, where Easy mode's "Change the chunks (Expert mode)" button is. */}
-            {!easy && (
-              <div className="row-tight">
-                <WithHelp label="Easy mode" help="Easy mode measures your data and picks the chunk size, how many searches run at a time and the safeguards for you, and says why. Your settings here are replaced by its choice. You can switch back to Expert at any time, here, at the top right or in Settings.">
-                  <Button size="sm" variant="secondary" onClick={() => setMode('easy')}>Back to Easy mode</Button>
-                </WithHelp>
-              </div>
-            )}
     </>
   );
+  const [deliveryMode] = useSectionMode('delivery');
+  const [targetMode] = useSectionMode('target');
+  // Easy's one line for an export's settings, and what Expert must fix (1.3.117).
+  const exportDefaults = [
+    exportKind === 'lake' && exportCreate ? `New dataset: retention ${exportRetention} days, ${lakeFormat === 'parquet' ? 'Parquet' : 'JSON'}, Search ${lakeVersion}` : '',
+    creatingDataset && exportSuffix ? 'its name ends with the date and hour the run starts' : '',
+    exportTag ? `events tagged with sc_run and sc_try${keyField ? `, a failed chunk resumed by ${keyField}` : ''}` : 'events not tagged',
+    `Search history ${exportTee ? 'keeps' : 'doesn\'t keep'} the events (tee ${exportTee ? 'on' : 'off'})`,
+  ].filter(Boolean).join('; ').replace(/^./, (c) => c.toUpperCase()) + '. Expert changes any of these.';
+  const exportExpertProblems = [
+    exportTag && keyProblem ? keyProblem : '',
+    exportTee && exportKind === 'search' ? 'Tee is on: Cribl Search can cap what a Lakehouse export writes at max results per search.' : '',
+  ].filter(Boolean);
   const deliveryPanel = (
           <div className="panel stack-md">
-            <HelpHeading help="Where each chunk's events go: straight to Stream, a Lake cache you send from once, a Lake or Lakehouse dataset you keep, or nowhere (Search only).">Delivery</HelpHeading>
+            <SectionHead id="delivery" help="Where each chunk's events go: straight to Stream, a Lake cache you send from once, a Lake or Lakehouse dataset you keep, or nowhere (Search only). Expert adds what each method does.">Delivery</SectionHead>
             {teeNote && <Alert appearance="info" layout="inline">{teeNote}</Alert>}
             {goal?.migrate && <Text variant="body-sm-normal" color="subtle">{`Choose where the data from ${builtBy ?? 'the other tool'} goes. Export to a Lake dataset is selected to start with; every method below works for a migration.`}</Text>}
             {goal && !goal.migrate && !deliveryOpen && view === 'wizard' ? (
@@ -1690,7 +1718,7 @@ export default function NewRunPage() {
               <RadioTile value="export-search" icon={<Lakehouse />} description="Each chunk writes its events to a Search dataset on a lakehouse engine. Use this to migrate Lake or S3 data into Lakehouse.">Export to a Search dataset (Lakehouse)</RadioTile>
               {!hist && <RadioTile value="search" icon={<Search />} description="Run the searches only. Results stay in Cribl Search history.">Search only</RadioTile>}
             </RadioGroup>
-            <DeliveryExplainer method={choice} />
+            {deliveryMode === 'expert' && <DeliveryExplainer method={choice} />}
             </>)}
             <ApproachAdvice
               advice={advice}
@@ -1700,6 +1728,11 @@ export default function NewRunPage() {
               onReconsider={(id) => setKeptAdvice((k) => { const n = new Set(k); n.delete(id); return n; })}
             />
 
+          </div>
+  );
+  const targetPanel = delivery === 'search' ? null : (
+          <div className="panel stack-md">
+            <SectionHead id={collecting ? 'collectTarget' : 'target'} help={collecting ? 'Where the Worker Group sends the events: into a Lakehouse or Cribl Lake dataset, one Destination, or the group\'s own Routes. Expert adds the datatype picker, retention, format, engine, Pipeline and the tried window.' : 'The dataset, Stream group or destinations the run writes to. Easy shows the defaults as one line; Expert sets retention, format, tags, tee and the rest.'}>Where it goes</SectionHead>
             {delivery === 'export' && (
               <div className="stack-md">
                 {exportKind === 'search' ? (
@@ -1726,11 +1759,11 @@ export default function NewRunPage() {
                       <TextField label="New dataset ID" required value={exportDataset} onChange={setExportDataset} placeholder="firewall_backfill"
                         appearance={nameConflict || showErr(!exportDataset.trim()) ? 'danger' : 'default'}
                         helperText={nameConflict ?? `Created in Lake ${settings.lakeId}. If it already exists, the run exports into it.`} />
-                      <NumberField label="Retention (days)" min={1} max={3650} value={exportRetention} onChange={(v) => setExportRetention(Number.isFinite(v) ? v : 30)} />
-                      <LakeVersionField value={lakeVersion} onChange={setLakeVersion} />
+                      {targetMode === 'expert' && <NumberField label="Retention (days)" min={1} max={3650} value={exportRetention} onChange={(v) => setExportRetention(Number.isFinite(v) ? v : 30)} />}
+                      {targetMode === 'expert' && <LakeVersionField value={lakeVersion} onChange={setLakeVersion} />}
                     </div>
                   ) : null}
-                  {exportKind === 'lake' && exportCreate && (
+                  {exportKind === 'lake' && exportCreate && targetMode === 'expert' && (
                     <LakeLayoutFields format={lakeFormat} setFormat={setLakeFormat} />
                   )}
                   {exportKind === 'lake' && exportCreate ? null : (
@@ -1748,6 +1781,7 @@ export default function NewRunPage() {
                   )}
                   </>
                 )}
+                {targetMode === 'expert' ? (<>
                 {creatingDataset && (
                   <div className="stack-xs">
                     <Checkbox checked={exportSuffix} onChange={(e) => setExportSuffix(e.target.checked)}>
@@ -1793,6 +1827,10 @@ export default function NewRunPage() {
                     Cribl Search can cap what a Lakehouse export writes at the "max results per search" limit when tee=true. For chunks bigger than that limit, turn tee off, or keep tagging on so the app counts what each chunk really wrote.
                   </Alert>
                 )}
+                </>) : (<>
+                  <Text variant="body-sm-normal" color="subtle">{exportDefaults}</Text>
+                  <FixInExpert id="target" problems={exportExpertProblems} focus="input" />
+                </>)}
                 <Text variant="body-sm-normal" color="subtle">
                   Exporting needs the Search Admin or Editor role. A retried chunk that failed part-way can write some events twice.
                 </Text>
@@ -1801,7 +1839,7 @@ export default function NewRunPage() {
 
             {collecting && (
               <div className="stack-md">
-                <CollectTargetPanel value={collect} onChange={setCollect} showErr={showErr} />
+                <CollectTargetPanel value={collect} onChange={setCollect} showErr={showErr} lakeId={settings.lakeId} range={{ earliest: earliest ?? 0, latest: latest ?? 0 }} chunk={{ seconds: chunkSeconds, label: config.chunkLabel }} />
                 <StreamCapacity
                   group={collect.group || 'default'}
                   collector
@@ -1849,12 +1887,14 @@ export default function NewRunPage() {
                   />
                 )}
                 </>)}
+                {targetMode === 'expert' ? (<>
                 <Checkbox checked={tee} onChange={(e) => { setTeeTouched(true); setTeeNote(undefined); setTee(e.target.checked); }}>Keep the results in Cribl Search history (tee=true)</Checkbox>
                 <Text variant="body-sm-normal" color="subtle">
                   {delivery === 'lake'
                     ? 'Each chunk\'s export to the cache keeps its events in its search job, so you can open them in the job viewer or Cribl Search. Delivery batches keep only statistics.'
                     : 'Each chunk keeps its events with its search job. Large results take longer and use more Search capacity.'}
                 </Text>
+                </>) : <Text variant="body-sm-normal" color="subtle">{`Search history ${tee ? 'keeps' : 'doesn\'t keep'} each chunk's events (tee ${tee ? 'on' : 'off'}).`}</Text>}
               </div>
             )}
             {delivery === 'lake' && (
@@ -1875,12 +1915,14 @@ export default function NewRunPage() {
                   sizing={{ runBytes: cost.bytes, runSeconds: cost.totalSeconds, rangeSeconds: earliest !== undefined && latest !== undefined ? latest - earliest : undefined }}
                   showErr={showErr}
                 />
+                {targetMode === 'expert' ? (<>
                 <Checkbox checked={deleteAfter} onChange={(e) => setDeleteAfter(e.target.checked)}>Delete the cache dataset once every destination has its data</Checkbox>
                 <Checkbox checked={autoSend} onChange={(e) => setAutoSend(e.target.checked)}>Deliver automatically when the cache is complete (no confirmation)</Checkbox>
                 <Text variant="body-sm-normal" color="subtle">{autoSend
                   ? 'Delivery starts as soon as the cache is complete and its totals check out, with no pop-up. It never starts on its own for an empty cache or one whose counts differ from the source.'
                   : 'Off: the run stops when the cache is complete and waits for you. The run page asks "The cache is complete: deliver it now?" with what will be delivered where, and nothing is delivered until you confirm. Add an alert on "When the cache is complete" below to hear about it.'}</Text>
                 <LakeVersionField value={lakeVersion} onChange={setLakeVersion} />
+                </>) : <Text variant="body-sm-normal" color="subtle">{`${autoSend ? 'Delivers by itself once the cache is complete and its totals check out' : 'Waits for you once the cache is complete, and delivers when you confirm'}; ${deleteAfter ? 'the cache is deleted once every destination has its data' : 'the cache is kept'}.`}</Text>}
                 <Text variant="body-sm-normal" color="subtle">Dataset: {config.lake?.datasetId} in Lake {settings.lakeId}, Search {lakeVersion}, retention {settings.cacheRetentionDays} days.</Text>
               </div>
             )}
@@ -1916,7 +1958,7 @@ export default function NewRunPage() {
   const alertPanel = (
           <RunAlertPanel events={alertEvs} setEvents={setAlertEvs} cadence={alertCadence} setCadence={setAlertCadence} lakeCache={delivery === 'lake'} stageMessages={stageMsgs} setStageMessages={setStageMsgs} notify={alertNotify} setNotify={setAlertNotify} legacySend={!!from?.alert?.send} sample={{ runId: runIdPreview, name: name.trim() || 'New run', config: { delivery, export: delivery === 'export' ? { kind: exportKind } as RunConfig['export'] : undefined }, chunks: n }} />
   );
-  const verifyControl = (
+  const verifyBasic = (
                 <div className="stack-xs">
                   <Checkbox checked={verifyCounts} onChange={(e) => setVerifyCounts(e.target.checked)}>Verify counts against the source</Checkbox>
                   <Text variant="body-sm-normal" color="subtle">
@@ -1935,6 +1977,10 @@ export default function NewRunPage() {
                       } The run page shows a progress bar and the time left while this runs, so a long wait is not a stall.`}
                     </Alert>
                   )}
+                </div>
+  );
+  const verifyMore = (
+                <div className="stack-xs">
                   <div className="field-pair">
                     <NumberField
                       label="Recount late data after (minutes)"
@@ -1979,9 +2025,29 @@ export default function NewRunPage() {
                   )}
                 </div>
   );
-  const limitsPanel = (
-          <div className="panel">
-            <Collapse title="Limits, retries and extra fields" headingLevel={2}>
+  const pacingBody = (
+              <div className="stack-md">
+                <div className="field-pair">
+                  <div className="stack-sm">
+                    <Checkbox checked={tune} onChange={(e) => setTune(e.target.checked)}>Auto: tune parallel searches at a time to throughput (off: Manual)</Checkbox>
+                    <Text variant="body-sm-normal" color="subtle">
+                      {`Starts at ${flowStartLimit(concurrency)} of your ${concurrency} and, about every 5 minutes, adds about a quarter more while events per minute keep rising. When more stops helping (often because every export goes through the Search coordinator), it steps back to the last number that helped and tries again later. Never runs more than ${concurrency}; turn it off to run ${concurrency} from the start.`}
+                    </Text>
+                  </div>
+                  {!collecting && (
+                    <div className="stack-sm">
+                      <Checkbox checked={noSharing} onChange={(e) => setNoSharing(e.target.checked)}>Don&apos;t slow down for other searches</Checkbox>
+                      <Text variant="body-sm-normal" color="subtle">
+                        For an urgent run: search sharing (Settings) never slows or pauses it for people&apos;s searches, and it doesn&apos;t share with the app&apos;s other runs. It still keeps to what Cribl Search allows the app.
+                      </Text>
+                    </div>
+                  )}
+                  <NumberField label="Start chunks at least (seconds) apart" min={0} max={600} value={launchGap} onChange={(v) => setLaunchGap(Number.isFinite(v) ? v : 0)}
+                    helperText="So their searches, and their delivery, don't all begin together. 0 starts them together." />
+                </div>
+              </div>
+  );
+  const limitsBody = (
               <div className="stack-md">
                 <div className="field-pair">
                   <NumberField label="Row limit to watch for" min={0} value={rowLimit} onChange={(v) => { setRowLimitTouched(true); setRowLimit(Number.isFinite(v) ? v : 0); }}
@@ -2008,24 +2074,6 @@ export default function NewRunPage() {
                   </div>
                 </div>
                 <div className="field-pair">
-                  <div className="stack-sm">
-                    <Checkbox checked={tune} onChange={(e) => setTune(e.target.checked)}>Auto: tune parallel searches at a time to throughput (off: Manual)</Checkbox>
-                    <Text variant="body-sm-normal" color="subtle">
-                      {`Starts at ${flowStartLimit(concurrency)} of your ${concurrency} and, about every 5 minutes, adds about a quarter more while events per minute keep rising. When more stops helping (often because every export goes through the Search coordinator), it steps back to the last number that helped and tries again later. Never runs more than ${concurrency}; turn it off to run ${concurrency} from the start.`}
-                    </Text>
-                  </div>
-                  {!collecting && (
-                    <div className="stack-sm">
-                      <Checkbox checked={noSharing} onChange={(e) => setNoSharing(e.target.checked)}>Don&apos;t slow down for other searches</Checkbox>
-                      <Text variant="body-sm-normal" color="subtle">
-                        For an urgent run: search sharing (Settings) never slows or pauses it for people&apos;s searches, and it doesn&apos;t share with the app&apos;s other runs. It still keeps to what Cribl Search allows the app.
-                      </Text>
-                    </div>
-                  )}
-                  <NumberField label="Start chunks at least (seconds) apart" min={0} max={600} value={launchGap} onChange={(v) => setLaunchGap(Number.isFinite(v) ? v : 0)}
-                    helperText="So their searches, and their delivery, don't all begin together. 0 starts them together." />
-                </div>
-                <div className="field-pair">
                   <NumberField label="Restart a chunk with no progress after (minutes)" min={0} max={1440} value={stallMin} onChange={(v) => setStallMin(Number.isFinite(v) ? v : 0)}
                     appearance={stallMin > 0 && stallMin >= timeoutMin ? 'warning' : 'default'}
                     helperText={stallMin > 0 && stallMin >= timeoutMin
@@ -2036,7 +2084,6 @@ export default function NewRunPage() {
                   <NumberField label="Automatic retries per chunk" min={0} max={10} value={retries} onChange={(v) => setRetries(Number.isFinite(v) ? v : 0)} />
                   <NumberField label="Cancel a chunk after (minutes)" min={1} max={1440} value={timeoutMin} onChange={(v) => setTimeoutMin(Number.isFinite(v) ? v : 60)} />
                 </div>
-                {view === 'form' && verifyControl}
                 <Text variant="body-sm-semibold">Extra fields added to every event</Text>
                 {fields.map((f, i) => (
                   <div className="row" key={i}>
@@ -2049,15 +2096,13 @@ export default function NewRunPage() {
                   <Button size="sm" leadingIcon={Plus} onClick={() => setFields([...fields, { name: 'chunker_run', value: config.name }])}>Add field</Button>
                 </div>
               </div>
-            </Collapse>
-          </div>
   );
 
   // ---- Step-by-step wizard (Capra Setup template: Stepper, then one section per step).
   const WIZARD: Array<{ title: string; flow: FlowStepId; intro: string }> = [
     { title: 'Sources', flow: 'data', intro: collecting ? 'Where the data comes from: the Worker Group, the Collector that reads it in Stream, and the time range. Each chunk is one Collector run over its own window.' : splunkOn ? 'Where the data comes from: connect to Splunk once, pick the indexes to copy and the time range, then check it with Test query.' : vendorOn ? `Where the data comes from: connect to ${vendorName ?? 'the tool'} once, write the query in its own language and pick the time range, then check it with Test query.` : 'Where the data comes from: the datasets, the time range and the query each chunk runs. Check it with Test query.' },
     { title: 'Processing', flow: 'plan', intro: collecting ? 'How the replay is split: one Collector run per chunk of time, how many run at once, and how the app checks what each run sent.' : hist ? 'How the saved searches are run: how many at once, retries and limits.' : 'How the work is split and checked: the chunks, how many searches run at once, when it starts, and how the app proves every event arrived.' },
-    { title: 'Destinations', flow: 'deliver', intro: collecting ? 'Where the Worker Group sends the events (one Destination, or the group\'s own Routes) and who hears about it. Then review everything and start.' : 'Where the events go and who hears about it. Then review everything and start.' },
+    { title: 'Destinations', flow: 'deliver', intro: collecting ? 'Where the Worker Group sends the events (into a Lakehouse or Cribl Lake dataset, one Destination, or the group\'s own Routes) and who hears about it. Then review everything and start.' : 'Where the events go and who hears about it. Then review everything and start.' },
   ];
   const stepOfFlow: Record<FlowStepId, number> = { data: 0, plan: 1, run: 1, check: 1, deliver: 2, notify: 2 };
   /**
@@ -2144,21 +2189,67 @@ export default function NewRunPage() {
     : `${fmtNum(n)} ${n === 1 ? 'search' : 'searches'} run on Cribl, ${waitForEach ? `one at a time, each after the last has finished plus a ${pauseSeconds}-second pause (Settings, Export pacing)` : `${concurrency} at a time${tune ? ' (tuned to throughput, starting at ' + flowStartLimit(concurrency) + ')' : ''}`}. Failed chunks retry ${retries} ${retries === 1 ? 'time' : 'times'}${stallMin > 0 ? `, a chunk with no progress for ${stallMin} minutes restarts` : ''}, and you can pause, resume or change the pacing while it goes.`;
   const evalParts = [suggesting ? 'the event count' : '', listingRunning ? 'the object listing' : '', bucketChecking ? 'the search for where the bucket\'s objects are' : ''].filter(Boolean);
   const evaluatingText = `Evaluating the source: ${evalParts.length > 1 ? `${evalParts.slice(0, -1).join(', ')} and ${evalParts[evalParts.length - 1]}` : evalParts[0] ?? 'its searches'} ${evalParts.length === 1 ? 'is' : 'are'} still running as Cribl searches. The number of searches, the chunks and the searches free update here by themselves when they finish.`;
-  const runIntro = (
-    <div className="stack-sm">
-      <HelpHeading help="Parallel searches at a time, when the run starts, and the safeguards that keep it moving.">How it runs</HelpHeading>
-      <Text variant="body-sm-normal" color="subtle">{howItRuns}</Text>
-      {evaluating && <Text variant="body-sm-normal">{evaluatingText}</Text>}
+  // 1.3.117: Processing is five sections, each with its own Easy | Expert switch. The wizard and the
+  // form view show the same ones, so nothing is reachable in one layout only.
+  const sectionDefaults = { retries: settings.retries, jobTimeoutMinutes: settings.jobTimeoutMinutes, rowLimit: settings.defaultRowLimit, stallMinutes: DEFAULT_STALL_MINUTES, launchGapSeconds: DEFAULT_LAUNCH_GAP_SECONDS, waitForEach: delivery === 'export' && settings.exportWaitForEach !== false };
+  const overCapacity = capacity && !evaluating ? overCapacityText(concurrency, capacity) : undefined;
+  const howItRunsSection = (
+    <div className="panel stack-md">
+      <SectionHead id="howItRuns" help="Parallel searches at a time, when the run starts, and the safeguards that keep it moving. Easy says what the app chose; Expert sets each one.">How it runs</SectionHead>
+      {runMode === 'expert' ? (
+        <>
+          <Text variant="body-sm-normal" color="subtle">{howItRuns}</Text>
+          {evaluating && <Text variant="body-sm-normal">{evaluatingText}</Text>}
+          {runControls}
+          {pacingBody}
+        </>
+      ) : (
+        <>
+          <Text variant="body-sm-normal">{howItRuns}</Text>
+          {evaluating && <Text variant="body-sm-normal">{evaluatingText}</Text>}
+          <KeptFromExpert lines={easyLines('howItRuns', config, sectionDefaults)} />
+          <FixInExpert id="howItRuns" problems={overCapacity ? [overCapacity] : []} />
+        </>
+      )}
     </div>
   );
-  // Easy mode's whole Chunks step: what was chosen and why, and a way into Expert mode.
+  const limitsLine = `${retries} ${retries === 1 ? 'retry' : 'retries'} per chunk, each canceled after ${timeoutMin} minutes; row limit ${fmtNum(rowLimit)}${fields.length ? `; ${fields.length} extra ${fields.length === 1 ? 'field' : 'fields'} on every event` : ''}.`;
+  const limitsProblems = stallMin > 0 && stallMin >= timeoutMin ? [`Restart after no progress (${stallMin} minutes) is not below the ${timeoutMin}-minute chunk timeout.`] : [];
+  const limitsSection = (
+    <div className="panel stack-md">
+      <SectionHead id="limits" help="The row limit to watch for, splitting, retries, timeouts, stall restarts and extra fields on every event.">Limits and retries</SectionHead>
+      {limitsMode === 'expert' ? limitsBody : (
+        <>
+          <Text variant="body-sm-normal">{limitsLine}</Text>
+          <KeptFromExpert lines={easyLines('limits', config, sectionDefaults).filter((l) => !/retr|timeout|row limit/.test(l))} />
+          <FixInExpert id="limits" problems={limitsProblems} />
+        </>
+      )}
+    </div>
+  );
+  const validateSection = (
+    <div className="panel stack-md">
+      <SectionHead id="validate" help="How the app proves every event arrived, for the delivery chosen under Destinations.">Validate</SectionHead>
+      <Text variant="body-sm-normal" color="subtle">
+        {collecting
+          ? 'Each Collector run reports what it read and sent.'
+          : delivery === 'lake'
+          ? 'The Lake cache is counted and compared with what the chunks wrote before anything is delivered.'
+          : delivery === 'export'
+            ? exportTag ? 'Tagged events are counted exactly in the dataset after the run.' : 'Counts come from each chunk\'s export statistics.'
+            : delivery === 'direct' ? 'Each chunk reports what it sent and dropped.' : 'Each chunk is counted, and chunks that reach the row limit are flagged.'}
+      </Text>
+      {verifyBasic}
+      {validateMode === 'expert' ? verifyMore : <KeptFromExpert lines={easyLines('validate', config, sectionDefaults)} />}
+    </div>
+  );
+  // Easy's Chunks: what was chosen and why, and a way into Expert.
   const easyChunks = (
     <EasyChunks
       explanation={query.trim() || splunkPaged ? explanation : { ...explanation, headline: 'Enter a query in step 1, and the app sizes the chunks from your data.' }}
       measuring={suggesting}
-      howItRuns={evaluating ? `${howItRuns} ${evaluatingText}` : howItRuns}
-      kept={!autoSize ? `Keeps the chunks you copied: ${fmtNum(n)} ${n === 1 ? 'chunk' : 'chunks'} of ${config.chunkLabel}, ${concurrency} at a time. Expert mode can change them or turn Recommended chunks back on.` : undefined}
-      onExpert={() => setMode('expert')}
+      kept={!autoSize ? `Keeps the chunks you copied: ${fmtNum(n)} ${n === 1 ? 'chunk' : 'chunks'} of ${config.chunkLabel}, ${concurrency} at a time. Expert can change them or turn Recommended chunks back on.` : undefined}
+      onExpert={() => setChunksMode('expert')}
     />
   );
   /** The wizard's last step: its Review lists everything, so the Summary card doesn't repeat it. */
@@ -2192,6 +2283,22 @@ export default function NewRunPage() {
       <Button size="sm" variant="tertiary" onClick={() => goStep(0)}>Change</Button>
     </div>
   );
+  const chunksSection = hist ? historyTimePanel : (
+    <div className="panel stack-md">
+      <SectionHead id="chunks" help="How the range is cut into chunks. Easy measures your data and picks the size, and says why; Expert sets the size, the order and Safer, Balanced or Faster yourself.">Chunks</SectionHead>
+      {view === 'form' ? rangePicker : rangeLine}
+      {easy ? easyChunks : <>{timeA}{timeB}</>}
+    </div>
+  );
+  const processingSections = (
+    <>
+      {chunksSection}
+      {howItRunsSection}
+      {limitsSection}
+      {validateSection}
+      {tagsPanel}
+    </>
+  );
   // Partition time sits in Sources under Test query (1.3.66), where its events are. It is open for
   // day-partitioned sources, the re-partition goal, or when Test query suggests a field; else under Advanced.
   const showEventTime = view === 'form' || goalId === 'repartition' || eventTimeOn || !!srcAdvice?.coarse || !!timeSuggestion;
@@ -2211,33 +2318,13 @@ export default function NewRunPage() {
       {wstep === 0 && (hist ? historyPanel : collecting ? collectSourcePanel : <>{searchPanel}{eventTimeSource}</>)}
       {wstep === 1 && (
         <>
-          <div className="row-between"><Text variant="body-sm-normal" color="subtle">{easy ? 'Easy: the app picks the chunks from your data. Expert shows every chunk, pacing and limit setting.' : 'Expert: every chunk, pacing and limit setting. Easy lets the app pick the chunks from your data.'}</Text>{modeSwitch('Mode on this step')}</div>
-          {hist ? historyTimePanel : <div className="panel stack-md">{rangeLine}{easy ? easyChunks : <>{timeA}{timeB}</>}</div>}
-          {!easy && <div className="panel stack-md">{runIntro}{runControls}</div>}
-          {!easy && limitsPanel}
-          <div className="panel stack-md">
-            <HelpHeading help="How the app proves every event arrived, for the delivery chosen under Destinations.">Validate</HelpHeading>
-            <Text variant="body-sm-normal" color="subtle">
-              {delivery === 'lake'
-                ? 'The Lake cache is counted and compared with what the chunks wrote before anything is delivered.'
-                : delivery === 'export'
-                  ? exportTag ? 'Tagged events are counted exactly in the dataset after the run.' : 'Counts come from each chunk\'s export statistics.'
-                  : delivery === 'direct' ? 'Each chunk reports what it sent and dropped.' : 'Each chunk is counted, and chunks that reach the row limit are flagged.'}
-            </Text>
-            {verifyControl}
-          </div>
-          <div className="panel">
-            <Collapse title={`Advanced: event tags${tagsOn ? ` (on, in ${tagField})` : ''}`} headingLevel={2}>
-              <div className="stack-md">
-                {tagsPanel}
-              </div>
-            </Collapse>
-          </div>
+          {processingSections}
         </>
       )}
       {wstep === 2 && (
         <>
           {deliveryPanel}
+          {targetPanel}
           {alertPanel}
           <div className="panel stack-md">
             <HelpHeading help="Everything this run will do. Change any step, then start it or save it as a schedule.">Review</HelpHeading>
@@ -2281,10 +2368,11 @@ export default function NewRunPage() {
       </div>
   );
 
-  /** Easy or Expert (page header, and again on the Processing step, 1.3.76, where it matters most). */
+  /** "All sections" (page header, 1.3.117): one mode for every section; shows none while they differ. */
   function modeSwitch(label: string) {
-    return <ToggleButtonGroup aria-label={label} size="sm" disallowEmptySelection selectedKeys={new Set([mode])}
-      onSelectionChange={(k) => setMode(([...k][0] as 'easy' | 'expert') ?? mode)}
+    const all = new Set(SECTION_IDS.map((id) => sectionMode(modePrefs, id)));
+    return <ToggleButtonGroup aria-label={label} size="sm" selectedKeys={new Set(all.size === 1 ? [...all] : [])}
+      onSelectionChange={(k) => { const m = [...k][0] as 'easy' | 'expert' | undefined; if (m) setAllSections(m); }}
       items={[{ key: 'easy', text: 'Easy' }, { key: 'expert', text: 'Expert' }]} />;
   }
 
@@ -2293,8 +2381,9 @@ export default function NewRunPage() {
       <div className="newrun-pin" ref={pinRef} style={{ top: bannerH }}>
       <PageHeader breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb>New run</Breadcrumb></Breadcrumbs></PageCrumbs>} actions={
         <div className="row-tight">
-          {modeSwitch('Mode')}
-          <HelpTip placement="bottom" label="Easy and Expert" text="Easy (the default) picks the chunks for you from your data, shows why, and hides the chunk, retry and limit settings. Expert shows every setting: Safer, Balanced or Faster, sizing by time or by events per search, parallel searches, when to start, retries, timeouts and limits. This switch applies to this New run only; the default for every New run is set in Settings (Easy unless you change it there)." />
+          <Text variant="body-sm-semibold" color="subtle">All sections</Text>
+          {modeSwitch('All sections: Easy or Expert')}
+          <HelpTip placement="bottom" label="Easy and Expert" text="Every section of New run has its own Easy | Expert switch, and the app remembers each one for you. Easy (the default) shows what most runs need and what the app chose; Expert adds every control. Switching never changes a value, and Easy lists anything Expert set (Kept from Expert) and any problem in a field it hides (Fix in Expert). This switch sets all sections at once and makes it your default; Settings lists the sections you set differently." />
           <ToggleButtonGroup aria-label="Layout" size="sm" disallowEmptySelection selectedKeys={new Set([view])}
             onSelectionChange={(k) => setView(([...k][0] as 'wizard' | 'form') ?? view)}
             items={[{ key: 'wizard', text: 'Step by step' }, { key: 'form', text: 'All on one page' }]} />
@@ -2378,20 +2467,12 @@ export default function NewRunPage() {
               </div>
               <div className="section-tone fs-plan stack-lg">
                 <FormSection n={2} step="plan" title="Processing" text={WIZARD[1].intro} />
-                <div className="panel stack-md">
-                  {!hist && rangePicker}
-                  {easy ? easyChunks : <>
-                    {!hist && timeA}
-                    {runControls}
-                    {!hist && timeB}
-                  </>}
-                </div>
-                {tagsPanel}
-                {!easy && limitsPanel}
+                {processingSections}
               </div>
               <div className="section-tone fs-deliver stack-lg">
                 <FormSection n={3} step="deliver" title="Destinations" text={WIZARD[2].intro} />
                 {deliveryPanel}
+                {targetPanel}
                 {alertPanel}
               </div>
             </>

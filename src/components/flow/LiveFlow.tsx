@@ -8,6 +8,11 @@ import type { Run } from '../../../shared/types';
 import { fmtDuration, fmtNum } from '../../lib/format';
 import FlowDiagram from './FlowDiagram';
 import { usePanelView } from '../../lib/collapse';
+import { vizScene } from '../../../shared/runViz';
+import { fmtTime } from '../../lib/format';
+import { useVizStyle } from '../../lib/vizStyle';
+import VizView from '../viz/VizStyles';
+import VizStyleMenu from '../viz/VizStyleMenu';
 
 const STATUS: Record<Run['status'], { text: string; appearance: 'info' | 'success' | 'warning' | 'danger' | 'default' }> = {
   running: { text: 'Live', appearance: 'info' },
@@ -28,6 +33,13 @@ export default function LiveFlow({ run, onOpen }: { run: Run; onOpen: (step: Flo
   const view = usePanelView('flow:run', 'medium');
   const model = useMemo(() => modelFromRun(run, flowLabels(run.config)), [run]);
   const pop = usePopout(`chunker-flow-${run.id}`, `${run.config.name || 'Run'}: how the data is moving · Chunker`);
+  const [style, setStyle] = useVizStyle('run');
+  const scene = useMemo(() => (style === 'classic' ? undefined : vizScene(run)), [style, run]);
+  const tz = run.config.timeZone;
+  const body = scene && style !== 'classic'
+    ? <VizView style={style} scene={scene} t={Date.now()} playing={run.status === 'running'} fmtTime={(sec) => fmtTime(sec, tz).slice(0, 16)} />
+    : undefined;
+  const menu = <VizStyleMenu panel="run" style={style} onChange={setStyle} />;
   const stats = runStats(run, Date.now());
   const s = STATUS[run.status];
   const live = run.status === 'running';
@@ -62,7 +74,7 @@ export default function LiveFlow({ run, onOpen }: { run: Run; onOpen: (step: Flo
       {header(run.config.name ? `${run.config.name}: how the data is moving` : 'How the data is moving',
         'Click a step to open its detail in the app. Resize this window to resize the diagram.')}
       <Card.Content>
-        <FlowDiagram model={model} onSelect={onOpen} size="full" title="How this run moves data" />
+        <FlowDiagram model={model} onSelect={onOpen} size="full" title="How this run moves data" badge={menu} body={body} />
       </Card.Content>
     </Card>
   );
@@ -71,7 +83,7 @@ export default function LiveFlow({ run, onOpen }: { run: Run; onOpen: (step: Flo
       {header('How the data is moving')}
       <Card.Content>
         <PopoutHost pop={pop} out={out} inline={
-          <FlowDiagram model={model} onSelect={onOpen} collapsed={view.collapsed} onToggleCollapsed={view.toggle} size={view.size} onSizeChange={view.setSize} onPopOut={pop.open} title="How this run moves data" />
+          <FlowDiagram model={model} onSelect={onOpen} collapsed={view.collapsed} onToggleCollapsed={view.toggle} size={view.size} onSizeChange={view.setSize} onPopOut={pop.open} title="How this run moves data" badge={menu} body={body} />
         } />
       </Card.Content>
     </Card>

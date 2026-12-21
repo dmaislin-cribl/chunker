@@ -128,14 +128,14 @@ export class CriblData extends CriblStream {
    * (Lake Partitions). When Cribl answers 400 to a body with a layout, the dataset is created again
    * without it, so the run still goes ahead, and `layoutRefused` carries Cribl's reason.
    */
-  async createLakeDataset(lakeId: string, id: string, retentionDays: number, description: string, searchVersion?: LakeSearchVersion, layout?: LakeLayout): Promise<{ created: boolean; layoutRefused?: string }> {
+  async createLakeDataset(lakeId: string, id: string, retentionDays: number, description: string, searchVersion?: LakeSearchVersion, layout?: LakeLayout, datatypes?: string[]): Promise<{ created: boolean; layoutRefused?: string }> {
     const extras: Record<string, unknown> = {};
     if (layout?.format) extras.format = layout.format;
     if (layout?.partitions?.length) extras.acceleratedFields = layout.partitions.slice(0, 3);
     const post = (withLayout: boolean) => this.call(this.datasets(lakeId), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id, retentionPeriodInDays: retentionDays, description, ...(searchVersion ? { searchConfig: { searchVersion } } : {}), ...(withLayout ? extras : {}) }),
+      body: JSON.stringify({ id, retentionPeriodInDays: retentionDays, description, ...(searchVersion || datatypes?.length ? { searchConfig: { ...(searchVersion ? { searchVersion } : {}), ...(datatypes?.length ? { datatypes } : {}) } } : {}), ...(withLayout ? extras : {}) }),
     });
     let res = await post(true);
     let layoutRefused: string | undefined;
@@ -260,11 +260,11 @@ export class CriblData extends CriblStream {
   }
 
   /** Creates a Lakehouse (Search) dataset on `engine`. Returns false if it already exists. */
-  async createSearchDataset(id: string, engine: string, retentionDays: number, description: string): Promise<boolean> {
+  async createSearchDataset(id: string, engine: string, retentionDays: number, description: string, expectedRelativeTimeRange?: { earliest: string; latest: string }): Promise<boolean> {
     const res = await this.call(`/m/${SEARCH_GROUP}/search/datasets`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id, provider: 'lakehouse', type: 'cribl_search', engine, retentionPeriod: retentionDays, description }),
+      body: JSON.stringify({ id, provider: 'lakehouse', type: 'cribl_search', engine, retentionPeriod: retentionDays, description, ...(expectedRelativeTimeRange ? { expectedRelativeTimeRange } : {}) }),
     });
     if (res.status === 409) return false;
     if (!res.ok) {
@@ -427,6 +427,18 @@ export class CriblData extends CriblStream {
       ...(Array.isArray(p.filters) ? { filters: (p.filters as Record<string, unknown>[]).map((f) => (f.dataTypeId === from ? { ...f, dataTypeId: to } : f)) } : {}),
     }));
     const res = await this.call(`/m/${SEARCH_GROUP}/search/datasets/${encodeURIComponent(datasetId)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...ds, paths }) });
+    if (!res.ok) return toError(res);
+  }
+
+  /**
+   * 1.3.116: widens a Lakehouse dataset's expected time range (events older than its earliest get
+   * today's time), keeping everything else. Only on the user's confirmed choice in New run.
+   */
+  async setDatasetEarliest(datasetId: string, earliest: string): Promise<void> {
+    const ds = await this.searchDatasetConfig(datasetId);
+    if (!ds) throw new Error(`Dataset ${datasetId} wasn't found in Cribl Search.`);
+    const range = { ...(ds.expectedRelativeTimeRange as Record<string, unknown> | undefined), earliest };
+    const res = await this.call(`/m/${SEARCH_GROUP}/search/datasets/${encodeURIComponent(datasetId)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...ds, expectedRelativeTimeRange: range }) });
     if (!res.ok) return toError(res);
   }
 

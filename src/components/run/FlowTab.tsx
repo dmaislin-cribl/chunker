@@ -1,10 +1,15 @@
 // Flow tab (1.3.112): the run as pictures. The River of time (3D) and every chart share one clock: live
 // for a run that is going, or a replay of a finished run (play, scrub, speed). Everything drawn comes from
 // the run document (shared/runViz.ts), and the numbers are given as text under the pictures too.
+import { collectDestination } from '../../../shared/landing';
 import { Button, Card, Text, ToggleButtonGroup } from '@capra/core';
 import { Pause, Play, Reload } from '@capra/icons';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { architecture, density, eventFlow, runClock, sourceLabel, stateAt, throughput, vizChunks } from '../../../shared/runViz';
+import { architecture, density, destinationLabels, eventFlow, runClock, sourceLabel, stateAt, throughput, vizChunks, type VizScene } from '../../../shared/runViz';
+import { VIZ_STYLES, type VizStyleId } from '../../../shared/vizStyles';
+import { useVizStyle } from '../../lib/vizStyle';
+import VizView from '../viz/VizStyles';
+import VizStyleMenu from '../viz/VizStyleMenu';
 import type { Run } from '../../../shared/types';
 import { describeDestination, runDestinations } from '../../../shared/deliver';
 import { fmtDuration, fmtNum, fmtTime } from '../../lib/format';
@@ -21,13 +26,21 @@ const EventFlowChart = lazy(() => charts().then((m) => ({ default: m.EventFlowCh
 
 /** Replay lengths: the whole run in this many seconds. */
 const SPEEDS = [{ key: '20', text: '20 s' }, { key: '60', text: '1 min' }, { key: '180', text: '3 min' }, { key: 'real', text: 'Real time' }];
+const RIVER_HELP = "The run as a scene. Each block along the ribbon is one chunk of the time range, as tall as the events it found (log scale), lit by its state at the moment shown. While a chunk searches, particles rise from it into Cribl Search and stream on to the destination; how many follows the chunk's events per second. Orange particles circling a chunk are retries; a red burst is a failure. Drag to turn it, scroll to zoom, hover a chunk for its numbers. A finished run plays back as a time-lapse; a running one shows now.";
+const HERO_HELP: Record<Exclude<VizStyleId, 'classic'>, string> = {
+  river: RIVER_HELP,
+  metro: 'The run as a metro line. The source is the first station and Cribl Search (or the Collector) the second; each parallel search is a track between them, and each running chunk a train on its track, placed by how long it has run against a typical chunk. Lines on to the destinations carry the events. A dashed outline is a retry. Hover any station, track or train for its numbers.',
+  sankey: 'Where the events went, as the run recorded them, in bands as wide as their events: from the source through Cribl Search (or the Collector) to each destination, with any dropped in red. While data flows, particles move along the bands. Before any events are counted the path is drawn as dashed lines. Hover a band for its count.',
+  calendar: 'The whole time range as a calendar: one row per hour, day or week, one cell per chunk (small chunks share a cell and show the worst state). Done cells are shaded by their events (darker is more), running cells are blue, retries amber with a dashed outline and failed cells red with a cross. Hover a cell for its window.',
+  conveyor: 'The run as a conveyor. Waiting chunks queue on the left, each parallel search is a row on the belt, and each running chunk rides it toward the destination bins, which fill as chunks finish. Failed chunks drop into the red tray. Hover anything for its numbers.',
+};
 const first = (k: Set<unknown> | 'all', fallback: string) => (k === 'all' ? fallback : String([...k][0] ?? fallback));
 
 function destinationText(run: Run): string {
   const c = run.config;
   if (c.delivery === 'search') return 'Search history';
   if (c.delivery === 'export' && c.export) return `${c.export.kind === 'search' ? 'Lakehouse' : 'Lake'} ${c.export.datasetId}`;
-  if (c.delivery === 'collect') return c.collect?.output ?? `Routes in ${c.collect?.group ?? 'Stream'}`;
+  if (c.delivery === 'collect') return collectDestination(c.collect) ?? `Routes in ${c.collect?.group ?? 'Stream'}`;
   const d = runDestinations(c);
   if (c.delivery === 'lake') return d.length ? d.map(describeDestination).join(', ') : `Lake cache ${c.lake?.datasetId ?? ''}`;
   return d.length ? d.map(describeDestination).join(', ') : 'Stream';
@@ -84,6 +97,13 @@ export default function FlowTab({ run }: { run: Run }) {
   const arch = useMemo(() => architecture(run, chunks), [run, chunks]);
   const src = sourceLabel(run.config);
   const dest = destinationText(run);
+  const [chosen, setStyle] = useVizStyle('flowtab');
+  const style = (chosen === 'classic' ? 'metro' : chosen) as Exclude<VizStyleId, 'classic'>;
+  const hub = run.config.delivery === 'collect' ? `Collector in ${run.config.collect?.group ?? 'Stream'}` : 'Cribl Search';
+  const scene = useMemo<VizScene>(() => ({
+    chunks, t0, t1, source: src.label, hub, destinations: destinationLabels(run), flow,
+    lanes: Math.max(1, run.config.concurrency, ...chunks.map((c) => (c.lane ?? -1) + 1)), going,
+  }), [chunks, t0, t1, src.label, hub, run, flow, going]);
   const counts = useMemo(() => {
     const n = { waiting: 0, running: 0, done: 0, failed: 0, canceled: 0 };
     for (const c of chunks) n[stateAt(c, t)]++;
@@ -106,7 +126,10 @@ export default function FlowTab({ run }: { run: Run }) {
     <div className="span-12 stack-md">
       <Card>
         <Card.Header>
-          <HelpHeading help="The run as a scene. Each block along the ribbon is one chunk of the time range, as tall as the events it found (log scale), lit by its state at the moment shown. While a chunk searches, particles rise from it into Cribl Search and stream on to the destination; how many follows the chunk's events per second. Orange particles circling a chunk are retries; a red burst is a failure. Drag to turn it, scroll to zoom, hover a chunk for its numbers. A finished run plays back as a time-lapse; a running one shows now.">River of time</HelpHeading>
+          <div className="row-between">
+            <HelpHeading help={HERO_HELP[style]}>{style === 'river' ? 'River of time' : VIZ_STYLES[style].label}</HelpHeading>
+            <VizStyleMenu panel="flowtab" style={style} onChange={setStyle} />
+          </div>
         </Card.Header>
         <Card.Content>
           <div className="stack-sm">
@@ -122,6 +145,7 @@ export default function FlowTab({ run }: { run: Run }) {
               )}
               <Text variant="body-sm-normal" color="subtle">{`${new Date(t).toLocaleString()} · ${fmtDuration(Math.max(0, t - t0))} into the run`}</Text>
             </div>
+            {style !== 'river' ? <VizView style={style} scene={scene} t={t} fmtTime={fmt} playing={mode === 'live' || playing} /> : (<>
             <Suspense fallback={<div className="viz-stage viz-river viz-river-dark" />}>
               <RiverOfTime chunks={chunks} t={t} source={src.label} hub={run.config.delivery === 'collect' ? `Collector in ${run.config.collect?.group ?? 'Stream'}` : 'Cribl Search'} destination={dest} fmtTime={fmt} playing={mode === 'live' || playing} />
             </Suspense>
@@ -133,6 +157,7 @@ export default function FlowTab({ run }: { run: Run }) {
               {counts.canceled > 0 && key('Canceled', colors.subtle, counts.canceled)}
               <Text variant="body-sm-normal" color="subtle">{`${fmtNum(Math.round(evSoFar))} events done so far · ${lanes} parallel ${lanes === 1 ? 'lane' : 'lanes'} · peak ${fmtNum(Math.round(peak))} events/s`}</Text>
             </div>
+            </>)}
           </div>
         </Card.Content>
       </Card>

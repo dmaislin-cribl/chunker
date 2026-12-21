@@ -32,8 +32,8 @@ describe('backend engine endpoint', () => {
     vi.stubGlobal('fetch', cribl.fetch);
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 11, 6, 12, 3));
-    // One list for due schedules, one for active runs.
-    expect(await tick()).toMatchObject({ idle: true, calls: 2 });
+    // One list for due schedules, one for active runs, one for active benchmarks (1.3.117).
+    expect(await tick()).toMatchObject({ idle: true, calls: 3 });
   });
 
   it('checks for idle alert searches every 10 minutes, within the call budget', async () => {
@@ -42,7 +42,7 @@ describe('backend engine endpoint', () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 11, 6, 12, 10));
     // Plus one list of saved searches, one of alert markers and one of searches it may not delete.
-    expect(await tick()).toMatchObject({ idle: true, calls: 5 });
+    expect(await tick()).toMatchObject({ idle: true, calls: 6 });
   });
 
   it('drives a server-side run to completion across cron ticks with no browser', async () => {

@@ -1,0 +1,428 @@
+import {
+  Alert, Breadcrumb, Breadcrumbs, Button, Card, IconButton, Link, Menu, Modal, NumberField, PageHeader, Pill, Spinner, Step, Stepper, Table, Text, TextField, Toast, ToggleButtonGroup, defineColumns,
+} from '@capra/core';
+import { Ellipsis, Reload } from '@capra/icons';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  BENCH_PREFIX, PHASE_TEXT, benchColor, benchQuery, benchTargets, fmtMs, reportModel, speedWords, testOf, type BenchExec, type Benchmark, type ReportModel,
+} from '../../shared/benchmark';
+import { benchActive } from '../../shared/benchStore';
+import { errMsg, fmtBytes } from '../../shared/text';
+import { PageCrumbs } from '../components/ChunkMascot';
+import { HelpHeading } from '../components/HelpTip';
+import { JobLink } from '../components/JobViewer';
+import EChart from '../components/viz/EChart';
+import { useVizColors, type VizColors } from '../components/viz/vizTheme';
+import { benchCommand, benches, deleteCopies, exportBenchmark, runAgain, type ExportKind } from '../lib/benchmarks';
+import { confirmDanger } from '../lib/confirm';
+import { currentUser } from '../lib/env';
+import { fmtNum, fmtTime } from '../lib/format';
+import { useAppState } from '../lib/hooks';
+
+type Level = 'executive' | 'intermediate' | 'expert';
+const LEVELS: Array<{ key: Level; text: string }> = [
+  { key: 'executive', text: 'Executive' },
+  { key: 'intermediate', text: 'Intermediate' },
+  { key: 'expert', text: 'Expert' },
+];
+
+/** Fixed colour per dataset key, whatever is in the benchmark (BENCH_COLORS, validated in light and dark). */
+const colorOf = (key: string, c: VizColors) => benchColor(key, c.dark);
+
+const STEPS = ['Copy', 'Check the copies', 'Search', 'Report'] as const;
+const stepOf = (b: Benchmark) => (b.phase === 'copy' || b.phase === 'wait' ? 0 : b.phase === 'verify' ? 1 : b.phase === 'search' ? 2 : b.phase === 'done' ? 3 : b.execs.some((e) => e.status !== 'pending') ? 2 : b.checks.length ? 1 : 0);
+
+type ExecRow = { id: string; label: string; title: string; round: number; status: BenchExec['status']; error?: string; runMs?: number; waitMs?: number; events?: number; results?: number; jobId?: string };
+type CopyRow = { id: string; label: string; datasetId: string; runId: string; status: string; events: string; check: string; ok?: boolean };
+
+/** One benchmark (1.3.117): its progress, the report at three levels, exports and cleanup. */
+export default function BenchmarkPage() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const { settings } = useAppState();
+  const colors = useVizColors();
+  const [b, setB] = useState<Benchmark | null>();
+  const [error, setError] = useState<string>();
+  const [level, setLevel] = useState<Level>('executive');
+  const [againOpen, setAgainOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [allOpen, setAllOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setB((await benches.get(id)) ?? null);
+      setError(undefined);
+    } catch (e) {
+      setError(errMsg(e));
+    }
+  }, [id]);
+
+  const active = b ? benchActive(b) : false;
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => void load(), active ? 5000 : 30_000);
+    return () => clearInterval(t);
+  }, [load, active]);
+
+  const tz = b?.spec.timeZone ?? 'utc';
+  const model = useMemo(() => (b ? reportModel(b, (s) => fmtTime(s, tz).slice(0, 16)) : undefined), [b, tz]);
+
+  if (b === undefined) return <div className="content"><div className="span-12">{error ? <Alert appearance="danger" title="Could not read the benchmark">{error}</Alert> : <Spinner />}</div></div>;
+  if (b === null || !model) {
+    return (
+      <div className="content">
+        <div className="span-12"><Alert appearance="warning" title="No such benchmark">It may have been deleted. <Link href="/benchmarks">Back to Benchmarks</Link></Alert></div>
+      </div>
+    );
+  }
+
+  const targets = benchTargets(b);
+  const labelOf = (key: string) => targets.find((t) => t.key === key)?.label ?? key;
+  const done = b.execs.filter((e) => e.status !== 'pending' && e.status !== 'running').length;
+  const step = stepOf(b);
+  const variant = (i: number) => (b.phase === 'stopped' && i === step ? 'blocked' : i < step || b.phase === 'done' ? 'complete' : i === step ? (b.hold ? 'blocked' : 'current') : 'waiting');
+
+  const command = async (kind: 'stop' | 'searchAnyway') => {
+    try {
+      await benchCommand(b, { kind, at: Date.now(), by: await currentUser().catch(() => undefined) });
+      Toast.success(kind === 'stop' ? 'Stopping. The searches that finished stay in the report.' : 'Searching anyway. The report will say so.');
+      setTimeout(() => void load(), 1500);
+    } catch (e) {
+      Toast.error(errMsg(e));
+    }
+  };
+
+  const doExport = (kind: ExportKind) => {
+    try {
+      const how = exportBenchmark(b, kind);
+      if (kind === 'pdf') Toast.info(how === 'printed' ? 'The report opened in a new window: choose Save as PDF in the print dialog.' : 'This frame refused a new window, so the report was downloaded as HTML. Open it and print it to PDF.');
+    } catch (e) {
+      Toast.error(`Could not export: ${errMsg(e)}`);
+    }
+  };
+
+  const deleteBench = () => confirmDanger({
+    title: `Delete benchmark ${b.name}?`,
+    content: <Text>{'This deletes the benchmark and its report from the app. Its copies (datasets) and their copy runs stay: delete the copies first if you want them gone. This can\'t be undone.'}</Text>,
+    confirmButtonText: 'Delete benchmark',
+    onConfirm: async () => {
+      await benches.delete(b.id);
+      Toast.success('Benchmark deleted.');
+      navigate('/benchmarks');
+    },
+  });
+
+  const copyRows: CopyRow[] = b.copies.map((c) => {
+    const check = b.checks.find((x) => x.key === c.key);
+    return {
+      id: c.key,
+      label: labelOf(c.key),
+      datasetId: c.datasetId,
+      runId: c.runId,
+      status: c.skipped ? 'Left out' : c.status ?? 'waiting',
+      events: c.events !== undefined ? fmtNum(c.events) : '—',
+      check: check ? (check.error ? `Could not count: ${check.error}` : `${fmtNum(check.events)} of ${fmtNum(check.expected)} expected`) : '—',
+      ...(check?.ok !== undefined ? { ok: check.ok } : {}),
+    };
+  });
+  const copyColumns = defineColumns<CopyRow>([
+    { id: 'label', label: 'Copy', allowsHiding: false },
+    { id: 'datasetId', label: 'Dataset', render: (v) => <span className="bench-ds">{String(v)}</span> },
+    { id: 'runId', label: 'Copy run', render: (v) => <span className="nowrap"><Link href={`/runs/${String(v)}`}>Open run</Link></span> },
+    { id: 'status', label: 'Status', render: (v) => <Pill appearance={v === 'completed' ? 'success' : v === 'failed' ? 'danger' : 'info'}>{String(v)}</Pill> },
+    { id: 'events', label: 'Events written' },
+    { id: 'check', label: 'Check', render: (v, r) => <Text variant="body-sm-normal" color={r.ok === false ? 'attention' : undefined}>{String(v)}</Text> },
+  ]);
+
+  const execRows: ExecRow[] = b.execs.map((e, i) => ({ id: String(i), label: labelOf(e.target), title: testOf(e.test).title, round: e.round, status: e.status, error: e.error, runMs: e.runMs, waitMs: e.waitMs, events: e.events, results: e.results, jobId: e.jobId }));
+  const execColumns = defineColumns<ExecRow>([
+    { id: 'title', label: 'Search', allowsHiding: false },
+    { id: 'label', label: 'Dataset' },
+    { id: 'round', label: 'Round', render: (v) => String(Number(v) + 1) },
+    { id: 'status', label: 'Status', render: (v) => <Pill appearance={v === 'done' ? 'success' : v === 'failed' || v === 'timeout' ? 'danger' : v === 'running' ? 'info' : 'default'}>{v === 'timeout' ? 'timed out' : String(v)}</Pill> },
+    { id: 'runMs', label: 'Search time', render: (v) => fmtMs(v as number | undefined) },
+    { id: 'waitMs', label: 'Wait for compute', render: (v) => fmtMs(v as number | undefined) },
+    { id: 'events', label: 'Events read', render: (v) => (v === undefined ? '—' : fmtNum(v as number)) },
+    { id: 'results', label: 'Results', render: (v) => (v === undefined ? '—' : fmtNum(v as number)) },
+    { id: 'jobId', label: 'Job', render: (v) => (v ? <JobLink jobId={String(v)} /> : '—') },
+  ]);
+
+  return (
+    <>
+      <PageHeader
+        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/benchmarks">Benchmarks</Breadcrumb><Breadcrumb>{b.name}</Breadcrumb></Breadcrumbs></PageCrumbs>}
+        actions={
+          <div className="row-tight">
+            <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void load()} />
+            {active && <Button variant="secondary" onClick={() => void command('stop')}>Stop</Button>}
+            <Menu trigger={<Button variant="secondary">Export</Button>}>
+              <Menu.Item label="PDF (print)" onPress={() => doExport('pdf')} />
+              <Menu.Item label="HTML report" onPress={() => doExport('html')} />
+              <Menu.Item label="CSV (every search)" onPress={() => doExport('csv')} />
+              <Menu.Item label="Markdown" onPress={() => doExport('md')} />
+              <Menu.Item label="JSON (everything)" onPress={() => doExport('json')} />
+            </Menu>
+            {!active && <Button variant="primary" onClick={() => setAgainOpen(true)}>Run the searches again</Button>}
+            <Menu trigger={<IconButton icon={Ellipsis} aria-label="More actions" variant="tertiary" />}>
+              {!active && <Menu.Item label="Delete copies…" onPress={() => setDeleteOpen(true)} />}
+              {!active && <Menu.Item label="Delete benchmark…" onPress={deleteBench} />}
+              {active && <Menu.Item label="Stop the benchmark" onPress={() => void command('stop')} />}
+            </Menu>
+          </div>
+        }
+      />
+      <div className="content">
+        <div className="span-12 stack-md" data-bench={b.id}>
+          {error && <Alert appearance="warning" layout="inline" title="Could not refresh">{error}</Alert>}
+          <div className="stack-xs">
+            <Text as="h1" variant="heading-md">{b.name}</Text>
+            <Text color="subtle">{`${b.spec.source.datasetId}${b.spec.source.kind ? ` (${b.spec.source.kind})` : ''}: ${model.window}.`}</Text>
+          </div>
+          <div className="stepper-fit">
+            <Stepper aria-label="Benchmark progress">
+              {STEPS.map((t, i) => <Step key={t} title={t} variant={variant(i)} />)}
+            </Stepper>
+          </div>
+          <Text>
+            <Pill appearance={b.hold ? 'warning' : b.phase === 'done' ? 'success' : active ? 'info' : 'default'}>{b.hold ? 'Waiting for you' : PHASE_TEXT[b.phase]}</Pill>
+            {` ${b.execs.length ? `${done} of ${b.execs.length} searches.` : ''}`}
+          </Text>
+          {b.hold && (
+            <Alert appearance="warning" title="The copies don't match the source yet">
+              <div className="stack-sm">
+                <Text>{b.hold}</Text>
+                <Text variant="body-sm-normal">Search anyway to time the searches now; the report will say the copies differed. Or Stop, and look at the copy runs.</Text>
+                <div className="row-tight">
+                  <Button variant="primary" onClick={() => void command('searchAnyway')}>Search anyway</Button>
+                  <Button variant="secondary" onClick={() => void command('stop')}>Stop</Button>
+                </div>
+              </div>
+            </Alert>
+          )}
+
+          <div className="panel stack-sm">
+            <HelpHeading as="h2" help="Each copy is a Chunker run into a new dataset, kept 7 days. The check counts each copy over the window: whole copies must hold the source's events, split copies one event per record.">Copies</HelpHeading>
+            <div className="table-scroll"><Table aria-label="Copies" columns={copyColumns} items={copyRows} visibleColumns={['label', 'datasetId', 'runId', 'status', 'events', 'check']} density="compact" /></div>
+          </div>
+
+          <div className="panel stack-md">
+            <div className="row-between">
+              <HelpHeading as="h2" help="Executive: the headline and what it means. Intermediate: each search, what it measures and why one dataset is faster. Expert: method, environment, every query and every execution.">Report</HelpHeading>
+              <ToggleButtonGroup aria-label="Report level" size="sm" disallowEmptySelection selectedKeys={new Set([level])} onSelectionChange={(k) => setLevel(([...k][0] as Level) ?? level)} items={LEVELS} />
+            </div>
+            {level === 'executive' && <Executive m={model} colors={colors} />}
+            {level === 'intermediate' && <Intermediate m={model} colors={colors} labelOf={labelOf} />}
+            {level === 'expert' && <Expert b={b} m={model} labelOf={labelOf} />}
+          </div>
+
+          {b.execs.length > 0 && (
+            <div className="panel stack-sm">
+              <HelpHeading as="h2" help="One search at a time, in rotating order each round. Search time is Cribl's own, from the job starting to completing; waiting for compute is apart.">Every search</HelpHeading>
+              <div className="row-tight">
+                <Text variant="body-sm-normal" color="subtle">{`${b.execs.length} searches: ${b.execs.filter((e) => e.status === 'done').length} done, ${b.execs.filter((e) => e.status === 'failed' || e.status === 'timeout').length} failed or timed out.`}</Text>
+                <Button variant="tertiary" size="sm" onClick={() => setAllOpen((o) => !o)}>{allOpen ? 'Hide them' : 'Show every search'}</Button>
+              </div>
+              {(allOpen || active) && <div className="table-scroll rows-window"><Table aria-label="Every search" columns={execColumns} items={execRows} visibleColumns={['title', 'label', 'round', 'status', 'runMs', 'waitMs', 'events', 'results', 'jobId']} density="compact" /></div>}
+            </div>
+          )}
+
+          {b.log.length > 0 && (
+            <div className="panel stack-xs">
+              <HelpHeading as="h2" help="What the engine did, newest last.">Activity</HelpHeading>
+              <ul className="plain-list bench-log">
+                {b.log.slice(-40).map((l, i) => <li key={i}><Text variant="body-sm-normal" color={l.level === 'error' ? 'attention' : l.level === 'warn' ? 'warning' : undefined}>{`${fmtTime(Math.floor(l.at / 1000), tz).slice(11, 19)}  ${l.message}`}</Text></li>)}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
+      {againOpen && <AgainModal b={b} onClose={() => setAgainOpen(false)} onDone={() => void load()} />}
+      {deleteOpen && <DeleteCopiesModal b={b} lakeId={settings.lakeId} onClose={() => setDeleteOpen(false)} onDone={() => void load()} />}
+    </>
+  );
+}
+
+function Executive({ m, colors }: { m: ReportModel; colors: VizColors }) {
+  const bars = m.targets.filter((t) => t.speedup !== undefined);
+  const option = {
+    grid: { left: 8, right: 56, top: 8, bottom: 8, containLabel: true },
+    xAxis: { type: 'value', axisLabel: { formatter: (v: number) => `${v}×` }, splitLine: { lineStyle: { opacity: 0.4 } } },
+    yAxis: { type: 'category', inverse: true, data: bars.map((t) => t.target.label), axisTick: { show: false } },
+    tooltip: { trigger: 'item', formatter: (p: { name: string; value: number }) => `${p.name}: ${p.name.startsWith('Source') ? 'the baseline' : speedWords(p.value)}` },
+    series: [{
+      type: 'bar', barMaxWidth: 22,
+      data: bars.map((t) => ({ value: +(t.speedup ?? 0).toFixed(2), itemStyle: { color: colorOf(t.target.key, colors), borderRadius: [0, 4, 4, 0] } })),
+      label: { show: true, position: 'right', formatter: (p: { value: number }) => `${p.value}×`, color: colors.text },
+    }],
+  };
+  return (
+    <div className="stack-md" data-level="executive">
+      {m.headline && <Text variant="heading-sm">{m.headline}</Text>}
+      <div className="bench-heroes">
+        {m.heroes.map((h) => (
+          <Card key={h.label}><div className="stack-xs"><Text variant="body-sm-normal" color="subtle">{h.label}</Text><Text variant="heading-md">{h.value}</Text><Text variant="body-sm-normal">{h.detail}</Text></div></Card>
+        ))}
+      </div>
+      {bars.length > 1 && (
+        <div className="stack-xs">
+          <Text variant="body-md-semibold">How much faster than the source, typical search</Text>
+          <EChart option={option} label="How much faster each dataset is than the source" className="viz-chart bench-chart" />
+          <Text variant="body-sm-normal" color="subtle">{bars.map((t) => `${t.target.label}: ${t.target.key === 'source' ? 'baseline (1×)' : speedWords(t.speedup)}`).join('. ')}.</Text>
+        </div>
+      )}
+      <div className="stack-xs">
+        <Text variant="body-md-semibold">What it means</Text>
+        {m.executive.map((p) => <Text key={p}>{p}</Text>)}
+      </div>
+      <Alert appearance="info" layout="inline" title="Keep in mind">{m.caveats[0]}</Alert>
+    </div>
+  );
+}
+
+function Intermediate({ m, colors, labelOf }: { m: ReportModel; colors: VizColors; labelOf: (k: string) => string }) {
+  return (
+    <div className="stack-md" data-level="intermediate">
+      {m.tests.map(({ test, row, sentence, agree }) => {
+        const max = Math.max(1, ...row.cells.map((c) => c.runMs ?? 0));
+        return (
+          <Card key={test.id}>
+            <div className="stack-sm">
+              <Text variant="heading-xs">{test.title}</Text>
+              <Text variant="body-sm-normal">{test.what}</Text>
+              <div className="bench-bars" role="table" aria-label={`${test.title}: search time per dataset`}>
+                {row.cells.map((c) => (
+                  <div key={c.target} className="bench-bar-row" role="row">
+                    <span className="bench-bar-label" role="rowheader">{labelOf(c.target)}</span>
+                    <span className="bench-bar-track" role="cell">
+                      {c.runMs !== undefined
+                        ? <span className="bench-bar" style={{ inlineSize: `${Math.max(2, (c.runMs / max) * 100)}%`, background: colorOf(c.target, colors) }} />
+                        : <span className="bench-bar-none">{c.error ?? (c.done ? '' : 'not run yet')}</span>}
+                    </span>
+                    <span className="bench-bar-value" role="cell">{c.runMs !== undefined ? `${fmtMs(c.runMs)}${c.target !== 'source' && c.speedup ? ` · ${speedWords(c.speedup)}` : ''}` : '—'}</span>
+                  </div>
+                ))}
+              </div>
+              <Text variant="body-sm-normal">{sentence}</Text>
+              <Text variant="body-sm-normal" color="subtle">{`Why: ${test.why}`}</Text>
+              {agree && !agree.agree && <Alert appearance="warning" layout="inline" title="The answers differed">{agree.note ?? agree.answers.map((a) => `${labelOf(a.target)}: ${a.answer ?? '—'}`).join('; ')}</Alert>}
+            </div>
+          </Card>
+        );
+      })}
+      <div className="stack-xs">
+        <Text variant="body-md-semibold">The copies</Text>
+        <ul className="plain-list">
+          {m.copies.map((c) => <li key={c.datasetId}>{`${c.label}: ${c.events !== undefined ? `${fmtNum(c.events)} events` : 'not finished'}${c.copyMs ? ` in ${fmtMs(c.copyMs)}` : ''}${c.bytes ? `, ${fmtBytes(c.bytes)} stored` : ''}.`}</li>)}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function Expert({ b, m, labelOf }: { b: Benchmark; m: ReportModel; labelOf: (k: string) => string }) {
+  const targets = benchTargets(b);
+  return (
+    <div className="stack-md" data-level="expert">
+      <div className="stack-xs"><Text variant="body-md-semibold">Method</Text><ul className="plain-list">{m.method.map((x) => <li key={x}>{x}</li>)}</ul></div>
+      <div className="stack-xs"><Text variant="body-md-semibold">Environment</Text><ul className="plain-list">{m.env.map((x) => <li key={x}>{x}</li>)}</ul></div>
+      <div className="stack-xs"><Text variant="body-md-semibold">Caveats</Text><ul className="plain-list">{m.caveats.map((x) => <li key={x}>{x}</li>)}</ul></div>
+      {m.tests.map(({ test, row, agree }) => (
+        <div key={test.id} className="stack-xs bench-expert-test">
+          <Text variant="body-md-semibold">{test.title}</Text>
+          <div className="table-scroll">
+            <table className="bench-table">
+              <thead><tr><th>Dataset</th><th>Median</th><th>First round</th><th>Later rounds</th><th>Wait for compute</th><th>Events read</th><th>Speedup</th><th>Answer</th></tr></thead>
+              <tbody>
+                {row.cells.map((c) => (
+                  <tr key={c.target}>
+                    <td>{labelOf(c.target)}</td>
+                    <td>{c.runMs !== undefined ? fmtMs(c.runMs) : c.error ?? '—'}</td>
+                    <td>{fmtMs(c.coldMs)}</td>
+                    <td>{fmtMs(c.warmMs)}</td>
+                    <td>{fmtMs(c.waitMs)}</td>
+                    <td>{c.events !== undefined ? fmtNum(c.events) : '—'}</td>
+                    <td>{c.target === 'source' ? 'baseline' : c.speedup ? speedWords(c.speedup) : '—'}</td>
+                    <td className="mono">{agree?.answers.find((a) => a.target === c.target)?.answer ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {targets.map((t) => {
+            let q = '';
+            try { q = benchQuery(b, test.id, t.key); } catch { q = ''; }
+            return q ? <pre key={t.key} className="mono trial-query" title={t.label}>{`${t.label}:\n${q}`}</pre> : null;
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function AgainModal({ b, onClose, onDone }: { b: Benchmark; onClose: () => void; onDone: () => void }) {
+  const [rounds, setRounds] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const n = b.spec.tests.length * (benchTargets(b).length) * rounds;
+  const go = async () => {
+    setBusy(true);
+    try {
+      await runAgain(b, rounds, await currentUser().catch(() => undefined));
+      Toast.success('The searches will run again on the same copies.');
+      onDone();
+      onClose();
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal isOpen size="sm" title="Run the searches again?" onClose={onClose} onIsOpenChange={(o) => !o && !busy && onClose()}
+      footer={<Modal.FooterActions><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={() => void go()} pending={busy}>Run them</Button></Modal.FooterActions>}>
+      <div className="stack-md">
+        <Text>Adds rounds on the same copies: nothing is copied again. More rounds show first-round (cold) against later-round (warm) times.</Text>
+        <NumberField label="Rounds to add" min={1} max={10} value={rounds} onChange={(v) => setRounds(Number.isFinite(v) ? Math.max(1, Math.min(10, Math.round(v))) : 1)} />
+        <Text variant="body-sm-normal" color="subtle">{`${fmtNum(n)} searches, one at a time.`}</Text>
+        {error && <Alert appearance="danger" layout="inline" title="Could not start">{error}</Alert>}
+      </div>
+    </Modal>
+  );
+}
+
+function DeleteCopiesModal({ b, lakeId, onClose, onDone }: { b: Benchmark; lakeId: string; onClose: () => void; onDone: () => void }) {
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const own = b.copies.filter((c) => c.datasetId.startsWith(BENCH_PREFIX));
+  const match = typed.trim() === 'DELETE';
+  const go = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const r = await deleteCopies(b, lakeId);
+      if (r.failed.length) setError(r.failed.map((f) => `${f.id}: ${f.error}`).join('; '));
+      else {
+        Toast.success(`Deleted ${r.deleted.length} ${r.deleted.length === 1 ? 'copy' : 'copies'}. The report stays.`);
+        onDone();
+        onClose();
+      }
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal isOpen size="md" title="Delete this benchmark's copies?" onClose={onClose} onIsOpenChange={(o) => !o && !busy && onClose()}
+      footer={<Modal.FooterActions><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button appearance="danger" onClick={() => void go()} disabled={!match} pending={busy}>Delete copies</Button></Modal.FooterActions>}>
+      <div className="stack-md">
+        <Text>These datasets and every event in them are deleted. The source, the report and the copy runs stay. This can&apos;t be undone.</Text>
+        <ul className="plain-list">{own.map((c) => <li key={c.key} className="mono">{`${c.datasetId} (${c.dest === 'lake' ? 'Cribl Lake' : 'Lakehouse'})`}</li>)}</ul>
+        <TextField label="Type DELETE to confirm" value={typed} onChange={setTyped} autoFocus onKeyDown={(e) => { if (e.key === 'Enter' && match && !busy) void go(); }} />
+        {error && <Alert appearance="danger" layout="inline" title="Some copies were not deleted">{error}</Alert>}
+      </div>
+    </Modal>
+  );
+}

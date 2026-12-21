@@ -3,6 +3,7 @@ import type { AlertConfirm } from '../alertConfirm.js';
 import type { RunSharing, SharingAnswer } from '../sharing.js';
 import type { StreamWatch } from '../streamLoad.js';
 import type { RestoreState } from '../ddaa.js';
+import type { TrialState } from '../trial.js';
 import type { EngineKind, DeliveryMode, TimeZoneMode, RunStatus, StepStatus } from './basics.js';
 import type { CollectSetup, StreamSetup } from './stream.js';
 import type { Chunk, FlowState, LateCheck, ArrivalCheck, CountCheck } from './chunk.js';
@@ -88,6 +89,10 @@ export interface Run {
   /** Pause and Resume (1.3.80, shared/pickUp.ts): each pause, the chunk it picks up at and the
    * finished chunks before it, so the run page and Validation show it carried on where it stopped. */
   pauses?: PauseMark[];
+  /** 1.3.116: why the run is paused, when the app paused it (the tried window, shared/trial.ts). */
+  pauseWhy?: 'trial';
+  /** 1.3.116: Try a short window first (Stream Replay). */
+  trial?: TrialState;
   chunks: Chunk[];
   cache?: CacheState;
   createdAt: number;
@@ -227,10 +232,12 @@ export interface RunSummary {
   streamHold?: Array<{ group: string; awaiting: 'commit' | 'deploy' }>;
   /** Finished, but its Stream cleanup isn't live: the Worker Groups to commit and deploy. */
   streamCleanup?: string[];
+  /** 1.3.116: Try a short window first: where it is, and the verdict once paused. */
+  trial?: { state: 'sending' | 'checking' | 'paused'; verdict?: string };
 }
 
 /** `retryFailed` only resets chunks that already failed, so it is safe while a run is going. */
-export type CommandType = 'stop' | 'skipChunks' | 'retry' | 'retryFailed' | 'rerunChunks' | 'send' | 'deleteCache' | 'pause' | 'resume' | 'resize' | 'cleanupStream' | 'checkCleanup' | 'refreshCounts' | 'restoreReady' | 'restoreFailed' | 'clearRestore' | 'resendAlert' | 'alertLimit' | 'sharing';
+export type CommandType = 'stop' | 'skipChunks' | 'retry' | 'retryFailed' | 'rerunChunks' | 'send' | 'deleteCache' | 'pause' | 'resume' | 'resize' | 'cleanupStream' | 'checkCleanup' | 'refreshCounts' | 'restoreReady' | 'restoreFailed' | 'clearRestore' | 'resendAlert' | 'alertLimit' | 'sharing' | 'trialCheck';
 
 export interface PauseMark {
   at: number;

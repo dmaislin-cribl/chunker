@@ -92,12 +92,16 @@ export interface TimeRangePickerProps {
    * page finds the first event; `blocked` says why it isn't offered for the picked datasets.
    */
   allTime?: { onPick: () => void; blocked?: string; busy?: boolean };
+  /** 1.3.117 New run's Easy: Quick selections and Relative only, no Copy or Paste buttons. Left out: everything. */
+  mode?: 'easy' | 'expert';
 }
 
 export function TimeRangePicker(p: TimeRangePickerProps) {
   const { earliest, latest, endsNow, tz } = p;
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<Tab>('relative');
+  const [tabPicked, setTab] = useState<Tab>('relative');
+  const easy = p.mode === 'easy';
+  const tab: Tab = easy ? 'relative' : tabPicked;
   const [relE, setRelE] = useState('');
   const [relL, setRelL] = useState('');
   const [absE, setAbsE] = useState('');
@@ -221,14 +225,14 @@ export function TimeRangePicker(p: TimeRangePickerProps) {
         ))}
       </div>
       <div className="trp-main">
-        <ToggleButtonGroup
+        {!easy && <ToggleButtonGroup
           aria-label="How to set the range"
           size="sm"
           disallowEmptySelection
           selectedKeys={new Set([tab])}
           onSelectionChange={(k) => setTab(([...k][0] as Tab) ?? tab)}
           items={[{ key: 'relative', text: 'Relative' }, { key: 'absolute', text: 'Date range' }, { key: 'around', text: 'Around' }]}
-        />
+        />}
         {tab === 'relative' && (
           <div className="stack-sm">
             <TextField label="Earliest" value={relE} onChange={setRelE} placeholder="-7d"
@@ -278,10 +282,10 @@ export function TimeRangePicker(p: TimeRangePickerProps) {
             </Button>
           </Popover>
           <Tag size="sm">{tz === 'utc' ? 'UTC' : 'Local'}</Tag>
-          <span className="trp-clip">
+          {!easy && <span className="trp-clip">
             <Tooltip title="Copy date range"><IconButton icon={CopyOutlined} aria-label="Copy date range" size="sm" variant="tertiary" onClick={() => void onCopy()} /></Tooltip>
             <Tooltip title="Paste date range"><IconButton icon={Paste} aria-label="Paste date range" size="sm" variant="tertiary" onClick={() => void onPasteClick()} /></Tooltip>
-          </span>
+          </span>}
         </div>
         <ToggleButtonGroup
           aria-label="Quick ranges"

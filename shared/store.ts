@@ -17,6 +17,7 @@
 //   archive/sum/<runId>              ArchivedRun: a deleted run's row (shared/archive.ts, 1.3.111)
 //   archive/doc/<runId>, archive/part/<runId>/<gen>/<n>   the deleted run's document, packed as runs/doc
 
+import type { SectionId } from './sectionModes.js';
 import { ARCHIVE_DOC, ARCHIVE_SUM, archivePartKey, archivePartPrefix, archiveRow, archiveSettings, prunable, restoredRun, type ArchiveSettings, type ArchivedRun } from './archive.js';
 import { lineageEntries, lineageKey, lineagePrefix, type LineageEntry } from './lineage.js';
 import { isPacked, packDoc, partKey, partPrefix, unpackDoc } from './runDoc.js';
@@ -152,7 +153,7 @@ export function deliveryTarget(c: RunConfig): string | undefined {
     return keys.length ? keys.join(TARGET_SEP) : undefined;
   }
   if ((c.delivery === 'direct' || c.delivery === 'lake') && c.send) return `send:${c.send.url ? `url:${c.send.url}` : `group:${c.send.group}`}`;
-  if (c.delivery === 'collect' && c.collect) return `collect:${c.collect.group}:${collectorId(c.collect.source)}:${c.collect.output ? `output:${c.collect.output}` : 'routes'}`;
+  if (c.delivery === 'collect' && c.collect) return `collect:${c.collect.group}:${collectorId(c.collect.source)}:${c.collect.output ? `output:${c.collect.output}` : 'routes'}${c.collect.land ? `:land:${c.collect.land.dataset}` : ''}`;
   if (c.delivery === 'export' && c.export) return `export:${c.export.kind}:${c.export.create?.baseId ?? c.export.datasetId}`;
   return undefined;
 }
@@ -209,6 +210,7 @@ export function summarize(run: Run): RunSummary {
       : {}),
     stats: runStats(run),
     ...streamHoldOf(run),
+    ...(run.trial && run.trial.state !== 'done' ? { trial: { state: run.trial.state, ...(run.trial.verdict ? { verdict: run.trial.verdict } : {}) } } : {}),
   };
 }
 
@@ -236,7 +238,8 @@ export function needsEngine(run: Run): boolean {
   // Searches whose cancel failed: the engine keeps trying, whatever the run's status.
   if (run.pendingCancels?.length) return true;
   // A paused run needs the engine only until the chunks that were running finish.
-  if (run.status === 'paused') return run.chunks.some((c) => c.status === 'running' || c.status === 'launching');
+  // ...or while the tried window is being checked (1.3.116, Check again on a paused run).
+  if (run.status === 'paused') return run.chunks.some((c) => c.status === 'running' || c.status === 'launching') || run.trial?.state === 'checking' || run.trial?.state === 'sending';
   // A finished run still owes the cleanup of the Stream Routes it added (shared/streamRouting.ts).
   if (run.streamSetup?.some((s) => s.cleanup === 'pending' || s.cleanup === 'running') && FINISHED.has(run.status)) return true;
   // ...and checks, for up to a day, for the commit and deploy that make that cleanup live.
@@ -289,10 +292,14 @@ export interface UserPrefs {
   collapsed?: Record<string, boolean>;
   /** Diagram sizes this user picked, by place: "small", "medium", "large", "full", or a slider width in pixels ("1080"). */
   sizes?: Record<string, string>;
+  /** 1.3.116: the visualization style this user picked per panel (shared/vizStyles.ts VIZ_PANELS). */
+  vizStyle?: Record<string, string>;
   /** When this user last opened Ask Billy (epoch ms), for "What happened since". */
   billySeenAt?: number;
   /** Easy (the default) picks chunk sizes and run settings for you; Expert shows every control. */
   mode?: 'easy' | 'expert';
+  /** 1.3.117: New run sections switched away from `mode`, by section (shared/sectionModes.ts). */
+  sectionModes?: Partial<Record<SectionId, 'easy' | 'expert'>>;
 }
 
 /** Whether the welcome page opens by itself: at every start until the user chooses Don't show again. */

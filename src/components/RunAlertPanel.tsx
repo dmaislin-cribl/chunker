@@ -2,7 +2,9 @@ import { Checkbox, NumberField, SelectField, Text, type Key } from '@capra/core'
 import AlertTargetsPicker from './AlertTargetsPicker';
 import { ALERT_LIMIT_COUNT_RANGE, ALERT_LIMIT_WINDOWS, alertLimit, alertLimitText, anyWindow, windowText, PROGRESS_JOBS_RANGE, PROGRESS_MINUTES_RANGE, PROGRESS_MIN_GAP_MS, progressCadence, progressDigestEstimate, ALERT_DELAY_TEXT, ALERT_EVENT_ORDER, alertEventLabel, alertPreviews, alertFor, SYSTEM_EMAIL_TARGET, SYSTEM_MESSAGES_TARGET } from '../../shared/notify';
 import type { AlertEvent, NotifyTarget, RunAlert, RunConfig } from '../../shared/types';
+import { useSectionMode } from '../lib/mode';
 import { HelpHeading } from './HelpTip';
+import SectionHead, { KeptFromExpert } from './newrun/SectionHead';
 
 interface Props {
   /** What the run alerts on; none ticked = no alert. */
@@ -48,11 +50,32 @@ export default function RunAlertPanel({ events, setEvents, lakeCache, stageMessa
   const on = active.length > 0;
   const toggle = (e: AlertEvent, v: boolean) => setEvents(v ? [...events.filter((x) => x !== e), e] : events.filter((x) => x !== e));
 
+  // 1.3.117: Easy is one checkbox and where to send it; Expert picks each event, digests, stage messages and the limit.
+  const [mode] = useSectionMode('notify');
+  const help = `When the run finishes, the Runs page shows a banner until someone dismisses it. You can also notify Cribl's System Messages (the notification bell) and the notification targets set up in Cribl (Webhook, Slack, PagerDuty, Amazon SNS, Email, including Cribl.Cloud's system_email), the same ones Cribl Search alerts use. Email targets have Send test email. Logs shows each alert's saved search and when Cribl sent the notification. Cribl only sends notifications from scheduled saved searches, so for each alert the app writes one event to the Lake dataset chunker_alerts and creates a saved search for it, chunker_alert_<alert>, that runs once at the next minute and notifies every chosen target. Notifications arrive ${ALERT_DELAY_TEXT} after the run finishes, for successes, failures and errors alike, plus the target's own delivery time. The app deletes each alert search about 30 minutes later.`;
+  if (mode === 'easy') {
+    const finish = active.includes('failure') && active.includes('success');
+    const kept = [
+      active.includes('failure') !== active.includes('success') ? `only when it ${active.includes('failure') ? 'fails' : 'succeeds'}` : '',
+      active.includes('progress') ? 'progress digests' : '',
+      active.includes('cache_ready') ? 'when the cache is complete' : '',
+      stageMessages ? 'a System Message at each stage' : '',
+      cadence?.limit ? `at most ${cadence.limit.count} alerts in ${cadence.limit.minutes} minutes` : '',
+    ].filter(Boolean);
+    return (
+      <div className="panel stack-md">
+        <SectionHead id="notify" help={help}>Alerts</SectionHead>
+        <Checkbox checked={finish} onChange={(ev) => setEvents(ev.target.checked ? [...new Set([...events, 'failure', 'success'] as AlertEvent[])] : events.filter((x) => x !== 'failure' && x !== 'success'))}>Tell me when it finishes or fails</Checkbox>
+        <Text variant="body-sm-normal" color="subtle">{on ? 'The Runs page shows it too. Pick where else it goes:' : 'Off: the Runs page still shows a banner when the run ends.'}</Text>
+        {on && <AlertTargetsPicker notify={notify} setNotify={setNotify} legacySend={legacySend} />}
+        <KeptFromExpert lines={kept} />
+      </div>
+    );
+  }
+
   return (
     <div className="panel stack-md">
-      <HelpHeading help={`When the run finishes, the Runs page shows a banner until someone dismisses it. You can also notify Cribl's System Messages (the notification bell) and the notification targets set up in Cribl (Webhook, Slack, PagerDuty, Amazon SNS, Email, including Cribl.Cloud's system_email), the same ones Cribl Search alerts use. Email targets have Send test email. Logs shows each alert's saved search and when Cribl sent the notification. Cribl only sends notifications from scheduled saved searches, so for each alert the app writes one event to the Lake dataset chunker_alerts and creates a saved search for it, chunker_alert_<alert>, that runs once at the next minute and notifies every chosen target. Notifications arrive ${ALERT_DELAY_TEXT} after the run finishes, for successes, failures and errors alike, plus the target's own delivery time. The app deletes each alert search about 30 minutes later.`}>
-        Alerts
-      </HelpHeading>
+      <SectionHead id="notify" help={help}>Alerts</SectionHead>
       <div className="stack-xs" role="group" aria-label="Alert when">
         <Text variant="body-sm-normal" color="subtle">Tick any combination. Nothing ticked means no alert.</Text>
         <div className="alert-events">

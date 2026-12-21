@@ -16,7 +16,9 @@ import { DDAA_ROLES, RESTORE_POLL_DEFAULT, RESTORE_WAIT_DEFAULT, indexesInSpl, i
 import DdaaRestore, { type RestoreDraft } from './DdaaRestore';
 import { api } from '../lib/clients';
 import { confirmWarning } from '../lib/confirm';
-import HelpTip, { HelpHeading } from './HelpTip';
+import HelpTip from './HelpTip';
+import { useSectionMode } from '../lib/mode';
+import SectionHead, { FixInExpert, KeptFromExpert } from './newrun/SectionHead';
 import { errMsg } from '../../shared/text';
 
 export type SplunkSource = 'oneshot' | 'paged' | 'archive';
@@ -148,6 +150,7 @@ const fmtCount = (n?: number) => (n === undefined ? '' : `${n.toLocaleString('en
 const fmtDay = (s?: number) => (s === undefined ? '?' : new Date(s * 1000).toISOString().slice(0, 10));
 
 export default function SplunkPanel({ draft, onChange, datasets, showErrors, onDatasetsChanged, onUseRange, range, children }: Props) {
+  const [mode] = useSectionMode('connection');
   const set = (p: Partial<SplunkDraft>) => onChange({ ...draft, ...p });
 
   // ---- the connection ----------------------------------------------------------------------------
@@ -317,7 +320,7 @@ export default function SplunkPanel({ draft, onChange, datasets, showErrors, onD
 
   return (
     <div className="panel stack-md">
-      <HelpHeading help="Copy Splunk data chunk by chunk. The app reads Splunk through its REST API and writes each chunk to the destination you pick in step 3.">Migrate from Splunk</HelpHeading>
+      <SectionHead id="connection" help="Copy Splunk data chunk by chunk. The app reads Splunk through its REST API and writes each chunk to the destination you pick in step 3. Expert adds how the app reads Splunk (one search or paged) and your own datasets.">Migrate from Splunk</SectionHead>
 
       {setupFolded ? (
         <div className="row-between">
@@ -450,7 +453,12 @@ export default function SplunkPanel({ draft, onChange, datasets, showErrors, onD
 
           <Text variant="body-sm-normal" color="subtle">Where the copy lands: step 3, Destinations.</Text>
 
-          <Collapse title="Advanced: how the app reads Splunk" headingLevel={3}>
+          {mode === 'easy' && <KeptFromExpert lines={[
+            ...(draft.source === 'paged' ? [`read as a Splunk search job in pages of ${(draft.pageSize || SPLUNK_PAGE_DEFAULT).toLocaleString('en-US')}`] : []),
+            ...(draft.ownDatasets ? ['your own Generic HTTP datasets'] : []),
+          ]} />}
+          {mode === 'easy' && <FixInExpert id="connection" problems={showErrors && draft.ownDatasets && !draft.dataset ? ['Choose your Splunk dataset.'] : []} />}
+          {mode === 'expert' &&           <Collapse title="Advanced: how the app reads Splunk" headingLevel={3}>
             <div className="stack-sm">
               <Text variant="body-sm-semibold">Read each chunk with</Text>
               <RadioGroup name="splunk-mode" aria-label="Read each chunk with" value={draft.source} onChange={(e) => set({ source: e.target.value as SplunkSource })}>
@@ -493,7 +501,7 @@ export default function SplunkPanel({ draft, onChange, datasets, showErrors, onD
                 </div>
               )}
             </div>
-          </Collapse>
+          </Collapse>}
         </>
       )}
     </div>

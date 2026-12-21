@@ -124,7 +124,7 @@ export const WRITE_TOOLS: AgentTool[] = [
   {
     name: 'start_from_template',
     title: 'Start a run from a template',
-    description: 'Start a run with a saved template\'s settings (list_templates). The range defaults to the template\'s saved length ending at the last whole hour; or give earliest/latest. Same checks as start_run: approve, acknowledgeOverlap and acknowledgeSecrets when asked; splitParts when it needs more chunks than one run allows.',
+    description: 'Start a run from a saved template (list_templates). Range: the template\'s length ending at the last whole hour, or earliest/latest. Same checks and acknowledgements as start_run.',
     readOnly: false,
     inputSchema: {
       type: 'object',

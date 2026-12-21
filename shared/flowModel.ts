@@ -6,6 +6,7 @@
 // a pretend Run from a RunConfig at time t (0..1), so a preview animates exactly the way the real run
 // will be drawn.
 
+import { collectDestination } from './landing.js';
 import { confirmSummary, type AlertConfirm } from './alertConfirm.js';
 import { leafChunks, planChunks } from './chunking.js';
 import { deliveryProgress, runDestinations } from './deliver.js';
@@ -360,7 +361,7 @@ export function modelFromRun(run: Run, opts: ModelOptions): FlowModel {
   } else {
     const d: FlowDest =
       method === 'collect'
-        ? { label: cfg.collect?.output ? `Stream: ${cfg.collect.output}` : `Stream: ${cfg.collect?.group ?? 'default'} Routes`, kind: 'stream', progress: runProgress, state: runState }
+        ? { label: collectDestination(cfg.collect) ? `Stream: ${collectDestination(cfg.collect)}` : `Stream: ${cfg.collect?.group ?? 'default'} Routes`, kind: 'stream', progress: runProgress, state: runState }
         : method === 'direct'
         ? { label: streamLabel(cfg.send), kind: 'stream', progress: runProgress, state: runState }
         : method === 'search'
@@ -451,6 +452,14 @@ export function modelFromRun(run: Run, opts: ModelOptions): FlowModel {
 /** Phases of a simulated run, as shares of t. */
 export const SIM = { start: 0.06, runEnd: 0.62, checkEnd: 0.76, deliverEnd: 0.92, notifyAt: 0.94 } as const;
 
+/**
+ * Wall clock of a simulated run (1.3.116): t 0..1 maps onto SIM_SPAN_MS from SIM_ORIGIN_MS, so pretend
+ * chunks get real-looking start and end times (lanes, timelines and every visualization style can use them).
+ */
+export const SIM_ORIGIN_MS = Date.UTC(2026, 0, 1, 9);
+export const SIM_SPAN_MS = 60 * 60_000;
+export const simWall = (t: number) => Math.round(SIM_ORIGIN_MS + clamp(t) * SIM_SPAN_MS);
+
 /** A stable 0..1 number per chunk, so pretend counts don't flicker. */
 const noise = (i: number) => {
   const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
@@ -471,11 +480,15 @@ export function simulatedRun(config: RunConfig, t: number, opts: { eventsPerChun
   const lanes = Math.max(1, config.concurrency);
   const retryAt = Math.min(2, n - 1);
   const chunks: Chunk[] = base.map((c) => ({ ...c }));
+  // Chunk k (in run order) ends when runT reaches (k+1)/n and started `lanes` slots earlier, so about
+  // `lanes` run at once, as in a real run.
+  const at = (frac: number) => simWall(SIM.start + clamp(frac) * (SIM.runEnd - SIM.start));
   order.forEach((idx, k) => {
     const c = chunks[idx];
     const ev = Math.round(per * (0.7 + 0.6 * noise(idx)));
-    if (k < done) Object.assign(c, { status: 'completed', attempts: k === retryAt ? 2 : 1, eventCount: ev, writtenCount: ev, startedAt: 1, completedAt: 2 });
-    else if (t >= SIM.start && runT < 1 && k < done + lanes) Object.assign(c, { status: 'running', attempts: k === retryAt ? 2 : 1, startedAt: 1 });
+    const startedAt = at((k + 1 - lanes * (0.8 + 0.4 * noise(idx + 7))) / n);
+    if (k < done) Object.assign(c, { status: 'completed', attempts: k === retryAt ? 2 : 1, eventCount: ev, writtenCount: ev, startedAt, completedAt: Math.max(startedAt + 1000, at((k + 1) / n)) });
+    else if (t >= SIM.start && runT < 1 && k < done + lanes) Object.assign(c, { status: 'running', attempts: k === retryAt ? 2 : 1, startedAt: Math.min(startedAt, simWall(t)), progress: { out: Math.round(ev * clamp((simWall(t) - startedAt) / Math.max(1, at((k + 1) / n) - startedAt))) } });
   });
   const allDone = done >= n;
   const events = chunks.reduce((s, c) => s + (c.eventCount ?? 0), 0);
@@ -488,9 +501,10 @@ export function simulatedRun(config: RunConfig, t: number, opts: { eventsPerChun
     engine: 'backend',
     status: t >= SIM.notifyAt ? 'completed' : 'running',
     chunks,
-    createdAt: 0,
-    startedAt: t >= SIM.start ? 1 : undefined,
-    updatedAt: 0,
+    createdAt: SIM_ORIGIN_MS,
+    startedAt: t >= SIM.start ? simWall(SIM.start) : undefined,
+    updatedAt: simWall(t),
+    ...(t >= SIM.notifyAt ? { finishedAt: simWall(SIM.notifyAt) } : {}),
     log: [],
   };
   if (config.delivery === 'lake') {
@@ -515,11 +529,11 @@ export function simulatedRun(config: RunConfig, t: number, opts: { eventsPerChun
   } else if (config.verifyCounts) {
     const checked = allDone ? Math.round(checkT * n) : 0;
     chunks.forEach((c, i) => { if (i < checked && c.eventCount !== undefined) c.check = { source: c.eventCount }; });
-    run.countCheck = allDone ? { state: checkT >= 1 ? 'completed' : 'running', then: 'completed', startedAt: 1, checked, matched: checked, mismatched: [] } : undefined;
+    run.countCheck = allDone ? { state: checkT >= 1 ? 'completed' : 'running', then: 'completed', startedAt: simWall(SIM.runEnd), checked, matched: checked, mismatched: [] } : undefined;
   } else if (config.delivery === 'export' && config.export?.tag) {
     run.cache = { create: 'completed', verify: !allDone ? 'pending' : checkT >= 1 ? 'completed' : 'running', verifyCount: allDone && checkT >= 1 ? events : undefined, send: 'skipped', cleanup: 'skipped' };
   }
-  if (config.alert && t >= SIM.notifyAt) run.alerted = { at: 1, sent: true, notified: config.alert.notify?.map((x) => x.id) };
+  if (config.alert && t >= SIM.notifyAt) run.alerted = { at: simWall(SIM.notifyAt), sent: true, notified: config.alert.notify?.map((x) => x.id) };
   return run;
 }
 
@@ -564,7 +578,7 @@ export function demoConfig(c: DemoChoices): RunConfig {
     export: delivery === 'export' ? { kind: c.method === 'export-search' ? 'search' : 'lake', datasetId: c.method === 'export-search' ? 'fw_lakehouse' : 'fw_archive', tag: true } : undefined,
     lake: delivery === 'lake'
       ? {
-          lakeId: 'default', datasetId: 'cache', retentionDays: 7, exportClause: '', deleteAfterSend: true, autoSend: true,
+          lakeId: 'default', datasetId: 'fw_cache', retentionDays: 7, exportClause: '', deleteAfterSend: true, autoSend: true,
           destinations: [
             { id: 'd1', kind: 'stream', send: { group: 'siem_replay', tee: false } },
             { id: 'd2', kind: 'lake', export: { kind: 'lake', datasetId: 'fw_archive', tag: true } },

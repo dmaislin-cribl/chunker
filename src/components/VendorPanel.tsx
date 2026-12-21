@@ -12,7 +12,8 @@ import {
 import type { SplunkConfig } from '../../shared/splunk';
 import { api } from '../lib/clients';
 import { confirmWarning } from '../lib/confirm';
-import { HelpHeading } from './HelpTip';
+import { useSectionMode } from '../lib/mode';
+import SectionHead from './newrun/SectionHead';
 import { errMsg } from '../../shared/text';
 
 export interface VendorDraft {
@@ -69,6 +70,7 @@ interface Props {
 }
 
 export default function VendorPanel({ goal, draft, onChange, datasets, showErrors, onDatasetsChanged }: Props) {
+  const [mode] = useSectionMode('connection');
   const set = (p: Partial<VendorDraft>) => onChange({ ...draft, ...p });
   const custom = draft.vendor === CUSTOM_ID;
   const { vendor, backend, stream } = resolve({ vendor: draft.vendor, backend: draft.backend, stream: draft.stream, custom: custom ? draft.custom : undefined });
@@ -201,9 +203,9 @@ export default function VendorPanel({ goal, draft, onChange, datasets, showError
 
   return (
     <div className="panel stack-md">
-      <HelpHeading help={`Copy data out of ${goal === 'api' ? 'another tool' : vendor.name} chunk by chunk. The app reads it through its API with a Generic HTTP API provider it sets up for you, and writes each chunk to the destination you pick in step 3.`}>
+      <SectionHead id="connection" help={`Copy data out of ${goal === 'api' ? 'another tool' : vendor.name} chunk by chunk. The app reads it through its API with a Generic HTTP API provider it sets up for you, and writes each chunk to the destination you pick in step 3. Expert adds how the app reads it.`}>
         {`Migrate from ${goal === 'api' ? 'another tool' : vendor.name}`}
-      </HelpHeading>
+      </SectionHead>
 
       {goal === 'api' && (
         <SelectField label="Tool" required items={GENERIC.map((v) => ({ id: v.id, label: v.name, description: v.description }))} value={draft.vendor}
@@ -249,7 +251,7 @@ export default function VendorPanel({ goal, draft, onChange, datasets, showError
 
       <Text variant="body-sm-normal" color="subtle">Where the copy lands: you choose that in step 3, Destinations. Export to a Lake dataset is selected to start with; Lakehouse, Direct to Stream, a Lake cache or Search only work too.</Text>
 
-      {endpoints.length > 0 && (
+      {endpoints.length > 0 && mode === 'expert' && (
         <Collapse title={`Advanced: how the app reads ${vendor.name}`} headingLevel={3}>
           <div className="stack-sm">
             <Text variant="body-sm-normal">{`The provider ${pid} has these endpoints, one dataset each (${pid}_<name>):`}</Text>

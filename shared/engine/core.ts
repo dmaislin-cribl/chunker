@@ -328,9 +328,10 @@ export async function createLakeDatasetLogged(
   id: string,
   create: { retentionDays: number; searchVersion?: LakeSearchVersion } & LakeLayout,
   description: string,
+  datatypes?: string[],
 ): Promise<boolean> {
   const layout = create.format || create.partitions?.length ? { format: create.format, partitions: create.partitions } : undefined;
-  const r = await deps.api.createLakeDataset(lakeId, id, create.retentionDays, description, create.searchVersion, layout);
+  const r = await deps.api.createLakeDataset(lakeId, id, create.retentionDays, description, create.searchVersion, layout, datatypes);
   if (r.layoutRefused) {
     log(run, deps.now(), 'warn', `Cribl did not take the format or Lake Partitions for ${id}, so it was created with Cribl's defaults (still partitioned by hour). Set them in Cribl Lake if you need them. ${r.layoutRefused}`);
   }

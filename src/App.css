@@ -912,3 +912,46 @@ html { scroll-padding-top: calc(var(--pinned-top, 0px) + token('spacing.sm')); }
 .tour-card:focus-visible { outline: 2px solid token('color.border.accent.strong'); }
 .tour-card .chunk-legend { max-height: 220px; overflow: auto; }
 @media (prefers-reduced-motion: reduce) { .tour-spot { transition: none; } }
+
+/* Try a short window first (1.3.116): a few landed events on the run page. */
+.trial-sample { border-collapse: collapse; font: token('typography.body.sm.normal'); }
+.trial-sample th, .trial-sample td { text-align: start; padding: token('spacing.xs') token('spacing.sm'); border-block-end: 1px solid token('color.border.neutral.subtle'); }
+.trial-query { margin: 0; padding: token('spacing.xs') token('spacing.sm'); }
+
+/* Easy or Expert per section (1.3.117, src/components/newrun/SectionHead.tsx). */
+.section-head { gap: token('spacing.sm'); flex-wrap: wrap; }
+.kept-from-expert { margin: 0; font: token('typography.body.sm.normal'); color: token('color.foreground.subtle'); }
+
+/* Benchmarks (1.3.117) */
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: token('spacing.md'); }
+@media (max-width: 800px) { .grid-2 { grid-template-columns: minmax(0, 1fr); } }
+.bench-test { padding-block: token('spacing.sm'); border-block-end: 1px solid token('color.border.neutral.subtle'); }
+.bench-heroes { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: token('spacing.md'); }
+.bench-chart { block-size: 14rem; }
+.bench-bars { display: flex; flex-direction: column; gap: token('spacing.xs'); }
+.bench-bar-row { display: grid; grid-template-columns: minmax(10rem, 16rem) minmax(0, 1fr) minmax(9rem, auto); gap: token('spacing.sm'); align-items: center; }
+.bench-bar-label { color: token('color.foreground.default'); }
+.bench-bar-track { display: flex; align-items: center; block-size: 14px; }
+.bench-bar { display: block; block-size: 12px; border-radius: 0 4px 4px 0; }
+.bench-bar-none, .bench-bar-value { color: token('color.foreground.subtle'); font-variant-numeric: tabular-nums; }
+.bench-bar-value { color: token('color.foreground.default'); }
+.bench-table { border-collapse: collapse; inline-size: 100%; font-variant-numeric: tabular-nums; }
+.bench-table th, .bench-table td { text-align: start; padding: token('spacing.xs') token('spacing.sm'); border-block-end: 1px solid token('color.border.neutral.subtle'); color: token('color.foreground.default'); }
+.bench-table th { font-weight: 600; }
+.bench-expert-test { padding-block-start: token('spacing.sm'); border-block-start: 1px solid token('color.border.neutral.subtle'); }
+.bench-log { max-block-size: 16rem; overflow-y: auto; }
+.bench-ds { font: token('typography.code'); overflow-wrap: anywhere; }
+.nowrap { white-space: nowrap; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: token('spacing.md'); align-items: start; }
+@media (max-width: 800px) { .grid-3 { grid-template-columns: minmax(0, 1fr); } }
+
+/* Viz gallery (1.3.117): the Visualizations page and the library's styles inside the flow panels. */
+.flow-body { inline-size: 100%; margin-inline: auto; }
+.flow-size-small .flow-body { max-inline-size: 640px; }
+.flow-size-medium .flow-body { max-inline-size: 900px; }
+.flow-size-large .flow-body { max-inline-size: 1240px; }
+.vz-svg { font-family: token('core.fontFamily.sans'); }
+.viz-gallery-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: token('spacing.md'); }
+.viz-gallery { display: grid; grid-template-columns: minmax(0, 1fr); gap: token('spacing.md'); align-items: start; }
+.viz-gallery-card.wide { grid-column: 1 / -1; }
+@media (max-width: 1100px) { .viz-gallery { grid-template-columns: minmax(0, 1fr); } }

@@ -3,7 +3,8 @@ import { HISTORY_LIMITS_TEXT, historyChunks, historySummary } from '../../../sha
 import type { HistorySource, TimeZoneMode } from '../../../shared/types';
 import { fmtNum, fmtTime } from '../../lib/format';
 import { HISTORY_COLUMNS } from '../../pages/newRun/constants';
-import { HelpHeading } from '../HelpTip';
+import { useSectionMode } from '../../lib/mode';
+import SectionHead from './SectionHead';
 
 interface Props {
   hist: HistorySource;
@@ -16,10 +17,11 @@ interface Props {
 
 /** New run, sending Search history results: the saved searches, one chunk each. */
 export default function HistoryPanel({ hist, tz, onChange, onSearchInstead }: Props) {
+  const [mode] = useSectionMode('history');
   const histJobs = historyChunks(hist);
   return (
     <div className="panel stack-md">
-      <HelpHeading help={`${HISTORY_LIMITS_TEXT} Users and Editors can only read searches they ran or that were shared with them; the server-side engine reads as the app.`}>Searches from Search history</HelpHeading>
+      <SectionHead id="history" help={`${HISTORY_LIMITS_TEXT} Users and Editors can only read searches they ran or that were shared with them; the server-side engine reads as the app. Expert adds the chunk and job id columns.`}>Searches from Search history</SectionHead>
       <Text variant="body-sm-normal">{historySummary(hist)}</Text>
       <div className="table-scroll">
         <Table
@@ -32,7 +34,7 @@ export default function HistoryPanel({ hist, tz, onChange, onSearchInstead }: Pr
             from: hist.jobs.find((x) => x.jobId === c.sourceJobId)?.label ?? '—',
             remove: histJobs.length > 1 ? () => onChange({ ...hist, jobs: hist.jobs.filter((x) => x.jobId !== c.sourceJobId) }) : undefined,
           }))}
-          visibleColumns={['chunk', 'id', 'window', 'from', 'remove']}
+          visibleColumns={mode === 'expert' ? ['chunk', 'id', 'window', 'from', 'remove'] : ['from', 'window', 'remove']}
           density="compact"
         />
       </div>

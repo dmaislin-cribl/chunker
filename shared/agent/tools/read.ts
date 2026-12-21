@@ -114,6 +114,7 @@ export const READ_TOOLS: AgentTool[] = [
         // 1.3.98: who sets the speed and why it is what it is (the run page's Controls panel says the same).
         control: controlMode(run.config),
         speed: runSpeed(run).text,
+        trial: run.trial && run.trial.state !== 'done' ? { state: run.trial.state, verdict: run.trial.verdict, why: run.trial.why, sent: run.trial.sent, counts: run.trial.counts } : undefined,
         searchSharing: run.sharing && (run.sharing.state !== 'normal' || run.sharing.ask || run.sharing.advice || run.sharing.share !== undefined) ? [sharingText(run.sharing), run.sharing.why, (run.sharing.ask ?? run.sharing.advice)?.why].filter(Boolean).join(' ') : undefined,
         throughputTuning: run.flow ? `Running ${run.flow.limit} of up to ${run.config.concurrency} parallel searches at a time${run.flow.holdUntil ? ' (held after more chunks stopped helping)' : ''}. Events per minute measured: ${Object.entries(run.flow.rates).map(([l, r]) => `${l} at a time ${Math.round(r)}`).join(', ') || 'none yet'}.` : undefined,
         stalledChunks: run.chunks.filter((c) => c.stalls).length || undefined,
@@ -177,7 +178,7 @@ export const READ_TOOLS: AgentTool[] = [
   {
     name: 'stream_capacity',
     title: 'Check a Worker Group\'s capacity for a replay',
-    description: 'A Worker Group\'s size (Workers, Worker Processes, ARM or x86, Cribl-managed), capacity (managed: its size\'s ingest; hybrid: 480 GB/day in+out per ARM process, 200 per x86), last 15 minutes of load and Destination health. With bytes (plan_run\'s streamBytes) and seconds: fits, tight (over 70%) or over, a suggested concurrency and, managed, nextSize. Read-only. Runs slow while it backs up (streamPressure).',
+    description: 'A Worker Group\'s size (Workers, processes, ARM/x86, managed), capacity (managed: its size\'s ingest; hybrid: 480 GB/day in+out per ARM process, 200 per x86), last 15 minutes of load and Destination health. With bytes (plan_run\'s streamBytes) and seconds: fits, tight (over 70%) or over, a suggested concurrency and, managed, nextSize. Runs slow while it backs up (streamPressure).',
     readOnly: true,
     inputSchema: {
       type: 'object',

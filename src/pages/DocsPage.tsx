@@ -10,6 +10,7 @@ import FlowDemo from '../components/flow/FlowDemo';
 import ChunkMascot, { PageCrumbs } from '../components/ChunkMascot';
 import DeliveryExplainer from '../components/DeliveryExplainer';
 import { CoordinatorDiagram, RecoveryDiagram, StreamReplayDiagram, TuningDiagram } from '../components/flow/ConceptDiagrams';
+import { SECTIONS } from '../../shared/sectionModes';
 
 async function copySkill() {
   try {
@@ -250,6 +251,42 @@ export default function DocsPage() {
           at most every 6 hours. A copy deletes its finished runs beyond the newest 48 (never the data). On Runs, all of a copy&apos;s runs
           are one row (see Runs).
         </p>
+        <h3 id="page-benchmarks">Benchmarks</h3>
+        <p>
+          The menu item <em>Benchmarks</em> (address <code>/benchmarks</code>) shows how much faster the same searches are on Cribl Lake and
+          Lakehouse than on the source. <em>New benchmark</em> has four steps. <em>Source and time</em>: any Cribl Search dataset (S3 and other
+          federated datasets, Lake or Lakehouse) and a window; <em>Check the source</em> samples 200 events, counts the window and lists the
+          fields with their cardinality, and says when each event holds an array of records (CloudTrail&apos;s <code>Records</code>).
+          <em>Copies</em>: with an array, keep each event whole, split it into one event per record, or both; into Lake (JSON or Parquet),
+          Lakehouse (an engine) or both. Each copy is a new dataset <code>chunker_bench_…</code>, kept 7 days, filled by its own run on Runs.
+          <em>Searches</em>: a checkbox per test, each with a plain title, what it shows and its query (Show N events, Count the events, Count
+          the records, Count by a field, Find one value of a high-cardinality field, Events over time, Search a term anywhere, Filter then
+          count, Distinct values, Top 10, Newest N, Few columns, A narrow slice of time, Your own search), the fields they use, N, rounds and
+          the timeout. <em>Review and start</em> lists every write and asks once.
+        </p>
+        <p>
+          The searches start only once every copy holds what the source holds (whole copies: its events; split copies: one event per record;
+          every time inside the window). A copy that differs holds the benchmark until <em>Search anyway</em> or <em>Stop</em>. Searches run
+          one at a time, every test on every dataset per round, in a rotating order. The time is Cribl&apos;s own, from the job starting to
+          completing; waiting for compute is shown apart. Record questions are asked of every dataset: whole events unroll their array at
+          search time first. Answers are compared, and a failed or timed-out search is never given a time. Speedup is the source&apos;s median
+          time divided by the dataset&apos;s; the overall figure is the geometric mean.
+        </p>
+        <p>
+          The report reads at three levels: <em>Executive</em> (the headline, three numbers, one chart and what it means), <em>Intermediate</em>
+          (each search, a bar per dataset and why one is faster) and <em>Expert</em> (method, environment, every query and median, first and
+          later rounds, wait for compute, events read, answers). <em>Export</em> gives PDF (print the report window to PDF; where the frame
+          refuses a window, the HTML downloads to print), HTML, CSV (one row per search), Markdown and JSON. <em>Run the searches again</em>
+          adds rounds on the same copies; <em>Delete copies…</em> deletes the benchmark&apos;s own datasets after you type DELETE. Nothing is
+          deleted by itself.
+        </p>
+        <p>
+          Ask Chunker can run benchmarks too. Ask, for example, <em>benchmark CloudTrail_V2 for the last full hour into Lake and
+          Lakehouse</em>: Chunker checks the source the same way New benchmark does, says what it found (events, an array of records, the
+          suggested searches) and asks whether to keep events whole, split them or both. It then shows what Start would write and starts
+          only after you approve. It can also list benchmarks, read a report (the headline and each search&apos;s times), stop one, search
+          anyway past a copy that differs, and run the searches again. Deleting copies stays on the benchmark page.
+        </p>
         <h3>New run</h3>
         <p>
           New run opens <strong>step by step</strong>: three steps, <em>Sources</em> (where the data comes from: datasets or another
@@ -305,6 +342,17 @@ export default function DocsPage() {
           finished chunk covers it yet), <em>Event flow</em> (where every event went, as a Sankey) and <em>Architecture</em> (the run&apos;s path
           through Cribl). Each picture has a text label with its figures for screen readers, and the legend under the scene counts each state. With reduced motion on, the scene is still. The tab&apos;s code loads
           only when you open it.
+        </p>
+        <h3 id="page-viz">Visualizations</h3>
+        <p>
+          New run&apos;s preview, a run&apos;s <em>How the data is moving</em>, the Flow tab picture and Welcome&apos;s example each have a
+          <em> Style</em> menu: Steps, <em>Metro map</em> (one track per parallel search, a train for each running chunk), <em>Particle
+          Sankey</em> (bands as wide as the events on each path; dashed lines are destinations no events have reached yet), <em>Chunk
+          calendar</em> (the time range as cells, darker for more events; red with a cross means failed, amber with a dashed outline means a
+          retry) and <em>Conveyor</em> (a queue, the belt, and bins that fill as events are delivered). The 3D River is still offered on the
+          Flow tab. The menu item <em>Visualizations</em> (<code>/viz</code>) picks a style for each panel and plays every style on the same
+          made-up run. Choices are saved for you only, in the app&apos;s KV store. Hover anything for its numbers; with reduced motion on,
+          nothing moves.
         </p>
          The chunk table lists the chunks top to bottom in the run&apos;s order
           (newest or oldest first), running ones in their place, with Chunk in each chunk&apos;s pose beside its status. Point at a segment of the timeline for a card
@@ -482,12 +530,22 @@ export default function DocsPage() {
 
         <h3 id="easy-expert">Easy and Expert mode</h3>
         <p>
-          New run starts in <strong>Easy</strong> mode: in step 2 the app picks the recommended Balanced chunks, the searches at a time and the
-          usual safeguards, and shows one line with what it chose (searches, chunk size, events each, at a time, about how long) and
-          <em>How the app chose this</em>: each limit it checked, with <em>Set the size</em> on the one that decided. Nothing to set. Choose
-          <strong>Expert</strong> at the top right of New run or with the Easy/Expert switch at the top of step 2, <em>Change the chunks (Expert mode)</em> (Expert&apos;s chunk panel ends with <em>Back to Easy mode</em>, since 1.3.79), or Settings → <em>Easy or Expert mode</em> to
-          see every setting described below. Settings holds the mode every New run starts in (Easy unless you change it there), saved for you only; the switch at the top of New run changes that run only. A run copied with Run again, a template or a schedule keeps
-          its own chunks in Easy mode too. Expert mode shows the same reasons under the estimate, in <em>How the app chose the recommended chunks</em>.
+          Every section of New run has its own <em>Easy | Expert</em> switch at its top right, remembered for you per section. Easy shows
+          what most runs need; Expert adds every control. <em>All sections</em> at the top of New run sets every section at once;
+          Settings → <em>Easy or Expert mode</em> holds the default (Easy unless you change it), lists the sections you set differently,
+          and <em>Reset to defaults</em> puts them back. Easy never hides a choice: a value set in Expert that isn&apos;t the default is
+          listed as <em>Kept from Expert</em>. Easy never hides a problem: an error about a field only Expert shows appears with
+          <em> Fix in Expert</em>, which opens the section in Expert on that field. Both modes build the same run.
+        </p>
+        <ul>
+          {SECTIONS.map((s) => <li key={s.id}><strong>{`${s.title}`}</strong>{` (${['Sources', 'Processing', 'Destinations'][s.step]}). Easy: ${s.easy} Expert adds: ${s.expert}`}</li>)}
+        </ul>
+        <p>
+          In Chunks, Easy picks the recommended Balanced chunks, the searches at a time and the usual safeguards, and shows one line with
+          what it chose and <em>How the app chose this</em>: each limit it checked, with <em>Set the size</em> on the one that decided.
+          <em> Change the chunks (Expert mode)</em> opens the section in Expert (it ends with <em>Back to Easy mode</em>). A run copied with
+          Run again, a template or a schedule keeps its own chunks in Easy too. Expert shows the same reasons under the estimate, in
+          <em> How the app chose the recommended chunks</em>.
         </p>
         <h3>Recommended chunks</h3>
         <p>
@@ -1031,6 +1089,32 @@ export default function DocsPage() {
           In <em>Destinations</em>, choose <em>Straight to a Destination</em> (any Destination in the group: Cribl Lake, Lakehouse, a SIEM,
           S3; through passthru or a Pipeline you pick; the group&apos;s Routes are left as they are) or <em>Through the group&apos;s
           Routes</em>, which decide, like any other data in that group.
+        </p>
+        <p>
+          Or land the replay in one dataset (1.3.116), an existing one or a new one made at Start. <em>Into a Lakehouse dataset</em>:
+          each Collector run adds <code>dataset</code> and <code>datatype</code> to its events (in the run&apos;s own copy of the
+          Collector; nothing saved in Stream changes and nothing is committed), so Lakehouse puts them in that dataset without its
+          Dataset rules, which every ingest on the workspace shares and the app never changes. They go through the group&apos;s Cribl
+          Search Destination. Lakehouse gives events older than a dataset&apos;s expected time range the time they arrive (the real
+          one kept in <code>_original_time</code>), so a new dataset expects events as old as the replay, and an existing one that is
+          too narrow gets a warning and <em>Widen … at Start</em>, which changes only its expected earliest time. <em>Into a Cribl Lake
+          dataset</em>: the app creates the dataset (retention, JSON or Parquet) with the datatype Search reads it with, and its own{' '}
+          <code>chunker_lake_&lt;dataset&gt;</code> Destination unless one already writes there; it commits and deploys only{' '}
+          <code>outputs.yml</code> (and <code>jobs.yml</code> when it saves the Collector), with the same hold rules. The{' '}
+          <em>Datatype</em> is detected from the sample check&apos;s events, then the source&apos;s names, then the source
+          dataset&apos;s own, then <code>generic_ndjson</code> or <code>cribl_lake_parquet</code>; with nothing to go on, Auto-Datatyping
+          decides. Change it if you know better.
+        </p>
+        <p id="try-first">
+          <strong>Try a short window first</strong> (1.3.116), under the Destination: on by default when the replay lands in a
+          dataset. The run sends one short window before the rest (the first chunk, 15 minutes, 1 hour, or a number of minutes up to
+          one chunk), taken from the end the run starts at; it is part of the run, so nothing is sent twice. When its Collector run
+          ends, one small search counts where the events landed, again every 30 seconds until two counts agree (Lakehouse: at most 5
+          minutes; Lake: after about 5 minutes for Stream to write its files, then at most 15): in the dataset with their own time,
+          re-timed by Lakehouse (<code>_original_time</code>), stamped with the time they were read, or in <code>main</code> with{' '}
+          <code>_dataset_reason</code>. An existing dataset is counted first. Then the run pauses, and its page shows what was sent,
+          where it landed, a few events and the searches to check it yourself, with <em>Continue the run</em>, <em>Check again</em>{' '}
+          and <em>Stop the run</em>. To any other Destination it reports what the Collector sent and pauses.
         </p>
         <p>
           <strong>Commit and deploy.</strong> For a Lake dataset or an S3 bucket, at Start the app saves its own Collector
@@ -1779,7 +1863,7 @@ export default function DocsPage() {
         <h2>Data stored by the app</h2>
         <p>
           Settings, runs (query, windows, chunk status, activity log), schedules, queued commands and each run&apos;s latest Diagnose slowness result are kept in the app's KV store. Search results
-          are never stored by the app. Deleting a run removes it from the app only.
+          are never stored by the app. Deleting a run removes it from the app only. Benchmarks are kept under <code>bench/</code>; their copies are <code>chunker_bench_*</code> datasets in your environment until you delete them.
          Whether each user has seen the Welcome page, and whether they want it at every start, is kept under their Cribl user ID.
         </p>
       </Prose>

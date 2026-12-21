@@ -9,6 +9,8 @@ import type { RunAlert, EventTags } from './alert.js';
 export interface RunConfig {
   /** The copy (Keep a copy, 1.3.88) that started this run: its schedule id. */
   copyId?: string;
+  /** The benchmark (1.3.117, shared/benchmark.ts) this run copies data for. */
+  benchId?: string;
   /** Epoch seconds of the data's first event, when New run found it (1.3.83, shared/dataExtent.ts):
    * chunks that end before it are marked "no data" without a search. */
   dataFirst?: number;

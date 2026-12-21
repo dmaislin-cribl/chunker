@@ -8,8 +8,11 @@ import { eventTimeStage, validateEventTime } from '../../../shared/query';
 import { suggestionText, type TimeSuggestion } from '../../../shared/eventTime';
 import type { EventTimeUnit } from '../../../shared/types';
 import { api } from '../../lib/clients';
-import { HelpHeading } from '../HelpTip';
+import { useSectionMode } from '../../lib/mode';
+import SectionHead, { FixInExpert, KeptFromExpert } from './SectionHead';
 import { errMsg } from '../../../shared/text';
+
+const EVENT_TIME_HELP = 'Every destination gets each event\'s _time, and Cribl Lake files every event under the hour of it: <dataset>/%Y/%m/%d/%H, for example 2023/04/28/14. A source often gives _time per file or per day (CloudTrail: the file\'s time; Amazon Security Lake: the day), so events can land in the wrong hour, or all in one. Choose a field from the event and the written copy gets that time instead: an epoch number in any unit, or a date and time as text in any common format (ISO 8601, RFC 2822, Apache, US, syslog). The source is never changed, and chunks still select events by the source\'s _time, so each is read once.';
 
 const UNITS: { id: EventTimeUnit; label: string }[] = [
   { id: 'auto', label: 'Work it out from each value (any epoch unit, or a date and time as text)' },
@@ -77,6 +80,7 @@ function zoneItems(): { id: string; label: string }[] {
 }
 
 export default function EventTimePanel({ on, setOn, field, setField, unit, setUnit, zoneMinutes, setZoneMinutes, keepSource, setKeepSource, suggestion, advice, writes, query, window, testRows }: Props) {
+  const [mode] = useSectionMode('eventTime');
   const [check, setCheck] = useState<EventTimeCheck & { key: string }>();
   const [checking, setChecking] = useState(false);
   const [example, setExample] = useState<{ key: string; row?: Record<string, unknown>; time?: number; error?: string }>();
@@ -151,11 +155,33 @@ export default function EventTimePanel({ on, setOn, field, setField, unit, setUn
   const zoneless = !!chosen?.zoneless || (suggestion?.field === et.field && suggestion.zoneless) || !!zoneMinutes;
   const useSuggestion = () => { if (!suggestion) return; setOn(true); setField(suggestion.field); setUnit('auto'); };
 
+  if (mode === 'easy') {
+    return (
+      <div className="panel stack-md">
+        <SectionHead id="eventTime" help={EVENT_TIME_HELP}>Time for each event (partition time)</SectionHead>
+        {on && et.field ? (
+          <Text variant="body-sm-normal">{`Each written event gets its time from ${et.field}; chunks still select events by the source's _time.`}</Text>
+        ) : suggestion ? (
+          <div className="row-tight">
+            <Text variant="body-sm-normal">{`Suggested: ${suggestion.field}. ${suggestionText(suggestion)}`}</Text>
+            <Button size="sm" variant="secondary" onClick={useSuggestion}>{`Use ${suggestion.field}`}</Button>
+          </div>
+        ) : (
+          <Text variant="body-sm-normal" color="subtle">{coarse && advice ? `Each event keeps the time the source gives it. ${advice.summary}: Expert can choose a field from the event instead.` : 'Each event keeps the time the source gives it (_time).'}</Text>
+        )}
+        <KeptFromExpert lines={on ? [
+          ...(unit !== 'auto' ? [`written as ${UNITS.find((u) => u.id === unit)?.label.toLowerCase() ?? unit}`] : []),
+          ...(zoneMinutes ? [`times without a zone read as UTC${zoneMinutes > 0 ? '+' : '-'}${Math.abs(zoneMinutes / 60)}`] : []),
+          ...(keepSource ? ['the source\'s _time kept in _time_source'] : []),
+        ] : []} />
+        <FixInExpert id="eventTime" problems={err ? [err] : []} />
+      </div>
+    );
+  }
+
   return (
     <div className="panel stack-md">
-      <HelpHeading help={'Every destination gets each event\'s _time, and Cribl Lake files every event under the hour of it: <dataset>/%Y/%m/%d/%H, for example 2023/04/28/14. A source often gives _time per file or per day (CloudTrail: the file\'s time; Amazon Security Lake: the day), so events can land in the wrong hour, or all in one. Choose a field from the event and the written copy gets that time instead: an epoch number in any unit, or a date and time as text in any common format (ISO 8601, RFC 2822, Apache, US, syslog). The source is never changed, and chunks still select events by the source\'s _time, so each is read once.'}>
-        Time for each event (partition time)
-      </HelpHeading>
+      <SectionHead id="eventTime" help={EVENT_TIME_HELP}>Time for each event (partition time)</SectionHead>
       {suggestion && !(on && et.field === suggestion.field) && (
         <Alert appearance="info" title={`Suggested: ${suggestion.field}`}>
           <div className="stack-sm">

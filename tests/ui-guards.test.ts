@@ -30,14 +30,16 @@ describe('table action cells always render', () => {
   });
 });
 
-// 1.3.74: Settings holds the default Easy/Expert mode (Easy unless changed there). New run's switch
-// changes that page only, so one Expert visit never makes Expert the default.
+// 1.3.74: Settings holds the default Easy/Expert mode (Easy unless changed there). 1.3.117: New run's
+// switches are per section (remembered per section, as asked), never the default mode.
 describe('Easy is the default mode', () => {
   it('starts in Easy and New run never saves the mode', async () => {
     const mode = (await import('../src/lib/mode.ts?raw')).default as string;
     const newRun = (await import('../src/pages/NewRunPage.tsx?raw')).default as string;
-    expect(mode).toMatch(/let mode: Mode = 'easy';/);
-    expect(newRun).toMatch(/const \[savedMode\] = useMode\(\);/);
-    expect(newRun).not.toMatch(/const \[mode, setMode\] = useMode\(\)/);
+    const sections = (await import('../shared/sectionModes.ts?raw')).default as string;
+    expect(mode).toMatch(/state\.mode \?\? 'easy'/);
+    expect(sections).toMatch(/prefs\?\.sectionModes\?\.\[id\] \?\? prefs\?\.mode \?\? 'easy'/);
+    expect(newRun).toMatch(/useSectionMode\('chunks'\)/);
+    expect(newRun).not.toMatch(/\buseMode\(\)/);
   });
 });

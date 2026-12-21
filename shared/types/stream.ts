@@ -22,7 +22,36 @@ export interface CollectConfig {
   /** Straight to this Destination (through `pipeline`, passthru when unset). Unset: the group's Routes decide. */
   output?: string;
   pipeline?: string;
+  /** 1.3.116: land the events in one Lake or Lakehouse dataset (shared/landing.ts). `output` is then the
+   * Lakehouse Destination, or the Lake Destination for the dataset (the app's chunker_lake_<dataset>). */
+  land?: LandTarget;
+  /** 1.3.116: send a short window first, check where it landed, and pause (shared/trial.ts). No seconds = the first chunk. */
+  trial?: { seconds?: number };
 }
+
+/**
+ * Where a Stream Replay lands (1.3.116). Lakehouse: each run's Collector body adds the fields `dataset`
+ * (and `datatype` when known), which Lakehouse takes as given and skips its Dataset (and Datatype) rules
+ * for; the shared rulesets are never changed. Lake: a Cribl Lake Destination writes to the dataset.
+ */
+export type LandTarget =
+  | {
+    kind: 'lakehouse';
+    dataset: string;
+    engine?: string;
+    /** Create the dataset on `engine` first, with no lower bound on its expected event times. */
+    create?: { retentionDays: number };
+    /** Widen an existing dataset's expected time range to `earliest` (a relative time, e.g. -400d) first. */
+    widen?: string;
+    datatype?: string;
+  }
+  | {
+    kind: 'lake';
+    dataset: string;
+    lakeId?: string;
+    create?: { retentionDays: number; format?: 'json' | 'parquet'; searchVersion?: LakeSearchVersion };
+    datatype?: string;
+  };
 
 /** Stream Replay setup: the Collector the chunks run, and the commit and deploy that make it live. */
 /** An Event Breaker ruleset the app makes for its Collector (1.3.92, shared/breakers.ts): one JSON Array rule. */
@@ -41,6 +70,12 @@ export interface CollectSetup {
   saved?: boolean;
   /** The app saved (or updated) its Event Breaker ruleset for this run (1.3.92). */
   rulesetSaved?: boolean;
+  /** 1.3.116 landing: the app added the Lake Destination (outputs.yml, committed with the Collector),
+   * and the datasets it created or widened. */
+  outputSaved?: boolean;
+  createdOutputs?: string[];
+  createdDatasets?: string[];
+  widened?: string[];
   /** Waiting for someone else's changes in Stream to be committed or deployed (1.3.92): why, and since when. */
   hold?: string;
   holdSince?: number;

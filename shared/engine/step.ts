@@ -20,6 +20,7 @@ import { lateRecountDue, runLateRecount, scheduleLateRecount } from './late.js';
 import { arrivalDue, runArrival, scheduleArrival } from './arrival.js';
 import { restoreChoreDue, restoreChores, restoreHolding, stepRestore } from './restore.js';
 import { collectApi, collectPending, setupCollect } from './collect.js';
+import { stepTrial } from './trial.js';
 import { stopCanceledOutside } from './stop.js';
 import { skipBeforeData } from './dataStart.js';
 import { checkCleanupLive, cleanupStreamRouting, routingCleanupDue, routingPending, setupStreamRouting, watchRouting } from './stream.js';
@@ -97,6 +98,8 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
         if (note) log(run, deps.now(), note.level, note.message);
       } else delete run.load;
       if (run.status === 'running') await watchStream(run, deps);
+      // Try a short window first (1.3.116): the baseline, the check, then the pause for the user.
+      if (run.engine === deps.engine && run.trial && run.collect?.state === 'ready') await stepTrial(run, deps);
       if (run.config.adaptive) adaptChunks(run, now);
       // Paused: running chunks are checked until they finish, but nothing new starts.
       // Resumed exports (1.3.73): count what failed attempts wrote before their next attempt starts.

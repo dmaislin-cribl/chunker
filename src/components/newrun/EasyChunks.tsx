@@ -1,15 +1,16 @@
-// Easy mode's Processing step (the chunks): what the app chose and why, with nothing to set. Expert mode shows
-// every control instead (NewRunPage timeA/timeB, runControls, limitsPanel).
+// Easy mode's Chunks section: what the app chose and why, with nothing to set. Expert shows every chunk
+// control instead (NewRunPage timeA/timeB). 1.3.117: the section's own header (SectionHead) holds the
+// heading and the switch; How it runs is a section of its own.
 import { Button, Pill, Text } from '@capra/core';
 import type { ChunkExplanation } from '../../../shared/chunkExplain';
-import { HelpHeading, WithHelp } from '../HelpTip';
+import { WithHelp } from '../HelpTip';
 
 interface Props {
   explanation: ChunkExplanation;
   /** Measuring the data right now. */
   measuring: boolean;
-  /** One line on how the run goes: at a time, retries, restarts. */
-  howItRuns: string;
+  /** One line on how the run goes, when How it runs isn't shown as its own section. */
+  howItRuns?: string;
   /** A copied run (Run again, a template, a schedule) keeps its own chunks: say so instead of recommending. */
   kept?: string;
   onExpert: () => void;
@@ -18,9 +19,8 @@ interface Props {
 export default function EasyChunks({ explanation, measuring, howItRuns, kept, onExpert }: Props) {
   return (
     <div className="stack-md">
-      <HelpHeading help="Easy mode measures your data and picks the chunk size, how many searches run at a time and the safeguards. Expert mode shows every setting.">Chunks, chosen for you</HelpHeading>
       <Text variant="body-md-semibold">{kept ?? (measuring ? 'Measuring your data to choose the chunks…' : explanation.headline)}</Text>
-      <Text variant="body-sm-normal" color="subtle">{howItRuns}</Text>
+      {howItRuns && <Text variant="body-sm-normal" color="subtle">{howItRuns}</Text>}
       {!kept && !measuring && (
         <div className="stack-sm">
           <Text variant="body-sm-semibold">How the app chose this</Text>
@@ -28,8 +28,8 @@ export default function EasyChunks({ explanation, measuring, howItRuns, kept, on
         </div>
       )}
       <div className="row-tight">
-        <WithHelp label="Expert mode" help="Expert mode shows every chunk setting: Safer, Balanced or Faster, sizing by time or by events per search, parallel searches, retries, timeouts, stall restarts and the API limit. You can switch back to Easy at any time, here or in Settings.">
-          <Button size="sm" variant="secondary" onClick={onExpert}>Change the chunks (Expert mode)</Button>
+        <WithHelp label="Expert" help="Expert shows every chunk setting: Safer, Balanced or Faster, sizing by time or by events per search, the order and the options table. The switch beside Chunks does the same, and Easy brings this back; nothing you set is lost.">
+          <Button size="sm" variant="secondary" onClick={onExpert}>Change the chunks (Expert)</Button>
         </WithHelp>
       </div>
     </div>
