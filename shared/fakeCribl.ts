@@ -744,7 +744,9 @@ export class FakeCribl {
         if (typeof c.maxEvents !== 'number' || c.maxEvents > 10000) return new Response(JSON.stringify({ status: 'error', message: 'should be <= 10000' }) + '\n', { status: 200 });
         const jobId = String(c.filter ?? '').match(/^__inputId=='collection:([^']+)'$/)?.[1];
         const r = jobId ? g.collectRuns.get(jobId) : undefined;
-        const make = () => (r && r.body.run?.mode === 'preview' && r.state !== 'cancelled' && r.plan.final !== 'failed' ? (this.captureFor?.(r.body) ?? sampleEvents(r.body, this.breakerRulesets)) : []);
+        // 1.3.123: a real run's job is captured while it runs (Live capture), like a Preview job.
+        const live = r && r.body.run?.mode !== 'list' && r.body.run?.mode !== 'preview' && r.state === 'running';
+        const make = () => (r && (r.body.run?.mode === 'preview' || live) && r.state !== 'cancelled' && r.plan.final !== 'failed' ? (this.captureFor?.(r.body) ?? sampleEvents(r.body, this.breakerRulesets)) : []);
         const text = (events: Array<Record<string, unknown>>) => events.slice(0, c.maxEvents).map((e) => JSON.stringify(e)).join('\n');
         // Like Stream: a paused Preview job reads nothing, so the capture's events come once it is resumed.
         if (r && r.state === 'paused') {
@@ -833,7 +835,11 @@ export class FakeCribl {
         if (['cancelled', 'finished', 'failed'].includes(r.state)) wake();
         const done = r.state === 'finished' || r.state === 'failed';
         const failed = r.plan.final === 'failed' ? (r.plan.failedTasks ?? 1) : 0;
-        return json({ count: 1, items: [{ id: r.id, args: r.body, status: { state: r.state }, stats: { tasks: { finished: done ? 2 - (done ? failed : 0) : 0, failed: done ? failed : 0, cancelled: 0, orphaned: 0, inFlight: done ? 0 : 2, count: 2 }, discoveryComplete: 1, ...(done && r.body.run?.mode === 'list' ? { totalResults: r.plan.discovered ?? 0, estimatedSize: (r.plan.discovered ?? 0) * 40_000 } : done ? { totalResults: 4, estimatedSize: r.plan.bytes, collectedBytes: r.plan.bytes, collectedEvents: r.plan.events, discoveredEvents: r.plan.events, filteredEvents: 0, flushedBuffers: 0 } : {}), state: {} }, ...(r.state === 'failed' ? { status: { state: 'failed', reason: { name: 'FatalJobError', message: 'discover task initialization failed' } } } : {}) }] });
+        // 1.3.123: like Stream (live, demo 2026-12-21), a running run reports what it has read so far.
+        const f = r.plan.polls > 0 ? Math.min(1, r.polls / (r.plan.polls + 1)) : 0;
+        const soFar = !done && r.state === 'running' && r.body.run?.mode !== 'list' ? { totalResults: Math.max(1, Math.round(40 * f)), collectedEvents: Math.round(r.plan.events * f), collectedBytes: Math.round(r.plan.bytes * f), discoveredEvents: Math.round(r.plan.events * f), filteredEvents: 0 } : {};
+        const tasksSoFar = !done && r.state === 'running' && r.plan.polls > 0 ? { finished: Math.round(20 * f), failed: 0, cancelled: 0, orphaned: 0, inFlight: 2, count: 20 } : undefined;
+        return json({ count: 1, items: [{ id: r.id, args: r.body, status: { state: r.state }, stats: { tasks: tasksSoFar ?? { finished: done ? 2 - (done ? failed : 0) : 0, failed: done ? failed : 0, cancelled: 0, orphaned: 0, inFlight: done ? 0 : 2, count: 2 }, discoveryComplete: 1, ...soFar, ...(done && r.body.run?.mode === 'list' ? { totalResults: r.plan.discovered ?? 0, estimatedSize: (r.plan.discovered ?? 0) * 40_000 } : done ? { totalResults: 4, estimatedSize: r.plan.bytes, collectedBytes: r.plan.bytes, collectedEvents: r.plan.events, discoveredEvents: r.plan.events, filteredEvents: 0, flushedBuffers: 0 } : {}), state: {} }, ...(r.state === 'failed' ? { status: { state: 'failed', reason: { name: 'FatalJobError', message: 'discover task initialization failed' } } } : {}) }] });
       }
       if (rest === '/system/outputs' && method === 'GET') return json({ count: g.outputs.size, items: [...g.outputs.values()].map((o) => ({ ...o, status: {} })) });
       if (rest === '/system/outputs' && method === 'POST') {

@@ -330,6 +330,29 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
   };
   cribl.kv.set(`runs/doc/${trialRun.id}`, JSON.stringify(trialRun));
   cribl.kv.set(`runs/sum/${trialRun.id}`, JSON.stringify(summarize(trialRun as never)));
+  // 1.3.123: a Stream Replay run with two Collector jobs running, so the run page shows the live numbers,
+  // the Collector job viewer and Live capture. The jobs run for a long while and grow as they are read.
+  const liveAt = Date.now() - 6 * 60_000;
+  const lr = createRun({
+    name: 'CloudTrail replay into Lake (running)', query: '', earliest: end - 8 * 3600, latest: end,
+    chunkSeconds: 3600, chunkLabel: '1 hour', order: 'newest', concurrency: 2, delivery: 'collect', rowLimit: 50_000, autoSplit: true,
+    minChunkSeconds: 60, retries: 3, jobTimeoutMinutes: 600, timeZone: 'utc', extraFields: [],
+    collect: { group: 'default', source: { kind: 'saved', id: 'chunker_cloudtrail_v2' }, output: 'chunker_lake_cloudtrail_lake', land: { kind: 'lake', dataset: 'cloudtrail_lake', datatype: 'cloudtrail_event' } },
+  }, 'backend', 'preview_replay_live', liveAt);
+  const liveJobs = ['1797856051.5597.adhoc.chunker_cloudtrail_v2', '1797856031.5596.adhoc.chunker_cloudtrail_v2'];
+  const ct = dg.savedJobs.get('chunker_cloudtrail_v2')!;
+  for (const id of liveJobs) dg.collectRuns.set(id, { id, body: { ...ct, input: { ...(ct.input as object), breakerRulesets: ['AWS Ruleset'] }, run: { mode: 'run' } }, polls: 30, state: 'running', plan: { polls: 100_000, final: 'finished', events: 300_000_000, bytes: 60_000_000_000 } });
+  const ordered = [...lr.chunks].sort((a, b) => b.earliest - a.earliest);
+  const liveRun = {
+    ...lr, startedAt: liveAt, updatedAt: Date.now(), collect: { state: 'ready' as const, jobId: 'chunker_cloudtrail_v2', deployedAt: liveAt + 60_000, settledAt: liveAt + 120_000 },
+    chunks: lr.chunks.map((c) => {
+      const i = ordered.indexOf(c);
+      return i < 2 ? { ...c, status: 'running' as const, attempts: 1, tries: 1, launchedAt: liveAt + 180_000, startedAt: liveAt + 181_000, jobId: liveJobs[i] } : c;
+    }),
+    log: [{ at: liveAt + 60_000, level: 'info' as const, message: 'Committed only breakers.yml, outputs.yml and deployed Worker Group default.' }],
+  };
+  cribl.kv.set(`runs/doc/${liveRun.id}`, JSON.stringify(liveRun));
+  cribl.kv.set(`runs/sum/${liveRun.id}`, JSON.stringify(summarize(liveRun as never)));
   cribl.engines.set('preview_engine', { id: 'preview_engine', tierSize: 'small', status: 'ready', polls: 0 });
   cribl.notificationTargetList = [
     { id: 'system_email', type: 'smtp' },

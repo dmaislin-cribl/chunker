@@ -21,10 +21,11 @@ export interface Template {
 }
 
 export const TEMPLATES: Template[] = [
+  // 1.3.123: Stream Replay first: a Collector reads the files itself and no search runs, so it moves data fastest.
+  { id: 'replay', title: 'Stream Replay', description: 'Replay archived data from S3 or a Cribl Lake dataset with a Collector in Cribl Stream, one chunk of time per Collector run, to any Destination (Lake, Lakehouse, a SIEM). No search runs. Checks the Worker Group has room and slows down when Stream backs up.', delivery: 'collect' },
   { id: 'search', title: 'Search a long range', description: 'Run any query over a long range and keep the results in Search history.', delivery: 'search' },
   { id: 'stage', title: 'Collect, check, then deliver', description: 'Stage every chunk in Cribl Lake, verify the totals, then deliver once to one or more destinations. No duplicates.', delivery: 'lake' },
   { id: 'summarize', title: 'Summarize a long range', description: 'Run an aggregation over months of data without hitting result limits.', delivery: 'search', query: 'dataset="my_dataset" | summarize count() by bin(_time, 1h)' },
-  { id: 'replay', title: 'Stream Replay', description: 'Replay archived data from S3 or a Cribl Lake dataset with a Collector in Cribl Stream, one chunk of time per Collector run, to any Destination (Lake, Lakehouse, a SIEM). No search runs. Checks the Worker Group has room and slows down when Stream backs up.', delivery: 'collect' },
   { id: 'backfill', title: 'Send to Stream', description: 'Search a long time range, filter or reshape it, and send what matches into a Stream Worker Group and on to its Destinations. Checks the group has room first and slows down when Stream backs up, so live data keeps flowing.', delivery: 'direct' },
   { id: 'export-lake', title: 'Export to a Lake dataset', description: 'Write search results into a Cribl Lake dataset you keep.', delivery: 'export-lake' },
   { id: 'migrate', title: 'Migrate to Lakehouse', description: 'Copy a Cribl Lake or S3 dataset into a Lakehouse dataset, chunk by chunk.', delivery: 'export-search' },

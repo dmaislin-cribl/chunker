@@ -3,6 +3,21 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.123
+
+- **See a Stream Replay work while it runs**: each running chunk's row now shows what Stream reports for its Collector job, refreshed every few seconds: events so far in Events, and files found and tasks done in Detail (before, Events showed "—" until the chunk ended). Proven live on demo: a running CloudTrail job went from 6,800 to 8,300 files and from 371,311 to 455,463 events in 8 seconds.
+- **What it is doing now**: until a chunk finishes, a Stream Replay run says which step it is on, instead of only *Estimating…*. The steps are setting up Stream (saving its ruleset, Collector or Destination, then committing and deploying only those files), waiting for the Workers to run the new version, on hold, and first chunks running. Time left shows the same step. That set-up, plus the server-side engine's one-minute steps, is why the first chunk can take about three minutes to start.
+- **Collector job viewer**: click a chunk's Collector job id. It shows the job's files, tasks, events, bytes and events outside the chunk's time, live while it runs, with Stream's task errors when it fails.
+  - **Live capture** copies up to 50 of the events the job reads in the next 10 seconds, as they come out of the Collector, and shows them with `_raw` first. It changes nothing and sends nothing. Proven live on demo on a running job: whole CloudTrail records, each with its own `_time`.
+  - **Search <dataset>** searches the Lake or Lakehouse dataset the run lands in, over that chunk's window or the run's. The run's **Results** tab now searches that dataset too. For a plain Destination, the viewer and the tab say that Search can't read it by itself.
+- **New landing datasets end with the hour**: a new Lake or Lakehouse dataset for Stream Replay is named `<name>_YYYYmmddHH` (UTC, the hour the run starts), as new export datasets are, so each run lands in its own dataset. It is on by default, with a checkbox to turn it off, and shows the name it would get now. The app's own Lake Destination (`chunker_lake_<dataset>`) follows the new name.
+- **Stream Replay comes first**: it is the first goal in New run and the first delivery in the guide. It is the fastest way to move data: the Workers read the files themselves and no search runs. Send to Stream is the fastest search-based way.
+- **Events read the way Cribl Search shows them**: everywhere events are listed, `_raw` comes first and `_time` second. A JSON `_raw` opens as a tree you can expand and collapse, with a toggle back to plain text.
+- **Test events in Easy**: Event breaking's **Test events** button reads sample events in Easy too. The sample check lists up to 50 events as the Collector breaks them. The tried window's events use the same list.
+- **Retention, as Cribl counts it**: the warning *Retention is shorter than the data is old* is gone. Cribl Lake counts retention from the day data is written, not from each event's own time, and Lakehouse does the same since Cribl 4.13. A new dataset's retention can be 1 year (Cribl's default, now the default for Lakehouse too), 90 days, 30 days or any number of days, in Easy and Expert. An existing Lake dataset shows its retention. The app doesn't change datasets it didn't make.
+- **All time while still finding**: going on to step 2 while All time is still finding where the data starts carries the search over. Step 2 says it is still finding, with Stop, the range and the chunks update when it is found, and Start waits for it.
+- **2 parallel searches by default**: Settings' default for new runs is 2 at a time (was 1). Settings already saved keep their value.
+
 ## 1.3.122
 
 - **The range button says All time**: once All time is picked, the time range button reads *All time (found once the source is chosen)*, then *All time (finding the first event…)*, then *All time: <first event> - <end>*, instead of still showing the old dates beside the note. Choosing another source moves the range to that source's first event; picking any other range or quick button goes back to dates.

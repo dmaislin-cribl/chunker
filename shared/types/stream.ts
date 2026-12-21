@@ -50,7 +50,8 @@ export type LandTarget =
     dataset: string;
     engine?: string;
     /** Create the dataset on `engine` first, with no lower bound on its expected event times. */
-    create?: { retentionDays: number };
+    /** 1.3.123: `suffix` adds _YYYYmmddHH (UTC, when the run starts) to the name, as new export datasets do; `baseId` is the name typed. */
+    create?: { retentionDays: number; suffix?: boolean; baseId?: string };
     /** Widen an existing dataset's expected time range to `earliest` (a relative time, e.g. -400d) first. */
     widen?: string;
     datatype?: string;
@@ -59,7 +60,7 @@ export type LandTarget =
     kind: 'lake';
     dataset: string;
     lakeId?: string;
-    create?: { retentionDays: number; format?: 'json' | 'parquet'; searchVersion?: LakeSearchVersion };
+    create?: { retentionDays: number; format?: 'json' | 'parquet'; searchVersion?: LakeSearchVersion; suffix?: boolean; baseId?: string };
     datatype?: string;
   };
 

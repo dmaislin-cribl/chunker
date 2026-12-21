@@ -65,7 +65,7 @@ describe('parallel searches held to what Cribl Search allows', () => {
     expect(r.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length).toBe(3);
   });
 
-  it('ships gentle defaults: 1 at a time, at most 3, 3 retries, 60 minutes, 50,000 rows, local time, default group', () => {
-    expect(DEFAULT_SETTINGS).toMatchObject({ defaultConcurrency: 1, maxConcurrency: 3, retries: 3, jobTimeoutMinutes: 60, defaultRowLimit: 50_000, defaultTimeZone: 'local', sendGroup: 'default' });
+  it('ships gentle defaults: 2 at a time, at most 3, 3 retries, 60 minutes, 50,000 rows, local time, default group', () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ defaultConcurrency: 2, maxConcurrency: 3, retries: 3, jobTimeoutMinutes: 60, defaultRowLimit: 50_000, defaultTimeZone: 'local', sendGroup: 'default' });
   });
 });

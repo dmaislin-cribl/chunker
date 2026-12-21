@@ -1,6 +1,6 @@
 import { Alert, BooleanPillter, Button, SelectField, Table, Text, TextArea, Toast, ToggleButtonGroup, defineColumns, type Key } from '@capra/core';
 import { EventList } from './EventList';
-import { aggregated } from '../lib/events';
+import { aggregated, leadKeys } from '../lib/events';
 import { Copy, Play } from '@capra/icons';
 import { useBackgroundSearch } from '../lib/backgroundSearch';
 import { JobLink } from './JobViewer';
@@ -153,7 +153,7 @@ export default function QueryPanel({
 /** Field names in the rows: _time first, internal double-underscore fields hidden. */
 export function resultKeys(rows: Record<string, unknown>[]): string[] {
   const all = [...new Set(rows.flatMap((r) => Object.keys(r)))];
-  return all.filter((k) => !k.startsWith('__')).sort((a, b) => (a === '_time' ? -1 : b === '_time' ? 1 : 0));
+  return leadKeys(all.filter((k) => !k.startsWith('__')));
 }
 
 export const cellText = (v: unknown) => (v === undefined || v === null ? '—' : typeof v === 'string' ? v : JSON.stringify(v));

@@ -1,4 +1,5 @@
 import { CONCURRENCY_LIMIT } from './searchCapacity.js';
+import { lakeOutputId } from './ids.js';
 import { chunkLimitText, maxChunksOf } from './chunkLimit.js';
 import { validateCollect, validateCollectTarget } from './collect.js';
 import { linkRuns, type StartMode } from './stagger.js';
@@ -133,9 +134,21 @@ export function datasetSuffix(atMs: number): string {
 /** The config with a new export dataset's name stamped with the hour, when the suffix is on. */
 export function withDatasetSuffix(config: RunConfig, atMs: number): RunConfig {
   const ex = config.export;
-  if (!ex?.create?.suffix) return config;
-  const base = ex.create.baseId ?? ex.datasetId;
-  return { ...config, export: { ...ex, datasetId: `${base}${datasetSuffix(atMs)}`, create: { ...ex.create, baseId: base } } };
+  if (ex?.create?.suffix) {
+    const base = ex.create.baseId ?? ex.datasetId;
+    return { ...config, export: { ...ex, datasetId: `${base}${datasetSuffix(atMs)}`, create: { ...ex.create, baseId: base } } };
+  }
+  // 1.3.123: a Stream Replay's new Lake or Lakehouse dataset too. The app's own Lake Destination is
+  // named after the dataset (chunker_lake_<dataset>), so it follows the new name.
+  const c = config.collect;
+  const land = c?.land;
+  if (config.delivery === 'collect' && c && land?.create?.suffix) {
+    const base = land.create.baseId ?? land.dataset;
+    const dataset = `${base}${datasetSuffix(atMs)}`;
+    const output = land.kind === 'lake' && c.output && c.output === lakeOutputId(land.dataset) ? lakeOutputId(dataset) : c.output;
+    return { ...config, collect: { ...c, output, land: { ...land, dataset, create: { ...land.create, baseId: base } } as typeof land } };
+  }
+  return config;
 }
 
 export function createRun(config: RunConfig, engine: EngineKind, id: string, now: number, createdBy?: string): Run {

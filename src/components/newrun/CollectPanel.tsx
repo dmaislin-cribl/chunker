@@ -327,7 +327,7 @@ export function CollectTargetPanel({ value, onChange, showErr, lakeId, range, ch
     else if (c === 'output') onChange({ ...value, land: undefined, output: '' });
     // The landing panel fills in the dataset and its Destination.
     // Landing in a dataset tries a short window first unless the user turned it off (1.3.116).
-    else onChange({ ...value, trial: value.trial ?? { seconds: 900 }, land: c === 'lake' ? { kind: 'lake', dataset: '', create: { retentionDays: 365, format: 'json' } } : { kind: 'lakehouse', dataset: '' }, output: c === 'lakehouse' ? info?.land?.lakehouse[0] ?? '' : '' });
+    else onChange({ ...value, trial: value.trial ?? { seconds: 900 }, land: c === 'lake' ? { kind: 'lake', dataset: '', create: { retentionDays: 365, format: 'json', suffix: true } } : { kind: 'lakehouse', dataset: '' }, output: c === 'lakehouse' ? info?.land?.lakehouse[0] ?? '' : '' });
   };
   return (
     <div className="stack-md">

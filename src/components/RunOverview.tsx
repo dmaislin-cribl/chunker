@@ -11,6 +11,7 @@ import { leafChunks } from '../../shared/chunking';
 import { waitProgress } from '../../shared/progress';
 import { runStats } from '../../shared/stats';
 import { runOutlook } from '../../shared/runOutlook';
+import { collectNow } from '../../shared/collectNow';
 import type { Run } from '../../shared/types';
 import { fmtAgo, fmtDuration, fmtNum, fmtStamp } from '../lib/format';
 import { STATE_WORD } from './flow/FlowDiagram';
@@ -112,6 +113,8 @@ export default function RunOverview({ run, next, onOpen }: { run: Run; next: Nex
   const model = useMemo(() => modelFromRun(run, flowLabels(run.config)), [run]);
   const stats = runStats(run, Date.now());
   const wait = waitProgress(run, Date.now());
+  // 1.3.123: a Stream Replay run says which step it is on until a chunk finishes.
+  const replayNow = collectNow(run, Date.now());
   const outlook = useMemo(() => runOutlook(run, Date.now()), [run]);
   // NEEDS YOU from the outlook only when the sentence above isn't already asking for something.
   const extraNeed = outlook.needsYou && (next.appearance === 'success' || next.appearance === 'info' || next.appearance === 'default') ? outlook.needsYou : undefined;
@@ -165,13 +168,16 @@ export default function RunOverview({ run, next, onOpen }: { run: Run; next: Nex
             </div>
             <RunOutlookLines next={unattended ? outlook.next?.replace(' Nothing needs you before it finishes.', '') : outlook.next} need={extraNeed} unattended={unattended} alerts={!!run.config.alert?.notify?.length} handled={outlook.handled.map((h) => h.text)} />
           </div>
+          {replayNow && (
+            <Alert appearance="info" layout="inline" title="Now">{replayNow.text}</Alert>
+          )}
           <RunSummaryStrip run={run} />
           <div className="status-kpis">
             <Kpi label="Progress" value={`${Math.round(stats.fraction * 100)}%`} hint={`${fmtNum(stats.completed)} of ${fmtNum(leaves.length)} chunks${stats.failed ? ` · ${fmtNum(stats.failed)} failed` : ''}${stats.running ? ` · ${stats.running} running` : ''}`}>
               <Progress size="sm" aria-label="Run progress" value={Math.round(stats.fraction * 100)} appearance={stats.failed ? 'error' : stats.fraction >= 1 ? 'success' : 'default'} />
             </Kpi>
             <Kpi label={run.cache && !run.config.export ? 'Events in cache' : 'Events'} value={fmtNum(stats.events)} hint={stats.eventsPerMinute !== undefined && run.status === 'running' ? `${fmtNum(stats.eventsPerMinute)} a minute` : run.cache?.sendEvents !== undefined ? `${fmtNum(run.cache.sendEvents)} delivered` : undefined} />
-            <Kpi label={going ? 'Time left' : 'Duration'} value={going ? (stats.etaMs !== undefined && stats.fraction < 1 ? `≈ ${fmtDuration(stats.etaMs)}` : wait?.leftMs !== undefined ? `≈ ${fmtDuration(wait.leftMs)}` : 'Estimating…') : fmtDuration(stats.elapsedMs)} hint={wait && going && stats.fraction >= 1 ? `${wait.kind === 'cache-verify' ? 'Lake settling' : 'counting the source'}, started ${fmtStamp(run.startedAt ?? run.createdAt)}` : `started ${fmtStamp(run.startedAt ?? run.createdAt)}`} />
+            <Kpi label={going ? 'Time left' : 'Duration'} value={going ? (stats.etaMs !== undefined && stats.fraction < 1 ? `≈ ${fmtDuration(stats.etaMs)}` : wait?.leftMs !== undefined ? `≈ ${fmtDuration(wait.leftMs)}` : replayNow?.value ?? 'Estimating…') : fmtDuration(stats.elapsedMs)} hint={wait && going && stats.fraction >= 1 ? `${wait.kind === 'cache-verify' ? 'Lake settling' : 'counting the source'}, started ${fmtStamp(run.startedAt ?? run.createdAt)}` : `started ${fmtStamp(run.startedAt ?? run.createdAt)}`} />
             <Kpi label="Engine" value={fmtAgo(run.heartbeat?.at)} hint={run.engine === 'backend' ? 'Server-side, checks every minute' : 'In this browser'} />
           </div>
           <ol className="status-board" aria-label="Run stages">

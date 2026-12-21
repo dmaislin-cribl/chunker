@@ -857,6 +857,11 @@ export default function NewRunPage() {
     setWantAllTime(false);
     applyAllTime(extentNow.x);
   }, [wantAllTime, extentNow?.x]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 1.3.123: the find goes on in the other steps (it lives on this page). Until it is found the range
+  // isn't the data's, so Start waits for it and Processing says so.
+  const findingAllTime = wantAllTime && !!extentNow?.running;
+  if (findingAllTime) setupIssues.push({ step: 2, message: 'Still finding where the data starts (All time): Start waits for it, and the range and the chunks update when it is found.' });
+  else if (wantAllTime && !extentKey && allTimeWaiting) setupIssues.push({ step: 0, message: collecting ? 'All time: choose the source, so the app can find where its data starts.' : 'All time: pick the dataset, so the app can find where its data starts.' });
   // Trim a range that starts well before the data; Undo puts it back and keeps it.
   const [trimmed, setTrimmed] = useState<{ from: string; to: number; key: string }>();
   const kept = useRef(new Set<string>());
@@ -2344,9 +2349,13 @@ export default function NewRunPage() {
     <div className="row-between">
       <div className="row-tight">
         <Text variant="body-sm-semibold">Time range</Text>
-        <Text variant="body-sm-normal">{earliest !== undefined && latest !== undefined && latest > earliest
-          ? `${fmtTime(earliest, tz)} to ${endsNow ? 'now' : fmtTime(latest, tz)} (${tzLabel(tz)})`
+        <Text variant="body-sm-normal">{findingAllTime
+          ? 'All time: still finding where the data starts. The range and the chunks below update when it is found, and Start waits for it.'
+          : wantAllTime && !extentKey && allTimeWaiting ? 'All time: found once the source is chosen in Sources.'
+          : earliest !== undefined && latest !== undefined && latest > earliest
+          ? `${quickKey === ALL_TIME_KEY ? 'All time: ' : ''}${fmtTime(earliest, tz)} to ${endsNow ? 'now' : fmtTime(latest, tz)} (${tzLabel(tz)})`
           : 'Not set yet'}</Text>
+        {findingAllTime && <Button size="sm" variant="tertiary" onClick={stopFind}>Stop</Button>}
       </div>
       <Button size="sm" variant="tertiary" onClick={() => view === 'wizard' ? goStep(0) : revealAtTop(document.querySelector('[data-section="range"]'), 16)}>Change</Button>
     </div>

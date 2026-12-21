@@ -26,7 +26,7 @@ describe('live event counts', () => {
     expect(liveCountSource({ delivery: 'direct', send: {} as never })).toBe('metrics');
     expect(liveCountSource({ delivery: 'export', export: { tee: true } as never })).toBe('results');
     expect(liveCountSource({ delivery: 'search' })).toBe('results');
-    expect(liveCountSource({ delivery: 'collect' })).toBeUndefined();
+    expect(liveCountSource({ delivery: 'collect' })).toBe('collect');
   });
   it('takes totalMetrics.eventsOut, not sendMetrics (0 while running, live)', async () => {
     // Shape seen live 2026-12-19 for a running Lake export.

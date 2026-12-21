@@ -5,6 +5,7 @@ import { fieldRef, projectedFields, type FieldProfile } from './schema.js';
 import { exportCleanQuery, kqlString } from './query.js';
 import { chunkTags } from './resume.js';
 import type { Run } from './types.js';
+import { collectSearchDataset } from './liveCapture.js';
 
 export interface ExampleSearch {
   title: string;
@@ -107,6 +108,9 @@ export function runDestination(run: Run): { datasetId: string; label: string; ta
   if (run.config.delivery === 'export' && run.config.export) {
     return { datasetId: run.config.export.datasetId, label: `${run.config.export.kind === 'lake' ? 'Lake' : 'Lakehouse'} dataset ${run.config.export.datasetId}`, tagged: run.config.export.tag };
   }
+  // 1.3.123: a Stream Replay run that landed in a Lake or Lakehouse dataset (its events carry no run tag).
+  const landed = run.config.delivery === 'collect' ? collectSearchDataset(run.config.collect) : undefined;
+  if (landed) return { ...landed, tagged: false };
   if (run.config.delivery === 'lake' && run.config.lake && run.cache?.cleanup !== 'completed') {
     return { datasetId: run.config.lake.datasetId, label: `Lake cache ${run.config.lake.datasetId}`, tagged: false };
   }

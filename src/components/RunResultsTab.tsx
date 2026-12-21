@@ -57,12 +57,14 @@ export default function RunResultsTab({ run }: { run: Run }) {
     return (
       <div className="span-12 stack-md">
         <Alert appearance="info" layout="inline">
-          {generic
+          {run.config.delivery === 'collect'
+            ? `Stream sent this run's events to Destination ${run.config.collect?.output || 'by its Routes'}, which Cribl Search can't read by itself. Search them with a dataset over the same place (for S3, a Search dataset over the bucket), or land a run in a Lake or Lakehouse dataset to search it here. While a chunk runs, open its Collector job on the Chunks tab for a live capture.`
+            : generic
             ? 'This run did not write its events to a dataset, so there is nothing of its own to search. Use the query below to search any dataset, or open a chunk\'s search job from the Chunks tab to see its results.'
             : 'The Lake cache for this run has been deleted, so its events can only be searched where Stream sent them.'}
         </Alert>
         <Card>
-          <QueryPanel source={`Run ${run.config.name} · Results`} initialQuery={run.config.query.replace(/\|\s*(export|send)\b[\s\S]*$/i, '').trim()} ranges={ranges} defaultRange={defaultRange} examples={[]} />
+          <QueryPanel source={`Run ${run.config.name} · Results`} initialQuery={run.config.delivery === 'collect' ? 'dataset="<your dataset>" | limit 100' : run.config.query.replace(/\|\s*(export|send)\b[\s\S]*$/i, '').trim()} ranges={ranges} defaultRange={defaultRange} examples={[]} />
         </Card>
       </div>
     );

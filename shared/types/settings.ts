@@ -61,9 +61,9 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   engine: 'auto',
-  // 1.3.74: gentle defaults (1 at a time, at most 3, 3 retries). Runs are also always held to what
+  // 1.3.74: gentle defaults (at most 3, 3 retries); 1.3.123: 2 at a time (was 1). Runs are also always held to what
   // Cribl Search allows (shared/searchCapacity.ts, shared/engine/searchCap.ts).
-  defaultConcurrency: 1,
+  defaultConcurrency: 2,
   maxConcurrency: 3,
   retries: 3,
   pollIntervalSeconds: 3,

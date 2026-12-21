@@ -21,6 +21,7 @@ import { streamGroupUrl } from '../../lib/criblLinks';
 import { writeClipboard } from '../../lib/clipboard';
 import { errMsg } from '../../../shared/text';
 import { useSectionMode } from '../../lib/mode';
+import { EventList } from '../EventList';
 import SectionHead, { FixInExpert, KeptFromExpert } from './SectionHead';
 
 const cache = new Map<string, Promise<BreakerRuleset[] | undefined>>();
@@ -42,7 +43,9 @@ interface Props {
   window: { earliest: number; latest: number };
 }
 
-type Sample = { state: 'running' } | { state: 'done'; at: number; verdict: SampleVerdict; shown: string[]; split?: number; withRuleset?: string } | { state: 'failed'; at: number; message: string };
+/** 1.3.123: sample events listed under the check (up to this many), in Easy and Expert. */
+const SHOWN_EVENTS = 50;
+type Sample = { state: 'running' } | { state: 'done'; at: number; verdict: SampleVerdict; events: Record<string, unknown>[]; split?: number; withRuleset?: string } | { state: 'failed'; at: number; message: string };
 
 export default function EventBreakers({ value, onSource, fromSearch, window: win }: Props) {
   const g = value.group;
@@ -217,7 +220,7 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
       const split = mk && !opts.withRuleset ? splitPreview(r.events, mk) : undefined;
       if (choice) onSource(applyAuto(s, choice));
       if (r.events.length) holdSample(sampleKey(g, s), r.events);
-      setSample({ state: 'done', at: Date.now(), verdict, ...(split !== undefined && r.events.length ? { split } : {}), ...(opts.withRuleset ? { withRuleset: opts.withRuleset } : {}), shown: r.events.slice(0, 3).map((e) => (typeof e._raw === 'string' ? e._raw : JSON.stringify(e)).slice(0, 400)) });
+      setSample({ state: 'done', at: Date.now(), verdict, ...(split !== undefined && r.events.length ? { split } : {}), ...(opts.withRuleset ? { withRuleset: opts.withRuleset } : {}), events: r.events.slice(0, SHOWN_EVENTS) });
     } catch (e) {
       setSample({ state: 'failed', at: Date.now(), message: errMsg(e) });
     }
@@ -410,14 +413,14 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
         </div>}
         <div className="row-tight">
           {expert ? <Button size="sm" variant="secondary" pending={sample?.state === 'running'} disabled={!sampleJob} onClick={() => void runSample()}>{sample ? 'Check again' : 'Check a sample'}</Button>
-            : sample?.state === 'running' ? <Text variant="body-sm-normal" color="subtle">Checking a sample by itself…</Text> : null}
+            : <Button size="sm" variant="secondary" pending={sample?.state === 'running'} disabled={!sampleJob} onClick={() => void runSample()}>{sample?.state === 'running' ? 'Reading sample events…' : 'Test events'}</Button>}
           {making && !makingProblem && expert && <Button size="sm" variant="tertiary" disabled={sample?.state === 'running'} onClick={() => setConfirmTest(true)}>Test with the new ruleset…</Button>}
           {expert && <Button size="sm" variant="tertiary" onClick={() => setGen((n) => n + 1)}>Reload rulesets</Button>}
           <Link href={streamGroupUrl(g)} isExternal>{`Open ${g} in Stream`}</Link>
         </div>
       </div>
       {expert && <Checkbox checked={ignoreTime} onChange={(e) => setIgnoreTime(e.target.checked)}>Ignore event time: keep events stamped with the time they were read, to see what the breakers make</Checkbox>}
-      <Text variant="body-sm-normal" color="subtle">{`${expert ? '' : 'The app checks a sample by itself once the source is set. '}Check a sample runs the Collector in Preview over the sample window, as Stream's Run > Preview does: it sends nothing anywhere. The app starts a capture, resumes the job (Stream starts Preview jobs paused), keeps up to ${SAMPLE_EVENTS} events for at most ${SAMPLE_SECONDS} seconds, then stops the job.`}</Text>
+      <Text variant="body-sm-normal" color="subtle">{`${expert ? '' : 'The app checks a sample by itself once the source is set, and Test events reads it again. '}Check a sample runs the Collector in Preview over the sample window, as Stream's Run > Preview does: it sends nothing anywhere. The app starts a capture, resumes the job (Stream starts Preview jobs paused), keeps up to ${SAMPLE_EVENTS} events for at most ${SAMPLE_SECONDS} seconds, then stops the job.`}</Text>
       {sample?.state === 'failed' && <Alert appearance="danger" layout="inline" title="The sample check didn't run">{sample.message}</Alert>}
       {sample?.state === 'done' && (
         <Alert appearance={sample.verdict.level} layout="inline" title={sample.verdict.headline}>
@@ -425,9 +428,14 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
             {sample.verdict.lines.map((l) => <span key={l}>{l}</span>)}
             {sample.withRuleset && <span>{`This sample used ${sample.withRuleset}, saved and deployed in ${g} for it.`}</span>}
             {making && !sample.withRuleset && sample.split !== undefined && <span>{`The ruleset the app makes at Start isn't in Stream yet, so this sample ran without it. With it, these would be ${sample.split.toLocaleString('en-US')} events, one per ${making.arrayField ? `item of ${making.arrayField}` : 'record'}.`}</span>}
-            {sample.shown.map((t, i) => <div key={i} className="mono" tabIndex={0} role="region" aria-label={`Sample event ${i + 1}`}>{t}{t.length >= 400 ? '…' : ''}</div>)}
           </div>
         </Alert>
+      )}
+      {sample?.state === 'done' && sample.events.length > 0 && (
+        <div className="stack-xs">
+          <Text variant="body-sm-semibold">{`Sample events (${sample.events.length < SHOWN_EVENTS ? sample.events.length : `first ${SHOWN_EVENTS}`}, as the Collector breaks them)`}</Text>
+          <EventList rows={sample.events} label="Sample events" />
+        </div>
       )}
       {tested && tested.group === g && sample?.state !== 'running' && (
         <Alert appearance="info" layout="inline" title={`${tested.id} is in ${g}`}>

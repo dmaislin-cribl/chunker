@@ -63,7 +63,7 @@ describe('landing: fields, time range, advice', () => {
     const now = 1_800_000_000;
     const f = { earliest: now - 400 * DAY, latest: now - 399 * DAY, now, retentionDays: 30, range: { earliest: '-30d', latest: '7d' } };
     const a = landAdvice({ kind: 'lakehouse', dataset: 'trail' }, f);
-    expect(a.map((x) => x.title)).toEqual(['How the events find the dataset', 'Older events would get today\'s time', 'Retention is shorter than the data is old']);
+    expect(a.map((x) => x.title)).toEqual(['How the events find the dataset', 'Older events would get today\'s time']);
     expect(a[1]).toMatchObject({ fix: 'widen', level: 'warning' });
     expect(a[0]!.text).toMatch(/never changes them/);
     expect(landAdvice({ kind: 'lakehouse', dataset: 'trail', widen: '-407d' }, f).some((x) => x.fix)).toBe(false);

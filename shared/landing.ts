@@ -216,9 +216,11 @@ export function landAdvice(land: LandTarget, f: LandFacts): LandAdvice[] {
     const tr = land.create ? undefined : checkTimeRange(f.range, f.earliest, f.now);
     if (tr?.narrow && !land.widen) out.push({ level: 'warning', fix: 'widen', title: 'Older events would get today\'s time', text: `${land.dataset} expects events from ${tr.earliest} on. Lakehouse gives older ones the time they arrive (keeping the real one in _original_time), so searches by time would miss them. Widen it to ${tr.widenTo} before the run.` });
   }
-  const ageDays = Math.ceil((f.now - f.earliest) / 86_400);
-  const keep = land.create?.retentionDays ?? f.retentionDays;
-  if (keep !== undefined && keep < ageDays) out.push({ level: 'warning', title: 'Retention is shorter than the data is old', text: `The oldest events are ${ageDays} days old and ${land.dataset || 'the dataset'} keeps ${keep} days${land.kind === 'lakehouse' ? ', counted from each event\'s time' : ''}. They may be removed soon after they land. Keep at least ${ageDays + 30} days.` });
+  // 1.3.123: Cribl Lake counts retention from when the data is written, not from each event's _time
+  // (docs.cribl.io/lake/datasets, "How Lake Datasets Retention Is Calculated"), and Lakehouse does the
+  // same since 4.13 (ingestion time). So old events are not at risk of being removed early; the old
+  // "Retention is shorter than the data is old" warning was wrong and is gone.
+  // The panel says how long the dataset keeps them (retentionText), so there is no advice for it.
   if (land.kind === 'lake' && land.create) {
     out.push({ level: 'info', title: land.create.format === 'parquet' ? 'Parquet' : 'JSON', text: land.create.format === 'parquet' ? 'Parquet stores fields in columns: faster and smaller when you search a few fields over a long time, but each event is rebuilt from its fields.' : 'JSON keeps each event as it is; the usual choice for a replay. Parquet is better when you will search a few fields over a long time.' });
   }
@@ -226,11 +228,25 @@ export function landAdvice(land: LandTarget, f: LandFacts): LandAdvice[] {
   return out;
 }
 
+/** A retention in words: 1 year, 2 years, 90 days. */
+export function retentionText(days: number): string {
+  return days % 365 === 0 ? `${days / 365} ${days === 365 ? 'year' : 'years'}` : `${days.toLocaleString('en-US')} ${days === 1 ? 'day' : 'days'}`;
+}
+
+/** 1.3.123: the retention choices for a new Lake or Lakehouse dataset (Cribl's default is a year). */
+export const RETENTION_CHOICES = [
+  { key: '365', days: 365, label: '1 year (Cribl\'s default)' },
+  { key: '90', days: 90, label: '90 days' },
+  { key: '30', days: 30, label: '30 days' },
+] as const;
+
 /** One line for logs, the summary and the review. */
 export function landText(land: LandTarget): string {
+  // 1.3.123: before Start a suffixed name isn't known yet; once the run is made it is in `dataset`.
+  const name = land.create?.suffix && !land.create.baseId ? `${land.dataset}_YYYYmmddHH` : land.dataset;
   return land.kind === 'lake'
-    ? `Cribl Lake dataset ${land.dataset}${land.create ? ' (new)' : ''}${land.datatype ? `, read as ${land.datatype}` : ''}`
-    : `Lakehouse dataset ${land.dataset}${land.engine ? ` on engine ${land.engine}` : ''}${land.create ? ' (new)' : ''}${land.datatype ? `, datatype ${land.datatype}` : ''}`;
+    ? `Cribl Lake dataset ${name}${land.create ? ' (new)' : ''}${land.datatype ? `, read as ${land.datatype}` : ''}`
+    : `Lakehouse dataset ${name}${land.engine ? ` on engine ${land.engine}` : ''}${land.create ? ' (new)' : ''}${land.datatype ? `, datatype ${land.datatype}` : ''}`;
 }
 
 /** Searches that show where a landing's events went (dataset, and main for any that missed it). */

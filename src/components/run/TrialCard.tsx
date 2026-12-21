@@ -6,6 +6,7 @@ import { landChecks } from '../../../shared/landing';
 import { trialText } from '../../../shared/trial';
 import type { Run } from '../../../shared/types';
 import { fmtTime } from '../../lib/format';
+import { EventList } from '../EventList';
 
 interface Props {
   run: Run;
@@ -39,16 +40,7 @@ export default function TrialCard({ run, onContinue, onCheck, onStop }: Props) {
         <Text variant="body-sm-normal" color="subtle">
           {`Window ${window}. Sent ${num(t.sent)}${c ? `; in ${land?.dataset} with their own time ${num(c.found)}${c.retimed ? `, re-timed by Lakehouse ${num(c.retimed)}` : ''}${c.readTime ? `, with the time they were read ${num(c.readTime)}` : ''}${c.inMain ? `, in main instead ${num(c.inMain)}` : ''}` : ''}.${t.baseline && (t.baseline.found || t.baseline.inMain) ? ` Counted on top of what was already there (${num(t.baseline.found)} in the window).` : ''}`}
         </Text>
-        {!!t.sample?.length && (
-          <table className="trial-sample">
-            <thead><tr>{Object.keys(t.sample[0]!).map((k) => <th key={k}>{k}</th>)}</tr></thead>
-            <tbody>
-              {t.sample.map((r, i) => (
-                <tr key={i}>{Object.keys(t.sample![0]!).map((k) => <td key={k} className="mono">{k === '_time' && typeof r[k] === 'number' ? fmtTime(r[k] as number, tz) : String(r[k] ?? '')}</td>)}</tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        {!!t.sample?.length && <EventList rows={t.sample} tz={tz} label="Events that landed" scroll={false} />}
         {checks.map((q) => (
           <div key={q.label} className="stack-xs">
             <Text variant="body-sm-normal" color="subtle">{`${q.label}:`}</Text>

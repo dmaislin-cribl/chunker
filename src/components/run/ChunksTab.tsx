@@ -1,6 +1,7 @@
 // The run page's Chunks tab (1.3.108: moved out of src/pages/RunDetailPage.tsx, unchanged).
 import { useLiveCounts } from '../../lib/useLiveCounts';
-import { liveCountSource } from '../../../shared/liveCounts';
+import CollectJobViewer, { CollectJobLink } from './CollectJobViewer';
+import { collectLiveShort, liveCountSource, type LiveCount } from '../../../shared/liveCounts';
 import { chunkPercent, percentText, typicalChunkMs } from '../../../shared/chunkProgress';
 import { defaultChunkFilters, passesChunkFilters, toggleChunkFilter, type ChunkFilterId } from '../../lib/chunkFilters';
 import { Alert, BooleanPillter, Button, Card, EMPTY_CELL_PLACEHOLDER, FilterToolbar, Table, Text, Toast, defineColumns } from '@capra/core';
@@ -103,7 +104,8 @@ const chunkColumns = defineColumns<ChunkRow>([
 ]);
 
 /** Stream Replay: each chunk is a Collector job in Stream, which the Search job viewer can't open. */
-const collectColumns = chunkColumns.map((c) => (c.id === 'jobId' ? { ...c, label: 'Collector job', render: (v: unknown) => (v ? <code>{String(v)}</code> : EMPTY_CELL_PLACEHOLDER) } : c)) as typeof chunkColumns;
+// 1.3.123: the Collector job opens its own viewer (live stats, Live capture, search where it landed).
+const collectColumnsFor = (open: (id: string) => void) => chunkColumns.map((c) => (c.id === 'jobId' ? { ...c, label: 'Collector job', render: (v: unknown) => (v ? <CollectJobLink jobId={String(v)} onOpen={open} /> : EMPTY_CELL_PLACEHOLDER) } : c)) as typeof chunkColumns;
 
 /** The stopwatch while the pause runs, then the plain Waiting cell (the engine starts it next). */
 function StatusClock({ at, status }: { at: number; status: ChunkStatus }) {
@@ -123,13 +125,15 @@ function runningDuration(c: Chunk, now: number, typicalMs: number | undefined): 
   return p ? `${fmtDuration(took)} · ${percentText(p, fmtDuration)}` : fmtDuration(took);
 }
 
-function rowsFor(run: Run, live: Record<string, number> = {}): ChunkRow[] {
+function rowsFor(run: Run, live: Record<string, LiveCount> = {}): ChunkRow[] {
   const tz = run.config.timeZone;
   const now = Date.now();
   const next = waitingChunks(run)[0];
   const nextAt = nextStartAt(run, now);
   const finishing = run.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length;
   const approxLive = liveCountSource(run.config) === 'metrics';
+  const collecting = run.config.delivery === 'collect';
+  const liveOf = (c: Chunk) => (c.status === 'running' && c.jobId ? live[c.jobId] : undefined);
   // 1.3.108: usual search time per window length, worked out once per length.
   const typicalBySpan = new Map<number, number | undefined>();
   const typical = (c: Chunk) => {
@@ -147,11 +151,14 @@ function rowsFor(run: Run, live: Record<string, number> = {}): ChunkRow[] {
       attempts: Math.max(c.tries ?? 0, c.attempts), // every launch, including before a Retry
       // 1.3.102: a running chunk shows the events its job holds so far (useLiveCounts). 1.3.105: for
       // exports without tee that is the job's eventsOut, read before any coordinator step, so "about".
-      events: c.eventCount === undefined && c.status === 'running' && c.jobId && live[c.jobId] !== undefined ? `${approxLive ? 'about ' : ''}${fmtNum(live[c.jobId])} so far` : fmtNum(c.eventCount),
+      // 1.3.123: a running Collector chunk shows what Stream reports for its job (files, tasks, events).
+      events: c.eventCount === undefined && liveOf(c)?.events !== undefined ? `${approxLive ? 'about ' : ''}${fmtNum(liveOf(c)!.events)} so far` : fmtNum(c.eventCount),
       sent: c.sentCount === undefined && c.droppedCount === undefined ? EMPTY_CELL_PLACEHOLDER : `${fmtNum(c.sentCount)} / ${fmtNum(c.droppedCount ?? 0)}`,
       duration: c.criblMs !== undefined && c.completedAt ? fmtDuration(c.criblMs) : c.startedAt ? runningDuration(c, now, typical(c)) : EMPTY_CELL_PLACEHOLDER,
       typicalMs: c.status === 'running' ? typical(c) : undefined,
-      detail: c.resume
+      detail: collecting && c.status === 'running' && c.jobId && !c.error
+        ? collectLiveShort(liveOf(c), fmtNum)
+        : c.resume
         ? `Counting what the failed attempt wrote${c.resume.count !== undefined ? ` (${fmtNum(c.resume.count)} so far, checking it has settled)` : ''}; the next attempt writes only the rest.`
         : c.stoppedMidway !== undefined && c.status === 'canceled'
           ? `Stop cut this chunk off part-way (${fmtStamp(c.stoppedMidway)}).${c.skipTags?.length ? ' Retry counts what it wrote and writes only the rest.' : ''}`
@@ -183,6 +190,8 @@ const FILTERS: { id: ChunkFilter; label: string; test: (r: ChunkRow) => boolean 
 export function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?: Segment; onClearSegment: () => void }) {
   const inFlight = run.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length;
   const liveCounts = useLiveCounts(run);
+  const [collectJob, setCollectJob] = useState<string>();
+  const collectColumns = useMemo(() => collectColumnsFor(setCollectJob), []);
   const all = useMemo(() => rowsFor(run, liveCounts), [run, liveCounts]);
   // 1.3.102: several filters at once (chunks matching any of them); empty = all chunks.
   // 1.3.103: until you press a pill, Running and Waiting while the run goes, all chunks once it ended.
@@ -329,6 +338,7 @@ export function ChunksTab({ run, segment, onClearSegment }: { run: Run; segment?
             visibleColumns={['id', 'window', 'status', 'attempts', 'events', 'sent', ...(run.config.verifyCounts ? ['source' as const] : []), 'duration', 'jobId', 'detail']} />
         </div>
         {!rows.length && <Text color="subtle">No chunks match these filters.</Text>}
+        {collectJob && <CollectJobViewer run={run} jobId={collectJob} onClose={() => setCollectJob(undefined)} />}
       </div>
       )}
       <div className="span-12 panel stack-sm">

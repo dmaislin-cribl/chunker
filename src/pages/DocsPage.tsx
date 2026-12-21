@@ -163,7 +163,7 @@ export default function DocsPage() {
         <h3 id="page-runs">Runs</h3>
         <p>
           The home page. Cards show runs going now (and chunks left), runs that need attention, Lake cache runs ready to send, and
-          events moved. <em>Start from a goal</em> lists eight common jobs (Search a long range, Collect, check, then deliver, Summarize a long range, Stream Replay, Send to Stream, Export to a Lake Dataset, Migrate to Lakehouse, Re-partition by hour), each opening New run with the delivery chosen, and <em>Migrate from another tool</em> is one tile (one button on the Runs list): pick it, then the tool on the next step (Splunk, Exabeam, Grafana, Elastic, Datadog, Databricks, Cortex XSIAM, Any API). A migration chooses where the data comes from, not where it goes: step 3 offers every delivery (a Lake dataset to start with, Lakehouse, Stream, a Lake cache or Search only). On New run, and in Welcome&apos;s How it works, the goals are tiles
+          events moved. <em>Start from a goal</em> lists eight common jobs (Stream Replay, first as the fastest way to move data, then Search a long range, Collect, check, then deliver, Summarize a long range, Send to Stream, Export to a Lake Dataset, Migrate to Lakehouse, Re-partition by hour), each opening New run with the delivery chosen, and <em>Migrate from another tool</em> is one tile (one button on the Runs list): pick it, then the tool on the next step (Splunk, Exabeam, Grafana, Elastic, Datadog, Databricks, Cortex XSIAM, Any API). A migration chooses where the data comes from, not where it goes: step 3 offers every delivery (a Lake dataset to start with, Lakehouse, Stream, a Lake cache or Search only). On New run, and in Welcome&apos;s How it works, the goals are tiles
           that say which delivery each one uses; picking one explains it underneath: what it does, why you&apos;d choose it, what to
           watch for and what is left afterwards. The Delivery choice and Welcome&apos;s example run show the same explanation. The table
           lists every run with status, progress, delivery, time range and events. Filter by text or status, open a run, use the row
@@ -767,7 +767,7 @@ export default function DocsPage() {
           <li><strong>Coordinator:</strong> a <code>send</code> after <code>sort</code>, <code>summarize</code>, <code>join</code>, <code>limit</code>,
             <code>dedup</code> or <code>top</code> can&apos;t run in parallel on the executors, because Cribl gathers every event on the coordinator
             first; and a large export or Lake cache run (over 10 million events, or a week or more without a scan) is reminded that every export goes
-            through the coordinator, so Direct to Stream is the fastest bulk path.</li>
+            through the coordinator, so Stream Replay (no search, for S3 and Lake) or Direct to Stream (the fastest search-based way) is the faster bulk path.</li>
           <li><strong>From the scan:</strong> nothing matched; events are large, so keep only the fields you need; reading is slow, so filter on
           partition fields; the data is bursty; and <code>send</code> is faster without tee for large replays.</li>
         </ul>
@@ -1078,7 +1078,7 @@ export default function DocsPage() {
           dashed line from that Collector. A run from a saved Collector can break events differently for that run only (1.3.118): pick other
           rulesets, or let the app make its own JSON Array ruleset (CloudTrail: <code>chunker_json_array_records_eventtime</code>,
           134,217,728 bytes per record). Only the run&apos;s copy of the Collector names them; the saved Collector is never changed.
-          For the app&apos;s own ruleset, Start saves it, commits only <code>breakers.yml</code> and deploys the group. <em>Check a sample</em> runs the Collector in Preview, as
+          For the app&apos;s own ruleset, Start saves it, commits only <code>breakers.yml</code> and deploys the group. <em>Check a sample</em> (in Easy, <em>Test events</em>, 1.3.123; it lists up to 50 of the events as the Collector breaks them) runs the Collector in Preview, as
           Stream&apos;s Run &gt; Preview does: nothing is sent. Stream starts a Preview job paused, so the app starts a capture, resumes
           the job, keeps up to 200 events for at most 20 seconds and stops once the job has ended. <em>Sample window</em> picks the first
           chunk, the last 24 hours, 7 or 30 days, or all time. It says how many came back, flags events Stream cut at the size limit
@@ -1119,7 +1119,9 @@ export default function DocsPage() {
           <code>outputs.yml</code> (and <code>jobs.yml</code> when it saves the Collector), with the same hold rules. The{' '}
           <em>Datatype</em> is detected from the sample check&apos;s events, then the source&apos;s names, then the source
           dataset&apos;s own, then <code>generic_ndjson</code> or <code>cribl_lake_parquet</code>; with nothing to go on, Auto-Datatyping
-          decides. Change it if you know better.
+          decides. Change it if you know better. A new dataset&apos;s name ends with <code>_YYYYmmddHH</code> (1.3.123; UTC, the hour
+          the run starts), as new export datasets do, so each run lands in its own dataset; untick <em>Add the date and hour</em> for
+          the exact name. The app&apos;s own Lake Destination follows the new name.
         </p>
         <p id="try-first">
           <strong>Try a short window first</strong> (1.3.116), under the Destination: on by default when the replay lands in a
@@ -1151,6 +1153,18 @@ export default function DocsPage() {
           not re-run, because it would send them twice; one that failed before sending anything is retried. Stop cancels the running
           Collector jobs in Stream. Stream Replay isn&apos;t sized before it runs: there is no search to count with, and each Collector
           run reports what it read.
+        </p>
+        <p id="replay-live">
+          <strong>Seeing it work</strong> (1.3.123). A running chunk&apos;s row shows what Stream reports for its Collector job, every few
+          seconds: events so far, files found and tasks done. Until a chunk finishes, the run says which step it is on instead of
+          only <em>Estimating…</em>: setting up Stream (saving the app&apos;s files, committing and deploying them), waiting for the
+          Workers to run the new version, on hold, or first chunks running. The set-up and the server-side engine&apos;s one-minute steps
+          are why the first chunk can take about three minutes. Click a Collector job id to open it: its files, tasks, events, bytes
+          and events outside the chunk&apos;s time (live while it runs), Stream&apos;s task errors, <em>Live capture</em> (up to 50 of the
+          events the job reads in the next 10 seconds, as they come out of the Collector; it changes nothing and sends nothing) and,
+          when the run lands in a Lake or Lakehouse dataset, <em>Search &lt;dataset&gt;</em> over the chunk&apos;s window. The run&apos;s
+          Results tab searches that dataset too. Events sent to a plain Destination can be searched only through a Search dataset over
+          the same place.
         </p>
         <StreamReplayDiagram collector />
 
@@ -1468,7 +1482,8 @@ export default function DocsPage() {
         <p>
           Select a chunk's search job to open it in the app. You can see its query, status and results as events (as Cribl Search shows them: one line each,
           click one for its fields with their types, + opens objects and arrays), as a table (summarize-like queries open on it) or as a
-          field summary. Test query and the Search panels show events the same way; the Search panels switch between Events and Table. Rerun read-only runs the query again without <code>export</code> or <code>send</code>, so nothing is
+          field summary. Since 1.3.123 <code>_raw</code> comes first and <code>_time</code> second, as in Cribl Search, and a JSON{' '}
+          <code>_raw</code> opens as a tree to expand and collapse, with a toggle back to plain text. Test query, the sample check, the tried window and the Search panels show events the same way; the Search panels switch between Events and Table. Rerun read-only runs the query again without <code>export</code> or <code>send</code>, so nothing is
           written twice. Search these results reads the job's stored results with <code>$vt_results</code> without rerunning it.
           This only works on completed jobs. An export job run with tee off holds only its write statistics.
         </p>

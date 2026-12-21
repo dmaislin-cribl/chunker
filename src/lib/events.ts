@@ -23,17 +23,36 @@ export function glyphOf(v: unknown): Glyph {
   }
 }
 
-/** Fields Search puts first, in this order; the rest follow by name, and _raw comes last. */
-const LEAD = ['_time', 'dataset', 'source', 'datatype', 'host', 'sourcetype', 'index'];
+/** Fields shown first, in this order (1.3.123: _raw, then _time, as Cribl Search shows an event); the rest follow by name. */
+const LEAD = ['_raw', '_time', 'dataset', 'source', 'datatype', 'host', 'sourcetype', 'index'];
 
 /** An event's fields in display order. Internal fields (`__…`) are hidden, as in Search. */
 export function eventFields(row: Record<string, unknown>): string[] {
   const keys = Object.keys(row).filter((k) => !k.startsWith('__'));
   const lead = LEAD.filter((k) => keys.includes(k));
   const rest = keys
-    .filter((k) => !LEAD.includes(k) && k !== '_raw')
+    .filter((k) => !LEAD.includes(k))
     .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
-  return [...lead, ...rest, ...(keys.includes('_raw') ? ['_raw'] : [])];
+  return [...lead, ...rest];
+}
+
+/** Column order for event tables: _raw, then _time, then the rest as they came. */
+export function leadKeys(keys: string[]): string[] {
+  const lead = ['_raw', '_time'].filter((k) => keys.includes(k));
+  return [...lead, ...keys.filter((k) => !lead.includes(k))];
+}
+
+/** `_raw` read as JSON when it holds an object or array (shown as a tree), else undefined. */
+export function rawJson(raw: unknown): object | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const t = raw.trim();
+  if (!(t.startsWith('{') && t.endsWith('}')) && !(t.startsWith('[') && t.endsWith(']'))) return undefined;
+  try {
+    const v: unknown = JSON.parse(t);
+    return typeof v === 'object' && v !== null ? v : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The event's own time as Search shows it: 2026-12-17T08:42:17.000, or undefined if it has none. */
@@ -49,10 +68,10 @@ export function eventTimeText(t: unknown, tz: TimeZoneMode): string | undefined 
 /** Longest one-line text kept per event; the line is cut by CSS anyway. */
 export const ONE_LINE_MAX = 4000;
 
-/** The event on one line, as JSON in display order, without internal fields. */
+/** The event on one line: its _raw when it has one (as Search shows it), else its fields as JSON in display order. */
 export function oneLine(row: Record<string, unknown>): string {
   const ordered = Object.fromEntries(eventFields(row).map((k) => [k, row[k]]));
-  const s = JSON.stringify(ordered) ?? '';
+  const s = typeof row._raw === 'string' ? row._raw : JSON.stringify(ordered) ?? '';
   return s.length > ONE_LINE_MAX ? `${s.slice(0, ONE_LINE_MAX)}…` : s;
 }
 

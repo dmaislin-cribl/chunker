@@ -53,7 +53,7 @@ export const SPEC_SCHEMA: Json = {
     delivery: { type: 'string', enum: SPEC_DELIVERIES, description: 'search (results stay in Search), direct (send each chunk to Stream), lake (stage in Lake, verify, deliver to destinations), export-lake, export-search (write to a dataset you keep), collect (Stream Replay: give collect, no query).' },
     collect: {
       type: 'object',
-      description: 'Stream Replay. source: {kind saved, id, breakerRulesets?, newRuleset?}, {kind lake, dataset} or {kind s3, bucket, path?, region?, assumeRoleArn?, externalId?, breakerRulesets?, newRuleset?: {arrayField, timeField?}} (no keys). CloudTrail: newRuleset {arrayField Records, timeField eventTime}. output: Destination id; none = Routes. land {kind lakehouse|lake, dataset, engine?, create?: {retentionDays, format?}, datatype?, widen?}: into one dataset (the app picks output). trial {seconds?}: send that window first, check where it landed, pause (resume continues).',
+      description: 'Stream Replay. source: {kind saved, id, breakerRulesets?, newRuleset?}, {kind lake, dataset} or {kind s3, bucket, path?, region?, assumeRoleArn?, externalId?, breakerRulesets?, newRuleset?: {arrayField, timeField?}} (no keys). CloudTrail: newRuleset {arrayField Records, timeField eventTime}. output: Destination id; none = Routes. land {kind lakehouse|lake, dataset, engine?, create?: {retentionDays, format?, suffix? (name+_YYYYmmddHH)}, datatype?, widen?}: into one dataset (the app picks output). trial {seconds?}: send that window first, check where it landed, pause (resume continues).',
       properties: {
         group: { type: 'string' },
         source: { type: 'object', required: ['kind'] },

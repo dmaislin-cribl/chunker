@@ -1,15 +1,16 @@
 // Stream Replay → one Lakehouse or Cribl Lake dataset (1.3.116, shared/landing.ts): pick or name the
 // dataset, the datatype Search reads it with (detected), and see what the app does at Start and why.
 import { useSectionMode } from '../../lib/mode';
-import { Alert, Button, NumberField, Radio, RadioGroup, SelectField, Text, TextField, type Key } from '@capra/core';
+import { Alert, Button, Checkbox, NumberField, Radio, RadioGroup, SelectField, Text, TextField, type Key } from '@capra/core';
 import { useEffect, useMemo, useState } from 'react';
 
 import type { LakehouseEngine, SearchDataset } from '../../../shared/api';
 import { guessData } from '../../../shared/breakers';
 import { listedDataset, lakeOutputId } from '../../../shared/ids';
-import { checkTimeRange, detectDatatype, landAdvice, lakeOutputFor, type DatatypeInfo } from '../../../shared/landing';
-import type { CollectConfig, LandTarget } from '../../../shared/types';
+import { checkTimeRange, detectDatatype, landAdvice, lakeOutputFor, retentionText, RETENTION_CHOICES, type DatatypeInfo } from '../../../shared/landing';
+import type { CollectConfig, LandTarget, RunConfig } from '../../../shared/types';
 import { errMsg } from '../../../shared/text';
+import { datasetSuffix, withDatasetSuffix } from '../../../shared/runs';
 import { api } from '../../lib/clients';
 import { sampleKey, useLastSample } from '../../lib/lastSample';
 
@@ -44,6 +45,7 @@ export default function LandTargetPanel({ kind, value, onChange, showErr, output
   const [lakeSets, setLakeSets] = useState<Array<{ id: string; retentionDays?: number }> | string>();
   const [conf, setConf] = useState<{ id: string; retention?: number; range?: { earliest?: string; latest?: string } }>();
   const [touched, setTouched] = useState(false);
+  const [customKeep, setCustomKeep] = useState(false);
   // 1.3.117: Easy shows the dataset and the detected datatype; Expert adds retention, format, the datatype picker and the Destination.
   const [mode] = useSectionMode('collectTarget');
   const sample = useLastSample(sampleKey(value.group, value.source));
@@ -88,7 +90,7 @@ export default function LandTargetPanel({ kind, value, onChange, showErr, output
   };
   // Start a landing of this kind the first time the panel shows.
   useEffect(() => {
-    if (!land) set(kind === 'lake' ? { kind: 'lake', dataset: '', create: { retentionDays: 365, format: 'json' } } : { kind: 'lakehouse', dataset: '' });
+    if (!land) set(kind === 'lake' ? { kind: 'lake', dataset: '', create: { retentionDays: 365, format: 'json', suffix: true } } : { kind: 'lakehouse', dataset: '' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind]);
   // Keep the Destination right when the group's list arrives.
@@ -113,7 +115,7 @@ export default function LandTargetPanel({ kind, value, onChange, showErr, output
   const listErr = kind === 'lakehouse' ? (typeof lhSets === 'string' ? lhSets : undefined) : typeof lakeSets === 'string' ? lakeSets : undefined;
   const what = kind === 'lake' ? 'Cribl Lake dataset' : 'Lakehouse dataset';
   const pickMode = (m: string) => {
-    if (m === 'new') set(land.kind === 'lake' ? { ...land, dataset: '', create: { retentionDays: 365, format: 'json' } } : { ...land, dataset: '', widen: undefined, create: { retentionDays: Math.max(30, Math.ceil((nowSec - range.earliest) / 86_400) + 30) } });
+    if (m === 'new') set(land.kind === 'lake' ? { ...land, dataset: '', create: { retentionDays: 365, format: 'json', suffix: true } } : { ...land, dataset: '', widen: undefined, create: { retentionDays: 365, suffix: true } });
     else set({ ...land, dataset: '', create: undefined, ...(land.kind === 'lakehouse' ? { widen: undefined } : {}) } as LandTarget);
   };
   const expert = mode === 'expert';
@@ -127,12 +129,31 @@ export default function LandTargetPanel({ kind, value, onChange, showErr, output
       </RadioGroup>
       {isNew ? (
         <div className="stack-sm">
-          <TextField label="Name" required value={land.dataset} onChange={(v: string) => set({ ...land, dataset: v.trim() })} placeholder="cloudtrail_replay" appearance={showErr(!land.dataset) ? 'danger' : 'default'} helperText="Letters, digits and _." />
+          <TextField label="Name" required value={land.create?.baseId ?? land.dataset} onChange={(v: string) => set({ ...land, dataset: v.trim(), create: { ...land.create!, baseId: undefined } } as LandTarget)} placeholder="cloudtrail_replay" appearance={showErr(!land.dataset) ? 'danger' : 'default'} helperText="Letters, digits and _." />
+          {/* 1.3.123: like new export datasets, the name ends with the hour the run starts (UTC) unless unticked. */}
+          <div className="stack-xs">
+            <Checkbox checked={!!land.create?.suffix} onChange={(e) => set({ ...land, create: { ...land.create!, suffix: e.target.checked } } as LandTarget)}>
+              Add the date and hour to the new dataset&apos;s name (_YYYYmmddHH, UTC)
+            </Checkbox>
+            <Text variant="body-sm-normal" color="subtle">
+              {land.create?.suffix
+                ? `${land.dataset ? `Created as ${(land.create.baseId ?? land.dataset)}${datasetSuffix(Date.now())} if the run starts now.` : 'For example cloudtrail_replay_2026122109.'} The hour is when the run starts, so each run lands in its own dataset.`
+                : 'The dataset is created with exactly the name above.'}
+            </Text>
+          </div>
           {land.kind === 'lakehouse' && (
             <SelectField label="Lakehouse engine" required items={engineItems} value={land.engine ?? null} onChange={(k: Key | null) => k && set({ ...land, engine: String(k) })} placeholder={engines === undefined ? 'Loading…' : engineItems.length ? 'Choose an engine' : 'No engines'} appearance={showErr(!land.engine) || typeof engines === 'string' ? 'danger' : 'default'} helperText={typeof engines === 'string' ? `Could not list the engines (${engines}).` : 'The engine that stores and searches it. Make a new one on Datasets > New engine.'} />
           )}
-          {expert ? <NumberField label="Retention (days)" min={1} max={3650} value={land.create!.retentionDays} onChange={(n) => set({ ...land, create: { ...land.create!, retentionDays: Number.isFinite(n) ? Math.round(n) : 30 } } as LandTarget)} />
-            : <Text variant="body-sm-normal" color="subtle">{`Kept ${land.create!.retentionDays} days${land.kind === 'lake' ? `, ${land.create?.format === 'parquet' ? 'Parquet' : 'JSON'}` : ''}. Expert changes it.`}</Text>}
+          {/* 1.3.123: retention in Easy and Expert: a year (Cribl's default), 90 or 30 days, or any number of days. */}
+          <RadioGroup name={`land-retention-${kind}`} aria-label="Retention" layout="horizontal" value={RETENTION_CHOICES.some((c) => c.days === land.create!.retentionDays) && !customKeep ? String(land.create!.retentionDays) : 'custom'}
+            onChange={(e) => { const c = RETENTION_CHOICES.find((x) => x.key === e.target.value); setCustomKeep(!c); if (c) set({ ...land, create: { ...land.create!, retentionDays: c.days } } as LandTarget); }}>
+            {RETENTION_CHOICES.map((c) => <Radio key={c.key} value={c.key}>{c.label}</Radio>)}
+            <Radio value="custom">Other</Radio>
+          </RadioGroup>
+          {(customKeep || !RETENTION_CHOICES.some((c) => c.days === land.create!.retentionDays)) && (
+            <NumberField label="Retention (days)" min={1} max={3650} value={land.create!.retentionDays} onChange={(n) => set({ ...land, create: { ...land.create!, retentionDays: Number.isFinite(n) ? Math.min(3650, Math.max(1, Math.round(n))) : 365 } } as LandTarget)} helperText="1 day to 10 years." />
+          )}
+          <Text variant="body-sm-normal" color="subtle">{`Kept ${retentionText(land.create!.retentionDays)} from the day each event lands, whatever its own time${land.kind === 'lake' ? `; ${land.create?.format === 'parquet' ? 'Parquet' : 'JSON'}` : ''}.`}</Text>
           {expert && land.kind === 'lake' && (
             <RadioGroup name="land-format" aria-label="Format" layout="horizontal" value={land.create?.format ?? 'json'} onChange={(e) => set({ ...land, create: { ...land.create!, format: e.target.value as 'json' | 'parquet' } })}>
               <Radio value="json">JSON</Radio>
@@ -141,7 +162,12 @@ export default function LandTargetPanel({ kind, value, onChange, showErr, output
           )}
         </div>
       ) : (
+        <>
         <SelectField label={what} required items={dsItems} value={land.dataset || null} onChange={(k: Key | null) => k && set({ ...land, dataset: String(k), ...(land.kind === 'lakehouse' ? { engine: (Array.isArray(lhSets) ? lhSets : []).find((d) => d.id === String(k))?.engine, widen: undefined } : {}) } as LandTarget)} canSearch placeholder={(kind === 'lakehouse' ? lhSets : lakeSets) === undefined ? 'Loading…' : 'Choose a dataset'} appearance={showErr(!land.dataset) || listErr ? 'danger' : 'default'} helperText={listErr ? `Could not list the datasets (${listErr}).` : undefined} />
+        {land.dataset && kind === 'lake' && conf?.id === land.dataset && conf.retention !== undefined && (
+          <Text variant="body-sm-normal" color="subtle">{`${land.dataset} keeps ${retentionText(conf.retention)}, counted from the day each event lands. The app doesn't change datasets it didn't make: to keep these longer, change ${land.dataset}'s retention in Cribl Lake (Datasets), or land in a new dataset.`}</Text>
+        )}
+        </>
       )}
 
       {expert && kind === 'lakehouse' && (outputs?.lakehouse.length ?? 0) > 1 && (
@@ -194,7 +220,10 @@ export default function LandTargetPanel({ kind, value, onChange, showErr, output
 }
 
 /** What Start does for this landing, in a sentence or two. */
-export function startText(land: LandTarget, value: CollectConfig): string {
+export function startText(land0: LandTarget, value0: CollectConfig): string {
+  // The names as Start makes them (with _YYYYmmddHH when the suffix is on).
+  const value = withDatasetSuffix({ delivery: 'collect', collect: value0 } as RunConfig, Date.now()).collect ?? value0;
+  const land = value.land ?? land0;
   if (land.kind === 'lakehouse') {
     return `At Start: ${land.widen ? `the app widens ${land.dataset}'s expected earliest time to ${land.widen} (nothing else on it changes), then ` : ''}${land.create ? `the app creates Lakehouse dataset ${land.dataset || '…'} on ${land.engine ?? 'the engine'}, expecting events as old as the replay, then ` : ''}each Collector run sends through ${value.output || 'the Lakehouse Destination'} with dataset="${land.dataset || '…'}"${land.datatype ? ` and datatype="${land.datatype}"` : ''} added to its events. Nothing in Stream is saved or committed for this, and the shared Dataset rules are left alone.`;
   }
