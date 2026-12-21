@@ -14,8 +14,8 @@ import { configFromSpec, type RunSpec } from '../agent/spec.js';
 import { PROVISIONING_GRACE_MS, isTerminalJobStatus, type CriblApi } from '../api.js';
 import { benchActive, type BenchCommand, type BenchStore } from '../benchStore.js';
 import {
-  answerOf, benchQuery, benchTargets, checkQuery, copyChunk, copyLabel, copyQuery, gradeChecks, readCheck, schedule, targetWindow,
-  type BenchCopy, type BenchExec, type Benchmark, type CountCheck,
+  answerOf, benchQuery, benchTargets, checkQuery, copyChunk, copyLabel, copyQuery, gradeChecks, missingExecs, readCheck, schedule, targetWindow,
+  COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, type BenchCopy, type BenchExec, type BenchTestId, type Benchmark, type CountCheck,
 } from '../benchmark.js';
 import { saveNewRun } from '../commands.js';
 import { objectsQuery, parseObjects } from '../objects.js';
@@ -94,7 +94,78 @@ function applyCommand(b: Benchmark, cmd: BenchCommand, now: number): void {
     b.hold = undefined;
   } else if (cmd.kind === 'rerun') {
     rerun(b, now, cmd.repeats, cmd.by);
+  } else if (cmd.kind === 'runMissing') {
+    runMissing(b, now, cmd.by, cmd.test && cmd.target ? { test: cmd.test, target: cmd.target } : undefined);
+  } else if (cmd.kind === 'retryFailed') {
+    retryFailed(b, now, cmd.by);
+  } else if (cmd.kind === 'timeout') {
+    setTimeoutMinutes(b, now, cmd.minutes, cmd.by);
   }
+}
+
+/** The count check's limit: at least CHECK_TIMEOUT_MS, longer when the benchmark's timeout is. */
+export const checkTimeoutMs = (b: Benchmark) => Math.max(CHECK_TIMEOUT_MS, b.spec.timeoutMinutes * 60_000);
+
+/**
+ * 1.3.128: change the timeout per search (and per count). Held on a count that didn't finish, it counts
+ * again with the new limit. Tolerates running twice: the same minutes change nothing.
+ */
+export function setTimeoutMinutes(b: Benchmark, now: number, minutes: number, by?: string): boolean {
+  const m = Math.round(minutes);
+  if (!(m >= 1 && m <= MAX_TIMEOUT_MINUTES) || b.phase === 'done' || b.phase === 'stopped') return false;
+  const was = b.spec.timeoutMinutes;
+  const recount = b.phase === 'verify' && !!b.hold && b.checks.some((c) => c.error === COUNT_UNFINISHED);
+  if (m === was && !recount) return false;
+  b.spec.timeoutMinutes = m;
+  if (recount) {
+    b.hold = undefined;
+    b.checks = [];
+    b.verifyStartedAt = now;
+    b.nextAt = undefined;
+  }
+  log(b, now, 'info', `Timeout per search and count: ${was} → ${m} minutes${by ? ` (${by})` : ''}.${recount ? ' Counting again.' : ''}`);
+  return true;
+}
+
+/** Searching, or idle with every copy checked: the only times searches can be added. */
+const canAddSearches = (b: Benchmark) => b.phase === 'search' || ((b.phase === 'done' || b.phase === 'stopped') && b.execs.length > 0);
+
+function reopen(b: Benchmark): void {
+  if (b.phase === 'search') return;
+  b.phase = 'search';
+  b.finishedAt = undefined;
+  b.nextAt = undefined;
+}
+
+/**
+ * 1.3.128: Run what wasn't run: a search for every empty cell (missingExecs), and a stopped benchmark's
+ * searches still waiting. Returns how many will run. Tolerates running twice: a second pass finds none.
+ */
+export function runMissing(b: Benchmark, now: number, by?: string, only?: { test: BenchTestId; target: string }): number {
+  if (!canAddSearches(b)) return 0;
+  const add = missingExecs(b).filter((e) => !only || (e.test === only.test && e.target === only.target));
+  if (!only) for (const e of b.execs) if (e.status === 'running' && b.phase === 'stopped') { e.status = 'pending'; delete e.jobId; delete e.submittedAt; }
+  const waiting = only ? 0 : b.execs.filter((e) => e.status === 'pending').length;
+  if (!add.length && !waiting) return 0;
+  b.execs.push(...add);
+  reopen(b);
+  log(b, now, 'info', `Running what wasn't run${by ? ` (${by})` : ''}: ${add.length} ${add.length === 1 ? 'search' : 'searches'} for empty cells${waiting ? `, and ${waiting} still waiting` : ''}.`);
+  return add.length + waiting;
+}
+
+/** 1.3.128: the failed and timed-out searches start again (same round, a new job). */
+export function retryFailed(b: Benchmark, now: number, by?: string): number {
+  if (!canAddSearches(b)) return 0;
+  const failed = b.execs.filter((e) => e.status === 'failed' || e.status === 'timeout');
+  if (!failed.length) return 0;
+  for (const e of failed) {
+    const keep: BenchExec = { test: e.test, target: e.target, round: e.round, earliest: e.earliest, latest: e.latest, status: 'pending' };
+    for (const k of Object.keys(e) as Array<keyof BenchExec>) delete e[k];
+    Object.assign(e, keep);
+  }
+  reopen(b);
+  log(b, now, 'info', `Running the ${failed.length} failed or timed-out ${failed.length === 1 ? 'search' : 'searches'} again${by ? ` (${by})` : ''}.`);
+  return failed.length;
 }
 
 /** Run the searches again on the same copies: new rounds after the last one. */
@@ -226,7 +297,11 @@ async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
     for (const c of pending) {
       const st = states.get(c.jobId!)?.status ?? (await d.api.jobStatus(c.jobId!).catch(() => 'unknown'));
       if (!isTerminalJobStatus(st)) {
-        if (now - (b.verifyStartedAt ?? now) > CHECK_TIMEOUT_MS + VERIFY_SETTLE_MS) { c.error = 'The count search did not finish.'; changed = true; }
+        if (now - (b.verifyStartedAt ?? now) > checkTimeoutMs(b) + VERIFY_SETTLE_MS) {
+          c.error = COUNT_UNFINISHED;
+          changed = true;
+          await d.api.cancelJob(c.jobId!).catch(() => false);
+        }
         continue;
       }
       changed = true;
@@ -250,15 +325,20 @@ async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
   if (!graded.ok && !b.searchAnyway) {
     // Only copies settle; an empty dataset or window holds at once.
     const settling = graded.problems.length > (graded.empty?.length ?? 0);
-    if (settling && now - (b.verifyStartedAt ?? now) < VERIFY_SETTLE_MS) {
+    if (settling && b.copies.length && !b.checks.some((c) => c.error === COUNT_UNFINISHED) && now - (b.verifyStartedAt ?? now) < VERIFY_SETTLE_MS) {
       log(b, now, 'info', `Counts don't match yet (${graded.problems.join(' ')}). Counting again in a minute: a copy can take a few minutes to settle.`);
       b.checks = [];
       b.nextAt = now + VERIFY_RETRY_MS;
       return true;
     }
-    const hold = settling
+    const ranOut = b.checks.some((c) => c.error === COUNT_UNFINISHED);
+    const hold = ranOut
+      ? `A count ran out of time (${Math.round(checkTimeoutMs(b) / 60_000)} minutes): ${graded.problems.join(' ')} Count again with a longer timeout, or choose Search anyway.`
+      : settling && b.copies.length
       ? `The copies don't hold what the source holds: ${graded.problems.join(' ')} Check the copy runs, or choose Search anyway.`
-      : `Not every dataset has data to search: ${graded.problems.join(' ')} Pick another window or dataset, or choose Search anyway.`;
+      : (graded.empty?.length ?? 0) >= graded.problems.length
+      ? `Not every dataset has data to search: ${graded.problems.join(' ')} Pick another window or dataset, or choose Search anyway.`
+      : `Not every dataset could be counted: ${graded.problems.join(' ')} Choose Search anyway, or Stop and try another window.`;
     if (b.hold !== hold) { b.hold = hold; log(b, now, 'warn', hold); return true; }
     return false;
   }
@@ -329,7 +409,7 @@ async function search(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
     if (stats.events !== undefined) cur.events = stats.events;
     const res = await d.api.results(cur.jobId, 20).catch(() => ({ rows: [] as Record<string, unknown>[], total: undefined }));
     cur.results = res.total ?? res.rows.length;
-    cur.answer = answerOf(cur.test, res.rows);
+    cur.answer = answerOf(cur.test, res.rows, b.spec);
     cur.status = 'done';
     if (cur.runMs === undefined) cur.runMs = cur.totalMs ?? Math.max(0, now - (cur.submittedAt ?? now));
     return true;

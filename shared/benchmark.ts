@@ -12,6 +12,7 @@
 //  - Times come from Cribl's own job timestamps: waiting for compute is kept apart from searching.
 //  - When the source holds arrays of records, the record questions are asked of every dataset: whole
 //    events unroll the array at search time, split copies already hold one record per event.
+import { chartData, speedupChartSvg, timeChartSvg } from './benchCharts.js';
 import { kqlString } from './query.js';
 import { eventTimeValue } from './query.js';
 import type { FieldProfile } from './schema.js';
@@ -68,9 +69,35 @@ export interface BenchOther {
 export const BENCH_MAX_DATASETS = 8;
 export const otherKey = (i: number) => `o${i + 1}`;
 
-export type BenchTestId =
+export type BuiltinTestId =
   | 'show' | 'count' | 'records' | 'groupBy' | 'needle' | 'timechart'
   | 'term' | 'filterCount' | 'distinct' | 'top10' | 'newest' | 'project' | 'narrow' | 'custom';
+/** 1.3.128: a search from the library is `lib:<id>` (its text is kept in the spec's `searches`). */
+export type BenchTestId = BuiltinTestId | `lib:${string}`;
+
+/**
+ * 1.3.128: a performance search in the library (KV `bench/lib/<id>`, shared/benchLibrary.ts). The query
+ * is KQL with `{{dataset}}` where the dataset goes; other tokens are filled from the benchmark (LIB_TOKENS).
+ * A benchmark keeps a copy of each one it uses, so its report never changes when the library does.
+ */
+/** 1.3.128: the longest timeout per search (and per count) a benchmark allows. */
+export const MAX_TIMEOUT_MINUTES = 240;
+/** A count check's error once it ran out of time (a longer timeout counts again). */
+export const COUNT_UNFINISHED = 'The count search did not finish.';
+
+export interface LibSearch {
+  id: string;
+  title: string;
+  what?: string;
+  query: string;
+  /** The answers must agree across datasets that store the data the same way. */
+  compare?: boolean;
+  /** An edited copy of this built-in search (New benchmark shows it in its place). */
+  basedOn?: BuiltinTestId;
+  createdAt: number;
+  createdBy?: string;
+  updatedAt: number;
+}
 
 export interface BenchFields {
   /** Low or medium cardinality: Count by, Top 10 and the timechart's split. */
@@ -115,6 +142,8 @@ export interface BenchmarkSpec {
    * without unrolling (each such dataset is then searched both ways). Left out: expand.
    */
   arrayModes?: ArrayMode[];
+  /** 1.3.128: the library searches it runs (tests `lib:<id>`), as they were when it started. */
+  searches?: LibSearch[];
 }
 
 export type ArrayMode = 'arrays' | 'expand';
@@ -241,6 +270,8 @@ export interface Benchmark {
   env: BenchEnv;
   log: BenchLog[];
   finishedAt?: number;
+  /** 1.3.128: the built-in sample report (shared/benchSample.ts): illustrative numbers, never stored. */
+  sample?: boolean;
 }
 
 export interface BenchSummary {
@@ -499,6 +530,8 @@ export interface BenchTest {
   arrayQuery?: (c: QueryCtx) => string;
   /** What the Records-as-arrays answer counts, when it differs from the question. */
   arrayWhat?: string;
+  /** 1.3.128: from the library (run as written on every dataset). */
+  library?: LibSearch;
 }
 
 const ref = (name: string) => (IDENT.test(name) ? name : `['${name.replace(/'/g, "\\'")}']`);
@@ -647,7 +680,110 @@ export const BENCH_TESTS: readonly BenchTest[] = [
   },
 ];
 
-export const testOf = (id: BenchTestId): BenchTest => BENCH_TESTS.find((t) => t.id === id)!;
+// ---- The library (1.3.128) -----------------------------------------------------------------------
+
+export const libTestId = (id: string): BenchTestId => `lib:${id}`;
+export const isLibTest = (id: string): id is `lib:${string}` => id.startsWith('lib:');
+export const LIB_ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+
+/** The tokens a library search can use, and what fills each one. */
+export const LIB_TOKENS: ReadonlyArray<{ token: string; means: string; needs?: keyof BenchFields }> = [
+  { token: '{{dataset}}', means: 'the dataset term, dataset="…" (required, or start the search with |)' },
+  { token: '{{n}}', means: 'N, the rows to show' },
+  { token: '{{span}}', means: 'a time bin that gives about 60 points over the window' },
+  { token: '{{groupBy}}', means: 'the Count by field', needs: 'groupBy' },
+  { token: '{{timeBy}}', means: 'the Events over time split field', needs: 'timeBy' },
+  { token: '{{needle.field}}', means: 'the high-cardinality field', needs: 'needle' },
+  { token: '{{needle.value}}', means: 'the value to find, quoted', needs: 'needle' },
+  { token: '{{filter.field}}', means: 'the Filter on field', needs: 'filter' },
+  { token: '{{filter.value}}', means: 'the value it equals, quoted', needs: 'filter' },
+  { token: '{{earliest}}', means: 'the window\'s start (filled by Cribl, as in any Chunker search)' },
+  { token: '{{latest}}', means: 'the window\'s end' },
+];
+const LIB_TOKEN = /\{\{\s*([a-zA-Z.]+)(?::[a-z_]+)?\s*\}\}/g;
+const TIME_TOKENS = new Set(['earliest', 'latest']);
+
+/** The fields a library search needs that aren't chosen. */
+export function libNeeds(query: string, fields: BenchFields): string[] {
+  const out = new Set<string>();
+  for (const m of query.matchAll(LIB_TOKEN)) {
+    const t = LIB_TOKENS.find((x) => x.token === `{{${m[1]}}}`);
+    if (t?.needs && fields[t.needs] === undefined) out.add(t.needs);
+  }
+  return [...out];
+}
+
+/** Problems with a library search before it is saved. */
+export function validateLibSearch(s: Pick<LibSearch, 'id' | 'title' | 'query'>): string[] {
+  const out: string[] = [];
+  if (!LIB_ID.test(s.id)) out.push('The id needs lowercase letters, digits, - or _ (up to 48).');
+  if (!s.title.trim()) out.push('Give the search a title.');
+  const q = s.query.trim();
+  if (!q) out.push('Write the search.');
+  else if (!/\{\{\s*dataset\s*\}\}/.test(q) && !q.startsWith('|')) out.push('Put {{dataset}} where the dataset goes, or start the search with | (the dataset is added in front).');
+  for (const m of q.matchAll(LIB_TOKEN)) {
+    if (!TIME_TOKENS.has(m[1]!) && !LIB_TOKENS.some((x) => x.token === `{{${m[1]}}}`)) out.push(`Unknown token {{${m[1]}}}. Use one of: ${LIB_TOKENS.map((x) => x.token).join(' ')}.`);
+  }
+  if (/\|\s*(export|send)\b/i.test(q)) out.push('A benchmark search can\'t export or send: it only reads.');
+  return [...new Set(out)];
+}
+
+/** A library search's KQL for one dataset. */
+export function fillLibQuery(query: string, c: QueryCtx): string {
+  const missing = libNeeds(query, c.fields);
+  if (missing.length) throw new Error(`Needs ${missing.join(', ')} chosen under Fields the searches use.`);
+  const f = c.fields;
+  const filled = query.trim().replace(LIB_TOKEN, (all, name: string) => {
+    switch (name) {
+      case 'dataset': return ds(c);
+      case 'n': return String(c.n);
+      case 'span': return timechartSpan(c.seconds);
+      case 'groupBy': return ref(f.groupBy!);
+      case 'timeBy': return ref(f.timeBy ?? f.groupBy!);
+      case 'needle.field': return ref(f.needle!.field);
+      case 'needle.value': return kqlValue(f.needle!);
+      case 'filter.field': return ref(f.filter!.field);
+      case 'filter.value': return kqlValue(f.filter!);
+      default: return all; // {{earliest}} / {{latest}}: Cribl's time tokens (fillTimeTokens)
+    }
+  });
+  return filled.startsWith('|') ? `${ds(c)} ${filled}` : filled;
+}
+
+export function libTest(l: LibSearch): BenchTest {
+  return {
+    id: libTestId(l.id),
+    title: l.title,
+    what: l.what?.trim() || 'A search from your library.',
+    why: 'Your own search, run as written on every dataset (same window, one at a time).',
+    compare: l.compare ? 'stored' : 'none',
+    library: l,
+    query: (c) => fillLibQuery(l.query, c),
+  };
+}
+
+const BENCH_DS_MARK = '__chunker_bench_dataset__';
+/**
+ * A built-in search as a library query, to edit a copy of it: the dataset becomes {{dataset}}, the
+ * fields stay as chosen. Records questions keep their mv-expand (the copy runs as written everywhere).
+ */
+export function builtinTemplate(test: BuiltinTestId, spec: Pick<BenchmarkSpec, 'source' | 'fields' | 'n' | 'earliest' | 'latest' | 'custom'>): string {
+  const def = BENCH_TESTS.find((t) => t.id === test)!;
+  const q = def.query({ dataset: BENCH_DS_MARK, stored: spec.source.array ? 'whole' : 'flat', array: spec.source.array, fields: spec.fields, n: spec.n, seconds: spec.latest - spec.earliest, custom: spec.custom });
+  return q.split(`dataset=${kqlString(BENCH_DS_MARK)}`).join('{{dataset}}');
+}
+
+/** A test by id: built in, or from the benchmark's library searches. */
+export function testOf(id: BenchTestId, spec?: Pick<BenchmarkSpec, 'searches'>): BenchTest {
+  const builtin = BENCH_TESTS.find((t) => t.id === id);
+  if (builtin) return builtin;
+  const l = isLibTest(id) ? spec?.searches?.find((x) => libTestId(x.id) === id) : undefined;
+  if (l) return libTest(l);
+  return {
+    id, title: id.replace(/^lib:/, ''), what: 'A library search this benchmark no longer holds.', why: '', compare: 'none',
+    query: () => { throw new Error(`The search ${id} isn't in this benchmark.`); },
+  };
+}
 
 /** The tests that can run for this source and these fields. */
 export function availableTests(array: RecordArray | undefined, fields: BenchFields, custom?: string): BenchTest[] {
@@ -670,24 +806,68 @@ export function benchQuery(b: Pick<Benchmark, 'spec' | 'copies'>, test: BenchTes
   if (!t) throw new Error(`No dataset ${targetKey} in this benchmark.`);
   const s = b.spec;
   const w = targetWindow(s, t);
-  const def = testOf(test);
+  const def = testOf(test, b.spec);
   const c: QueryCtx = { dataset: t.datasetId, stored: t.stored, array: s.source.array, fields: s.fields, n: s.n, seconds: w.latest - w.earliest, custom: s.custom, ...(t.arrays ? { arrays: true } : {}) };
-  if (t.arrays && def.records) {
-    if (!def.arrayQuery) throw new Error(`${def.title} needs mv-expand: it isn't asked of Records as arrays.`);
-    return def.arrayQuery(c);
-  }
+  // 1.3.128: a question Records as arrays can't ask its own way is asked the plain way (mv-expand for
+  // records), so its cell can be filled on request (Run what wasn't run); sameSearchAs says so.
+  if (t.arrays && def.records && def.arrayQuery) return def.arrayQuery(c);
   return def.query(c);
 }
 
 /**
- * Whether a test runs on a dataset. Records as arrays answers only the record questions it can ask
- * without unrolling; a dataset's arrays variant leaves the other questions to the dataset itself.
+ * Whether a test is in a benchmark's plan for a dataset. Records as arrays answers only the record
+ * questions it can ask without unrolling; a dataset's arrays variant leaves the other questions to the
+ * dataset itself. 1.3.128: the rest can still be run on request (missingExecs), with the plain search.
  */
-export function runsOn(test: BenchTestId, t: Pick<BenchTarget, 'arrays' | 'variantOf'>): boolean {
+export function runsOn(test: BenchTestId, t: Pick<BenchTarget, 'arrays' | 'variantOf'>, spec?: Pick<BenchmarkSpec, 'searches'>): boolean {
   if (!t.arrays) return true;
-  const def = testOf(test);
+  const def = testOf(test, spec);
   return def.records ? !!def.arrayQuery : !t.variantOf;
 }
+
+/** The dataset whose search a Records-as-arrays cell repeats, when it can't ask the question its own way. */
+export function sameSearchAs(test: BenchTestId, t: Pick<BenchTarget, 'arrays' | 'variantOf'>, spec?: Pick<BenchmarkSpec, 'searches'>): string | undefined {
+  if (!t.arrays || !t.variantOf) return undefined;
+  const def = testOf(test, spec);
+  return def.records && def.arrayQuery ? undefined : t.variantOf;
+}
+
+/** Whether a test can be asked of a dataset at all (its fields are chosen and its query builds). */
+export function canAsk(b: Pick<Benchmark, 'spec' | 'copies'>, test: BenchTestId, key: string): boolean {
+  try { return !!benchQuery(b, test, key); } catch { return false; }
+}
+
+/**
+ * 1.3.128: the searches that would fill every empty cell: a test and dataset with no search at all
+ * (not in the plan, or added later), one per round the benchmark has (up to its rounds). A stopped
+ * benchmark's searches still waiting count too (missingCount).
+ */
+export function missingExecs(b: Pick<Benchmark, 'spec' | 'copies' | 'execs'>): BenchExec[] {
+  const s = b.spec;
+  const have = new Set(b.execs.map((e) => `${e.test}\u0000${e.target}`));
+  const seen = [...new Set(b.execs.map((e) => e.round))].sort((x, y) => x - y);
+  const rounds = (seen.length ? seen : [0]).slice(0, Math.max(1, s.repeats));
+  const out: BenchExec[] = [];
+  const targets = benchTargets(b);
+  for (const r of rounds) {
+    for (const test of s.tests) {
+      for (const t of targets) {
+        if (have.has(`${test}\u0000${t.key}`) || !canAsk(b, test, t.key)) continue;
+        const tw = targetWindow(s, t);
+        const w = testWindow(test, tw.earliest, tw.latest);
+        out.push({ test, target: t.key, round: r, earliest: w.earliest, latest: w.latest, status: 'pending' });
+      }
+    }
+  }
+  return out;
+}
+
+/** Searches to run so every cell has a time: the empty cells, plus (stopped) those still waiting. */
+export function missingCount(b: Pick<Benchmark, 'spec' | 'copies' | 'execs' | 'phase'>): number {
+  return missingExecs(b).length + (b.phase === 'stopped' ? b.execs.filter((e) => e.status === 'pending' || e.status === 'running').length : 0);
+}
+
+export const failedCount = (b: Pick<Benchmark, 'execs'>) => b.execs.filter((e) => e.status === 'failed' || e.status === 'timeout').length;
 
 // ---- Copying -------------------------------------------------------------------------------------
 
@@ -802,7 +982,7 @@ export function schedule(b: Pick<Benchmark, 'spec' | 'copies'>, fromRound = 0): 
     for (const test of s.tests) {
       const k = r % targets.length;
       for (const t of [...targets.slice(k), ...targets.slice(0, k)]) {
-        if (!runsOn(test, t)) continue;
+        if (!runsOn(test, t, s)) continue;
         const tw = targetWindow(s, t);
         const w = testWindow(test, tw.earliest, tw.latest);
         out.push({ test, target: t.key, round: r, earliest: w.earliest, latest: w.latest, status: 'pending' });
@@ -813,9 +993,15 @@ export function schedule(b: Pick<Benchmark, 'spec' | 'copies'>, fromRound = 0): 
 }
 
 /** A short form of a test's answer, compared across datasets. */
-export function answerOf(test: BenchTestId, rows: Record<string, unknown>[]): string | undefined {
-  const f = testOf(test);
+export function answerOf(test: BenchTestId, rows: Record<string, unknown>[], spec?: Pick<BenchmarkSpec, 'searches'>): string | undefined {
+  const f = testOf(test, spec);
   if (f.compare === 'none') return `${rows.length} rows`;
+  if (f.library) {
+    // A library search's answer: its first number when it gives one row, else how many rows.
+    if (rows.length !== 1) return `${rows.length} rows`;
+    const v = Object.entries(rows[0]!).filter(([k]) => !k.startsWith('_')).map(([, x]) => num(x)).find((x) => x !== undefined);
+    return v === undefined ? '1 row' : String(v);
+  }
   if (test === 'groupBy' || test === 'top10') {
     const key = (r: Record<string, unknown>) => Object.entries(r).find(([k]) => k !== 'Count' && !k.startsWith('_'))?.[1];
     return rows.slice(0, 5).map((r) => `${String(key(r))}=${num(r.Count) ?? '?'}`).join(', ');
@@ -839,7 +1025,7 @@ export interface AnswerCheck {
 export function answersAgree(b: Pick<Benchmark, 'spec' | 'copies' | 'execs'>): AnswerCheck[] {
   const targets = benchTargets(b);
   return b.spec.tests.flatMap((test) => {
-    const t = testOf(test);
+    const t = testOf(test, b.spec);
     if (t.compare === 'none') return [];
     const latest = new Map<string, string | undefined>();
     for (const e of b.execs) if (e.test === test && e.status === 'done') latest.set(e.target, e.answer);
@@ -899,8 +1085,12 @@ export interface Cell {
   /** Baseline run time ÷ this one (> 1 = faster than the source). */
   speedup?: number;
   error?: string;
-  /** 1.3.127: not asked of this dataset (Records as arrays can't, or leaves it to the dataset). */
+  /** 1.3.127: not asked of this dataset (no search for it). 1.3.128: `missing` when it can still be run. */
   na?: boolean;
+  /** 1.3.128: no search yet, but one can be run (Run what wasn't run). */
+  missing?: boolean;
+  /** 1.3.128: Records as arrays repeating this dataset's search (it can't ask the question its own way). */
+  sameAs?: string;
   /** Median spin-up time of the searches stopped and started again (not counted). */
   spinupMs?: number;
   restarts?: number;
@@ -917,8 +1107,9 @@ export function testRows(b: Pick<Benchmark, 'spec' | 'copies' | 'execs'>): TestR
   const targets = benchTargets(b);
   return b.spec.tests.map((test) => {
     const cells = targets.map((t): Cell => {
-      if (!runsOn(test, t)) return { target: t.key, done: 0, failed: 0, na: true };
       const xs = b.execs.filter((e) => e.test === test && e.target === t.key);
+      if (!xs.length) return { target: t.key, done: 0, failed: 0, na: true, ...(canAsk(b, test, t.key) ? { missing: true } : {}) };
+      const same = sameSearchAs(test, t, b.spec);
       const spun = xs.filter((e) => e.spinupMs !== undefined);
       const done = xs.filter((e) => e.status === 'done' && e.runMs !== undefined);
       const runs = done.map((e) => e.runMs!);
@@ -936,6 +1127,7 @@ export function testRows(b: Pick<Benchmark, 'spec' | 'copies' | 'execs'>): TestR
         events: median(done.filter((e) => e.events !== undefined).map((e) => e.events!)),
         done: done.length,
         failed: failed.length,
+        ...(same ? { sameAs: same } : {}),
         ...(spun.length ? { spinupMs: median(spun.map((e) => e.spinupMs!)), restarts: spun.reduce((a, e) => a + (e.restarts ?? 0), 0) } : {}),
         ...(failed[0]?.error ? { error: failed[0].error } : failed[0] ? { error: failed[0].status === 'timeout' ? 'Timed out' : 'Failed' } : {}),
       };
@@ -1059,7 +1251,7 @@ export function validateSpec(s: BenchmarkSpec, nowSec = Date.now() / 1000): stri
   if (!s.tests.length) out.push('Choose at least one search.');
   if (!(s.repeats >= 1 && s.repeats <= 10)) out.push('Repeats must be from 1 to 10.');
   if (!(s.n >= 1 && s.n <= 10_000)) out.push('N must be from 1 to 10,000.');
-  if (!(s.timeoutMinutes >= 1 && s.timeoutMinutes <= 60)) out.push('The timeout per search must be from 1 to 60 minutes.');
+  if (!(s.timeoutMinutes >= 1 && s.timeoutMinutes <= MAX_TIMEOUT_MINUTES)) out.push(`The timeout per search must be from 1 to ${MAX_TIMEOUT_MINUTES} minutes.`);
   if (s.tests.includes('custom') && !s.custom?.trim()) out.push('Write your own search, or untick it.');
   if (s.custom && /\b(export|send|collect)\b/i.test(s.custom)) out.push('Your own search can\'t write anywhere (export, send or collect).');
   return out;
@@ -1081,6 +1273,9 @@ export function specWarnings(s: BenchmarkSpec, nowSec = Date.now() / 1000): stri
 export const searchCount = (s: BenchmarkSpec, copies: number) => s.tests.length * (copies + 1 + (s.others?.length ?? 0)) * s.repeats;
 
 // ---- The report ----------------------------------------------------------------------------------
+
+/** 1.3.128: said first in every level and export of the sample report. */
+export const SAMPLE_CAVEAT = 'Sample report: the numbers are illustrative, modelled on a typical run of these searches, not measured in your workspace. Start a benchmark to measure your own data.';
 
 export interface ReportModel {
   title: string;
@@ -1108,7 +1303,11 @@ export interface ScoreCell {
   /** The fastest dataset for this test. */
   best?: boolean;
   na?: boolean;
+  /** 1.3.128: no search yet, but one can be run. */
+  missing?: boolean;
   failed?: boolean;
+  /** 1.3.128: a short note under the time (Records as arrays repeating another dataset's search). */
+  note?: string;
 }
 
 export interface Scorecard {
@@ -1131,19 +1330,21 @@ export function scorecard(b: Pick<Benchmark, 'spec' | 'copies' | 'execs'>, rows 
   const targets = benchTargets(b);
   const columns = targets.map((t) => ({ key: t.key, label: t.label, datasetId: t.datasetId, kind: targetKind(t) }));
   const outRows = rows.map((r) => {
-    const def = testOf(r.test);
+    const def = testOf(r.test, b.spec);
     return {
       test: r.test,
       title: def.title,
       ...(def.records && b.spec.source.array ? { records: true } : {}),
       cells: targets.map((t): ScoreCell => {
         const c = r.cells.find((x) => x.target === t.key);
-        if (!c || c.na) return { target: t.key, text: 'not asked', na: true };
+        if (!c || c.na) return c?.missing ? { target: t.key, text: 'not run yet', na: true, missing: true } : { target: t.key, text: 'not asked', na: true };
+        const note = c.sameAs ? `same search as ${label(targets, c.sameAs)}` : undefined;
         if (c.runMs === undefined) return c.failed ? { target: t.key, text: c.error && c.error.length < 40 ? c.error : 'failed', failed: true } : { target: t.key, text: '—' };
         return {
           target: t.key,
           text: fmtMs(c.runMs),
           ms: c.runMs,
+          ...(note ? { note } : {}),
           ...(t.key !== 'source' && c.speedup !== undefined ? { sub: speedWords(c.speedup) } : t.key === 'source' ? { sub: 'baseline' } : {}),
           ...(r.fastest === t.key && r.cells.filter((x) => x.runMs !== undefined).length > 1 ? { best: true } : {}),
         };
@@ -1222,6 +1423,7 @@ export function reportModel(b: Benchmark, fmtTime: (sec: number) => string = (s)
   for (const r of copies) if (r.target.key !== best?.target.key) executive.push(`${r.target.label}: ${speedWords(r.speedup)} than ${baseWord}.`);
 
   const caveats: string[] = [
+    ...(b.sample ? [SAMPLE_CAVEAT] : []),
     `One window, ${s.repeats === 1 ? 'one round' : `${s.repeats} rounds`}: results depend on the data, the window and what else Cribl was running. Run the searches again to add rounds.`,
   ];
   if (others.length) caveats.push(`${others.length} ${others.length === 1 ? 'dataset was' : 'datasets were'} searched as ${others.length === 1 ? 'it is' : 'they are'}: ${others.length === 1 ? 'it holds' : 'they hold'} other data than the baseline, so the times compare how fast each answers, not the same events.`);
@@ -1230,7 +1432,7 @@ export function reportModel(b: Benchmark, fmtTime: (sec: number) => string = (s)
   const emptyOthers = others.filter((o) => b.checks.some((c) => c.key === o.key && c.events === 0));
   if (emptyOthers.length) caveats.push(`${emptyOthers.map((o) => otherLabel(o)).join(', ')} held no events in the window, so ${emptyOthers.length === 1 ? 'its times are' : 'their times are'} for searching nothing: don't read ${emptyOthers.length === 1 ? 'it' : 'them'} as faster.`);
   const disagree = agree.filter((a) => !a.agree);
-  if (disagree.length) caveats.push(`Answers differed for ${disagree.map((a) => testOf(a.test).title).join(', ')}: see the Expert level.`);
+  if (disagree.length) caveats.push(`Answers differed for ${disagree.map((a) => testOf(a.test, s).title).join(', ')}: see the Expert level.`);
   const busy = b.execs.filter((e) => (e.others ?? 0) > 0).length;
   if (busy) caveats.push(`${busy} of the searches ran while other searches were running in Cribl Search; times can be higher for those.`);
 
@@ -1273,7 +1475,7 @@ export function reportModel(b: Benchmark, fmtTime: (sec: number) => string = (s)
     caveats,
     targets: res,
     tests: rows.map((row) => {
-      const t = testOf(row.test);
+      const t = testOf(row.test, s);
       return { test: t, row, sentence: testSentence(row, targets), agree: agree.find((a) => a.test === row.test) };
     }),
     copies: copyRows,
@@ -1300,7 +1502,7 @@ export function benchCsv(b: Benchmark): string {
     const t = targets.find((x) => x.key === e.target);
     let q = '';
     try { q = benchQuery(b, e.test, e.target); } catch { /* a copy left out */ }
-    lines.push([e.test, testOf(e.test).title, t?.label ?? e.target, t?.datasetId, t?.stored, e.round + 1, e.status, e.runMs, e.waitMs, e.totalMs, e.bytes, e.events, e.results, e.answer, e.others, new Date(e.earliest * 1000).toISOString(), new Date(e.latest * 1000).toISOString(), e.jobId, e.error, q].map(csv).join(','));
+    lines.push([e.test, testOf(e.test, b.spec).title, t?.label ?? e.target, t?.datasetId, t?.stored, e.round + 1, e.status, e.runMs, e.waitMs, e.totalMs, e.bytes, e.events, e.results, e.answer, e.others, new Date(e.earliest * 1000).toISOString(), new Date(e.latest * 1000).toISOString(), e.jobId, e.error, q].map(csv).join(','));
   }
   return `${lines.join('\n')}\n`;
 }
@@ -1334,7 +1536,7 @@ export function benchMarkdown(b: Benchmark, m = reportModel(b)): string {
   for (const c of m.copies) out.push(`| ${mdCell(c.label)} | ${c.datasetId} | ${c.events?.toLocaleString('en-US') ?? '—'} | ${fmtMs(c.copyMs)} | ${c.bytes ? fmtBytes(c.bytes) : '—'} | ${c.check?.ok === undefined ? '—' : c.check.ok ? 'matches the source' : 'differs'} |`);
   out.push('', '## Expert detail', '', '### Method', '', ...m.method.map((x) => `- ${x}`), '', '### Environment', '', ...m.env.map((x) => `- ${x}`), '', '### Every search', '');
   out.push('| Test | Dataset | Round | Status | Search | Wait | Bytes read | Events read | Results | Answer |', '|---|---|---|---|---|---|---|---|---|---|');
-  for (const e of b.execs) out.push(`| ${testOf(e.test).title} | ${mdCell(label(targets, e.target))} | ${e.round + 1} | ${e.status}${e.error ? `: ${mdCell(e.error.slice(0, 120))}` : ''} | ${fmtMs(e.runMs)} | ${fmtMs(e.waitMs)} | ${e.bytes !== undefined ? fmtBytes(e.bytes) : '—'} | ${e.events?.toLocaleString('en-US') ?? '—'} | ${e.results?.toLocaleString('en-US') ?? '—'} | ${mdCell(e.answer ?? '—')} |`);
+  for (const e of b.execs) out.push(`| ${testOf(e.test, b.spec).title} | ${mdCell(label(targets, e.target))} | ${e.round + 1} | ${e.status}${e.error ? `: ${mdCell(e.error.slice(0, 120))}` : ''} | ${fmtMs(e.runMs)} | ${fmtMs(e.waitMs)} | ${e.bytes !== undefined ? fmtBytes(e.bytes) : '—'} | ${e.events?.toLocaleString('en-US') ?? '—'} | ${e.results?.toLocaleString('en-US') ?? '—'} | ${mdCell(e.answer ?? '—')} |`);
   out.push('', '### Queries', '');
   for (const t of m.tests) for (const x of targets) {
     try { out.push(`- ${t.test.title}, ${x.label}: \`${benchQuery(b, t.test.id, x.key).replace(/`/g, "'")}\``); } catch { /* left out */ }
@@ -1342,7 +1544,7 @@ export function benchMarkdown(b: Benchmark, m = reportModel(b)): string {
   const checks = answersAgree(b);
   if (checks.length) {
     out.push('', '### Answer checks', '');
-    for (const a of checks) out.push(`- ${testOf(a.test).title}: ${a.agree ? 'the same on every dataset compared' : 'answers differ'} (${a.answers.map((x) => `${label(targets, x.target)} ${x.answer ?? '—'}`).join('; ')})${a.note ? `. ${a.note}` : ''}`);
+    for (const a of checks) out.push(`- ${testOf(a.test, b.spec).title}: ${a.agree ? 'the same on every dataset compared' : 'answers differ'} (${a.answers.map((x) => `${label(targets, x.target)} ${x.answer ?? '—'}`).join('; ')})${a.note ? `. ${a.note}` : ''}`);
   }
   return `${out.join('\n')}\n`;
 }
@@ -1394,11 +1596,17 @@ export function benchHtml(b: Benchmark, m = reportModel(b)): string {
   const body: string[] = [];
   const sc = m.scorecard;
   body.push(`<header class="cover"><div class="kicker">Search performance review</div><h1>${esc(m.title)}</h1><p class="sub">${esc(m.window)} · ${sc.columns.length} datasets · ${sc.rows.length} tests${b.spec.repeats > 1 ? ` · ${b.spec.repeats} rounds` : ''}</p></header>`);
+  if (b.sample) body.push(`<div class="sample"><b>Sample report.</b> ${esc(SAMPLE_CAVEAT.replace(/^Sample report: the/, 'The'))}</div>`);
   if (sc.verdict) body.push(`<div class="verdict"><div class="vl">Verdict</div><p>${esc(sc.verdict)}</p>${sc.ranking.length ? `<ol class="rank">${sc.ranking.map((r) => `<li><span class="sw" style="background:${colors[r.key] ?? '#8a8a8a'}"></span><b>${esc(r.label)}</b> <span class="muted">${r.key === 'source' ? 'baseline' : esc(speedWords(r.speedup))} · fastest on ${r.wins} of ${sc.rows.length}</span></li>`).join('')}</ol>` : ''}</div>`);
   body.push('<h2>Comparison</h2><p class="cap">Median search time per test (Cribl\'s own job time, spin-up never counted). Fastest per test in bold and marked. Below each time: against the baseline.</p>');
   body.push(`<div class="scroll"><table class="score"><thead><tr><th>Test</th>${sc.columns.map((c) => `<th><span class="sw" style="background:${colors[c.key] ?? '#8a8a8a'}"></span>${esc(c.label)}<div class="kind">${esc(c.kind)}</div></th>`).join('')}</tr></thead><tbody>`);
   for (const r of sc.rows) body.push(`<tr><th>${esc(r.title)}${r.records ? ' <span class="tag">records</span>' : ''}</th>${r.cells.map((c) => `<td class="${c.best ? 'best' : c.na ? 'na' : c.failed ? 'fail' : ''}">${c.best ? '<b>' : ''}${esc(c.text)}${c.best ? '</b> <span class="mark">fastest</span>' : ''}${c.sub ? `<div class="s">${esc(c.sub)}</div>` : ''}</td>`).join('')}</tr>`);
   body.push(`</tbody><tfoot>${sc.summary.map((x) => `<tr><th>${esc(x.label)}</th>${x.cells.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tfoot></table></div>`);
+  const cd = chartData(m);
+  if (cd.series.length > 1 && cd.tests.length) {
+    body.push('<h2>Performance at a glance</h2><p class="cap">Median search time for every test on every dataset. Each dataset keeps its colour throughout the report.</p>', timeChartSvg(cd, color));
+    body.push('<p class="cap">How many times faster than the baseline each test ran. Past the dashed line is faster; short of it, slower.</p>', speedupChartSvg(cd, color));
+  }
   body.push('<h2>Executive summary</h2>');
   if (m.headline) body.push(`<p class="headline">${esc(m.headline)}</p>`);
   body.push(`<div class="heroes">${m.heroes.map((h) => `<div class="hero"><div class="hl">${esc(h.label)}</div><div class="hv">${esc(h.value)}</div><div class="hd">${esc(h.detail)}</div></div>`).join('')}</div>`);
@@ -1418,12 +1626,12 @@ export function benchHtml(b: Benchmark, m = reportModel(b)): string {
   }
   body.push('<h2>Expert detail</h2><h3>Method</h3><ul>', ...m.method.map((x) => `<li>${esc(x)}</li>`), '</ul><h3>Environment</h3><ul>', ...m.env.map((x) => `<li>${esc(x)}</li>`), '</ul>');
   body.push('<h3>Every search</h3><table class="grid small"><tr><th>Test</th><th>Dataset</th><th>Round</th><th>Status</th><th>Search</th><th>Wait</th><th>Bytes read</th><th>Events read</th><th>Results</th><th>Answer</th></tr>');
-  for (const e of b.execs) body.push(`<tr><td>${esc(testOf(e.test).title)}</td><td>${esc(label(targets, e.target))}</td><td>${e.round + 1}</td><td>${esc(e.status)}${e.error ? `: ${esc(e.error.slice(0, 120))}` : ''}</td><td>${esc(fmtMs(e.runMs))}</td><td>${esc(fmtMs(e.waitMs))}</td><td>${e.bytes !== undefined ? esc(fmtBytes(e.bytes)) : '—'}</td><td>${e.events?.toLocaleString('en-US') ?? '—'}</td><td>${e.results?.toLocaleString('en-US') ?? '—'}</td><td>${esc(e.answer ?? '—')}</td></tr>`);
+  for (const e of b.execs) body.push(`<tr><td>${esc(testOf(e.test, b.spec).title)}</td><td>${esc(label(targets, e.target))}</td><td>${e.round + 1}</td><td>${esc(e.status)}${e.error ? `: ${esc(e.error.slice(0, 120))}` : ''}</td><td>${esc(fmtMs(e.runMs))}</td><td>${esc(fmtMs(e.waitMs))}</td><td>${e.bytes !== undefined ? esc(fmtBytes(e.bytes)) : '—'}</td><td>${e.events?.toLocaleString('en-US') ?? '—'}</td><td>${e.results?.toLocaleString('en-US') ?? '—'}</td><td>${esc(e.answer ?? '—')}</td></tr>`);
   body.push('</table><h3>Queries</h3><ul class="q">');
   for (const t of m.tests) for (const x of targets) {
     try { body.push(`<li><b>${esc(t.test.title)}, ${esc(x.label)}:</b> <code>${esc(benchQuery(b, t.test.id, x.key))}</code></li>`); } catch { /* left out */ }
   }
   body.push('</ul>');
-  const css = 'body{font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;color:#1f2328;max-width:960px;margin:24px auto;padding:0 24px}h1{font-size:24px;margin:0}h2{font-size:19px;margin-top:32px;border-bottom:1px solid #d0d7de;padding-bottom:4px}h3{font-size:15px;margin:16px 0 4px}.sub,.cap{color:#59636e}.headline{font-size:16px;font-weight:600}.heroes{display:flex;gap:12px;margin:12px 0}.hero{flex:1;border:1px solid #d0d7de;border-radius:8px;padding:10px}.hl{color:#59636e;font-size:12px}.hv{font-size:20px;font-weight:600}.hd{font-size:12px;color:#59636e}.note{color:#59636e;font-size:13px;border-left:3px solid #d0d7de;padding-left:8px}.why{color:#59636e}.tag{font-size:11px;font-weight:400;border:1px solid #d0d7de;border-radius:10px;padding:0 6px}.bars{width:100%;border-collapse:collapse}.bars th{text-align:left;font-weight:400;width:32%;padding:2px 8px 2px 0}.bars .v{width:90px;text-align:right;font-variant-numeric:tabular-nums}.track{background:#f6f8fa;height:14px;border-radius:0 4px 4px 0}.bar{height:14px;border-radius:0 4px 4px 0}.grid{border-collapse:collapse;width:100%}.grid th,.grid td{border:1px solid #d0d7de;padding:4px 6px;text-align:left;vertical-align:top}.small{font-size:12px}code{font-size:12px;word-break:break-all}.q li{margin-bottom:4px}section.test{break-inside:avoid}.cover{border-bottom:3px solid #1f2328;padding-bottom:12px;margin-bottom:16px}.kicker{text-transform:uppercase;letter-spacing:.08em;font-size:11px;color:#59636e;font-weight:600}.verdict{border:1px solid #d0d7de;border-left:4px solid #1f2328;border-radius:6px;padding:12px 16px;margin:16px 0;background:#f6f8fa}.verdict p{font-size:16px;font-weight:600;margin:4px 0 8px}.vl{text-transform:uppercase;letter-spacing:.08em;font-size:11px;color:#59636e;font-weight:600}.rank{margin:0;padding-left:20px}.rank li{margin:2px 0}.muted{color:#59636e}.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:baseline}.scroll{overflow-x:auto}.score{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}.score th,.score td{border-bottom:1px solid #d0d7de;padding:6px 8px;text-align:right;vertical-align:top}.score thead th{text-align:right;font-size:12px;vertical-align:bottom;border-bottom:2px solid #1f2328}.score th:first-child{text-align:left;font-weight:400}.score thead th:first-child{font-weight:600}.kind{font-weight:400;color:#59636e;font-size:11px}.score .s{font-size:11px;color:#59636e}.score td.best{background:#eef1f4}.mark{font-size:10px;text-transform:uppercase;letter-spacing:.06em;border:1px solid #1f2328;border-radius:8px;padding:0 4px;margin-left:4px}.score td.na,.score td.fail{color:#59636e;font-style:italic}.score tfoot th,.score tfoot td{font-size:12px;border-top:2px solid #1f2328;border-bottom:none}@media print{body{margin:0}h2{break-after:avoid}}';
+  const css = 'body{font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;color:#1f2328;max-width:960px;margin:24px auto;padding:0 24px}h1{font-size:24px;margin:0}h2{font-size:19px;margin-top:32px;border-bottom:1px solid #d0d7de;padding-bottom:4px}h3{font-size:15px;margin:16px 0 4px}.sub,.cap{color:#59636e}.headline{font-size:16px;font-weight:600}.heroes{display:flex;gap:12px;margin:12px 0}.hero{flex:1;border:1px solid #d0d7de;border-radius:8px;padding:10px}.hl{color:#59636e;font-size:12px}.hv{font-size:20px;font-weight:600}.hd{font-size:12px;color:#59636e}.note{color:#59636e;font-size:13px;border-left:3px solid #d0d7de;padding-left:8px}.why{color:#59636e}.tag{font-size:11px;font-weight:400;border:1px solid #d0d7de;border-radius:10px;padding:0 6px}.bars{width:100%;border-collapse:collapse}.bars th{text-align:left;font-weight:400;width:32%;padding:2px 8px 2px 0}.bars .v{width:90px;text-align:right;font-variant-numeric:tabular-nums}.track{background:#f6f8fa;height:14px;border-radius:0 4px 4px 0}.bar{height:14px;border-radius:0 4px 4px 0}.grid{border-collapse:collapse;width:100%}.grid th,.grid td{border:1px solid #d0d7de;padding:4px 6px;text-align:left;vertical-align:top}.small{font-size:12px}code{font-size:12px;word-break:break-all}.q li{margin-bottom:4px}section.test{break-inside:avoid}.cover{border-bottom:3px solid #1f2328;padding-bottom:12px;margin-bottom:16px}.kicker{text-transform:uppercase;letter-spacing:.08em;font-size:11px;color:#59636e;font-weight:600}.verdict{border:1px solid #d0d7de;border-left:4px solid #1f2328;border-radius:6px;padding:12px 16px;margin:16px 0;background:#f6f8fa}.verdict p{font-size:16px;font-weight:600;margin:4px 0 8px}.vl{text-transform:uppercase;letter-spacing:.08em;font-size:11px;color:#59636e;font-weight:600}.rank{margin:0;padding-left:20px}.sample{border:1px solid #d4a72c;background:#fff8c5;border-radius:6px;padding:10px 14px;margin:12px 0}svg.chart{display:block;margin:8px 0 16px;break-inside:avoid}.rank li{margin:2px 0}.muted{color:#59636e}.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:baseline}.scroll{overflow-x:auto}.score{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}.score th,.score td{border-bottom:1px solid #d0d7de;padding:6px 8px;text-align:right;vertical-align:top}.score thead th{text-align:right;font-size:12px;vertical-align:bottom;border-bottom:2px solid #1f2328}.score th:first-child{text-align:left;font-weight:400}.score thead th:first-child{font-weight:600}.kind{font-weight:400;color:#59636e;font-size:11px}.score .s{font-size:11px;color:#59636e}.score td.best{background:#eef1f4}.mark{font-size:10px;text-transform:uppercase;letter-spacing:.06em;border:1px solid #1f2328;border-radius:8px;padding:0 4px;margin-left:4px}.score td.na,.score td.fail{color:#59636e;font-style:italic}.score tfoot th,.score tfoot td{font-size:12px;border-top:2px solid #1f2328;border-bottom:none}@media print{body{margin:0}h2{break-after:avoid}}';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(m.title)}</title><style>${css}</style></head><body>${body.join('\n')}<p class="cap">Made with Chunker.</p></body></html>`;
 }

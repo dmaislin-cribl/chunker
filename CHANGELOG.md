@@ -3,6 +3,29 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.128
+
+- **Run what wasn't run**: a cell that reads **not run yet** in a benchmark's Comparison table can now be filled.
+  - **Run the N not run yet** runs every empty cell at once; **Run it** in a cell runs just that one. Each search runs one at a time on the datasets as they are, and its time lands in the report.
+  - Cells are empty when the plan left them out (Records as arrays can't ask some questions its own way, so it repeats the dataset's own search there, marked **same search as …**), when a search was added later, or when the benchmark was stopped (its waiting searches run too).
+  - **Re-run the N failed** runs the failed and timed-out searches again on fresh jobs.
+  - Ask Chunker: `benchmark_change` with `run_missing` or `rerun_failed`.
+- **Performance at a glance**: every report now has comparison charts under the table.
+  - **Search time**: one bar per dataset for every test.
+  - **Times faster**: each test against the baseline, with the 1× line.
+  - **All tests in a row**: the sum of the medians, over the tests every dataset finished.
+  - Each dataset keeps its colour, the legend names it and every bar carries its value. The HTML and PDF exports draw the same charts.
+- **Sample report** (Benchmarks > Sample report): Amazon S3 federated search against a Lakehouse copy of the same 24 hours of CloudTrail. It has three rounds, cold and warm times, waits for compute and one spin-up started again, and comes to about 20× faster on a typical search. The numbers are illustrative, not measured, and the page, every level and every export say so first.
+- **Search library** (Benchmarks > Search library): keep your own performance searches and pick them in New benchmark beside the built-in ones.
+  - A search is KQL with `{{dataset}}` where the dataset goes. Tokens fill in the benchmark's fields: `{{groupBy}}`, `{{needle.field}}`, `{{needle.value}}`, `{{filter.field}}`, `{{filter.value}}`, `{{timeBy}}`, `{{n}}` and `{{span}}`.
+  - **Edit a copy** beside any built-in search starts from its query. Your copy is picked in its place in later benchmarks, and the original stays one click away.
+  - Library searches only read (`export` and `send` are refused).
+  - A benchmark keeps its own copy of each search it ran, so changing or deleting one in the library never changes a report.
+- **Manage benchmarks.** The Benchmarks table lists every dataset each benchmark searched (the baseline first, copies marked) in place of the Source and Copies columns, has a row menu (Open, Delete) and selects rows to delete several at once. Delete works on a running or waiting benchmark too: it is stopped first. Deleting removes the benchmark and its report; the datasets it searched, and its copies until their retention ends, stay.
+- **Clearer holds.** A benchmark that makes no copies no longer says "the copies don't hold what the source holds" when a count ran out of time: it says the count ran out of time and offers Count again; a count that failed another way says the dataset could not be counted.
+- **Longer timeouts.** A benchmark held because a count search ran out of time now offers **Count again** with a longer timeout per count and search, up to 240 minutes (was 60 per search, 15 per count). The count limit is now the larger of 15 minutes and the benchmark's timeout, and a count that runs out of time is canceled in Cribl. Ask Chunker: `benchmark_change` `timeout {minutes}`.
+  - The Benchmarks page intro now says what the page does since 1.3.127 (datasets in place, copies optional).
+
 ## 1.3.127
 
 - **Collector task slots**: Stream Replay now shows how much of the Worker Group a run can use. Stream runs a Collector job as tasks, one per file: a group runs at most 2 tasks per Worker Process at once, and one job may use at most half of them (the group's job limits, which the app reads). So one Collector run at a time can never fill a group. On demo's 6 Worker Processes that is 12 task slots, at most 6 per run, and 2 runs at a time fill them. The **Collector task slots** card in New run and on the run page shows the slots, how many are busy now (this run's own too), and how many runs at a time fill them, with **Use N at a time**.

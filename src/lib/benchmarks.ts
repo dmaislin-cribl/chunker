@@ -1,15 +1,18 @@
 // Benchmarks in the browser (1.3.117): the store, start, commands, exports and deleting the copies.
 // The backend engine does the work (shared/engine/benchmark.ts); the page queues commands while a
 // benchmark is active and writes a finished one directly.
-import { BENCH_PREFIX, benchCsv, benchHtml, benchMarkdown, reportModel, type Benchmark } from '../../shared/benchmark';
+import { BENCH_PREFIX, benchCsv, benchHtml, benchMarkdown, reportModel, type BenchTestId, type Benchmark } from '../../shared/benchmark';
+import { BenchLibrary } from '../../shared/benchLibrary';
 import { BenchStore, benchActive, type BenchCommand } from '../../shared/benchStore';
-import { rerun } from '../../shared/engine/benchmark';
+import { rerun, retryFailed, runMissing } from '../../shared/engine/benchmark';
 import { fileStamp, safeFileName } from '../../shared/resultsExport';
 import { kickBackend } from './backend';
 import { api, store } from './clients';
 import { fmtTime } from './format';
 
 export const benches = new BenchStore(store.kv);
+/** 1.3.128: the library of performance searches (bench/lib/<id>). */
+export const benchLibrary = new BenchLibrary(store.kv);
 
 export async function startBenchmark(b: Benchmark): Promise<void> {
   await benches.save(b);
@@ -21,6 +24,27 @@ export async function benchCommand(b: Benchmark, cmd: BenchCommand): Promise<voi
   kickBackend();
 }
 
+/**
+ * 1.3.128: delete a benchmark and its report from the app. A running or waiting one is stopped first
+ * (its engine owns the document while it runs), so a pass in flight can't save it back. The copies
+ * (datasets) and their copy runs stay. `onStatus` says what it is doing.
+ */
+export async function deleteBenchmark(id: string, by?: string, onStatus?: (text: string) => void, waitMs = 90_000): Promise<void> {
+  const b = await benches.get(id);
+  if (b && benchActive(b)) {
+    onStatus?.(`Stopping ${b.name}…`);
+    await benchCommand(b, { kind: 'stop', at: Date.now(), ...(by ? { by } : {}) });
+    const until = Date.now() + waitMs;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const now = await benches.get(id);
+      if (!now || !benchActive(now)) break;
+      if (Date.now() > until) throw new Error(`${b.name} is still stopping. Try again in a minute.`);
+    }
+  }
+  await benches.delete(id);
+}
+
 /** Run the searches again: new rounds on the same copies (a finished or stopped benchmark only). */
 export async function runAgain(b: Benchmark, repeats: number, by?: string): Promise<void> {
   const fresh = (await benches.get(b.id)) ?? b;
@@ -30,6 +54,25 @@ export async function runAgain(b: Benchmark, repeats: number, by?: string): Prom
   next.updatedAt = Date.now();
   await benches.save(next);
   kickBackend();
+}
+
+/**
+ * 1.3.128: Run what wasn't run, or Re-run the failed: a command while the benchmark is active (the
+ * engine owns it then), else applied here and saved. Returns how many searches will run (idle only).
+ */
+export async function fillIn(b: Benchmark, kind: 'runMissing' | 'retryFailed', by?: string, only?: { test: BenchTestId; target: string }): Promise<number | undefined> {
+  const fresh = (await benches.get(b.id)) ?? b;
+  if (benchActive(fresh)) {
+    await benchCommand(fresh, kind === 'runMissing' ? { kind, at: Date.now(), ...(by ? { by } : {}), ...only } : { kind, at: Date.now(), ...(by ? { by } : {}) });
+    return undefined;
+  }
+  const next = structuredClone(fresh);
+  const n = kind === 'runMissing' ? runMissing(next, Date.now(), by, only) : retryFailed(next, Date.now(), by);
+  if (!n) return 0;
+  next.updatedAt = Date.now();
+  await benches.save(next);
+  kickBackend();
+  return n;
 }
 
 /** Deletes the copies' datasets (only the benchmark's own, chunker_bench_*). The benchmark and its report stay. */

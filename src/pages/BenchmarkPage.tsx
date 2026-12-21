@@ -5,8 +5,11 @@ import { Ellipsis, Reload } from '@capra/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  BENCH_PREFIX, PHASE_TEXT, benchColors, benchQuery, benchTargets, fmtMs, reportModel, speedWords, testOf, type BenchExec, type Benchmark, type ReportModel, type ScoreCell, type Scorecard,
+  BENCH_PREFIX, COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, PHASE_TEXT, benchColors, benchQuery, benchTargets, failedCount, fmtMs, missingCount, reportModel, speedWords, testOf,
+  type BenchExec, type BenchTestId, type Benchmark, type ReportModel, type ScoreCell, type Scorecard,
 } from '../../shared/benchmark';
+import { SAMPLE_BENCH_ID, sampleBenchmark } from '../../shared/benchSample';
+import PerformanceCharts from '../components/bench/PerformanceCharts';
 import { benchActive } from '../../shared/benchStore';
 import { errMsg, fmtBytes } from '../../shared/text';
 import { PageCrumbs } from '../components/ChunkMascot';
@@ -14,8 +17,8 @@ import { HelpHeading } from '../components/HelpTip';
 import { JobLink } from '../components/JobViewer';
 import EChart from '../components/viz/EChart';
 import { useVizColors, type VizColors } from '../components/viz/vizTheme';
-import { benchCommand, benches, deleteCopies, exportBenchmark, runAgain, type ExportKind } from '../lib/benchmarks';
-import { confirmDanger } from '../lib/confirm';
+import { benchCommand, benches, deleteBenchmark, deleteCopies, exportBenchmark, fillIn, runAgain, type ExportKind } from '../lib/benchmarks';
+import { confirmDanger, confirmWarning } from '../lib/confirm';
 import { currentUser } from '../lib/env';
 import { fmtNum, fmtTime } from '../lib/format';
 import { useAppState } from '../lib/hooks';
@@ -51,22 +54,26 @@ export default function BenchmarkPage() {
   const [againOpen, setAgainOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [allOpen, setAllOpen] = useState(false);
+  const [timeoutDraft, setTimeoutDraft] = useState(60);
 
+  const isSample = id === SAMPLE_BENCH_ID;
   const load = useCallback(async () => {
+    if (isSample) { setB(sampleBenchmark()); return; }
     try {
       setB((await benches.get(id)) ?? null);
       setError(undefined);
     } catch (e) {
       setError(errMsg(e));
     }
-  }, [id]);
+  }, [id, isSample]);
 
   const active = b ? benchActive(b) : false;
   useEffect(() => {
     void load();
+    if (isSample) return undefined;
     const t = setInterval(() => void load(), active ? 5000 : 30_000);
     return () => clearInterval(t);
-  }, [load, active]);
+  }, [load, active, isSample]);
 
   const tz = b?.spec.timeZone ?? 'utc';
   const model = useMemo(() => (b ? reportModel(b, (s) => fmtTime(s, tz).slice(0, 16)) : undefined), [b, tz]);
@@ -88,6 +95,7 @@ export default function BenchmarkPage() {
   const step = noCopy ? Math.max(0, stepOf(b) - 1) : stepOf(b);
   const variant = (i: number) => (b.phase === 'stopped' && i === step ? 'blocked' : i < step || b.phase === 'done' ? 'complete' : i === step ? (b.hold ? 'blocked' : 'current') : 'waiting');
   const cmap: ColorMap = benchColors(b, colors.dark);
+  const countUnfinished = !!b.hold && b.phase === 'verify' && b.checks.some((c) => c.error === COUNT_UNFINISHED);
 
   const command = async (kind: 'stop' | 'searchAnyway') => {
     try {
@@ -97,6 +105,42 @@ export default function BenchmarkPage() {
     } catch (e) {
       Toast.error(errMsg(e));
     }
+  };
+
+  /** 1.3.128: a longer timeout per search and count; a count that didn't finish counts again. */
+  const changeTimeout = async (minutes: number) => {
+    try {
+      await benchCommand(b, { kind: 'timeout', minutes, at: Date.now(), by: await currentUser().catch(() => undefined) });
+      Toast.success(countUnfinished ? `Counting again, with up to ${minutes} minutes per count and search.` : `Searches can now run up to ${minutes} minutes each.`);
+      setTimeout(() => void load(), 1500);
+    } catch (e) {
+      Toast.error(errMsg(e));
+    }
+  };
+
+  const missing = isSample ? 0 : missingCount(b);
+  const failedN = isSample ? 0 : failedCount(b);
+  const searchable = b.execs.length > 0 && !b.hold && (b.phase === 'search' || b.phase === 'done' || b.phase === 'stopped');
+  /** 1.3.128: Run what wasn't run (every empty cell, or one), or Re-run the failed. */
+  const fill = (kind: 'runMissing' | 'retryFailed', only?: { test: BenchTestId; target: string }) => {
+    const n = only ? 1 : kind === 'runMissing' ? missing : failedN;
+    const what = only
+      ? `${testOf(only.test, b.spec).title} on ${labelOf(only.target)}`
+      : kind === 'runMissing' ? `${n} ${n === 1 ? 'search' : 'searches'} for the cells with no time yet` : `the ${n} failed or timed-out ${n === 1 ? 'search' : 'searches'}`;
+    confirmWarning({
+      title: only ? 'Run this search?' : kind === 'runMissing' ? 'Run what wasn\'t run?' : 'Re-run the failed searches?',
+      content: <Text>{`Runs ${what}, one at a time, on the datasets as they are, and adds the times to this report. It only reads: nothing is copied or deleted.`}</Text>,
+      confirmButtonText: only ? 'Run it' : 'Run them',
+      onConfirm: async () => {
+        try {
+          const ran = await fillIn(b, kind, await currentUser().catch(() => undefined), only);
+          Toast.success(ran === 0 ? 'Nothing to run: every cell already has a search.' : 'Running. The report fills in as each search finishes.');
+          setTimeout(() => void load(), 1500);
+        } catch (e) {
+          Toast.error(errMsg(e));
+        }
+      },
+    });
   };
 
   const doExport = (kind: ExportKind) => {
@@ -110,12 +154,16 @@ export default function BenchmarkPage() {
 
   const deleteBench = () => confirmDanger({
     title: `Delete benchmark ${b.name}?`,
-    content: <Text>{'This deletes the benchmark and its report from the app. Its copies (datasets) and their copy runs stay: delete the copies first if you want them gone. This can\'t be undone.'}</Text>,
+    content: <Text>{`${active ? 'It is stopped first. ' : ''}This deletes the benchmark and its report from the app. ${b.copies.length ? 'Its copies (datasets) and their copy runs stay until their retention ends: delete the copies first if you want them gone now. ' : 'The datasets it searched are not touched. '}This can't be undone.`}</Text>,
     confirmButtonText: 'Delete benchmark',
     onConfirm: async () => {
-      await benches.delete(b.id);
-      Toast.success('Benchmark deleted.');
-      navigate('/benchmarks');
+      try {
+        await deleteBenchmark(b.id, await currentUser().catch(() => undefined));
+        Toast.success('Benchmark deleted.');
+        navigate('/benchmarks');
+      } catch (e) {
+        Toast.error(`Could not delete: ${errMsg(e)}`);
+      }
     },
   });
 
@@ -161,7 +209,7 @@ export default function BenchmarkPage() {
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/benchmarks">Benchmarks</Breadcrumb><Breadcrumb>{b.name}</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
           <div className="row-tight">
-            <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void load()} />
+            {!isSample && <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void load()} />}
             {active && <Button variant="secondary" onClick={() => void command('stop')}>Stop</Button>}
             <Menu trigger={<Button variant="secondary">Export</Button>}>
               <Menu.Item label="PDF (print)" onPress={() => doExport('pdf')} />
@@ -170,18 +218,24 @@ export default function BenchmarkPage() {
               <Menu.Item label="Markdown" onPress={() => doExport('md')} />
               <Menu.Item label="JSON (everything)" onPress={() => doExport('json')} />
             </Menu>
-            {!active && <Button variant="primary" onClick={() => setAgainOpen(true)}>Run the searches again</Button>}
-            <Menu trigger={<IconButton icon={Ellipsis} aria-label="More actions" variant="tertiary" />}>
+            {isSample && <Button variant="primary" onClick={() => navigate('/benchmarks/new')}>Start a benchmark</Button>}
+            {!active && !isSample && <Button variant="primary" onClick={() => setAgainOpen(true)}>Run the searches again</Button>}
+            {!isSample && <Menu trigger={<IconButton icon={Ellipsis} aria-label="More actions" variant="tertiary" />}>
               {!active && <Menu.Item label="Delete copies…" onPress={() => setDeleteOpen(true)} />}
-              {!active && <Menu.Item label="Delete benchmark…" onPress={deleteBench} />}
+              <Menu.Item label="Delete benchmark…" onPress={deleteBench} />
               {active && <Menu.Item label="Stop the benchmark" onPress={() => void command('stop')} />}
-            </Menu>
+            </Menu>}
           </div>
         }
       />
       <div className="content">
         <div className="span-12 stack-md" data-bench={b.id}>
           {error && <Alert appearance="warning" layout="inline" title="Could not refresh">{error}</Alert>}
+          {isSample && (
+            <Alert appearance="info" title="Sample report">
+              {'Amazon S3 federated search against a Lakehouse copy of the same 24 hours of CloudTrail, in the shape of a real run: three rounds, cold and warm times, waits for compute. The numbers are illustrative, not measured in your workspace. Start a benchmark to measure your own data; your report looks like this one.'}
+            </Alert>
+          )}
           <div className="stack-xs">
             <Text as="h1" variant="heading-md">{b.name}</Text>
             <Text color="subtle">{`${b.spec.others?.length ? `${targets.length} datasets, baseline ` : ''}${b.spec.source.datasetId}${b.spec.source.kind ? ` (${b.spec.source.kind})` : ''}: ${model.window}.`}</Text>
@@ -196,14 +250,23 @@ export default function BenchmarkPage() {
             {` ${b.execs.length ? `${done} of ${b.execs.length} searches.` : ''}`}
           </Text>
           {b.hold && (
-            <Alert appearance="warning" title="The copies don't match the source yet">
+            <Alert appearance="warning" title={countUnfinished ? 'A count search ran out of time' : b.copies.length ? 'The copies don\'t match the source yet' : 'Not every dataset is ready to search'}>
               <div className="stack-sm">
                 <Text>{b.hold}</Text>
-                <Text variant="body-sm-normal">{b.copies.length
+                {!countUnfinished && <Text variant="body-sm-normal">{b.copies.length
                   ? 'Search anyway to time the searches now; the report will say which datasets differed. Or Stop, and look at the copy runs.'
-                  : 'Search anyway to time the searches now; the report will say which datasets held nothing. Or Stop, and start again with another window or dataset.'}</Text>
+                  : 'Search anyway to time the searches now; the report will say which datasets held nothing. Or Stop, and start again with another window or dataset.'}</Text>}
+                {countUnfinished && (
+                  <Text variant="body-sm-normal">{`Counts and searches may take up to ${b.spec.timeoutMinutes < 15 ? 15 : b.spec.timeoutMinutes} minutes now. A long window over federated data can need more: count again with a longer timeout, which also gives every search that long.`}</Text>
+                )}
+                {countUnfinished && (
+                  <div className="row-tight">
+                    <NumberField label="Timeout per count and search (minutes)" min={1} max={MAX_TIMEOUT_MINUTES} value={timeoutDraft} onChange={(v) => setTimeoutDraft(Number.isFinite(v) ? Math.round(v) : 60)} />
+                    <div className="bench-timeout-go"><Button variant="primary" onClick={() => void changeTimeout(timeoutDraft)}>Count again</Button></div>
+                  </div>
+                )}
                 <div className="row-tight">
-                  <Button variant="primary" onClick={() => void command('searchAnyway')}>Search anyway</Button>
+                  <Button variant={countUnfinished ? 'secondary' : 'primary'} onClick={() => void command('searchAnyway')}>Search anyway</Button>
                   <Button variant="secondary" onClick={() => void command('stop')}>Stop</Button>
                 </div>
               </div>
@@ -217,7 +280,21 @@ export default function BenchmarkPage() {
             </div>
           )}
 
-          {b.execs.some((e) => e.status === 'done') && <Comparison sc={model.scorecard} cmap={cmap} />}
+          {searchable && (missing > 0 || failedN > 0) && (
+            <Alert appearance="info" title={missing > 0 ? `${fmtNum(missing)} ${missing === 1 ? 'search hasn\'t' : 'searches haven\'t'} run yet` : `${fmtNum(failedN)} ${failedN === 1 ? 'search' : 'searches'} failed or timed out`}>
+              <div className="stack-sm">
+                <Text>{missing > 0
+                  ? `Cells reading "not run yet" have no time: the plan left them out (Records as arrays repeats a dataset's own search there, so it was skipped), the search was added later, or the benchmark was stopped. Run them to fill every cell; the report updates as each one finishes.${failedN ? ` ${fmtNum(failedN)} failed or timed out: run those again too.` : ''}`
+                  : 'Run them again on a fresh job: their cells fill in if they finish this time. A search that fails again keeps its new reason.'}</Text>
+                <div className="row-tight">
+                  {missing > 0 && <Button variant="primary" onClick={() => fill('runMissing')}>{`Run the ${fmtNum(missing)} not run yet`}</Button>}
+                  {failedN > 0 && <Button variant={missing > 0 ? 'secondary' : 'primary'} onClick={() => fill('retryFailed')}>{`Re-run the ${fmtNum(failedN)} failed`}</Button>}
+                </div>
+              </div>
+            </Alert>
+          )}
+          {b.execs.some((e) => e.status === 'done') && <Comparison sc={model.scorecard} cmap={cmap} {...(searchable && !isSample ? { onRun: (test: BenchTestId, target: string) => fill('runMissing', { test, target }) } : {})} />}
+          {b.execs.some((e) => e.status === 'done') && <PerformanceCharts m={model} colors={colors} colorOf={(k) => colorOf(k, cmap)} />}
 
           <div className="panel stack-md">
             <div className="row-between">
@@ -260,7 +337,7 @@ export default function BenchmarkPage() {
 type ScoreRow = { id: string; title: string; records?: boolean; summary?: boolean } & Record<string, unknown>;
 
 /** 1.3.127: the review's comparison table: every dataset against every test, fastest marked, the totals and the ranking. */
-function Comparison({ sc, cmap }: { sc: Scorecard; cmap: ColorMap }) {
+function Comparison({ sc, cmap, onRun }: { sc: Scorecard; cmap: ColorMap; onRun?: (test: BenchTestId, target: string) => void }) {
   const items: ScoreRow[] = [
     ...sc.rows.map((r): ScoreRow => ({ id: r.test, title: r.title, ...(r.records ? { records: true } : {}), ...Object.fromEntries(r.cells.map((c) => [`d_${c.target}`, c])) })),
     ...sc.summary.map((x, i): ScoreRow => ({ id: `sum${i}`, title: x.label, summary: true, ...Object.fromEntries(sc.columns.map((c, j) => [`d_${c.key}`, x.cells[j] ?? '—'])) })),
@@ -271,7 +348,7 @@ function Comparison({ sc, cmap }: { sc: Scorecard; cmap: ColorMap }) {
       id: `d_${c.key}`,
       label: c.label,
       resizing: { defaultWidth: 190, minWidth: 140 },
-      render: (v: unknown) => {
+      render: (v: unknown, r: ScoreRow) => {
         const x = v as ScoreCell | string | undefined;
         if (typeof x === 'string' || !x) return <Text variant="body-sm-semibold">{x ?? '—'}</Text>;
         return (
@@ -279,6 +356,8 @@ function Comparison({ sc, cmap }: { sc: Scorecard; cmap: ColorMap }) {
             <Text variant={x.best ? 'body-sm-semibold' : 'body-sm-normal'} color={x.na || x.failed ? 'subtle' : undefined}>{x.text}</Text>
             {x.best && <Pill appearance="success">Fastest</Pill>}
             {x.sub && <Text variant="body-sm-normal" color="subtle">{x.sub}</Text>}
+            {x.note && <Text variant="body-sm-normal" color="subtle">{x.note}</Text>}
+            {x.missing && onRun && <span className="bench-cell-run"><Button variant="tertiary" size="sm" onClick={() => onRun(r.id as BenchTestId, c.key)}>Run it</Button></span>}
           </span>
         );
       },
@@ -361,7 +440,7 @@ function Intermediate({ m, cmap, labelOf }: { m: ReportModel; cmap: ColorMap; la
                     <span className="bench-bar-track" role="cell">
                       {c.runMs !== undefined
                         ? <span className="bench-bar" style={{ inlineSize: `${Math.max(2, (c.runMs / max) * 100)}%`, background: colorOf(c.target, cmap) }} />
-                        : <span className="bench-bar-none">{c.na ? 'not asked' : c.error ?? (c.done ? '' : 'not run yet')}</span>}
+                        : <span className="bench-bar-none">{c.na ? (c.missing ? 'not run yet' : 'not asked') : c.error ?? (c.done ? '' : 'not run yet')}</span>}
                     </span>
                     <span className="bench-bar-value" role="cell">{c.runMs !== undefined ? `${fmtMs(c.runMs)}${c.target !== 'source' && c.speedup ? ` · ${speedWords(c.speedup)}` : ''}` : '—'}</span>
                   </div>

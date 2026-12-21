@@ -19,10 +19,11 @@ import Archive from '../src/pages/ArchivePage.tsx?raw';
 import Docs from '../src/pages/DocsPage.tsx?raw';
 import Viz from '../src/pages/VizPage.tsx?raw';
 import Arcade from '../src/pages/ArcadePage.tsx?raw';
+import BenchLibrary from '../src/pages/BenchLibraryPage.tsx?raw';
 
 const PAGES: Record<IntroId, string> = {
   runs: Runs, newrun: NewRun, schedules: Schedules, copies: Copies, benchmarks: Benchmarks, datasets: Explore, jobs: Jobs,
-  logs: Logs, cleanup: Cleanup, stream: StreamMap, health: Health, settings: Settings, templates: Templates, archive: Archive, help: Docs, viz: Viz, arcade: Arcade,
+  logs: Logs, cleanup: Cleanup, stream: StreamMap, health: Health, settings: Settings, templates: Templates, archive: Archive, help: Docs, viz: Viz, arcade: Arcade, benchLibrary: BenchLibrary,
 };
 
 describe('page intros', () => {

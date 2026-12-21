@@ -2,7 +2,7 @@
 // without Chunker, and what Chunker does about it. Plain data, tested in tests/pageIntros.test.ts.
 // Keep it honest: every claim here must match what the page and the engine really do.
 
-export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz' | 'arcade';
+export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz' | 'arcade' | 'benchLibrary';
 
 export interface PageIntro {
   /** One line: the value of the page. */
@@ -45,11 +45,18 @@ export const PAGE_INTROS: Record<IntroId, PageIntro> = {
     how: 'Each check starts one small run, one search per window. A copy keeps its newest 48 runs and deletes older finished ones; it never deletes the copied data. To start one, pick the goal Keep a copy in New run.',
   },
   benchmarks: {
-    title: 'Show how much faster the same searches are on Lake and Lakehouse',
-    value: 'A benchmark copies one time window of a source into Cribl Lake, Lakehouse or both, checks that every copy holds what the source holds, then times the same plain searches on the source and on every copy over exactly that window.',
-    without: 'Comparing storage by hand means copying data yourself, guessing whether the copy is complete, running a few searches when it suits you and reading timings off the screen. Windows differ, a busy minute skews one side, and the numbers rarely make it into something a manager can read.',
-    with: 'Chunker finds arrays of records inside the events (like CloudTrail Records) and asks whether to keep events whole, split them into one event per record, or both. It runs one search at a time over identical windows, keeps the wait for compute apart from the search time, checks every dataset gave the same answer, and writes the report at three levels: executive, intermediate and expert.',
-    how: 'Each copy is a normal run you can follow on Runs, into a new dataset kept 7 days. Export the report as PDF, HTML, CSV, Markdown or JSON. Run the searches again to add rounds on the same copies, and delete the copies when you are done.',
+    title: 'Show how much faster the same searches are on one dataset than another',
+    value: 'A benchmark times the same plain searches on several datasets over the same window: an S3 or other federated source, Lake and Lakehouse datasets you already have, the datasets your runs read and wrote, or copies it makes for you.',
+    without: 'Comparing storage by hand means running a few searches when it suits you and reading timings off the screen. Windows differ, a busy minute skews one side, compute spinning up gets counted as search time, and the numbers rarely make it into something a customer or a manager can read.',
+    with: 'Chunker counts each dataset first, runs one search at a time over identical windows, starts a search again when compute had to spin up so spin-up is never timed, checks the answers agree, and writes the report at three levels with a comparison table and charts. Cells that weren\'t run can be run later, failed searches run again, and your own searches come from the Search library.',
+    how: 'Open Sample report to see one (S3 federated search against Lakehouse, illustrative numbers). Copies, when you ask for them, are normal runs you can follow on Runs, into new datasets kept 7 days. Export the report as PDF, HTML, CSV, Markdown or JSON, and run the searches again to add rounds.',
+  },
+  benchLibrary: {
+    title: 'Keep the searches your team cares about, and time them anywhere',
+    value: 'The Search library holds your own performance searches, and edited copies of the built-in ones. New benchmark offers every one beside the built-in searches.',
+    without: 'Without a library, a custom search is retyped for every comparison, slightly differently each time, so two reports never quite measure the same thing.',
+    with: 'Each search is KQL with {{dataset}} where the dataset goes and tokens for the fields a benchmark picks, so the same search runs on every dataset over the same window. A benchmark keeps its own copy of each search it ran, so editing the library never changes an old report.',
+    how: 'New search, or Edit a copy beside any built-in search in New benchmark. Searches only read: export and send are refused. Delete asks first.',
   },
   datasets: {
     title: 'Know a dataset before you move it',

@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.127/chunker-1.3.127.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.128/chunker-1.3.128.tgz
 ```
 
-That link installs version 1.3.127. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.128. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.127.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.128.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.127.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.128.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -544,6 +544,12 @@ What history can give you:
 - **The report starts like a review:** a verdict, the ranking, and a **Comparison** table with every dataset against every test. Each cell holds the median time and the speed against the baseline, and the fastest per test is marked. Below the table: the typical speedup, how often each was fastest, the totals and the failures. The PDF, HTML and Markdown exports open the same way.
 - Datasets searched as they are hold other data than the baseline, so their answers are shown, not compared. Only the baseline and its copies must agree.
 - Each dataset is counted before any search. One with no events in its window holds the benchmark (pick another window or dataset, or **Search anyway**, and the report then warns not to read it as faster), so an empty dataset is never timed as the fastest.
+- **Run what wasn't run (1.3.128).** A cell that reads **not run yet** has no time. The plan may have left it out: Records as arrays can't ask some questions its own way, so there it repeats the dataset's own search, marked **same search as …**. The search may have been added later, or the benchmark stopped. **Run the N not run yet** fills every empty cell, **Run it** in a cell fills one, and **Re-run the N failed** runs the failed or timed-out searches again. They run one at a time, only read, and add their times to the report.
+- **Performance at a glance (1.3.128).** Under the Comparison table, charts show the search time of every test on every dataset, how many times faster each test ran than the baseline, and all the tests run one after another. Every dataset keeps its colour, and every bar is labelled with its value. The HTML and PDF exports carry the same charts.
+- **Sample report (1.3.128).** **Sample report** on Benchmarks opens a finished benchmark of Amazon S3 federated search against a Lakehouse copy of the same 24 hours of CloudTrail: three rounds, cold and warm times, and one spin-up started again. Its numbers are illustrative, not measured, and the report says so at the top of every level and export. Start a benchmark to measure your own data.
+- **Manage benchmarks (1.3.128).** The Benchmarks table lists every dataset each benchmark searched, the baseline first and copies marked. Its row menu opens or deletes a benchmark; select rows to delete several. A running or waiting benchmark is stopped first. Deleting removes the benchmark and its report only: the datasets it searched stay, and so do its copies until their retention ends (**Delete copies** on its page removes them now).
+- **Longer timeouts (1.3.128).** Long windows over federated data can take a while to count. When a count runs out of time, the benchmark waits for you with **Count again**: pick a longer timeout (up to 240 minutes) and it counts again, and every search gets the same limit.
+- **Search library (1.3.128).** **Search library** on Benchmarks keeps your own performance searches. Each is KQL with `{{dataset}}` where the dataset goes (or start it with `|`). Tokens fill in the benchmark's fields: `{{groupBy}}`, `{{timeBy}}`, `{{needle.field}}`, `{{needle.value}}`, `{{filter.field}}`, `{{filter.value}}`, `{{n}}`, `{{span}}`, plus `{{earliest}}` and `{{latest}}`. New benchmark lists them under **From your Search library**. **Edit a copy** beside a built-in search starts from its query; your copy is picked in its place from then on, with the original still there. Library searches only read: `export` and `send` are refused. A benchmark keeps its own copy of each search it ran, so editing or deleting one in the library never changes a report.
 - The time range works like New run's: **All time** starts at the first event of the datasets you picked (found without reading the data), quick ranges end 5 minutes ago on the minute, and the Local/UTC switch sits beside it. Copy and Paste carry a range between pickers and runs.
 
 1. **Source and time.** Pick any Cribl Search dataset and a window (an hour is plenty). **Check the source** samples 200 events, counts the window and lists the fields with their cardinality (low, medium, high). When each event holds an array of records (CloudTrail's `Records`), it says so; the fields shown are then the records'. An array among many other fields (a record's own `resources`) is not taken for one.
@@ -561,7 +567,7 @@ How it stays fair:
 
 The benchmark page shows the steps, the copies with their runs and checks, and the report: **Executive** (the headline, three numbers, one chart, what it means and a caveat), **Intermediate** (each search: what it measures, a bar per dataset, why one is faster) and **Expert** (method, environment, caveats, every query and median, first-round and later-round times, wait for compute, events read and answers). **Every search** lists each execution with its job. **Export**: PDF (the report opens in a window and the print dialog saves it; where the frame refuses a window it downloads the HTML to print), HTML, CSV (one row per search), Markdown and JSON. **Run the searches again** adds rounds on the same copies. **Delete copies…** deletes the benchmark's own datasets after you type DELETE; **Delete benchmark…** removes the report. Nothing is deleted by itself. Lakehouse keeps an event's own time only inside its dataset's expected range (by default the last 30 days), so pick a window inside it.
 
-**With Ask Chunker.** Ask, for example, "benchmark CloudTrail_V2 for the last full hour into Lake and Lakehouse". Chunker checks the source the same way New benchmark does (`benchmarks` with `action: plan`), says what it found, asks whether to keep events whole, split them or both, shows what Start would write, and starts only after you approve (`benchmark_change` with `action: start`). It can also list benchmarks, read a report, stop one, search anyway, and run the searches again. Deleting copies stays on the benchmark page. A plan is kept for that chat only, so plan in the app; the agent endpoint can list, read, stop and rerun. Since 1.3.127 you can also name more datasets to compare ("benchmark CloudTrail_V2 against cloudtrail_lakehouse"): Chunker makes no copies then unless you ask. Its report gives the verdict and the ranking.
+**With Ask Chunker.** Ask, for example, "benchmark CloudTrail_V2 for the last full hour into Lake and Lakehouse". Chunker checks the source the same way New benchmark does (`benchmarks` with `action: plan`), says what it found, asks whether to keep events whole, split them or both, shows what Start would write, and starts only after you approve (`benchmark_change` with `action: start`). It can also list benchmarks, read a report, stop one, search anyway, run the searches again, fill the cells not run yet (`run_missing`) and re-run failed searches (`rerun_failed`). Deleting copies stays on the benchmark page. A plan is kept for that chat only, so plan in the app; the agent endpoint can list, read, stop and rerun. Since 1.3.127 you can also name more datasets to compare ("benchmark CloudTrail_V2 against cloudtrail_lakehouse"): Chunker makes no copies then unless you ask. Its report gives the verdict and the ranking.
 
 ### Exploring a dataset
 
@@ -1056,7 +1062,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.127 |
+| Version | 1.3.128 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

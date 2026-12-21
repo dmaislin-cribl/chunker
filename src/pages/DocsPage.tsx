@@ -276,6 +276,32 @@ export default function DocsPage() {
             the Local/UTC switch and Copy and Paste, as in New run.</li>
         </ul>
         <p>
+          <strong>Filling in, charts, a sample and your own searches (1.3.128).</strong>
+        </p>
+        <ul>
+          <li>A cell reading <em>not run yet</em> has no time: the plan left it out (Records as arrays repeats the dataset&apos;s own search
+            where it can&apos;t ask a question its own way, marked <em>same search as …</em>), it was added later, or the benchmark stopped.
+            <em>Run the N not run yet</em> fills every one, <em>Run it</em> in a cell fills one, and <em>Re-run the N failed</em> runs failed
+            and timed-out searches again. They run one at a time and only read.</li>
+          <li><em>Performance at a glance</em>, under the Comparison table: <em>Search time</em> (a bar per dataset for every test),
+            <em>Times faster</em> (against the baseline, with the 1× line) and <em>All tests in a row</em>. Every bar carries its value and
+            each dataset keeps its colour. The HTML and PDF exports draw the same charts.</li>
+          <li><em>Sample report</em> on Benchmarks opens a finished benchmark of Amazon S3 federated search against a Lakehouse copy of 24
+            hours of CloudTrail. Its numbers are illustrative, not measured, and it says so first, on the page and in every export.</li>
+          <li><em>Search library</em> (<code>/benchmarks/library</code>) keeps your own performance searches: KQL with
+            <code>{'{{dataset}}'}</code> where the dataset goes, plus tokens for the benchmark&apos;s fields (<code>{'{{groupBy}}'}</code>,
+            <code>{'{{needle.field}}'}</code>, <code>{'{{needle.value}}'}</code>, <code>{'{{filter.field}}'}</code>,
+            <code>{'{{filter.value}}'}</code>, <code>{'{{timeBy}}'}</code>, <code>{'{{n}}'}</code>, <code>{'{{span}}'}</code>). New
+            benchmark lists them under <em>From your Search library</em>. <em>Edit a copy</em> beside a built-in search starts from its
+            query, and your copy is picked in its place from then on. <code>export</code> and <code>send</code> are refused. A benchmark
+            keeps its own copy of every search it ran, so library changes never change a report.</li>
+          <li>The Benchmarks table lists every dataset of each benchmark (baseline first, copies marked). Its row menu opens or deletes
+            one, and selecting rows deletes several. A running benchmark is stopped first; the datasets it searched are never touched.</li>
+          <li>A count that runs out of time holds the benchmark with <em>Count again</em>: pick a longer timeout (up to 240 minutes) for
+            every count and search, and it counts again.</li>
+          <li>Ask Chunker can fill the empty cells and re-run failed searches too (it asks first).</li>
+        </ul>
+        <p>
           The Search panels (a run's <em>Results</em> tab, a dataset's <em>Search</em> tab, the Collector job viewer) use the same picker,
           with <em>All time</em> over the dataset being searched. The run's range, <em>Since the run started</em> and a chunk's window are
           under <em>Suggested</em>.
@@ -289,7 +315,7 @@ export default function DocsPage() {
           Lakehouse (an engine) or both. Each copy is a new dataset <code>chunker_bench_…</code>, kept 7 days, filled by its own run on Runs.
           <em>Searches</em>: a checkbox per test, each with a plain title, what it shows and its query (Show N events, Count the events, Count
           the records, Count by a field, Find one value of a high-cardinality field, Events over time, Search a term anywhere, Filter then
-          count, Distinct values, Top 10, Newest N, Few columns, A narrow slice of time, Your own search), the fields they use, N, rounds and
+          count, Distinct values, Top 10, Newest N, Few columns, A narrow slice of time, and your Search library searches), the fields they use, N, rounds and
           the timeout. <em>Review and start</em> lists every write and asks once.
         </p>
         <p>

@@ -1,14 +1,16 @@
 import {
-  Alert, Breadcrumb, Breadcrumbs, Button, Checkbox, NumberField, PageHeader, Pill, Radio, RadioGroup, SelectField, Spinner, Step, Stepper, Table, Text, TextArea, TextField, defineColumns,
+  Alert, Breadcrumb, Breadcrumbs, Button, Checkbox, Link, NumberField, PageHeader, Pill, Radio, RadioGroup, SelectField, Spinner, Step, Stepper, Table, Text, TextArea, TextField, defineColumns,
 } from '@capra/core';
 import type { Key } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { LakehouseEngine, SearchDataset } from '../../shared/api';
 import {
-  BENCH_MAX_DATASETS, BENCH_TESTS, availableTests, benchQuery, benchTargets, cardinality, copyLabel, copyQuery, newBenchId, runsOn, typeOf, searchCount, specWarnings, validateSpec,
-  type ArrayMode, type BenchDest, type BenchFields, type BenchShape, type BenchTestId, type Benchmark, type BenchmarkSpec,
+  BENCH_MAX_DATASETS, BENCH_TESTS, MAX_TIMEOUT_MINUTES, availableTests, benchQuery, benchTargets, builtinTemplate, cardinality, copyLabel, copyQuery, isLibTest, libNeeds, libTestId, newBenchId, runsOn, typeOf, searchCount, specWarnings, validateSpec,
+  type ArrayMode, type BenchDest, type BenchFields, type BenchShape, type BenchTestId, type Benchmark, type BenchmarkSpec, type BuiltinTestId, type LibSearch,
 } from '../../shared/benchmark';
+import { editsOf } from '../../shared/benchLibrary';
+import LibSearchModal, { type LibDraft } from '../components/bench/LibSearchModal';
 import { defaultSide, othersOf, picksFromRuns, runSides, sharedWindow, type BenchPick, type RunSide, type RunSides } from '../../shared/benchRuns';
 import CopyRangeButton from '../components/CopyRangeButton';
 import { datasetKind } from '../../shared/datasetKinds';
@@ -18,7 +20,7 @@ import { PageCrumbs } from '../components/ChunkMascot';
 import { HelpHeading } from '../components/HelpTip';
 import { TimeRangePicker } from '../components/TimeRangePicker';
 import { ALL_TIME_KEY, datasetsSource, TimeZoneToggle } from '../lib/useAllTime';
-import { startBenchmark } from '../lib/benchmarks';
+import { benchLibrary, startBenchmark } from '../lib/benchmarks';
 import { inspectSource, newBenchmark, type SourceLook } from '../../shared/benchInspect';
 import { api, store } from '../lib/clients';
 import { confirmWarning } from '../lib/confirm';
@@ -77,6 +79,15 @@ export default function NewBenchmarkPage() {
   const [fields, setFields] = useState<BenchFields>({});
   const [tests, setTests] = useState<BenchTestId[]>([]);
   const [custom, setCustom] = useState('');
+  // 1.3.128: the Search library; an edited copy of a built-in search is picked in its place.
+  const [library, setLibrary] = useState<LibSearch[]>([]);
+  const [libError, setLibError] = useState<string>();
+  const [libOpen, setLibOpen] = useState<LibDraft>();
+  useEffect(() => { benchLibrary.list().then(setLibrary, (e: unknown) => setLibError(errMsg(e))); }, []);
+  const libRef = useRef(library);
+  libRef.current = library;
+  /** The default searches, each built-in one swapped for its newest edited copy in the library. */
+  const withEdits = (ids: BenchTestId[]) => ids.map((t) => (isLibTest(t) ? t : editsOf(libRef.current, t as BuiltinTestId)[0] ? libTestId(editsOf(libRef.current, t as BuiltinTestId)[0]!.id) : t));
   const [n, setN] = useState(100);
   const [repeats, setRepeats] = useState(1);
   const [timeout, setTimeoutMin] = useState(10);
@@ -152,18 +163,47 @@ export default function NewBenchmarkPage() {
     lake: { lakeId: settings.lakeId, format, searchVersion: 'v2' },
     ...(engine ? { lakehouse: { engineId: engine } } : {}),
     retentionDays: 7,
-    tests: tests.filter((t) => t !== 'custom' || custom.trim()),
+    tests: tests.filter((t) => (t !== 'custom' || custom.trim()) && (!isLibTest(t) || library.some((l) => libTestId(l.id) === t))),
     fields,
     n,
     repeats,
     timeoutMinutes: timeout,
     ...(custom.trim() ? { custom: custom.trim() } : {}),
+    ...(tests.some(isLibTest) ? { searches: library.filter((l) => tests.includes(libTestId(l.id))) } : {}),
   };
   const draft = newBenchmark(spec, 0, undefined, id);
   const draftTargets = benchTargets(draft);
   const problems = validateSpec(spec);
   const warnings = specWarnings(spec);
   const available = availableTests(look?.array, fields, custom);
+
+  const toggleTest = (t: BenchTestId, on: boolean) => setTests((x) => (on ? [...x.filter((y) => y !== t), t] : x.filter((y) => y !== t)));
+  /** The query each search runs on the baseline (and its Records-as-arrays way), when it is picked. */
+  const queriesOf = (t: BenchTestId) => {
+    if (!source || !tests.includes(t)) return null;
+    const def = BENCH_TESTS.find((x) => x.id === t);
+    const qs: Array<{ key: string; label: string; q: string }> = [];
+    for (const x of draftTargets.filter((y) => y.key === 'source' || y.key === 'source_arr')) {
+      if (!runsOn(t, x, spec)) continue;
+      try { qs.push({ key: x.key, label: x.arrays ? 'Records as arrays' : look?.array && def?.records ? 'mv-expand' : '', q: benchQuery(draft, t, x.key) }); } catch { /* not asked */ }
+    }
+    return qs.map((x) => <div key={x.key} className="stack-xs">{x.label && <Text variant="body-sm-semibold">{x.label}</Text>}<pre className="mono trial-query">{x.q}</pre></div>);
+  };
+  /** One library search: a checkbox, what it shows, and its query (edited copies sit under their built-in one). */
+  const libRow = (l: LibSearch, edit: boolean) => {
+    const id = libTestId(l.id);
+    const needs = libNeeds(l.query, fields);
+    return (
+      <div key={l.id} className={`stack-xs${edit ? ' bench-test-edit' : ' bench-test'}`}>
+        <Checkbox checked={tests.includes(id)} disabled={needs.length > 0} onChange={(e) => {
+          toggleTest(id, e.target.checked);
+          if (e.target.checked && l.basedOn) toggleTest(l.basedOn, false);
+        }}>{edit ? `Your copy: ${l.title}` : l.title}</Checkbox>
+        <Text variant="body-sm-normal" color="subtle">{needs.length ? `Needs ${needs.join(', ')} chosen under Fields the searches use.` : l.what ?? 'Runs as written on every dataset.'}</Text>
+        {queriesOf(id)}
+      </div>
+    );
+  };
 
   /** Looks at every dataset in turn (the baseline first: the fields and searches come from it). */
   async function checkAll() {
@@ -181,7 +221,7 @@ export default function NewBenchmarkPage() {
         try {
           const done = await inspectSource(api, p.datasetId, w.earliest, w.latest, {
             signal: ac.signal,
-            onSample: (l) => { if (i === 0) { setFields(l.fields); setTests(l.tests); } setLooks((x) => ({ ...x, [k]: l })); },
+            onSample: (l) => { if (i === 0) { setFields(l.fields); setTests(withEdits(l.tests)); } setLooks((x) => ({ ...x, [k]: l })); },
           });
           if (ac.signal.aborted) return;
           setLooks((x) => ({ ...x, [k]: done }));
@@ -407,31 +447,42 @@ export default function NewBenchmarkPage() {
         <SelectField label="Few columns" selectionMode="multiple" canSearch showSelectAllButton={false} items={profileItems} value={fields.project ?? []} onChange={(keys: Set<Key>) => setFields((f) => ({ ...f, project: [...keys].map(String).slice(0, 5) }))} />
       </div>
       <div className="stack-sm">
-        {BENCH_TESTS.filter((t) => !t.arrayOnly || look?.array).map((t) => {
+        {BENCH_TESTS.filter((t) => (!t.arrayOnly || look?.array) && (t.id !== 'custom' || tests.includes('custom'))).map((t) => {
           const can = available.some((a) => a.id === t.id) || t.id === 'custom';
-          const qs: Array<{ key: string; label: string; q: string }> = [];
-          if (can && source && tests.includes(t.id)) {
-            for (const x of draftTargets.filter((y) => y.key === 'source' || y.key === 'source_arr')) {
-              if (!runsOn(t.id, x)) continue;
-              try { qs.push({ key: x.key, label: x.arrays ? 'Records as arrays' : look?.array && t.records ? 'mv-expand' : '', q: benchQuery(draft, t.id, x.key) }); } catch { /* not asked */ }
-            }
-          }
+          const edits = editsOf(library, t.id as BuiltinTestId);
           return (
             <div key={t.id} className="bench-test stack-xs">
-              <Checkbox checked={tests.includes(t.id)} disabled={!can} onChange={(e) => setTests((x) => (e.target.checked ? [...x.filter((y) => y !== t.id), t.id] : x.filter((y) => y !== t.id)))}>
-                {`${t.title}${t.records && look?.array ? ' (records)' : ''}`}
-              </Checkbox>
+              <div className="row-between">
+                <Checkbox checked={tests.includes(t.id)} disabled={!can} onChange={(e) => toggleTest(t.id, e.target.checked)}>
+                  {`${t.title}${t.records && look?.array ? ' (records)' : ''}`}
+                </Checkbox>
+                {can && t.id !== 'custom' && source && <Button variant="tertiary" size="sm" onClick={() => setLibOpen({ title: `${t.title} (edited)`, what: t.what, query: builtinTemplate(t.id as BuiltinTestId, spec), compare: t.compare !== 'none', basedOn: t.id as BuiltinTestId })}>Edit a copy</Button>}
+              </div>
               <Text variant="body-sm-normal" color="subtle">{can ? `${t.what}${t.records && look?.array && arrayModes.includes('arrays') ? ` ${t.arrayQuery ? t.arrayWhat ?? '' : 'Asked only with mv-expand: it needs each record as a row.'}` : ''}` : `${t.what} Needs a field chosen above.`}</Text>
               {t.id === 'custom' && tests.includes('custom') && <TextArea label="Stages after the dataset" autoSize={{ minRows: 1, maxRows: 4 }} value={custom} onChange={setCustom} placeholder="| summarize count() by eventSource" />}
-              {qs.map((x) => <div key={x.key} className="stack-xs">{x.label && <Text variant="body-sm-semibold">{x.label}</Text>}<pre className="mono trial-query">{x.q}</pre></div>)}
+              {queriesOf(t.id)}
+              {edits.map((l) => libRow(l, true))}
             </div>
           );
         })}
       </div>
+      <div className="panel stack-sm" data-bench-library>
+        <div className="row-between">
+          <HelpHeading as="h3" help="Your own searches, kept in the Search library for every benchmark. Each runs as written on every dataset, with {{dataset}} filled in. The benchmark keeps its own copy of the ones it runs.">From your Search library</HelpHeading>
+          <div className="row-tight">
+            <Button variant="tertiary" size="sm" onClick={() => setLibOpen({ title: '', query: '{{dataset}} | summarize Count=count()' })}>New search</Button>
+            <Link href="/benchmarks/library">Manage the library</Link>
+          </div>
+        </div>
+        {libError && <Alert appearance="warning" layout="inline" title="Could not read the library">{libError}</Alert>}
+        {library.filter((l) => !l.basedOn).length === 0
+          ? <Text variant="body-sm-normal" color="subtle">No searches of your own yet. New search adds one; Edit a copy beside a search above starts from it.</Text>
+          : library.filter((l) => !l.basedOn).map((l) => libRow(l, false))}
+      </div>
       <div className="grid-3">
         <NumberField label="N (rows to show)" min={1} max={10_000} value={n} onChange={(v) => setN(Number.isFinite(v) ? Math.round(v) : 100)} />
         <NumberField label="Rounds" min={1} max={10} value={repeats} onChange={(v) => setRepeats(Number.isFinite(v) ? Math.round(v) : 1)} helperText="1 to start. More rounds show warm versus cold, and you can add them later." />
-        <NumberField label="Timeout per search (minutes)" min={1} max={60} value={timeout} onChange={(v) => setTimeoutMin(Number.isFinite(v) ? Math.round(v) : 10)} />
+        <NumberField label="Timeout per search (minutes)" min={1} max={MAX_TIMEOUT_MINUTES} value={timeout} onChange={(v) => setTimeoutMin(Number.isFinite(v) ? Math.round(v) : 10)} />
       </div>
     </div>,
 
@@ -525,6 +576,14 @@ export default function NewBenchmarkPage() {
           {!!looking && <Spinner />}
         </div>
       </div>
+      {libOpen && source && (
+        <LibSearchModal draft={libOpen} taken={library.map((l) => l.id)} preview={{ datasetId: source, fields, n, seconds: range.latest - range.earliest }}
+          onClose={() => setLibOpen(undefined)}
+          onSaved={(l) => {
+            setLibrary((x) => [...x.filter((y) => y.id !== l.id), l]);
+            setTests((x) => [...x.filter((y) => y !== l.basedOn), libTestId(l.id)]);
+          }} />
+      )}
     </>
   );
 }

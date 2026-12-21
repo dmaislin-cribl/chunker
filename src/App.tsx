@@ -30,6 +30,7 @@ const SchedulesPage = lazy(() => import('./pages/SchedulesPage'));
 const CopiesPage = lazy(() => import('./pages/CopiesPage'));
 const BenchmarksPage = lazy(() => import('./pages/BenchmarksPage'));
 const NewBenchmarkPage = lazy(() => import('./pages/NewBenchmarkPage'));
+const BenchLibraryPage = lazy(() => import('./pages/BenchLibraryPage'));
 const BenchmarkPage = lazy(() => import('./pages/BenchmarkPage'));
 const VizPage = lazy(() => import('./pages/VizPage'));
 const ArcadePage = lazy(() => import('./pages/ArcadePage'));
@@ -168,6 +169,7 @@ export default function App() {
               <Route path="/copies" element={<CopiesPage />} />
               <Route path="/benchmarks" element={<BenchmarksPage />} />
               <Route path="/benchmarks/new" element={<NewBenchmarkPage />} />
+              <Route path="/benchmarks/library" element={<BenchLibraryPage />} />
               <Route path="/benchmarks/:id" element={<BenchmarkPage />} />
               <Route path="/templates" element={<TemplatesPage />} />
               <Route path="/archive" element={<ArchivePage />} />

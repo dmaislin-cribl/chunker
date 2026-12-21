@@ -1,15 +1,15 @@
 // Ask Chunker and Benchmarks (1.3.117): `benchmarks` reads (list, get) and plans (looks at the source and
 // proposes a spec, kept in this chat as a planId; 1.3.127: more datasets searched as they are, copies optional); `benchmark_change` starts a planned one, stops it,
-// searches anyway past copies that differ, or runs the searches again. Deleting copies stays in the app
+// searches anyway past copies that differ, runs the searches again, or (1.3.128) fills cells not run and re-runs failed ones. Deleting copies stays in the app
 // (typed confirmation), like every delete.
 import { datasetKind } from '../../datasetKinds.js';
 import {
-  PHASE_TEXT, availableTests, benchTargets, fmtMs, otherKey, reportModel, schedule, specWarnings, speedWords, testOf, validateSpec,
+  COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, PHASE_TEXT, availableTests, benchTargets, failedCount, fmtMs, missingCount, otherKey, reportModel, schedule, specWarnings, speedWords, testOf, validateSpec,
   type ArrayMode, type BenchDest, type BenchOther, type BenchShape, type BenchTestId, type Benchmark,
 } from '../../benchmark.js';
 import { buildSpec, inspectSource, newBenchmark, startLines } from '../../benchInspect.js';
 import { BenchStore, benchActive } from '../../benchStore.js';
-import { rerun } from '../../engine/benchmark.js';
+import { rerun, retryFailed, runMissing } from '../../engine/benchmark.js';
 import { errMsg } from '../../text.js';
 import { confirmFirst, iso, nowMs, str } from '../kit.js';
 import { parseTime } from '../spec.js';
@@ -136,7 +136,7 @@ export const BENCH_TOOLS: AgentTool[] = [
           ...(spec.arrayModes ? { arrayModes: spec.arrayModes } : {}),
           ...(dests.length ? { shapes: spec.shapes, dests, engine: spec.lakehouse?.engineId } : { copies: 'none' }),
           fields: spec.fields,
-          tests: spec.tests.map((t) => `${t}: ${testOf(t).title}`),
+          tests: spec.tests.map((t) => `${t}: ${testOf(t, spec).title}`),
           otherTests: availableTests(look.array, look.fields).filter((t) => !spec.tests.includes(t.id) && t.id !== 'custom').map((t) => `${t.id}: ${t.title}`),
           searches: schedule(newBenchmark(spec, 0)).length,
           warnings: specWarnings(spec, nowSec),
@@ -148,9 +148,9 @@ export const BENCH_TOOLS: AgentTool[] = [
   {
     name: 'benchmark_change',
     title: 'Change a benchmark',
-    description: 'start {planId}: new chunker_bench_* datasets (7 days); stop, search_anyway (past a failed check), run_again {repeats}: same copies.',
+    description: 'start {planId}: new chunker_bench_* datasets (7 days); stop, search_anyway (past a failed check), run_again {repeats}: same copies; run_missing: fill cells not run; rerun_failed; timeout {minutes}: per search and count (recounts a count that timed out).',
     readOnly: false,
-    inputSchema: { type: 'object', required: ['action'], properties: { action: { type: 'string', enum: ['start', 'stop', 'search_anyway', 'run_again'] }, planId: { type: 'string' }, id: { type: 'string' }, repeats: { type: 'integer' } } },
+    inputSchema: { type: 'object', required: ['action'], properties: { action: { type: 'string', enum: ['start', 'stop', 'search_anyway', 'run_again', 'run_missing', 'rerun_failed', 'timeout'] }, planId: { type: 'string' }, id: { type: 'string' }, repeats: { type: 'integer' }, minutes: { type: 'integer' } } },
     async run(ctx, a, { confirm }) {
       const s = store(ctx);
       const now = nowMs(ctx);
@@ -185,7 +185,33 @@ export const BENCH_TOOLS: AgentTool[] = [
         ctx.wake?.('backend');
         return { status: 'ok', result: { benchmarkId: b.id, rounds: repeats } };
       }
-      return fail('action must be start, stop, search_anyway or run_again.');
+      if (a.action === 'run_missing' || a.action === 'rerun_failed') {
+        const miss = a.action === 'run_missing';
+        const n = miss ? missingCount(b) : failedCount(b);
+        if (!n) return fail(miss ? `Every cell of "${b.name}" already has a search.` : `No search of "${b.name}" failed.`);
+        if (!b.execs.length || b.hold) return fail(`"${b.name}" hasn't started its searches yet.`);
+        if (!confirm) return confirmFirst([miss ? `Run the ${n} searches of "${b.name}" with no time yet, one at a time, and add them to its report.` : `Run the ${n} failed or timed-out searches of "${b.name}" again.`, 'It only reads.']);
+        if (benchActive(b)) await s.queueCommand(b.id, { kind: miss ? 'runMissing' : 'retryFailed', at: now, ...(ctx.user ? { by: ctx.user } : {}) });
+        else {
+          const next = structuredClone(b);
+          if (miss) runMissing(next, now, ctx.user); else retryFailed(next, now, ctx.user);
+          next.updatedAt = now;
+          await s.save(next);
+        }
+        ctx.wake?.('backend');
+        return { status: 'ok', result: { benchmarkId: b.id, searches: n } };
+      }
+      if (a.action === 'timeout') {
+        const m = typeof a.minutes === 'number' ? Math.round(a.minutes) : NaN;
+        if (!(m >= 1 && m <= MAX_TIMEOUT_MINUTES)) return fail(`minutes must be from 1 to ${MAX_TIMEOUT_MINUTES}.`);
+        if (!benchActive(b)) return fail(`"${b.name}" is ${PHASE_TEXT[b.phase].toLowerCase()}.`);
+        const recount = b.phase === 'verify' && b.checks.some((c) => c.error === COUNT_UNFINISHED);
+        if (!confirm) return confirmFirst([`Let each search and count of "${b.name}" run up to ${m} minutes (now ${b.spec.timeoutMinutes}).${recount ? ' It counts again first.' : ''}`]);
+        await s.queueCommand(b.id, { kind: 'timeout', minutes: m, at: now, ...(ctx.user ? { by: ctx.user } : {}) });
+        ctx.wake?.('backend');
+        return { status: 'ok', result: { benchmarkId: b.id, minutes: m, recount } };
+      }
+      return fail('action must be start, stop, search_anyway, run_again, run_missing, rerun_failed or timeout.');
     },
   },
 ];

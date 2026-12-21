@@ -395,7 +395,8 @@ describe('many datasets, Records as arrays, spin-up and the scorecard (1.3.127)'
     const sc = scorecard(b);
     expect(sc.columns.map((c) => c.kind)).toEqual(['Baseline, mv-expand', 'Baseline, Records as arrays', 'Dataset, mv-expand', 'Dataset, Records as arrays']);
     const groupBy = sc.rows.find((r) => r.test === 'groupBy')!;
-    expect(groupBy.cells[1]).toMatchObject({ na: true, text: 'not asked' });
+    // 1.3.128: not in the plan, but it can be run on request (with mv-expand), so it reads not run yet.
+    expect(groupBy.cells[1]).toMatchObject({ na: true, missing: true, text: 'not run yet' });
     const records = sc.rows.find((r) => r.test === 'records')!;
     expect(records.cells.find((c) => c.best)?.target).toMatch(/_arr$/);
     expect(validateSpec(spec({ arrayModes: [] }), NOW / 1000).join(' ')).toMatch(/as arrays, with mv-expand, or both/);

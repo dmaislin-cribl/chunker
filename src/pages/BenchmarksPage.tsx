@@ -1,16 +1,21 @@
-import { Alert, Breadcrumb, Breadcrumbs, Button, ButtonLink, IconButton, Link, PageHeader, Pill, Spinner, Table, Text, defineColumns } from '@capra/core';
-import { Plus, Reload } from '@capra/icons';
+import { Alert, Breadcrumb, Breadcrumbs, Button, ButtonLink, IconButton, Link, Menu, PageHeader, Pill, Spinner, Table, Text, Toast, defineColumns } from '@capra/core';
+import { Ellipsis, Plus, Reload, Trash } from '@capra/icons';
 import { useCallback, useEffect, useState } from 'react';
+import type { Selection } from 'react-aria-components';
 import { useNavigate } from 'react-router-dom';
 import { DEST_LABEL, PHASE_TEXT, SHAPE_LABEL, type BenchPhase, type BenchSummary } from '../../shared/benchmark';
 import { errMsg } from '../../shared/text';
 import { ChunkEmpty, PageCrumbs } from '../components/ChunkMascot';
 import HelpTip from '../components/HelpTip';
 import PageIntro from '../components/PageIntro';
-import { benches } from '../lib/benchmarks';
+import { benches, deleteBenchmark } from '../lib/benchmarks';
+import { confirmDanger } from '../lib/confirm';
+import { currentUser } from '../lib/env';
 import { fmtTime } from '../lib/format';
 
-type Row = { id: string; name: string; source: string; window: string; copies: string; status: string; progress: string; result: string; s: BenchSummary };
+type Row = { id: string; name: string; source: string; datasets: Array<{ id: string; note?: string }>; window: string; copies: string; status: string; progress: string; result: string; s: BenchSummary };
+
+const ACTIVE: ReadonlySet<BenchPhase> = new Set(['copy', 'wait', 'verify', 'search']);
 
 const APPEARANCE: Record<BenchPhase, 'success' | 'default' | 'info' | 'warning' | 'danger'> = {
   copy: 'info', wait: 'info', verify: 'info', search: 'info', done: 'success', stopped: 'default',
@@ -24,10 +29,16 @@ function toRow(s: BenchSummary): Row {
     id: s.id,
     name: s.name,
     source: s.source,
+    // 1.3.128: every dataset searched, the baseline first, then the others, then the copies.
+    datasets: [
+      { id: s.source, note: 'baseline' },
+      ...(s.others ?? []).filter((o) => o !== s.source).map((id) => ({ id })),
+      ...s.copies.map((c) => ({ id: c.datasetId, note: `${DEST_LABEL[c.dest]} copy${shapes ? `, ${SHAPE_LABEL[c.shape].toLowerCase()}` : ''}` })),
+    ],
     window: `${t(s.earliest)} to ${t(s.latest)}`,
     copies: s.copies.map((c) => `${DEST_LABEL[c.dest]}${shapes ? ` (${SHAPE_LABEL[c.shape]})` : ''}`).join(', '),
     status: s.hold ? 'Waiting for you' : PHASE_TEXT[s.phase],
-    progress: s.total ? `${s.done} of ${s.total} searches` : '—',
+    progress: s.total ? `${s.done} of ${s.total}` : '—',
     result: s.headline ?? '—',
     s,
   };
@@ -39,6 +50,8 @@ export default function BenchmarksPage() {
   const [rows, setRows] = useState<Row[]>();
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
+  const [selected, setSelected] = useState<Selection>(new Set());
+  const [busy, setBusy] = useState<string>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -58,14 +71,56 @@ export default function BenchmarksPage() {
     return () => clearInterval(t);
   }, [load]);
 
+  /** 1.3.128: delete benchmarks (a running or waiting one is stopped first); copies and datasets stay. */
+  const remove = (list: Row[]) => {
+    if (!list.length) return;
+    const running = list.filter((r) => ACTIVE.has(r.s.phase)).length;
+    const copies = list.reduce((a, r) => a + r.s.copies.length, 0);
+    const one = list.length === 1 ? list[0]! : undefined;
+    confirmDanger({
+      title: one ? `Delete benchmark ${one.name}?` : `Delete ${list.length} benchmarks?`,
+      content: (
+        <div className="stack-sm">
+          {!one && <ul className="plain-list">{list.map((r) => <li key={r.id}><Text variant="body-sm-normal">{r.name}</Text></li>)}</ul>}
+          <Text>{`${running ? `${running === list.length && one ? 'It is' : `${running} of them ${running === 1 ? 'is' : 'are'}`} still running and will be stopped first. ` : ''}This deletes ${one ? 'the benchmark and its report' : 'the benchmarks and their reports'} from the app. ${copies ? `Their ${copies} copy ${copies === 1 ? 'dataset stays' : 'datasets stay'} until retention ends (Delete copies on a benchmark's page removes them now). ` : ''}The datasets searched are not touched. This can't be undone.`}</Text>
+        </div>
+      ),
+      confirmButtonText: one ? 'Delete benchmark' : `Delete ${list.length} benchmarks`,
+      onConfirm: async () => {
+        const by = await currentUser().catch(() => undefined);
+        let ok = 0;
+        for (const r of list) {
+          try {
+            await deleteBenchmark(r.id, by, setBusy);
+            ok++;
+          } catch (e) {
+            Toast.error(`Could not delete ${r.name}: ${errMsg(e)}`);
+          }
+        }
+        setBusy(undefined);
+        if (ok) Toast.success(ok === 1 ? 'Benchmark deleted.' : `${ok} benchmarks deleted.`);
+        setSelected(new Set());
+        void load();
+      },
+    });
+  };
+  const chosen = rows ? (selected === 'all' ? rows : rows.filter((r) => selected.has(r.id))) : [];
+
   const columns = defineColumns<Row>([
-    { id: 'name', label: 'Benchmark', allowsHiding: false, render: (v, r) => <Link href={`/benchmarks/${r.id}`}>{String(v)}</Link> },
-    { id: 'source', label: 'Source', render: (v) => <span className="mono">{String(v)}</span> },
-    { id: 'window', label: 'Window' },
+    { id: 'name', label: 'Benchmark', allowsHiding: false, resizing: { defaultWidth: 200, minWidth: 150 }, render: (v, r) => <Link href={`/benchmarks/${r.id}`}>{String(v)}</Link> },
+    {
+      id: 'datasets', label: 'Datasets', resizing: { defaultWidth: 320, minWidth: 220 },
+      render: (_v, r) => (
+        <ul className="plain-list bench-list-datasets">
+          {r.datasets.map((d) => <li key={d.id}><Text as="span" variant="body-sm-normal"><span className="bench-ds-name">{d.id}</span></Text>{d.note && <Text as="span" variant="body-sm-normal" color="subtle">{` (${d.note})`}</Text>}</li>)}
+        </ul>
+      ),
+    },
+    { id: 'window', label: 'Window', resizing: { defaultWidth: 160, minWidth: 130 } },
     { id: 'copies', label: 'Copies' },
     { id: 'status', label: 'Status', render: (v, r) => <Pill appearance={r.s.hold ? 'warning' : APPEARANCE[r.s.phase]}>{String(v)}</Pill> },
     { id: 'progress', label: 'Searches' },
-    { id: 'result', label: 'Result', render: (v) => <Text variant="body-sm-normal">{String(v)}</Text> },
+    { id: 'result', label: 'Result', resizing: { defaultWidth: 250, minWidth: 180 }, render: (v) => <span className="bench-result-clamp" title={String(v)}><Text variant="body-sm-normal">{String(v)}</Text></span> },
   ]);
 
   return (
@@ -74,8 +129,10 @@ export default function BenchmarksPage() {
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Benchmarks</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
           <div className="row-tight">
-            <HelpTip placement="bottom" label="Benchmarks" text="A benchmark copies one time window of a source into Lake, Lakehouse or both, checks the copies hold the same data, then times the same searches on the source and every copy over exactly that window. The report reads at three levels and exports to PDF, CSV, Markdown and JSON." />
+            <HelpTip placement="bottom" label="Benchmarks" text="A benchmark times the same searches on several datasets over the same window (optionally copying a source into Lake or Lakehouse first). The report reads at three levels, with charts, and exports to PDF, HTML, CSV, Markdown and JSON. Sample report shows one (S3 federated search against Lakehouse); Search library keeps your own searches to add to any benchmark." />
             <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void load()} />
+            <Button variant="secondary" onClick={() => navigate('/benchmarks/sample')}>Sample report</Button>
+            <Button variant="secondary" onClick={() => navigate('/benchmarks/library')}>Search library</Button>
             <Button variant="primary" leadingIcon={Plus} onClick={() => navigate('/benchmarks/new')}>New benchmark</Button>
           </div>
         }
@@ -84,15 +141,34 @@ export default function BenchmarksPage() {
         <PageIntro id="benchmarks" />
         {error && <div className="span-12"><Alert appearance="danger" title="Could not list benchmarks">{error}</Alert></div>}
         <div className="span-12 stack-sm">
+          {busy && <Alert appearance="info" layout="inline" title={busy}>{'Waiting for the engine to stop it before deleting.'}</Alert>}
+          {rows && rows.length > 0 && (
+            <div className="row-tight">
+              <Button variant="secondary" appearance="danger" leadingIcon={Trash} disabled={!chosen.length || !!busy} onClick={() => remove(chosen)}>
+                {chosen.length ? `Delete ${chosen.length === 1 ? 'benchmark' : `${chosen.length} benchmarks`}` : 'Delete'}
+              </Button>
+              <Text variant="body-sm-normal" color="subtle">{chosen.length ? `${chosen.length} selected` : 'Select benchmarks to delete them.'}</Text>
+            </div>
+          )}
           {!rows && loading ? (
             <Spinner />
           ) : rows && rows.length === 0 ? (
             <ChunkEmpty title="No benchmarks yet" description="Pick a source and a time window, copy it into Lake and Lakehouse, and see how fast the same searches are on each.">
-              <ButtonLink href="/benchmarks/new" variant="secondary">New benchmark</ButtonLink>
+              <div className="row-tight">
+                <ButtonLink href="/benchmarks/new" variant="secondary">New benchmark</ButtonLink>
+                <ButtonLink href="/benchmarks/sample" variant="tertiary">See a sample report</ButtonLink>
+              </div>
             </ChunkEmpty>
           ) : rows ? (
             <div className="table-scroll">
-              <Table aria-label="Benchmarks" columns={columns} items={rows} visibleColumns={['name', 'source', 'window', 'copies', 'status', 'progress', 'result']} density="compact" />
+              <Table aria-label="Benchmarks" enableColumnResize columns={columns} items={rows} visibleColumns={['name', 'datasets', 'window', 'status', 'progress', 'result']} density="compact"
+                selectionMode="multiple" selectedKeys={selected} onSelectionChange={setSelected}
+                renderActionColumn={(r: Row) => (
+                  <Menu trigger={<IconButton icon={Ellipsis} aria-label={`Actions for ${r.name}`} variant="tertiary" size="sm" />}>
+                    <Menu.Item label="Open" onPress={() => navigate(`/benchmarks/${r.id}`)} />
+                    <Menu.Item label="Delete…" onPress={() => remove([r])} />
+                  </Menu>
+                )} />
             </div>
           ) : null}
         </div>
