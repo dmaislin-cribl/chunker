@@ -465,6 +465,16 @@ export default function DocsPage() {
           first) stay above the game. The games only watch: nothing you do in them changes the run. <em>Pause the game</em> stops the
           animation (it starts paused with reduced motion on). Scores are kept for this visit only.
         </p>
+        <p>
+          <strong>Arcade menu item (1.3.129).</strong> <em>Arcade</em> in the menu (<code>/arcade</code>) plays every game without a run.
+          <em>Pretend run</em> plays a made-up run by itself: chunks start, read events, finish, fail and are retried, heavy ones are halved,
+          Cribl throttles for a while, and the end waits for Lake to settle. Nothing runs in Cribl. Its <em>Pause</em>, <em>Resume</em>,
+          <em>Re-run failed</em>, <em>Stop pretend run</em> and <em>New pretend run</em> act on the pretend run only, and 1×, 2× and 4× set
+          its speed; it waits where it was while you are on other pages (for this visit). <em>One of your runs</em> lists your runs, running
+          ones first, each opening its own arcade. On a run&apos;s arcade, <em>Feed the games with</em> picks <em>This run</em> or
+          <em>Simulated data</em>: a pretend run with the run&apos;s name, range, chunk size and parallel searches (at most 200 chunks), which
+          never touches the real run.
+        </p>
         <ul>
           <li><strong>Chunk Catcher</strong>: the bar on top is the run&apos;s time range, with its running chunks glowing. A finished chunk drops
             from its place, as big as its events; catch it in the bin (arrow keys, A/D or the pointer) for points and a combo. Failed chunks

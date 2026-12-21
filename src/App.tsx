@@ -1,5 +1,5 @@
 import { RouterProvider, Toast, VerticalNavigation } from '@capra/core';
-import { ClockOutlined, Cog, Database, HomeOutlined, Lightbulb, Plus, CircleInfo, QuestionCircleOutlined, Search, Copilot, Table, MonitoringOutlined, CopyOutlined, DiagramSankey, Gauge, Palette } from '@capra/icons';
+import { ClockOutlined, Cog, Database, HomeOutlined, Lightbulb, Plus, CircleInfo, QuestionCircleOutlined, Search, Copilot, Table, MonitoringOutlined, CopyOutlined, DiagramSankey, Gauge, Palette, Trophy } from '@capra/icons';
 import { Suspense, forwardRef, lazy, useEffect, useRef, useState, type AnchorHTMLAttributes } from 'react';
 import { pageKey, pinnedOffset } from './lib/stepFlow';
 import { Link as RouterLink, Navigate, Route, Routes, useHref, useLocation, useNavigate, useParams, type NavigateOptions } from 'react-router-dom';
@@ -34,6 +34,7 @@ const BenchLibraryPage = lazy(() => import('./pages/BenchLibraryPage'));
 const BenchmarkPage = lazy(() => import('./pages/BenchmarkPage'));
 const VizPage = lazy(() => import('./pages/VizPage'));
 const ArcadePage = lazy(() => import('./pages/ArcadePage'));
+const ArcadeHomePage = lazy(() => import('./pages/ArcadeHomePage'));
 const TemplatesPage = lazy(() => import('./pages/TemplatesPage'));
 const ArchivePage = lazy(() => import('./pages/ArchivePage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
@@ -128,6 +129,7 @@ export default function App() {
               <VerticalNavigation.Item as={NavLink} label="Jobs and logs" icon={<Search />} href="/jobs" isActive={is('/jobs') || is('/logs')} />
               <VerticalNavigation.Item as={NavLink} label="Stream map" icon={<DiagramSankey />} href="/stream/map" isActive={is('/stream')} />
               <VerticalNavigation.Item as={NavLink} label="Visualizations" icon={<Palette />} href="/viz" isActive={is('/viz')} />
+              <VerticalNavigation.Item as={NavLink} label="Arcade" icon={<Trophy />} href="/arcade" isActive={is('/arcade')} />
               <VerticalNavigation.Item as={NavLink} label="Cleanup" icon={<Database />} href="/cleanup/lake" isActive={is('/cleanup')} />
             </VerticalNavigation.ItemList>
             <VerticalNavigation.Footer>
@@ -154,6 +156,7 @@ export default function App() {
               <Route path="/runs/new" element={<NewRunPage key={location.key} />} />
               {/* keyed by run (1.3.108): moving to another run starts the page afresh, not with the last run's state */}
               <Route path="/runs/:id/play" element={<ArcadePage />} />
+              <Route path="/arcade" element={<ArcadeHomePage />} />
               <Route path="/runs/:id/*" element={<RunDetailPageKeyed />} />
               <Route path="/datasets" element={<Navigate to="/cleanup/cache" replace />} />
               <Route path="/cleanup" element={<Navigate to="/cleanup/lake" replace />} />

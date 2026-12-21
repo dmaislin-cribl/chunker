@@ -3,11 +3,12 @@
 // or get halved (shared/arcade.ts chunkChanges), and the run's status. The status strip and the run's own
 // Pause, Resume, Stop and Re-run failed stay on top, so nothing is hidden while you play; the games never
 // change the run. The whole page can pop out into its own window and keeps going there (1.3.124).
-import { Alert, Breadcrumb, Breadcrumbs, Button, Card, PageHeader, Pill, RadioGroup, RadioTile, Spinner, Text, Toast } from '@capra/core';
+import { Alert, Breadcrumb, Breadcrumbs, Button, Card, PageHeader, Pill, RadioGroup, RadioTile, Spinner, Text, Toast, ToggleButtonGroup } from '@capra/core';
 import { Pause, Play, Reload } from '@capra/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { arcadeChunks, arcadeStatus, chunkChanges, GAMES, TYCOON_UPGRADES, WAIT_TEXT, type ArcadeChunk, type GameId } from '../../shared/arcade';
+import { SIM_SPEEDS, type SimCommand } from '../../shared/arcadeSim';
 import { modelFromRun, flowLabels } from '../../shared/flowModel';
 import { CAPTURE_EVENTS, CAPTURE_SECONDS, captureFilter, capturedEvent } from '../../shared/liveCapture';
 import { errMsg } from '../../shared/text';
@@ -29,6 +30,7 @@ import { fmtDuration, fmtNum, fmtTime } from '../lib/format';
 import { useRun } from '../lib/hooks';
 import { usePopout } from '../lib/popout';
 import { useLiveCounts } from '../lib/useLiveCounts';
+import { usePretendRun } from '../lib/usePretendRun';
 
 function GameCanvas({ game, title, colors, paused }: { game: Game; title: string; colors: VizColors; paused: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -80,18 +82,65 @@ function StatusStrip({ run, now, soFar }: { run: Run; now: number; soFar: number
 
 const chunkText = (c: ArcadeChunk, tz: Run['config']['timeZone']) => `${c.id} (${fmtTime(c.earliest, tz).slice(5, 16)})`;
 
+type Feed = 'run' | 'sim';
+
 export default function ArcadePage() {
   const { id = '' } = useParams();
+  const navigate = useNavigate();
   const { data: run, error, loading, refresh, setData } = useRun(id);
+  const [feed, setFeed] = useState<Feed>('run');
   if (loading && !run) return <Spinner title="Reading the run" />;
   if (!run) return <Alert appearance="danger" layout="inline" title="Run not found">{error ? errMsg(error) : `No run ${id}.`}</Alert>;
-  return <Arcade run={run} refresh={refresh} setData={setData} />;
+  return (
+    <>
+      <PageHeader
+        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb href={`/runs/${run.id}`}>{run.config.name}</Breadcrumb><Breadcrumb>Run Arcade</Breadcrumb></Breadcrumbs></PageCrumbs>}
+        actions={
+          <div className="row">
+            <ToggleButtonGroup aria-label="Feed the games with" disallowEmptySelection selectedKeys={new Set([feed])} onSelectionChange={(k) => setFeed(([...k][0] as Feed) ?? feed)}
+              items={[{ key: 'run', text: 'This run' }, { key: 'sim', text: 'Simulated data' }]} />
+            <Button variant="secondary" onClick={() => navigate(`/runs/${run.id}`)}>Back to the run</Button>
+          </div>
+        }
+      />
+      <div className="content">
+        <PageIntro id="arcade" />
+        <div className="span-12">
+          {feed === 'run' ? <Arcade key="run" run={run} refresh={refresh} setData={setData} /> : <SimulatedArcade key="sim" like={run} />}
+        </div>
+      </div>
+    </>
+  );
 }
 
-function Arcade({ run, refresh, setData }: { run: Run; refresh: () => Promise<unknown>; setData: (r: Run) => void }) {
+/** 1.3.129: Simulated data on a run's arcade: a pretend run shaped like this one; the real run is untouched. */
+function SimulatedArcade({ like }: { like: Run }) {
+  const p = usePretendRun(`run:${like.id}`, like.config);
+  return (
+    <div className="stack-sm" data-arcade-pretend>
+      <Alert appearance="info" layout="inline" title="Simulated data">
+        {`A pretend run shaped like ${like.config.name || 'this run'} (its range, chunk size and parallel searches), with made-up events. Nothing runs in Cribl, and the real run carries on untouched. Pick This run to play on the real one.`}
+      </Alert>
+      <Arcade run={p.run} refresh={async () => undefined} setData={() => undefined}
+        pretend={{ live: p.live, command: p.command, restart: p.restart, speed: p.speed, setSpeed: p.setSpeed }} />
+    </div>
+  );
+}
+
+/** 1.3.129: the Arcade menu item's pretend run (shared/arcadeSim.ts): its own controls, no Cribl calls. */
+export interface PretendControls {
+  live: Record<string, { events: number }>;
+  command: (cmd: SimCommand) => void;
+  restart: () => void;
+  speed: number;
+  setSpeed: (n: number) => void;
+}
+
+export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: () => Promise<unknown>; setData: (r: Run) => void; pretend?: PretendControls }) {
   const id = run.id;
-  const navigate = useNavigate();
-  const liveCounts = useLiveCounts(run);
+  const realCounts = useLiveCounts(run);
+  const liveCounts: Record<string, { events?: number }> = pretend ? pretend.live : realCounts;
+  const isPretend = !!pretend;
   const colors = useVizColors();
   const reduce = useReducedMotion();
   const [game, setGame] = useState<GameId>('catcher');
@@ -118,7 +167,7 @@ function Arcade({ run, refresh, setData }: { run: Run; refresh: () => Promise<un
     const next = arcadeChunks(run);
     const changes = chunkChanges(prev.current, next, { earliest: run.config.earliest, latest: run.config.latest });
     prev.current = next;
-    const s = arcadeStatus(run, Date.now());
+    const s = arcadeStatus(run, isPretend ? run.updatedAt : Date.now());
     const span = Math.max(1, run.config.latest - run.config.earliest);
     games.catcher.running(next.filter((c) => c.status === 'running' || c.status === 'launching').map((c) => ((c.earliest + c.latest) / 2 - run.config.earliest) / span));
     for (const g of [games.catcher, games.defend, tycoon] as Game[]) {
@@ -126,7 +175,7 @@ function Arcade({ run, refresh, setData }: { run: Run; refresh: () => Promise<un
       g.status(s);
       if (changes.length) g.feed(changes);
     }
-  }, [run, games, tycoon]);
+  }, [run, games, tycoon, isPretend]);
 
   // Events read so far by running chunks (live Collector numbers, results held, or job metrics;
   // src/lib/useLiveCounts.ts): what grew since the last read flows through the games as it happens.
@@ -134,7 +183,7 @@ function Arcade({ run, refresh, setData }: { run: Run; refresh: () => Promise<un
   useEffect(() => {
     const span = Math.max(1, run.config.latest - run.config.earliest);
     for (const c of run.chunks) {
-      const job = c.jobId;
+      const job = isPretend ? c.id : c.jobId;
       const n = job ? liveCounts[job]?.events : undefined;
       if (!job || n === undefined) continue;
       const was = lastLive.current[job];
@@ -143,7 +192,7 @@ function Arcade({ run, refresh, setData }: { run: Run; refresh: () => Promise<un
       const pos = ((c.earliest + c.latest) / 2 - run.config.earliest) / span;
       for (const g of [games.catcher, games.defend, tycoon] as Game[]) g?.flow?.(n - was, pos);
     }
-  }, [liveCounts, run, games, tycoon]);
+  }, [liveCounts, run, games, tycoon, isPretend]);
   const liveSoFar = Object.values(liveCounts).reduce((a, l) => a + (l.events ?? 0), 0);
 
   // Real events for the puzzles: a finished chunk's results (search jobs), once.
@@ -157,7 +206,8 @@ function Arcade({ run, refresh, setData }: { run: Run; refresh: () => Promise<un
     return () => { live = false; };
   }, [jobForSample, sample]);
 
-  const now = Date.now();
+  // A pretend run keeps its own game time (it runs at 1×, 2× or 4×); a real run, the wall clock.
+  const now = pretend ? run.updatedAt : Date.now();
   const st = arcadeStatus(run, now);
   const paused = run.status === 'paused';
   const tz = run.config.timeZone;
@@ -211,7 +261,18 @@ function Arcade({ run, refresh, setData }: { run: Run; refresh: () => Promise<un
   };
   const score = (n: number) => setPoints((p) => p + n);
 
-  const controls = (
+  const pretendControls = pretend && (
+    <div className="row-wrap">
+      {run.status === 'running' && <Button variant="secondary" leadingIcon={Pause} onClick={() => pretend.command('pause')}>Pause pretend run</Button>}
+      {paused && <Button variant="primary" leadingIcon={Play} onClick={() => pretend.command('resume')}>Resume pretend run</Button>}
+      {failedNow.length > 0 && <Button variant="secondary" leadingIcon={Reload} onClick={() => pretend.command('rerunFailed')}>{`Re-run failed (${failedNow.length})`}</Button>}
+      {(run.status === 'running' || paused) && <Button variant="secondary" onClick={() => pretend.command('stop')}>Stop pretend run</Button>}
+      <Button variant={st.live ? 'tertiary' : 'primary'} leadingIcon={Reload} onClick={pretend.restart}>New pretend run</Button>
+      <ToggleButtonGroup aria-label="Speed" size="sm" disallowEmptySelection selectedKeys={new Set([String(pretend.speed)])} onSelectionChange={(k) => pretend.setSpeed(Number([...k][0] ?? pretend.speed))} items={SIM_SPEEDS.map((n) => ({ key: String(n), text: `${n}×` }))} />
+      <Button variant="tertiary" leadingIcon={hold ? Play : Pause} onClick={() => setHold(!hold)} aria-pressed={hold}>{hold ? 'Play the game' : 'Pause the game'}</Button>
+    </div>
+  );
+  const controls = pretendControls || (
     <div className="row-wrap">
       {run.status === 'running' && <Button variant="secondary" leadingIcon={Pause} onClick={confirmPause} pending={busy === 'Pause'}>Pause run</Button>}
       {paused && <Button variant="primary" leadingIcon={Play} onClick={() => command('resume', 'Resume', 'Resuming.')} pending={busy === 'Resume'}>Resume run</Button>}
@@ -231,10 +292,13 @@ function Arcade({ run, refresh, setData }: { run: Run; refresh: () => Promise<un
           <div className="row-between">
             <div className="stack-xs">
               <Card.Title>{run.config.name}</Card.Title>
-              <Card.Description>{`${fmtTime(run.config.earliest, tz)} → ${fmtTime(run.config.latest, tz)} · the games only watch; these buttons are the run's own.`}</Card.Description>
+              <Card.Description>{pretend
+                ? `${fmtTime(run.config.earliest, tz)} → ${fmtTime(run.config.latest, tz)} · made-up data: nothing runs in Cribl. These buttons drive the pretend run.`
+                : `${fmtTime(run.config.earliest, tz)} → ${fmtTime(run.config.latest, tz)} · the games only watch; these buttons are the run's own.`}</Card.Description>
             </div>
             <div className="row-tight">
               {st.live && run.status === 'running' && <span className="live-dot" aria-hidden="true" />}
+              {pretend && <Pill appearance="warning" inline>Pretend</Pill>}
               <Pill appearance={st.live ? 'info' : run.status === 'completed' ? 'success' : 'warning'} inline>{run.status.replaceAll('_', ' ')}</Pill>
               <Pill inline>{`${points} puzzle points`}</Pill>
             </div>
@@ -302,17 +366,9 @@ function Arcade({ run, refresh, setData }: { run: Run; refresh: () => Promise<un
   );
 
   return (
-    <>
-      <PageHeader
-        breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb href={`/runs/${run.id}`}>{run.config.name}</Breadcrumb><Breadcrumb>Run Arcade</Breadcrumb></Breadcrumbs></PageCrumbs>}
-        actions={<div className="row"><Button variant="secondary" onClick={pop.open}>Pop out</Button><Button variant="secondary" onClick={() => navigate(`/runs/${run.id}`)}>Back to the run</Button></div>}
-      />
-      <div className="content">
-        <PageIntro id="arcade" />
-        <div className="span-12">
-          <PopoutHost pop={pop} inline={body} out={body} />
-        </div>
-      </div>
-    </>
+    <div className="stack-sm">
+      <div className="row-end"><Button variant="secondary" onClick={pop.open}>Pop out</Button></div>
+      <PopoutHost pop={pop} inline={body} out={body} />
+    </div>
   );
 }

@@ -2,7 +2,7 @@
 // without Chunker, and what Chunker does about it. Plain data, tested in tests/pageIntros.test.ts.
 // Keep it honest: every claim here must match what the page and the engine really do.
 
-export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz' | 'arcade' | 'benchLibrary';
+export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz' | 'arcade' | 'benchLibrary' | 'arcadeHome';
 
 export interface PageIntro {
   /** One line: the value of the page. */
@@ -134,6 +134,13 @@ export const PAGE_INTROS: Record<IntroId, PageIntro> = {
     value: 'Run Arcade turns a real run into games: Chunk Catcher, Pipeline Tycoon, Defend the Pipe, three wait-time puzzles and a Replay challenge. The run\'s status and its own Pause, Resume, Stop and Re-run failed stay on top.',
     without: 'A long run is mostly waiting: three minutes of Stream set-up, Lake settling, chunks that take a while. People switch away, then miss the moment a chunk fails or Stream backs up.',
     with: 'Every game is fed by the run itself: a chunk that really finishes drops into Chunk Catcher as big as its events, rolls a crate in Tycoon and pays coins in Defend; real failures, retries and halved chunks come as enemies, and a slowdown brings a storm. The puzzles use the run\'s own events where it has some. The games only watch; nothing you do in them changes the run.',
-    how: 'Open it with Play on a run. Pop out puts the whole arcade in its own window, which keeps going while the app\'s tab is hidden. Scores are kept for this visit only.',
+    how: 'Open it with Play on a run, or from Arcade in the menu. Feed switches between This run and Simulated data: a pretend run shaped like this one (its range, chunk size and parallel searches) with made-up events, for when the real run is quiet or done. Pop out puts the whole arcade in its own window, which keeps going while the app\'s tab is hidden. Scores are kept for this visit only.',
+  },
+  arcadeHome: {
+    title: 'Play every game, with or without a run',
+    value: 'All of the Run Arcade in one place: Chunk Catcher, Pipeline Tycoon, Defend the Pipe, three wait-time puzzles and a Replay challenge, on a pretend run or on one of your real runs.',
+    without: 'The games only came alive while a real run was going, so there was nothing to play, or to show someone, between runs.',
+    with: 'A pretend run plays by itself with made-up data: chunks start, finish, fail and retry, heavy ones are halved, Cribl throttles for a while, and the end waits for Lake to settle, the same moments a real run has. Nothing runs in Cribl. One of your runs lists your runs, running ones first, and opens that run\'s own arcade.',
+    how: 'Pause, Resume, Stop, Re-run failed and New pretend run act on the pretend run only; 1×, 2× and 4× set its speed. It waits where it was while you look at other pages and carries on when you come back (for this visit); Pop out puts it in its own window.',
   },
 };

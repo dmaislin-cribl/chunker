@@ -3,6 +3,14 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.129
+
+- **Arcade in the menu** (`/arcade`, after Visualizations): every game of the Run Arcade without a run.
+  - **Pretend run** (the default) plays a made-up run by itself: chunks start, read events, finish, fail and are retried, heavy ones run out of memory and are halved, Cribl throttles now and then (the storm), and at the end the copy settles in Lake before the run completes. Nothing runs in Cribl, and the page, the run card and its pill say so.
+  - Its own **Pause**, **Resume**, **Re-run failed** and **Stop pretend run** act on the pretend run only; **New pretend run** starts another; **1×**, **2×** and **4×** set its speed. It waits where it was while you look at other pages and carries on when you come back (for this visit). **Pop out** works as on a run.
+  - **One of your runs** lists your newest 20 runs, running ones first, each with **Play** to open that run's own arcade.
+- **Simulated data on a run's arcade.** A run's arcade (`/runs/<id>/play`) has **Feed the games with**: **This run** (as before) or **Simulated data**, a pretend run shaped like this one (its name, range, time zone, chunk size and parallel searches; at most 200 chunks) that never touches the real run. Handy when the run is finished, waiting or too slow to be fun.
+
 ## 1.3.128
 
 - **Run what wasn't run**: a cell that reads **not run yet** in a benchmark's Comparison table can now be filled.

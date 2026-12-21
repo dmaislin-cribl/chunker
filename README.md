@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.128/chunker-1.3.128.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.129/chunker-1.3.129.tgz
 ```
 
-That link installs version 1.3.128. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.129. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.128.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.129.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.128.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.129.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -253,7 +253,7 @@ Open **Settings** in the app. Every setting is optional and has a safe default.
 10. If a run seems stuck, open **Health** to see whether the engine is working and what each waiting run is waiting for.
 11. To see every search a run started, its errors and its alert notification, open **Jobs and logs**, then **Logs** (or a run's … menu, **Logs: searches, errors and alerts**).
 12. The flow diagrams on Welcome, New run and the run page have a size picker (S, M, L, Full width), a width slider for any size between (480 px up to Full width, in 20 px steps) and **Minimize**. The app remembers them for you. **Pop out** in each of those diagrams (New run's preview, Welcome's example and the run page's **How the data is moving**) puts it in its own window that keeps updating, so you can leave it on screen while you work elsewhere (since 1.3.124 also when the app's tab is in the background: the window keeps reading the run and its particles, clocks and the 3D River keep moving; before, the browser paused the hidden tab and the window froze); resize the window to resize the diagram, and click a step to open its detail in the app. Its **Style** menu works in the window too (1.3.126; it didn't open there before), and the run page's window lists the run's chunks under the diagram, Running and Waiting first while it runs, with the same pills (All chunks, Done, Failed, Retried and the rest) and the Collector job viewer. **Back to the app** (in either place), or closing the window, puts it back. If nothing opens, allow pop-ups for your Cribl page. Leaving the page closes the window. A preview or example keeps animating in its window even when the app's tab is hidden.
-13. **Play while it runs** on a run's page opens the **Run Arcade** (1.3.125): games fed by the real run, with its status and its own Pause, Resume, Re-run failed and Stop above them. **Chunk Catcher** drops each finished chunk from its place in the time range, as big as its events; **Pipeline Tycoon** rolls a crate to the destinations for each finished chunk and pays coins for its events (coins buy looks, never speed), with a storm while the run slows itself down; **Defend the Pipe** sends the run's real failures, retries and halved chunks as enemies against towers you build. While the run waits, **Breaker Puzzle**, **Field Hunter** and **Time Stamper** use the run's own events (a finished chunk's results, or a Live capture of a running Collector job) or say they use a made-up sample, and the **Replay challenge** asks a minute of questions about what the run did. The games only watch; nothing in them changes the run. **Pop out** puts the arcade in its own window.
+13. **Play while it runs** on a run's page opens the **Run Arcade** (1.3.125): games fed by the real run, with its status and its own Pause, Resume, Re-run failed and Stop above them. **Chunk Catcher** drops each finished chunk from its place in the time range, as big as its events; **Pipeline Tycoon** rolls a crate to the destinations for each finished chunk and pays coins for its events (coins buy looks, never speed), with a storm while the run slows itself down; **Defend the Pipe** sends the run's real failures, retries and halved chunks as enemies against towers you build. While the run waits, **Breaker Puzzle**, **Field Hunter** and **Time Stamper** use the run's own events (a finished chunk's results, or a Live capture of a running Collector job) or say they use a made-up sample, and the **Replay challenge** asks a minute of questions about what the run did. The games only watch; nothing in them changes the run. **Pop out** puts the arcade in its own window. The arcade also has its own menu item, **Arcade** (1.3.129): play every game on a **Pretend run** made of made-up data (it starts, fails, retries, halves, throttles and settles like a real run, with its own Pause, Resume, Re-run failed, Stop, New pretend run and 1×/2×/4× speed; nothing runs in Cribl), or pick **One of your runs** to open its arcade. On a run's arcade, **Feed the games with** switches between **This run** and **Simulated data**, a pretend run shaped like the real one that never touches it.
 
 ### Easy and Expert mode
 
@@ -1062,7 +1062,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.128 |
+| Version | 1.3.129 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |
