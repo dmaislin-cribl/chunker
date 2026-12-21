@@ -149,6 +149,9 @@ export type { NewRunState } from '../lib/templates';
 
 /** The Delivery radio: four modes, with export split by destination. */
 
+/** Why All time can't be applied yet, but will be once the source is chosen or loaded (1.3.121). */
+const ALL_TIME_WAITING = new Set(['Pick a dataset first.', 'Loading datasets…', 'Choose the Collector first.', 'Loading the Collector…', 'Enter the bucket first.', 'Choose the dataset first.']);
+
 export default function NewRunPage() {
   const navigate = useNavigate();
   const initial = (useLocation().state ?? {}) as NewRunState;
@@ -824,9 +827,19 @@ export default function NewRunPage() {
     setTrimmed(undefined);
     Toast.success(`All time: ${fmtTime(r.earliest, tz).slice(0, 16)} (the first event's hour, ${METHOD_TEXT[x!.method]}) to ${SETTLE_SECONDS / 60} minutes ago.`);
   };
+  // 1.3.121: All time can be picked before the source is chosen, or while its first event is being
+  // found: it is remembered (wantAllTime) and applied as soon as the first event is known.
+  const allTimeWaiting = !!allTimeWhy && ALL_TIME_WAITING.has(allTimeWhy);
   const pickAllTime = async () => {
-    if (!extentKey) return;
+    if (!extentKey) {
+      if (allTimeWaiting) setWantAllTime(true);
+      return;
+    }
     if (extentNow?.x) return applyAllTime(extentNow.x);
+    if (extentNow?.running) {
+      setWantAllTime(true);
+      return;
+    }
     const r = await runFind(extentKey, true);
     if (r.current) applyAllTime(r.x);
   };
@@ -1265,6 +1278,7 @@ export default function NewRunPage() {
               error={showErr(earliest === undefined || latest === undefined) ? 'Choose a time range.' : earliest !== undefined && latest !== undefined && latest <= earliest ? 'The end must be after the start.' : undefined}
               onChange={(r) => {
                 stopFind();
+                setWantAllTime(false);
                 const z = r.tz ?? tz;
                 if (z !== tz) setTz(z);
                 setStartText(toInputSeconds(r.earliest, z));
@@ -1274,6 +1288,7 @@ export default function NewRunPage() {
               }}
               onQuick={(sec, key) => {
                 stopFind();
+                setWantAllTime(false);
                 // Quick ranges end SETTLE_SECONDS ago (the newest minutes are still arriving); the note below says so.
                 const now = nowSec();
                 const r = quickRange(sec, now, tz);
@@ -1284,12 +1299,14 @@ export default function NewRunPage() {
                 setSettledNote(shift > 0);
                 setQuickKey(key.replace(/^-/, ''));
               }}
-              allTime={{ onPick: () => void pickAllTime(), blocked: allTimeWhy, busy: !!extentNow?.running }}
+              allTime={{ onPick: () => void pickAllTime(), blocked: allTimeWaiting ? undefined : allTimeWhy, busy: !!extentNow?.running, note: allTimeWaiting ? (collecting ? 'From the first event, found once the source is chosen' : 'From the first event, found once the dataset is chosen') : undefined }}
             />
             {wantAllTime && !extentKey && (
-              <Text variant="body-sm-normal" color="subtle">{allTimeWhy === 'Pick a dataset first.' || !queryDatasets.length
-                ? 'This goal copies the whole dataset: pick it below and the time range starts at its first event (All time), found without reading the data.'
-                : `This goal usually starts at All time. ${allTimeWhy ?? ''} Set the time range yourself.`}</Text>
+              <Text variant="body-sm-normal" color="subtle">{allTimeWaiting
+                ? collecting
+                  ? 'All time: once you choose the source below, the app finds where its data starts by itself and the time range starts there.'
+                  : 'All time: pick the dataset below and the time range starts at its first event, found without reading the data.'
+                : `All time isn't offered for this source: ${allTimeWhy ?? ''} Set the time range yourself.`}</Text>
             )}
             {extentNow && (
               <FirstEventStatus running={!!extentNow.running} since={extentNow.since} how={listKey ? 'Stream lists the Collector\'s oldest folders (read-only: no files are read, nothing is saved, and each list job is cancelled once it answers)' : findingText(extentSets)} wantAllTime={wantAllTime}

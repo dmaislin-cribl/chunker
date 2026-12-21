@@ -89,9 +89,11 @@ export interface TimeRangePickerProps {
   nowSec: () => number;
   /**
    * 1.3.83: All time, first in Quick selections: the data's first event (to the hour) through now. The
-   * page finds the first event; `blocked` says why it isn't offered for the picked datasets.
+   * page finds the first event; `blocked` says why it isn't offered for the picked datasets. 1.3.121:
+   * it can be picked while the first event is still being found, or before the source is chosen
+   * (`note` says what happens then); the page applies it once the first event is known.
    */
-  allTime?: { onPick: () => void; blocked?: string; busy?: boolean };
+  allTime?: { onPick: () => void; blocked?: string; busy?: boolean; note?: string };
   /** 1.3.117 New run's Easy: Quick selections and Relative only, no Copy or Paste buttons. Left out: everything. */
   mode?: 'easy' | 'expert';
 }
@@ -199,11 +201,11 @@ export function TimeRangePicker(p: TimeRangePickerProps) {
           <div className="trp-quick-group">
             <Text variant="body-xs-semibold" color="subtle">All</Text>
             <ul className="trp-quick-list">
-              <ListItem as="button" type="button" FORCE__className="trp-quick-item" disabled={!!p.allTime.blocked || p.allTime.busy}
+              <ListItem as="button" type="button" FORCE__className="trp-quick-item" disabled={!!p.allTime.blocked}
                 onClick={() => { p.allTime?.onPick(); setOpen(false); }}>
                 <ListItem.Content>
                   <ListItem.Label>All time</ListItem.Label>
-                  <ListItem.Description>{p.allTime.blocked ?? (p.allTime.busy ? 'Finding the first event…' : 'From the first event')}</ListItem.Description>
+                  <ListItem.Description>{p.allTime.blocked ?? p.allTime.note ?? (p.allTime.busy ? 'From the first event (finding it now)' : 'From the first event')}</ListItem.Description>
                 </ListItem.Content>
               </ListItem>
             </ul>

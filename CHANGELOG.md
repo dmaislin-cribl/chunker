@@ -3,6 +3,10 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.121
+
+- **All time before the source**: All time can be picked straight away, before the Collector, bucket or dataset is chosen, and while the first event is still being found. The picker says it is found once the source is chosen; New run remembers it and moves the range to the data's first event as soon as that is known. Picking any other range drops it. A source that has no All time (a path without time tokens) says why under the range.
+
 ## 1.3.120
 
 - **All time for Stream Replay**: the time range's All time works for every Stream Replay source, and the app finds where the data starts by itself once the source is set (Finding the first event…, with Stop). A Cribl Lake dataset, a Search dataset copied into an S3 Collector, or a saved Cribl Lake Collector use that dataset's first event. A saved or S3 Collector whose path holds the date (`${_time:%Y}/${_time:%m}/${_time:%d}`) is asked "anything before this day?" with read-only list runs, a year at a time and then by halves down to the day (the hour when the path has one), each cancelled as soon as Stream counts a file. Proven live on demo: `chunker_cloudtrail_v2`'s data starts 2026-04-13, found in 11 runs and 18 seconds, the same day Cribl Search's oldest object in the bucket gives. Without time tokens in the path the picker says why All time isn't offered. A range that starts well before the data is trimmed to its first event, with Undo, as for searches.
