@@ -256,7 +256,7 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
     { id: 'firewall_logs', type: 'cribl_lake', provider: 'cribl_lake', searchVersion: 'v2', description: 'Firewall traffic (made up for the preview)' },
     { id: 'web_access', type: 'cribl_lake', provider: 'cribl_lake', description: 'Web server access logs (made up)' },
     { id: 'security_lake_cloudtrail', type: 's3', provider: 's3', bucket: 'aws-security-data-lake-us-east-1-preview', path: '/ext/AWS/CloudTrail/2.0/region=${region}/accountId=${accountId}/eventDay=${eventDay}', description: 'Amazon Security Lake, partitioned by day (made up)' },
-    { id: 'cloudtrail_lh', type: 'cribl_search', provider: 'lakehouse', engine: 'preview_engine', retentionPeriod: 30, expectedRelativeTimeRange: { earliest: '-30d', latest: '7d' }, description: 'CloudTrail in Lakehouse, 30 days (made up)' },
+    { id: 'cloudtrail_lh', type: 'cribl_search', provider: 'lakehouse', engine: 'preview_engine', retentionPeriod: 30, expectedRelativeTimeRange: { earliest: '-30d', latest: '7d' }, acceleratedFields: [{ id: 'eventName' }, { id: 'eventVersion' }], searchCount30d: 214, description: 'CloudTrail in Lakehouse, 30 days (made up)' },
     { id: 'app_events', type: 'cribl_search', provider: 'lakehouse', engine: 'preview_engine', description: 'A Lakehouse dataset (made up)', minEventTime: (Math.floor(Date.now() / 3_600_000) - 30 * 24) * 3_600_000, maxEventTime: Date.now(), totalEventCount: 41_250_000 },
     { id: 'dns_logs', type: 'cribl_lake', provider: 'cribl_lake', description: 'DNS queries (made up)' },
     { id: 'windows_security', type: 'cribl_lake', provider: 'cribl_lake', description: 'Windows Security event log (made up)' },
@@ -267,6 +267,8 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
     ...http,
   ];
   cribl.datasetViewList = [
+    // 1.3.141: a view over a Lakehouse dataset, for Fields to accelerate.
+    { id: 'cloudtrail_lh_denied', description: 'CloudTrail calls that were denied (made up)', query: 'dataset="cloudtrail_lh" | where errorCode == "AccessDenied"' },
     { id: 'cloudtrail_expanded', description: 'CloudTrail, one event per record (made up)', query: 'dataset="cloudtrail_archive" | project-away _raw | mv-expand Records | extract type=JSON source=Records | project-away Records' },
   ];
   for (const id of ['firewall_logs', 'web_access', 'dns_logs', 'windows_security', 'okta_auth', 'archive_2025']) cribl.datasets.set(id, { id, rows: new Map() });
@@ -413,6 +415,10 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
   cribl.otherJobs = [
     { id: 'preview_other_1', query: 'dataset="firewall_logs" | summarize count() by action', status: 'completed', user: 'alice', displayUsername: 'alice' },
     { id: 'preview_other_2', query: 'dataset="web_access" | where status >= 500', status: 'running', user: 'bob', displayUsername: 'bob', type: 'standard' },
+    // 1.3.141: searches of the Lakehouse CloudTrail, so Fields to accelerate has use to rank.
+    { id: 'preview_other_ct1', query: 'dataset="cloudtrail_lh" | where eventSource == "s3.amazonaws.com" and sourceIPAddress == "10.0.4.17" | summarize count() by eventName', status: 'completed', user: 'alice', displayUsername: 'alice' },
+    { id: 'preview_other_ct2', query: 'dataset="cloudtrail_lh" | where sourceIPAddress == "10.0.9.3" | summarize count() by eventSource', status: 'completed', user: 'bob', displayUsername: 'bob' },
+    { id: 'preview_other_ct3', query: 'dataset="cloudtrail_lh_denied" | where awsRegion == "us-east-1" | summarize count() by sourceIPAddress', status: 'completed', user: 'carol', displayUsername: 'carol' },
     // One of each kind the run's Controls panel lists (1.3.98), shaped like Cribl's short listing.
     { id: 'preview_sched_1', query: 'dataset="firewall_logs" | summarize count() by bin(_time, 1h)', status: 'running', user: 'alice', type: 'scheduled', correlationId: 'Hourly firewall summary' },
     { id: 'preview_sched_2', query: 'dataset="auth" | where result == "fail"', status: 'running', user: 'alice', type: 'scheduled', correlationId: 'Failed sign-ins' },

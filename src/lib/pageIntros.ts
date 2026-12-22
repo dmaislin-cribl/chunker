@@ -2,7 +2,7 @@
 // without Chunker, and what Chunker does about it. Plain data, tested in tests/pageIntros.test.ts.
 // Keep it honest: every claim here must match what the page and the engine really do.
 
-export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz' | 'arcade' | 'benchLibrary' | 'arcadeHome' | 'compareRuns' | 'newBenchmark' | 'datasetSummary';
+export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz' | 'arcade' | 'benchLibrary' | 'arcadeHome' | 'compareRuns' | 'newBenchmark' | 'datasetSummary' | 'accelerate';
 
 export interface PageIntro {
   /** One line: the value of the page. */
@@ -23,6 +23,12 @@ export const PAGE_INTROS: Record<IntroId, PageIntro> = {
     value: 'Summary shows, for each selected dataset, its first and last event, events, objects, size as stored, size per object and per day, the newest file written, how long it is kept and where it lives, with totals and a CSV.',
     without: 'Finding out how much a set of buckets and Lake datasets hold, and from when to when, means a search per dataset over all time, which reads every event, or opening each bucket in its cloud console.',
     with: 'Select datasets on Datasets and choose Summarize. One file listing (no events read) answers for Lake and buckets, Lakehouse reports its own figures, and Count events, only when you ask, counts the rest exactly.',
+  },
+  accelerate: {
+    title: 'Which fields to accelerate, best first',
+    value: 'Fields to accelerate scans Lakehouse datasets and Dataset views over them, and ranks every field from the best candidate to the worst: how often searches filter or group on it, how many events have it, whether its values tell events apart and how long they are.',
+    without: 'Picking accelerated fields means guessing from memory which fields people filter on, then checking each one by hand for how many events have it and how many values it takes.',
+    with: 'Pick the datasets and views and read the ranking, with the reasons for every field and the ones Cribl would refuse. Measure exactly checks the top fields over the last day. Accelerate these… changes the fields on the dataset after one confirmation that lists exactly what changes.',
   },
   compareRuns: {
     title: 'See what changed between runs, and what it did',

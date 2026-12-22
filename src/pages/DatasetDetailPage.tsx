@@ -19,7 +19,7 @@ import {
 } from '@capra/core';
 import HeaderActions from '../components/HeaderActions';
 import { PageCrumbs } from '../components/ChunkMascot';
-import { Lakehouse, PartitionOutlined, Play, Plus, Reload, Robot, Search, Trash } from '@capra/icons';
+import { Bolt, Lakehouse, PartitionOutlined, Play, Plus, Reload, Robot, Search, Trash } from '@capra/icons';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { DatasetIntelligence, SearchDataset } from '../../shared/api';
@@ -136,6 +136,9 @@ export default function DatasetDetailPage() {
             <Button variant="secondary" leadingIcon={Plus} onClick={() => navigate('/runs/new', { state: { query: `dataset=${kqlString(id)}`, name: `Search ${id}` } })}>
               New run on this dataset
             </Button>
+            {ds && (ds.lakehouse || ds.view) && (
+              <Button variant="secondary" leadingIcon={Bolt} onClick={() => navigate(`/explore/accelerate?ids=${encodeURIComponent(id)}`)}>Fields to accelerate</Button>
+            )}
             {ds && deletable?.ok && (
               <Button appearance="danger" variant="secondary" leadingIcon={Trash} onClick={() => void del.ask(ds)}>Delete dataset</Button>
             )}

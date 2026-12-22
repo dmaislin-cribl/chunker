@@ -131,6 +131,10 @@ export interface SearchDataset {
   minEventTime?: number;
   maxEventTime?: number;
   totalEventCount?: number;
+  /** Lakehouse datasets (1.3.141): the fields accelerated today (`acceleratedFields[].id`). */
+  acceleratedFields?: string[];
+  /** Searches of the dataset in the last 30 days, when Cribl reports it (`searchCount30d`). */
+  searchCount30d?: number;
   /** Lakehouse datasets (1.3.137): days kept (`retentionPeriod`). */
   retentionDays?: number;
 }

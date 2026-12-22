@@ -3,6 +3,13 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.141
+
+- **Datasets: fields to accelerate.** Select Lakehouse datasets or Dataset views over them on Datasets and choose *Fields to accelerate* (or open it from a Lakehouse dataset's page, or pick the datasets on the page itself). Every field is ranked from the best candidate to the worst (Best, Good, Fair, Poor), with the reasons: how often recent searches people ran filter or group on it, how many events have it, whether its values tell events apart, and how long they are. Fields Cribl can't accelerate are listed last with the reason: Cribl's own fields, names starting with `_` or `cribl_`, nested fields, objects and arrays, and fields a view's query makes. Fields accelerated today are marked, and ones that earn little are named. *Measure exactly…* checks the top fields over the last 24 hours in one search. *Copy names* and *Download CSV* keep the list.
+- **Datasets: Accelerate these.** On Fields to accelerate, *Accelerate these…* changes the dataset's accelerated fields. You tick the fields to add (the Best and Good ones not accelerated yet start ticked) and the ones to stop accelerating. The dialog lists exactly what changes on which dataset, and nothing changes until you press *Change*. For a view, the changes go to the Lakehouse datasets it reads.
+- **Ask Chunker: fields to accelerate.** Two new tools in a new *datasets* area: `fields_to_accelerate` ranks a dataset's or view's fields, and `accelerate_fields` changes them on a Lakehouse dataset behind an approval card.
+- **Ask Chunker: no more running out of room for tools.** A chat keeps its tool list under a size budget. When loading another area would go over it, the area used longest ago is put down, and it comes back by itself when Chunker calls one of its tools. New areas no longer push the full list past its limit.
+
 ## 1.3.140
 
 - **Benchmarks: see every search before it runs.** *Run the N not run yet*, *Run it* in a cell, *Re-run the N failed* and *Use the same search on every dataset* now open a dialog that lists each search, every dataset it runs on and the exact query it runs there. Nothing runs until you press the button in that dialog.

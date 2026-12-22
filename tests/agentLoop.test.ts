@@ -4,7 +4,7 @@ import { pageContext, toolLinks } from '../shared/agent/context.ts';
 import {
   AgentLoop, callLine, CriblCopilotTransport, FallbackTransport, nativeBriefing, ScriptedTransport, textConversation, textLines, TextProtocolTransport, type LoopEvent,
 } from '../shared/agent/loop.ts';
-import { argsKey, nativeRequest, nativeTools, readTurn, resultContent, NATIVE_RESULT_CHARS, type NativeMessage } from '../shared/agent/native.ts';
+import { argsKey, nativeTools, readTurn, resultContent, NATIVE_RESULT_CHARS, type NativeMessage } from '../shared/agent/native.ts';
 import { AGENT_TOOLS, callTool, findTool, type ToolContext } from '../shared/agent/tools.ts';
 import type { RunSpec } from '../shared/agent/spec.ts';
 import { createRun } from '../shared/run/runs.ts';
@@ -92,8 +92,8 @@ describe('native stream (recorded from cribl_copilot)', () => {
     expect(tools.find((x) => x.id === 'pause_run')!.description).toMatch(/Needs the user's approval\./);
     expect(tools.find((x) => x.id === 'list_runs')!.description).not.toMatch(/approval/);
     expect(nativeBriefing()).toMatch(/approval card with your exact arguments/);
-    expect(json.length).toBeLessThan(40_000); // 72 KB before planId (1.3.26); toolsets bring it under 20 KB in phase 5
-    expect(JSON.stringify(nativeRequest([], "s", "t")).length).toBeLessThan(41_000);
+    // 72 KB before planId (1.3.26). A chat sends toolsets (1.3.127), kept within LOADED_BUDGET (1.3.141): tests/toolsets.test.ts.
+    expect(json.length).toBeLessThan(60_000);
   });
 
   it('cuts long results to what Billy keeps', () => {

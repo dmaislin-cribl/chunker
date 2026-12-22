@@ -7,7 +7,7 @@
 // Outside AI clients (backend/agent.ts, MCP) still get the whole catalog, uncut.
 // Pure, for tests.
 
-export type ToolArea = 'runs' | 'stream' | 'lake' | 'schedules' | 'alerts' | 'searches' | 'migrate' | 'benchmarks' | 'settings';
+export type ToolArea = 'runs' | 'stream' | 'lake' | 'schedules' | 'alerts' | 'searches' | 'migrate' | 'benchmarks' | 'datasets' | 'settings';
 
 export const CORE_TOOLS = [
   'describe_app', 'list_runs', 'get_run', 'get_run_logs', 'get_chunk', 'list_datasets', 'list_templates', 'list_schedules', 'get_settings',
@@ -83,6 +83,12 @@ export const TOOL_AREAS: Record<ToolArea, AreaDef> = {
     pages: /^\/benchmarks/,
     guide: 'Benchmarks: benchmarks {action: plan}, say what it found; if recordsArray is set, ask whole, split or both before benchmark_change start. Read results with benchmarks {action: get}.',
   },
+  datasets: {
+    what: 'Lakehouse accelerated fields: rank which fields to accelerate, and change them',
+    tools: ['fields_to_accelerate', 'accelerate_fields'],
+    pages: /^\/explore/,
+    guide: 'Accelerated fields: fields_to_accelerate ranks a Lakehouse dataset\'s (or a view\'s) fields from the searches people run and the data; recommend only Best and Good ones, at most 15 per dataset, and say what each costs. accelerate_fields changes them on the Lakehouse dataset (for a view, the dataset in accelerateOn).',
+  },
   settings: {
     what: 'change the app\'s settings',
     tools: ['update_settings'],
@@ -105,19 +111,70 @@ export function areasForPage(pathname: string): ToolArea[] {
 /** spec fields that belong to an area (the rest are always sent). */
 const AREA_SPEC = new Set(AREA_NAMES.flatMap((a) => TOOL_AREAS[a].spec ?? []));
 
+/**
+ * 1.3.141: what a chat's loaded tools may weigh, as sent (JSON characters). Areas load as they're needed;
+ * past this, the area used longest ago is put down (calling one of its tools loads it again), so adding
+ * areas never makes a chat's tool list grow without end.
+ */
+export const LOADED_BUDGET = 30_000;
+
+export interface ToolsetOptions {
+  budget?: number;
+  /** The size of what this toolset sends now (native.ts budgetedToolset gives the real one). */
+  measure?: (t: Toolset) => number;
+}
+
 /** One chat's loaded areas. */
 export class Toolset {
   readonly loaded = new Set<ToolArea>();
+  /** Areas put down to stay in the budget, newest last. */
+  readonly dropped: ToolArea[] = [];
+  private used = new Map<ToolArea, number>();
+  private tick = 0;
 
-  /** Adds areas; returns the ones that were new. */
+  private readonly opts: ToolsetOptions;
+
+  constructor(opts: ToolsetOptions = {}) {
+    this.opts = opts;
+  }
+
+  /** Adds areas; returns the ones that were new. Areas used longest ago are put down past the budget. */
   load(areas: Iterable<string>): ToolArea[] {
     const added: ToolArea[] = [];
+    const asked = new Set<ToolArea>();
     for (const a of areas) {
-      if (!(a in TOOL_AREAS) || this.loaded.has(a as ToolArea)) continue;
+      if (!(a in TOOL_AREAS)) continue;
+      asked.add(a as ToolArea);
+      this.used.set(a as ToolArea, ++this.tick);
+      if (this.loaded.has(a as ToolArea)) continue;
       this.loaded.add(a as ToolArea);
       added.push(a as ToolArea);
     }
+    if (added.length) this.fit(asked);
     return added;
+  }
+
+  /** Marks the area of a tool Chunker just called as used. */
+  touch(tool: string): void {
+    const a = areaOf(tool);
+    if (a && this.loaded.has(a)) this.used.set(a, ++this.tick);
+  }
+
+  /**
+   * Puts down the least recently used areas until the list fits: others first, then those just asked for
+   * in the order given; the last one asked for always stays.
+   */
+  private fit(asked: Set<ToolArea>): void {
+    const { budget, measure } = this.opts;
+    if (!budget || !measure) return;
+    const last = [...asked].at(-1);
+    while (measure(this) > budget) {
+      const others = [...this.loaded].filter((a) => !asked.has(a)).sort((x, y) => (this.used.get(x) ?? 0) - (this.used.get(y) ?? 0));
+      const old = others[0] ?? [...asked].find((a) => a !== last && this.loaded.has(a));
+      if (!old) return;
+      this.loaded.delete(old);
+      this.dropped.push(old);
+    }
   }
 
   /** Whether Chunker is offered this tool now. */

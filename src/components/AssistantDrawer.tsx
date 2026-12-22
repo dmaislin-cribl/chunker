@@ -9,8 +9,8 @@ import type { BenchmarkSpec } from '../../shared/bench/benchmark';
 import { CHAT_AGENTS } from '../../shared/app/billy';
 import { pageContext, toolLinks, type AppLink } from '../../shared/agent/context';
 import { AgentLoop, CriblCopilotTransport, FallbackTransport, MAX_AGENT_STEPS, TextProtocolTransport, type Approval, type LoopEnd, type LoopEvent } from '../../shared/agent/loop';
-import { nativeTools, type ToolRequest } from '../../shared/agent/native';
-import { Toolset, areaOf, areasForPage } from '../../shared/agent/toolsets';
+import { budgetedToolset, nativeTools, type ToolRequest } from '../../shared/agent/native';
+import { areaOf, areasForPage } from '../../shared/agent/toolsets';
 import { configFromSpec, type RunSpec } from '../../shared/agent/spec';
 import { callTool, findTool, type ToolOutcome } from '../../shared/agent/tools';
 import { newRunId } from '../../shared/run/runs';
@@ -102,7 +102,7 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
   const plans = useRef(new Map<string, RunSpec>());
   const benchPlans = useRef(new Map<string, BenchmarkSpec>());
   // 1.3.127: the areas of tools Chunker has in this chat (shared/agent/toolsets.ts).
-  const toolset = useRef(new Toolset());
+  const toolset = useRef(budgetedToolset());
   const loopRef = useRef<AgentLoop | undefined>(undefined);
   const abort = useRef<AbortController | undefined>(undefined);
   const latest = useRef<Turn[]>([]);
@@ -137,6 +137,7 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
         // A tool from an area not loaded yet: load the area, so it is offered from the next step, and run it.
         const area = areaOf(name);
         if (area) toolset.current.load([area]);
+        toolset.current.touch(name);
         return callTool({ ...(await toolContext()), toolset: toolset.current, plans: plans.current, benchPlans: benchPlans.current, appId: APP_ID, ui: { openNewRun: (s) => navigate('/runs/new', { state: { from: s.from, step: s.step } satisfies NewRunState }) } }, name, args, confirm);
       },
       onEvent: (e) => {
@@ -207,7 +208,7 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
     loopRef.current = undefined;
     plans.current = new Map();
     benchPlans.current = new Map();
-    toolset.current = new Toolset();
+    toolset.current = budgetedToolset();
     setTurns([]);
     setBusy(undefined);
   }

@@ -23,12 +23,13 @@ import ArcadeHome from '../src/pages/ArcadeHomePage.tsx?raw';
 import CompareRuns from '../src/pages/CompareRunsPage.tsx?raw';
 import NewBenchmark from '../src/pages/NewBenchmarkPage.tsx?raw';
 import DatasetSummary from '../src/pages/DatasetSummaryPage.tsx?raw';
+import Accelerate from '../src/pages/AccelerationPage.tsx?raw';
 // 1.3.134: New run's markup is split; its intro is in the wizard shell.
 const NewRun = Object.values(import.meta.glob('../src/pages/newRun/wizard.tsx', { query: '?raw', import: 'default', eager: true }))[0] as string;
 
 const PAGES: Record<IntroId, string> = {
   runs: Runs, newrun: NewRun, schedules: Schedules, copies: Copies, benchmarks: Benchmarks, datasets: Explore, jobs: Jobs,
-  logs: Logs, cleanup: Cleanup, stream: StreamMap, health: Health, settings: Settings, templates: Templates, archive: Archive, help: Docs, viz: Viz, arcade: Arcade, benchLibrary: BenchLibrary, arcadeHome: ArcadeHome, compareRuns: CompareRuns, newBenchmark: NewBenchmark, datasetSummary: DatasetSummary,
+  logs: Logs, cleanup: Cleanup, stream: StreamMap, health: Health, settings: Settings, templates: Templates, archive: Archive, help: Docs, viz: Viz, arcade: Arcade, benchLibrary: BenchLibrary, arcadeHome: ArcadeHome, compareRuns: CompareRuns, newBenchmark: NewBenchmark, datasetSummary: DatasetSummary, accelerate: Accelerate,
 };
 
 describe('page intros', () => {

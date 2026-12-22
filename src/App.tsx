@@ -25,6 +25,7 @@ const NewRunPage = lazy(() => import('./pages/NewRunPage'));
 const RunDetailPage = lazy(() => import('./pages/RunDetailPage'));
 const CompareRunsPage = lazy(() => import('./pages/CompareRunsPage'));
 const DatasetSummaryPage = lazy(() => import('./pages/DatasetSummaryPage'));
+const AccelerationPage = lazy(() => import('./pages/AccelerationPage'));
 const HealthPage = lazy(() => import('./pages/HealthPage'));
 const LogsPage = lazy(() => import('./pages/LogsPage'));
 const JobsPage = lazy(() => import('./pages/JobsPage'));
@@ -170,6 +171,7 @@ export default function App() {
               <Route path="/cleanup/:tab" element={<CleanupPage />} />
               <Route path="/explore" element={<ExplorePage />} />
               <Route path="/explore/summary" element={<DatasetSummaryPage />} />
+              <Route path="/explore/accelerate" element={<AccelerationPage />} />
               <Route path="/explore/:id/*" element={<DatasetDetailPage />} />
               <Route path="/jobs" element={<JobsPage />} />
               <Route path="/schedules" element={<SchedulesPage />} />

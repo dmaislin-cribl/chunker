@@ -5,7 +5,8 @@ import { fmtNum } from '../lib/format';
 import { WithHelp } from '../components/HelpTip';
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
-import { Lakehouse, PartitionOutlined, Reload, Table as TableIcon, Trash } from '@capra/icons';
+import { Bolt, Lakehouse, PartitionOutlined, Reload, Table as TableIcon, Trash } from '@capra/icons';
+import { MAX_ACCEL_DATASETS } from '../../shared/sources/acceleration';
 import { partitionAdvice, partitionLabel } from '../../shared/sources/partitions';
 import { datasetKind, kindCounts } from '../../shared/sources/datasetKinds';
 import { repartitionState } from '../lib/templates';
@@ -117,6 +118,18 @@ export default function ExplorePage() {
                         {picked().length > MAX_SUMMARY ? `Summarize (up to ${MAX_SUMMARY})` : 'Summarize'}
                       </Button>
                     </WithHelp>
+                    {(() => {
+                      // 1.3.141: Lakehouse datasets and views among the selected: rank their fields to accelerate.
+                      const lh = picked().filter((id) => { const d = data?.find((x) => x.id === id); return !!d && (d.lakehouse || !!d.view); });
+                      return (
+                        <WithHelp label="Fields to accelerate" help={`Ranks the fields of the selected Lakehouse datasets and Dataset views over them (up to ${MAX_ACCEL_DATASETS}) from the best candidate to accelerate to the worst, from a sample and Search history. Nothing changes until you choose Accelerate these… and confirm.`}>
+                          <Button size="sm" variant="secondary" leadingIcon={Bolt} disabled={!lh.length || lh.length > MAX_ACCEL_DATASETS} data-accelerate-bulk
+                            onClick={() => navigate(`/explore/accelerate?ids=${encodeURIComponent(lh.join(','))}`)}>
+                            {lh.length > MAX_ACCEL_DATASETS ? `Fields to accelerate (up to ${MAX_ACCEL_DATASETS})` : 'Fields to accelerate'}
+                          </Button>
+                        </WithHelp>
+                      );
+                    })()}
                     <Button size="sm" variant="tertiary" onClick={() => setSelected(new Set())}>Cancel</Button>
                   </div>
                 )}

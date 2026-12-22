@@ -14,7 +14,7 @@
 // Pure, for tests.
 
 import { AGENT_TOOLS, type AgentTool, type ToolOutcome } from './tools.js';
-import { compactSchema, type Toolset } from './toolsets.js';
+import { LOADED_BUDGET, Toolset, compactSchema } from './toolsets.js';
 
 type Json = Record<string, unknown>;
 
@@ -84,6 +84,11 @@ export type NativeTool = { id: string; description: string; schema: Json };
  */
 export function nativeTools(tools: AgentTool[] = AGENT_TOOLS, set?: Toolset): NativeTool[] {
   return (set ? set.filter(tools) : tools).map((t) => ({ id: t.name, description: t.readOnly ? t.description : `${t.description} ${APPROVAL_NOTE}`, schema: nativeSchema(t, set) }));
+}
+
+/** 1.3.141: a chat's toolset that keeps what it sends within LOADED_BUDGET, putting down the area used longest ago. */
+export function budgetedToolset(budget = LOADED_BUDGET): Toolset {
+  return new Toolset({ budget, measure: (t) => JSON.stringify(nativeTools(undefined, t)).length });
 }
 
 /** The request body for /ai/q/agents/cribl_copilot. */

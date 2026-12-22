@@ -19,14 +19,17 @@ export const META_TOOLS: AgentTool[] = [
     async run(ctx, args) {
       const want = (Array.isArray(args.areas) ? args.areas : [args.areas]).map(String).filter((a) => a in TOOL_AREAS) as ToolArea[];
       if (!want.length) return fail(`Name one or more areas: ${AREA_NAMES.join(', ')}.`);
+      const before = ctx.toolset ? ctx.toolset.dropped.length : 0;
       const added = ctx.toolset ? ctx.toolset.load(want) : want;
+      const putDown = ctx.toolset ? ctx.toolset.dropped.slice(before).filter((a) => !ctx.toolset!.loaded.has(a)) : [];
       const result = want.map((a) => ({
         area: a,
         tools: TOOL_AREAS[a].tools,
         ...(TOOL_AREAS[a].spec ? { planRunSpecFields: TOOL_AREAS[a].spec } : {}),
         ...(added.includes(a) && TOOL_AREAS[a].guide ? { guide: TOOL_AREAS[a].guide } : {}),
       }));
-      return ok(result, ctx.toolset ? `Loaded ${want.join(', ')}. Its tools are available now: call the one you need straight away, in this reply. Don't stop to tell the user first.` : 'Every tool is already available here.');
+      const down = putDown.length ? ` To keep your tool list small, ${putDown.join(', ')} ${putDown.length === 1 ? 'was' : 'were'} put down: calling one of its tools, or load_tools, brings it back.` : '';
+      return ok(result, ctx.toolset ? `Loaded ${want.join(', ')}.${down} Its tools are available now: call the one you need straight away, in this reply. Don't stop to tell the user first.` : 'Every tool is already available here.');
     },
   },
   {

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { nativeRequest, nativeTools } from '../shared/agent/native.ts';
 import { nativeBriefing } from '../shared/agent/loop.ts';
 import { AGENT_TOOLS, callTool } from '../shared/agent/tools.ts';
-import { AREA_NAMES, CORE_TOOLS, TOOL_AREAS, Toolset, areaOf, areasForPage, compactSchema, fieldHelp, shortDescription } from '../shared/agent/toolsets.ts';
+import { AREA_NAMES, CORE_TOOLS, LOADED_BUDGET, TOOL_AREAS, Toolset, areaOf, areasForPage, compactSchema, fieldHelp, shortDescription } from '../shared/agent/toolsets.ts';
+import { budgetedToolset } from '../shared/agent/native.ts';
 
 const len = (x: unknown) => JSON.stringify(x).length;
 
@@ -15,17 +16,48 @@ describe('toolsets: what Chunker is sent', () => {
     for (const a of AREA_NAMES) for (const n of TOOL_AREAS[a].tools) expect(AGENT_TOOLS.some((t) => t.name === n), n).toBe(true);
   });
 
-  it('keeps each step small: core under 15,000, core plus any one area under 22,000, everything under 40,000', () => {
+  it('keeps each step small: core under 15,000, core plus any one area under 22,000, a chat within its budget', () => {
     expect(len(nativeTools(undefined, new Toolset()))).toBeLessThan(15_000);
     for (const a of AREA_NAMES) {
       const t = new Toolset();
       t.load([a]);
       expect(len(nativeTools(undefined, t)), a).toBeLessThan(22_000);
     }
-    const all = new Toolset();
-    all.load(AREA_NAMES);
-    expect(len(nativeTools(undefined, all))).toBeLessThan(40_000);
+    // 1.3.141: however many areas a chat loads, what it sends stays within LOADED_BUDGET.
+    const all = budgetedToolset();
+    for (const a of AREA_NAMES) all.load([a]);
+    expect(len(nativeTools(undefined, all))).toBeLessThanOrEqual(LOADED_BUDGET);
+    expect(all.dropped.length).toBeGreaterThan(0);
+    const once = budgetedToolset();
+    once.load(AREA_NAMES);
+    expect(len(nativeTools(undefined, once))).toBeLessThanOrEqual(LOADED_BUDGET);
     expect(len(nativeRequest([{ role: 'user', content: nativeBriefing() }], 's', 't', nativeTools(undefined, new Toolset())))).toBeLessThan(20_000);
+  });
+
+  it('puts down the area used longest ago, never the one just asked for, and a call brings it back', () => {
+    const t = budgetedToolset(19_000);
+    t.load(['runs']);
+    t.load(['lake']);
+    expect(t.loaded.has('lake')).toBe(true);
+    expect(t.loaded.has('runs')).toBe(false);
+    expect(t.dropped).toEqual(['runs']);
+    // Using a loaded area keeps it: the other one goes.
+    const u = budgetedToolset(23_000);
+    u.load(['runs']);
+    u.load(['lake']);
+    u.touch('retry_run');
+    u.load(['alerts']);
+    expect(u.loaded.has('runs')).toBe(true);
+    expect(u.loaded.has('lake')).toBe(false);
+    expect(u.loaded.has('alerts')).toBe(true);
+    // Several at once over the budget: the last one asked for stays.
+    const many = budgetedToolset(19_000);
+    many.load(['runs', 'lake', 'alerts']);
+    expect(many.loaded.has('alerts')).toBe(true);
+    // No budget: nothing is put down.
+    const plain = new Toolset();
+    plain.load(AREA_NAMES);
+    expect(plain.loaded.size).toBe(AREA_NAMES.length);
   });
 
   it("sends plan_run's area fields only with their area", () => {

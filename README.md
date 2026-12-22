@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.140/chunker-1.3.140.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.141/chunker-1.3.141.tgz
 ```
 
-That link installs version 1.3.140. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.141. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.140.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.141.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.140.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.141.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -171,6 +171,7 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
   * Several destinations at once. A Lake cache run can deliver to up to five places in any mix (Stream groups or URLs, Lake datasets, Lakehouse datasets, new or existing, including a new lakehouse engine) while reading the source only once. Each destination is fed from the cache in batches, with its own counts; a failed batch is rerun on its own with **Deliver again**.
   * Migrate to Lakehouse. Copy a Cribl Lake or Amazon S3 dataset into a Lakehouse (Search) dataset as a chunked, retried and counted run.
   * Datasets page. See every Search dataset, its field schema (inferred from a sample), build a `summarize` without writing KQL, and turn Dataset Intelligence on or off.
+  * Fields to accelerate (1.3.141). Select Lakehouse datasets or Dataset views over them on Datasets and choose Fields to accelerate: every field ranked from the best candidate to accelerate to the worst, with the reasons (how often recent searches filter or group on it, how many events have it, whether its values tell events apart, how long they are). Fields Cribl can't accelerate (its own fields, `_` and `cribl_` names, nested fields, objects, arrays, fields a view makes) come last with the reason; accelerated fields that earn little are named. Measure exactly checks the top fields over the last 24 hours. Accelerate these… changes the dataset's accelerated fields after one confirmation that lists what changes on which dataset (Cribl recommends no more than 15); Ask Chunker can rank and change them too.
   * Dataset summary. Select datasets on Datasets and choose Summarize: first and last event, events, objects, size as stored, per object and per day, newest object written, retention and location, side by side with totals and a CSV. One file listing answers for Lake and buckets without reading events; Lakehouse reports its own figures; Count events, only when you ask, counts the rest exactly.
   * Exactly-once Lake delivery. Only the latest successful attempt of each chunk is counted and sent, so retried or split chunks are never sent twice.
   * Start from a goal. The Runs page and New run offer nine starting points, left to right (Stream Replay, first as the fastest way to move data, then Search a long range, Collect, check, then deliver, Summarize a long range, Send to Stream, Export to a Lake dataset, Migrate to Lakehouse, Keep a copy, Re-partition by hour) that preselect the delivery, and a second group, **Migrate from another tool** (on the Runs page it sits on the same line as the goals, which scrolls sideways in a narrow window; 1.3.81) (Splunk, Exabeam, Grafana, Elastic, Datadog, Databricks, Cortex XSIAM, Any API). On New run they are tiles that name the delivery each one uses (Summarize and Search a long range both use Search only, and only the one you pick is selected). Welcome's How it works shows the same two groups of tiles. Picking a goal, a Delivery option, or a method in Welcome's example run shows the same explanation underneath: what it does, why you'd choose it, what to watch for, and what is left afterwards. Help shows it above each method's diagram.
@@ -1094,7 +1095,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.140 |
+| Version | 1.3.141 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

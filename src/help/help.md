@@ -752,6 +752,35 @@ or a view's query). Six tiles add them up. Each figure is read as cheaply as Cri
 *Download CSV* saves one row per dataset plus the totals, times in UTC, sizes in bytes. *List again* reads the
 listing again; *Stop* cancels it in Cribl Search.
 
+#### Fields to accelerate {#accelerate}
+
+A Lakehouse dataset can accelerate fields: Cribl copies each one out of every event as it is written into its own
+narrow column, so a search that filters on it reads that column instead of every event's fields. Each one costs
+ingest and storage, and Cribl recommends no more than 15. Tick Lakehouse datasets or Dataset views over them on
+Datasets and choose *Fields to accelerate*, or open it from a Lakehouse dataset's page (1.3.141). For a view, it
+names the Lakehouse datasets its query reads: that's where acceleration goes.
+
+- Every field is ranked from the best candidate to the worst (*Best*, *Good*, *Fair*, *Poor*), with a score and
+  the reasons: how often recent searches people ran filter (counted three times) or group on it, the share of
+  events that have it, whether its values tell events apart, and how long they are. A field no recent search uses
+  is never above *Fair*; one value, or values over 1,024 characters, make it *Poor*; timestamps are marked, since
+  searches narrow by time on `_time`.
+- *Can't* fields come last with the reason: Cribl's own fields (`dataset`, `datatype`, `source`), names starting
+  with `_` or `cribl_`, nested fields, objects and arrays, and fields a view's query makes.
+- Fields accelerated today are marked; ones that earn little are named, since removing them saves ingest.
+- The figures come from a sample of the newest 1,000 events. *Measure exactly…* runs one search over the last 24
+  hours for the exact share, distinct values and longest value of the top 25 fields. It asks first.
+- *Copy names* copies the recommended list; *Download CSV* keeps every field and reason.
+- *Accelerate these…* changes the dataset's accelerated fields. Its dialog ticks the *Best* and *Good* fields not
+  accelerated yet. You can tick others, including *Poor* ones under *Show the Poor ones too*, and untick any.
+  Under *Stop accelerating*, tick the fields accelerated today that you want to drop; *Earning little* marks the
+  ones nothing filters on. *What changes* lists exactly what each dataset gains and loses and what it ends with,
+  and warns past 15 fields. Nothing changes until you press *Change*. For a view, the changes go to the Lakehouse
+  datasets it reads, each field only to the datasets that hold it. The ranking then shows the new fields. In
+  Cribl Search the same setting is Data > Datasets > the dataset > Performance.
+- Ask Chunker can do the same: it ranks a dataset's fields (`fields_to_accelerate`) and changes them
+  (`accelerate_fields`) behind an approval card.
+
 On Datasets, Search jobs, the Cleanup tabs and the Stream map's Inventory, type in the filter box to show
 matching rows, use the pills to show one kind or status, and select a column header to sort by it (again to
 reverse).

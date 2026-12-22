@@ -304,6 +304,8 @@ export class CriblData extends CriblStream {
           ...(typeof d.maxEventTime === 'number' ? { maxEventTime: d.maxEventTime } : {}),
           ...(typeof d.totalEventCount === 'number' ? { totalEventCount: d.totalEventCount } : {}),
           ...(typeof d.retentionPeriod === 'number' ? { retentionDays: d.retentionPeriod } : {}),
+          ...(Array.isArray(d.acceleratedFields) ? { acceleratedFields: (d.acceleratedFields as unknown[]).map((f) => (f && typeof f === 'object' ? String((f as { id?: unknown }).id ?? '') : String(f))).filter(Boolean) } : {}),
+          ...(typeof d.searchCount30d === 'number' ? { searchCount30d: d.searchCount30d } : {}),
         } as SearchDataset;
       });
     const ids = new Set(datasets.map((d) => d.id));
@@ -443,6 +445,25 @@ export class CriblData extends CriblStream {
     const range = { ...(ds.expectedRelativeTimeRange as Record<string, unknown> | undefined), earliest };
     const res = await this.call(`/m/${SEARCH_GROUP}/search/datasets/${encodeURIComponent(datasetId)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...ds, expectedRelativeTimeRange: range }) });
     if (!res.ok) return toError(res);
+  }
+
+  /**
+   * 1.3.141 Accelerate these: sets a Lakehouse dataset's accelerated fields to `ids`, keeping everything
+   * else. Sends `{id}` per field: Cribl keeps createdAt for fields it already has and stamps new ones
+   * (DatasetMgr). Only on the user's confirmed press (or an approved Ask Chunker card). Returns the
+   * fields Cribl reports afterwards.
+   */
+  async setAcceleratedFields(datasetId: string, ids: string[]): Promise<string[]> {
+    const bad = ids.filter((f) => !/^[a-zA-Z0-9][\w-]{0,63}$/.test(f));
+    if (bad.length) throw new Error(`Cribl doesn't take ${bad.join(', ')} as accelerated fields.`);
+    const ds = await this.searchDatasetConfig(datasetId);
+    if (!ds) throw new Error(`Dataset ${datasetId} wasn't found in Cribl Search.`);
+    if (ds.provider !== 'lakehouse' && ds.type !== 'cribl_search' && ds.type !== 'cribl_local') throw new Error(`${datasetId} isn't a Lakehouse dataset: only those take accelerated fields.`);
+    const res = await this.call(`/m/${SEARCH_GROUP}/search/datasets/${encodeURIComponent(datasetId)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...ds, acceleratedFields: ids.map((id) => ({ id })) }) });
+    if (!res.ok) return toError(res);
+    const item = (await res.json().catch(() => undefined))?.items?.[0] as { acceleratedFields?: unknown } | undefined;
+    const back = Array.isArray(item?.acceleratedFields) ? (item!.acceleratedFields as unknown[]).map((f) => (f && typeof f === 'object' ? String((f as { id?: unknown }).id ?? '') : String(f))).filter(Boolean) : undefined;
+    return back ?? ids;
   }
 
   /** Deletes a Search (Lakehouse) dataset with all of its data. Cannot be undone. */
