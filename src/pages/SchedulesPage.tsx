@@ -19,13 +19,13 @@ import {
 import { ChunkEmpty, PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
 import { Plus, Reload, Trash } from '@capra/icons';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { describeSchedule, periodSeconds, type Schedule } from '../../shared/schedules';
-import { isCopy } from '../../shared/copies';
+import { describeSchedule, periodSeconds, type Schedule } from '../../shared/schedule/schedules';
+import { isCopy } from '../../shared/schedule/copies';
 import HelpTip from '../components/HelpTip';
 import ScheduleModal from '../components/ScheduleModal';
-import { useAppState } from '../lib/hooks';
+import { useAppState, useEvery } from '../lib/hooks';
 import { store } from '../lib/clients';
 import { fmtTime } from '../lib/format';
 import { confirmDanger } from '../lib/confirm';
@@ -98,11 +98,7 @@ export default function SchedulesPage() {
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-    const t = setInterval(() => void load(), 30_000);
-    return () => clearInterval(t);
-  }, [load]);
+  useEvery(load, 30_000, true, true);
 
   async function save(next: Schedule, prev: Schedule, message: string) {
     try {

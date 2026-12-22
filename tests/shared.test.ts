@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { countChunks, launchOrder, planChunks, splitChunk } from '../shared/chunking.ts';
-import { checkQuery, chunkQuery, endsWithSend, finalSendQuery, sendClause, verifyQuery, withDataset, withDatasets, datasetsInQuery } from '../shared/query.ts';
+import { countChunks, launchOrder, planChunks, splitChunk } from '../shared/run/chunking.ts';
+import { checkQuery, chunkQuery, endsWithSend, finalSendQuery, sendClause, verifyQuery, withDataset, withDatasets, datasetsInQuery } from '../shared/plan/query.ts';
 import { normalizeKeyList } from '../shared/store.ts';
-import { projectedFields, splitStages, withProject } from '../shared/schema.ts';
-import { createRun, datasetSuffix, validateConfig, withDatasetSuffix } from '../shared/runs.ts';
-import { findGapsAndOverlaps, validateRun } from '../shared/validate.ts';
+import { projectedFields, splitStages, withProject } from '../shared/sources/schema.ts';
+import { createRun, datasetSuffix, validateConfig, withDatasetSuffix } from '../shared/run/runs.ts';
+import { findGapsAndOverlaps, validateRun } from '../shared/run/validate.ts';
 import { DEFAULT_SETTINGS, type RunConfig } from '../shared/types.ts';
 import { config } from './helpers.ts';
 
@@ -111,7 +111,7 @@ describe('kv key list', () => {
 
 describe('export, schema and datasets', () => {
   it('builds export queries and rejects unsafe dataset ids', async () => {
-    const { chunkQuery, checkQuery, validateExportTarget } = await import('../shared/query.ts');
+    const { chunkQuery, checkQuery, validateExportTarget } = await import('../shared/plan/query.ts');
     const cfg = config({ delivery: 'export', export: { kind: 'lake', datasetId: 'my_ds', tag: false } });
     expect(chunkQuery(cfg, 'r1')).toBe(`${cfg.query} | export to lake my_ds`);
     expect(validateExportTarget({ kind: 'search', datasetId: 'bad name"; drop', tag: true })).toMatch(/letters, digits/);
@@ -119,7 +119,7 @@ describe('export, schema and datasets', () => {
   });
 
   it('profiles fields and picks measures and group-by fields', async () => {
-    const { profileFields } = await import('../shared/schema.ts');
+    const { profileFields } = await import('../shared/sources/schema.ts');
     const rows = Array.from({ length: 100 }, (_, i) => ({ status: i % 3 ? '200' : '500', bytes: i * 13, host: `h${i % 4}`, msg: `m${i}`, ...(i % 2 ? { rare: true } : {}) }));
     const f = Object.fromEntries(profileFields(rows).map((p) => [p.name, p]));
     expect(f.bytes.role).toBe('measure');
@@ -130,7 +130,7 @@ describe('export, schema and datasets', () => {
   });
 
   it('builds summarize stages with safe field references', async () => {
-    const { summarizeStage, withSummarize } = await import('../shared/schema.ts');
+    const { summarizeStage, withSummarize } = await import('../shared/sources/schema.ts');
     expect(summarizeStage({ aggregations: [{ fn: 'count' }, { fn: 'sum', field: 'bytes' }], by: ['host', 'weird field'], timeBinSeconds: 3600 }))
       .toBe('summarize count=count(), sum_bytes=sum(bytes) by _time=bin(_time, 3600s), host, ["weird field"]');
     expect(withSummarize('dataset="x" |', { aggregations: [{ fn: 'count' }], by: [] })).toBe('dataset="x" | summarize count=count()');
@@ -214,7 +214,7 @@ describe('project picker', () => {
 describe('lakehouse export targets', () => {
   const base = { kind: 'search' as const, datasetId: 'ds', tag: true };
   it('needs an engine and a valid size to create a dataset', async () => {
-    const { validateExportTarget } = await import('../shared/query.ts');
+    const { validateExportTarget } = await import('../shared/plan/query.ts');
     expect(validateExportTarget({ ...base, create: { retentionDays: 30 } })).toMatch(/engine/);
     expect(validateExportTarget({ ...base, create: { retentionDays: 30, engineId: 'main' } })).toMatch(/reserved/);
     expect(validateExportTarget({ ...base, create: { retentionDays: 30, engineId: '9bad' } })).toMatch(/Engine IDs/);

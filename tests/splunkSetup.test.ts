@@ -1,14 +1,14 @@
-// Connect to Splunk (shared/splunkSetup.ts): the provider and datasets the app creates, the index list,
+// Connect to Splunk (shared/sources/splunkSetup.ts): the provider and datasets the app creates, the index list,
 // and SPL from picks.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { readProvider } from '../shared/httpProvider.ts';
-import { endpointParams } from '../shared/httpProvider.ts';
-import { oneshotQuery } from '../shared/splunk.ts';
+import { readProvider } from '../shared/sources/httpProvider.ts';
+import { endpointParams } from '../shared/sources/httpProvider.ts';
+import { oneshotQuery } from '../shared/sources/splunk.ts';
 import {
   authHeader, authProblem, connectedConfig, connectionHost, describeConnect, indexSpan, normalizeHost, parseIndexes, splFromPicks,
   splunkDatasetBody, splunkProviderBody, SPLUNK_PROVIDER_ID,
-} from '../shared/splunkSetup.ts';
+} from '../shared/sources/splunkSetup.ts';
 
 describe('the search head', () => {
   it('adds https and port 8089, keeps another port, refuses http and bare names', () => {

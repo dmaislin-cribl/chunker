@@ -15,7 +15,7 @@ export interface LakeCacheConfig {
   /** Send automatically after the cache is verified, instead of waiting for confirmation. */
   autoSend: boolean;
   /** Where the verified cache is delivered: one or more Stream groups or URLs, Lake datasets and
-   * Lakehouse (Search) datasets, each in batches of chunks (shared/deliver.ts). Missing on older
+   * Lakehouse (Search) datasets, each in batches of chunks (shared/plan/deliver.ts). Missing on older
    * runs = one send to `RunConfig.send`. */
   destinations?: CacheDestination[];
 }
@@ -119,7 +119,7 @@ export interface ExtraField {
   value: string;
 }
 
-/** Set each event's _time from one of its own fields before it is written (shared/query.ts
+/** Set each event's _time from one of its own fields before it is written (shared/plan/query.ts
  * eventTimeStage). For sources partitioned coarser than an hour, whose events can carry the
  * partition's time: written as they are, a day would land in one hour of the destination. */
 export interface EventTime {
@@ -147,7 +147,7 @@ export interface HistoryJob {
   events?: number;
 }
 
-/** A run that delivers the stored results of searches already in history (shared/historySource.ts). */
+/** A run that delivers the stored results of searches already in history (shared/sources/historySource.ts). */
 export interface HistorySource {
   kind: 'history';
   jobs: HistoryJob[];

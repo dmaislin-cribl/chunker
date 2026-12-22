@@ -1,20 +1,21 @@
 // Migrate from another tool (New run, Data step): Exabeam, Grafana, Elastic, Datadog, Databricks, Cortex
 // XSIAM and "any API" (New Relic, Sentinel, LogScale, OpenSearch, Graylog, Jaeger, Custom). Same three
 // steps as Splunk: what to copy, Connect (the app creates its own Generic HTTP provider and datasets,
-// you confirm first) and the query in the tool's own language. The catalog is shared/vendors.ts.
+// you confirm first) and the query in the tool's own language. The catalog is shared/sources/vendors.ts.
 import { Alert, Button, Collapse, NumberField, PasswordField, Radio, RadioGroup, SelectField, Text, TextArea, TextField, type Key } from '@capra/core';
 import { useEffect, useMemo, useState } from 'react';
 import type { SearchDataset } from '../../shared/api';
 import {
   CUSTOM_ID, GENERIC, SIGNAL_LABEL, authProblems, backendEndpoints, datasetIdFor, describeVendorConnect, providerId, resolve, vendorById,
   vendorDatasetBodies, vendorProviderBody, vendorRunParts, type CustomEndpoint, type Field, type VendorConfig,
-} from '../../shared/vendors';
-import type { SplunkConfig } from '../../shared/splunk';
+} from '../../shared/sources/vendors';
+import type { SplunkConfig } from '../../shared/sources/splunk';
 import { api } from '../lib/clients';
 import { confirmWarning } from '../lib/confirm';
 import { useSectionMode } from '../lib/mode';
 import SectionHead from './newrun/SectionHead';
 import { errMsg } from '../../shared/text';
+import { quiet } from '../../shared/app/bestEffort';
 
 export interface VendorDraft {
   vendor: string;
@@ -117,7 +118,7 @@ export default function VendorPanel({ goal, draft, onChange, datasets, showError
     setConnectError(undefined);
     if (!hostCheck.host || authErrs.length || customErr) return;
     const conn = { vendor: vendor!, backend: backend!, host: hostCheck.host, auth, values, ...(custom ? { custom: draft.custom, customName: draft.customName } : {}) };
-    const providerExists = !!(await api.httpProvider(pid).catch(() => undefined));
+    const providerExists = !!(await api.httpProvider(pid).catch(quiet('VendorPanel')));
     confirmWarning({
       title: providerExists ? `Update the ${vendor!.name} connection` : `Connect to ${vendor!.name}`,
       confirmButtonText: providerExists ? 'Update' : 'Connect',

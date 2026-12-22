@@ -2,7 +2,7 @@
 //
 // Triggers (all land in onRequest):
 //   - cron (config/schedules.yml, every minute): body { scheduleId, scheduledFor }. Each tick also
-//     starts any of the app's own scheduled runs that are due (shared/scheduler.ts)
+//     starts any of the app's own scheduled runs that are due (shared/schedule/scheduler.ts)
 //   - the UI, right after it creates a run or queues a command: POST { kick: true },
 //     sent with `Prefer: respond-async` so the browser doesn't wait
 //   - the UI's capability probe: GET  -> { ok, app, engineVersion }
@@ -10,20 +10,22 @@
 // The handler is idempotent: a redelivered cron occurrence, or a tick overlapping a kick, only
 // re-reads state and either takes the lease or exits.
 
+import { passFloodGate } from '../shared/alerts/flood.js';
 import { ApiError, CallBudget, CriblApi, isTerminalJobStatus } from '../shared/api.js';
-import { driveRun } from '../shared/driver.js';
+import { driveRun } from '../shared/app/driver.js';
 import { isSearching } from '../shared/engine/sharing.js';
-import { SHARING_JOBS, SharingPeers, sharingSettings } from '../shared/sharing.js';
-import { ApiStats, HEALTH_KEY, nextHealth, waitingReason, type EngineHealth, type WaitingRun } from '../shared/health.js';
-import { fireDueSchedules } from '../shared/scheduler.js';
-import { cleanupAlertSearches, isAlertCleanupMinute } from '../shared/alertCleanup.js';
-import { isSweepMinute, sweepStreamObjects } from '../shared/streamObjects.js';
+import { SHARING_JOBS, SharingPeers, sharingSettings } from '../shared/plan/sharing.js';
+import { ApiStats, HEALTH_KEY, HEALTH_QUIET_KEPT, nextHealth, waitingReason, type EngineHealth, type WaitingRun } from '../shared/app/health.js';
+import { fireDueSchedules } from '../shared/schedule/scheduler.js';
+import { cleanupAlertSearches, isAlertCleanupMinute } from '../shared/alerts/alertCleanup.js';
+import { isSweepMinute, sweepStreamObjects } from '../shared/stream/streamObjects.js';
 import { KvStore, RunStore } from '../shared/store.js';
-import { BenchStore } from '../shared/benchStore.js';
+import { BenchStore } from '../shared/bench/benchStore.js';
 import { driveBenchmarks } from '../shared/engine/benchmark.js';
-import type { Benchmark } from '../shared/benchmark.js';
+import type { Benchmark } from '../shared/bench/benchmark.js';
 import { API_BASE, APP_ID, CALL_BUDGET_PER_TICK, CALL_LIMIT_TTL_MS, callBudgetFor, ENGINE_VERSION, LEASE_TTL_MS, TICK_WORK_MS } from './env.js';
 import { errMsg } from '../shared/text.js';
+import { quiet, quietFailures } from '../shared/app/bestEffort.js';
 
 interface Context {
   appId: string;
@@ -53,7 +55,7 @@ export function resetCallLimit(): void {
 async function applyWorkspaceLimit(api: CriblApi, budget: CallBudget, now: number): Promise<void> {
   if (now < throttledUntil) return;
   if (!callLimit || now < callLimit.at || now - callLimit.at >= CALL_LIMIT_TTL_MS) {
-    const value = await api.appCallLimit().catch(() => undefined);
+    const value = await api.appCallLimit().catch(quiet('backend/engine'));
     callLimit = { value, at: now };
   }
   budget.limit = Math.max(budget.limit, callBudgetFor(callLimit.value));
@@ -66,7 +68,7 @@ export async function onRequest(request: Request, context: Context): Promise<Res
 
   // The UI's job actions: cancel or delete the app's own searches (the server-side engine's, owned by
   // the app, which a user's browser may not be allowed to touch). Only jobs Cribl tags with this app's id.
-  const action = await request.clone().json().catch(() => undefined) as { jobAction?: unknown; jobIds?: unknown } | undefined;
+  const action = await request.clone().json().catch(quiet('backend/engine')) as { jobAction?: unknown; jobIds?: unknown } | undefined;
   if (action?.jobAction === 'cancel' || action?.jobAction === 'delete') {
     return json(await jobAction(action.jobAction, action.jobIds, context.appId));
   }
@@ -82,7 +84,7 @@ export async function onRequest(request: Request, context: Context): Promise<Res
 
   // Scheduled runs first (one KV list call when nothing is due), so a run a schedule starts is
   // driven in this same tick.
-  const fired = await fireDueSchedules(store, { now: started, holder, leaseMs: LEASE_TTL_MS, canSpend: () => budget.remaining >= 16, notify: (m) => api.postSystemMessage(m) }).catch((e) => ({
+  const fired = await fireDueSchedules(store, { now: started, holder, leaseMs: LEASE_TTL_MS, canSpend: () => budget.remaining >= 16, notify: async (m) => { if (await passFloodGate(store, (n) => api.postSystemMessage(n), started)) await api.postSystemMessage(m); } }).catch((e) => ({
     started: [] as string[],
     errors: [`schedules: ${errMsg(e)}`],
   }));
@@ -114,7 +116,7 @@ export async function onRequest(request: Request, context: Context): Promise<Res
     return json({ ok: false, error: `Could not list the runs: ${active.message}`, scheduled: fired.started, calls: budget.used }, 202);
   }
   // Benchmarks (1.3.117): driven with the runs, one list call per tick.
-  let benchIds = await bench.activeIds().catch(() => [] as string[]);
+  let benchIds = await bench.activeIds().catch(quiet('backend/engine', [] as string[]));
   if (!active.length && !benchIds.length) {
     await cleanup();
     return json({ ok: true, idle: true, scheduled: fired.started, calls: budget.used });
@@ -177,7 +179,7 @@ export async function onRequest(request: Request, context: Context): Promise<Res
     }
   } finally {
     // The tick ends well inside the lease's TTL, so it still holds it: one delete, no read.
-    await store.releaseLease('backend', holder, Date.now() - started < LEASE_TTL_MS - 10_000).catch(() => undefined);
+    await store.releaseLease('backend', holder, Date.now() - started < LEASE_TTL_MS - 10_000).catch(quiet('backend/engine'));
   }
   await cleanup();
   // A 429/503 outside Cribl Search (KV, Stream, settings) is most likely the callback limiter itself:
@@ -190,7 +192,7 @@ export async function onRequest(request: Request, context: Context): Promise<Res
     // The Health page's document: two KV calls, only on ticks that drove runs.
     try {
       const prev = await store.kv.get<EngineHealth>(HEALTH_KEY);
-      await store.kv.put(HEALTH_KEY, nextHealth(prev, { at: Date.now(), tick, api: stats.byClass, waiting: [...waiting.values()], engineVersion: ENGINE_VERSION, newErrors: [...fired.errors, ...errors] }));
+      await store.kv.put(HEALTH_KEY, nextHealth(prev, { at: Date.now(), tick, api: stats.byClass, waiting: [...waiting.values()], engineVersion: ENGINE_VERSION, quiet: quietFailures().slice(0, HEALTH_QUIET_KEPT), newErrors: [...fired.errors, ...errors] }));
     } catch (e) {
       console.error('health write failed', { error: errMsg(e) });
     }

@@ -26,29 +26,31 @@ import { BellOutlined, BoxArchive, Copy, Database, Lakehouse, PartitionOutlined,
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Selection } from 'react-aria-components';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { groupRuns, recentStatuses, type RunGroup } from '../../shared/runGroups';
-import { isCopy, windowLabel } from '../../shared/copies';
-import type { Schedule } from '../../shared/schedules';
+import { groupRuns, recentStatuses, type RunGroup } from '../../shared/run/runGroups';
+import { isCopy, windowLabel } from '../../shared/schedule/copies';
+import type { Schedule } from '../../shared/schedule/schedules';
 import PageIntro from '../components/PageIntro';
 import type { Run, RunStatus, RunSummary } from '../../shared/types';
 import ResendAlertModal from '../components/ResendAlertModal';
 import RetryStoppedModal from '../components/RetryStoppedModal';
-import { stopPickUp, stoppedChunks } from '../../shared/pickUp';
-import { leafChunks } from '../../shared/chunking';
+import { stopPickUp, stoppedChunks } from '../../shared/plan/pickUp';
+import { leafChunks } from '../../shared/run/chunking';
 import { EnginePill, Metric, RunProgress, RunStatusPill } from '../components/common';
 import EngineBanner from '../components/EngineBanner';
 import RunTotals from '../components/RunTotals';
 import { sendCommand, streamLeftoverText } from '../lib/actions';
-import { streamLeftovers } from '../../shared/streamRouting';
+import { streamLeftovers } from '../../shared/stream/streamRouting';
 import { api, store } from '../lib/clients';
 import { currentUser, currentUserKey } from '../lib/env';
 import { fmtAgo, fmtNum, fmtTime } from '../lib/format';
-import { useRuns } from '../lib/hooks';
+import { useCurrentUser, useRuns } from '../lib/hooks';
+import { othersRunsNote, startedByText } from '../../shared/run/ownership';
 import { TEMPLATES, runAgainState, type TemplateId } from '../lib/templates';
-import { DELIVERY_GUIDE } from '../../shared/deliveryGuide';
+import { DELIVERY_GUIDE } from '../../shared/plan/deliveryGuide';
 import HelpTip, { WithHelp } from '../components/HelpTip';
 import { confirmWarning } from '../lib/confirm';
 import { errMsg } from '../../shared/text';
+import { noteQuiet } from '../../shared/app/bestEffort';
 
 const FINISHED_RUN = new Set<RunStatus>(['completed', 'completed_with_errors', 'failed', 'canceled']);
 
@@ -63,6 +65,9 @@ type Row = {
   progress: number;
   events: string;
   created: string;
+  /** 1.3.134: who started it. */
+  by: string;
+  createdBy?: string;
   updatedAt: number;
   done: number;
   total: number;
@@ -90,7 +95,7 @@ const FILTERS: { id: Filter; label: string; test: (s: RunSummary) => boolean }[]
   { id: 'all', label: 'All runs', test: () => true },
   { id: 'active', label: 'Running', test: (s) => s.status === 'running' },
   { id: 'paused', label: 'Paused', test: (s) => s.status === 'paused' },
-  { id: 'attention', label: 'Needs attention', test: (s) => s.status === 'completed_with_errors' || s.status === 'failed' || (s.status === 'running' && (s.failed > 0 || !!s.streamHold?.length)) || !!s.streamCleanup?.length || s.trial?.state === 'paused' },
+  { id: 'attention', label: 'Needs attention', test: (s) => s.status === 'completed_with_errors' || s.status === 'failed' || (s.status === 'running' && (s.failed > 0 || !!s.streamHold?.length)) || !!s.streamCleanup?.length || !!s.cleanupAsk?.length || s.trial?.state === 'paused' },
   { id: 'ready', label: 'Ready to send', test: (s) => s.status === 'waiting_to_send' },
   { id: 'done', label: 'Completed', test: (s) => s.status === 'completed' || s.status === 'canceled' },
 ];
@@ -209,6 +214,7 @@ const columns = defineColumns<Row>([
   { id: 'range', label: 'Time range' },
   { id: 'events', label: 'Events' },
   { id: 'created', label: 'Updated' },
+  { id: 'by', label: 'Started by', allowsSorting: true },
 ]);
 
 /** Run names are often one long word (Stream_Replay_firewall_logs_202612131525): let them wrap
@@ -219,10 +225,11 @@ function breakAfterUnderscores(name: string): ReactNode {
 }
 
 /** Columns that fit the table's width: the least needed go first as it narrows; the rest scroll. */
-function runColumnsFor(width?: number): Array<'name' | 'status' | 'progress' | 'engine' | 'delivery' | 'range' | 'events' | 'created'> {
-  const all = ['name', 'status', 'progress', 'engine', 'delivery', 'range', 'events', 'created'] as const;
+function runColumnsFor(width?: number): Array<'name' | 'status' | 'progress' | 'engine' | 'delivery' | 'range' | 'events' | 'created' | 'by'> {
+  const all = ['name', 'status', 'progress', 'engine', 'delivery', 'range', 'events', 'created', 'by'] as const;
   const drop = new Set<string>([
-    ...(width !== undefined && width < 1150 ? ['engine'] : []),
+    ...(width !== undefined && width < 1300 ? ['engine'] : []),
+    ...(width !== undefined && width < 1050 ? ['by'] : []),
     ...(width !== undefined && width < 1000 ? ['created'] : []),
     ...(width !== undefined && width < 960 ? ['delivery'] : []),
     ...(width !== undefined && width < 800 ? ['range'] : []),
@@ -236,6 +243,7 @@ const engineGone = (r: Pick<RunSummary, 'status' | 'updatedAt'>) => (r.status ==
 
 export default function RunsPage() {
   const navigate = useNavigate();
+  const me = useCurrentUser();
   const { data, error, loading, refresh } = useRuns();
   const [filter, setFilter] = useState<Filter>('all');
   const [text, setText] = useState('');
@@ -263,7 +271,8 @@ export default function RunsPage() {
     try {
       const p = await store.userPrefs(u);
       await store.saveUserPrefs(u, { ...p, dismissedAlerts: next });
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('RunsPage', quietErr);
       /* not saved */
     }
   };
@@ -294,11 +303,13 @@ export default function RunsPage() {
       progress: s.total ? s.done / s.total : 0,
       events: s.events === undefined ? EMPTY_CELL_PLACEHOLDER : fmtNum(s.events),
       created: fmtAgo(s.updatedAt),
+      by: startedByText(s.createdBy),
+      createdBy: s.createdBy,
       updatedAt: s.updatedAt,
       done: s.done,
       total: s.total,
       failed: s.failed,
-      hold: s.trial?.state === 'paused' ? (s.trial.verdict === 'landed' || s.trial.verdict === 'sent' ? 'Paused after the tried window: Continue on the run page' : 'Paused after the tried window: check it') : s.streamHold?.length ? (s.streamHold.some((h) => h.awaiting === 'commit') ? 'On hold: commit and deploy in Stream' : 'On hold: deploy in Stream') : s.streamCleanup?.length ? 'Cleanup: commit and deploy in Stream' : s.sharing?.text,
+      hold: s.trial?.state === 'paused' ? (s.trial.verdict === 'landed' || s.trial.verdict === 'sent' ? 'Paused after the tried window: Continue on the run page' : 'Paused after the tried window: check it') : s.streamHold?.length ? (s.streamHold.some((h) => h.awaiting === 'commit') ? 'On hold: commit and deploy in Stream' : 'On hold: deploy in Stream') : s.streamCleanup?.length ? 'Cleanup: commit and deploy in Stream' : s.cleanupAsk?.length ? `Cleanup needs approval (${s.cleanupAsk.length})` : s.sharing?.text,
     });
     // Inside a group: its own runs, filtered like any list.
     if (drill) return (openGroup?.runs ?? []).filter((s) => test(s) && matches(s)).map(runRow);
@@ -322,6 +333,8 @@ export default function RunsPage() {
         progress: g.counts.total ? g.counts.completed / g.counts.total : 0,
         events: g.events === undefined ? EMPTY_CELL_PLACEHOLDER : fmtNum(g.events),
         created: fmtAgo(g.updatedAt),
+        by: startedByText(newest.createdBy),
+        createdBy: newest.createdBy,
         updatedAt: g.updatedAt,
         done: g.counts.completed,
         total: g.counts.total,
@@ -353,6 +366,7 @@ export default function RunsPage() {
     const left = leafChunks(run.chunks).filter((c) => c.status !== 'completed').length;
     confirmWarning({
       title: `Retry "${name}"?`,
+      owner: { createdBy: run.createdBy, me, verb: 'Retrying it' },
       content: `${left} unfinished ${left === 1 ? 'chunk runs' : 'chunks run'} again; completed chunks are kept.${stoppedChunks(run).length && stopPickUp(run) === 'exact' ? ' Chunks Stop cut off part-way pick up exactly: only their missing events are written.' : ''}`,
       confirmButtonText: 'Retry',
       onConfirm: async () => {
@@ -362,10 +376,11 @@ export default function RunsPage() {
     });
   }
 
-  async function stop(id: string, name: string) {
+  async function stop(id: string, name: string, createdBy?: string) {
     confirmWarning({
       title: `Stop "${name}"?`,
-      content: 'Running searches are canceled and waiting chunks are skipped. You can retry the unfinished chunks later.',
+      owner: { createdBy, me, verb: 'Stopping it' },
+      content: `Running searches are canceled and waiting chunks are skipped. You can retry the unfinished chunks later.`,
       confirmButtonText: 'Stop run',
       onConfirm: async () => {
         const run = await store.getRun(id);
@@ -513,6 +528,12 @@ export default function RunsPage() {
                       onClick={() => setDeleting(selectedRuns().filter((r) => !isActive(r)))}>
                       Delete runs
                     </Button>
+                    <WithHelp label="Compare runs" help="Two to four runs side by side: how they ended, how fast they went, and the settings that differ. It only reads.">
+                      <Button size="sm" variant="secondary" disabled={selectedRuns().length < 2 || selectedRuns().length > 4}
+                        onClick={() => navigate(`/runs/compare?ids=${encodeURIComponent(selectedRuns().map((r) => r.id).join(','))}`)}>
+                        Compare
+                      </Button>
+                    </WithHelp>
                     <WithHelp label="Benchmark searches" help="Times the same searches on each selected run's source or destination dataset (you choose which on the next page), one search at a time. It only reads.">
                       <Button size="sm" variant="secondary" leadingIcon={Search} disabled={!selectedRuns().length || selectedRuns().length > 9}
                         onClick={() => navigate(`/benchmarks/new?runs=${encodeURIComponent(selectedRuns().map((r) => r.id).join(','))}`)}>
@@ -549,7 +570,7 @@ export default function RunsPage() {
                         {r.status === 'paused' && <Button size="sm" variant="tertiary" leadingIcon={Play} aria-label={`Resume ${r.name}`} onClick={() => void resume(r.id, r.name)}>Resume</Button>}
                         {r.status === 'canceled' && <Button size="sm" variant="tertiary" leadingIcon={Play} aria-label={`Retry the unfinished chunks of ${r.name}`} onClick={() => void retry(r.id, r.name)}>Retry</Button>}
                         <Button size="sm" variant="tertiary" leadingIcon={Copy} onClick={() => void runAgain(r.id)}>Run again</Button>
-                        {r.status === 'running' && <Button size="sm" variant="tertiary" onClick={() => void stop(r.id, r.name)}>Stop</Button>}
+                        {r.status === 'running' && <Button size="sm" variant="tertiary" onClick={() => void stop(r.id, r.name, r.createdBy)}>Stop</Button>}
                         {canResend(r.id) && <Button size="sm" variant="tertiary" leadingIcon={BellOutlined} aria-label={`Send the alert for ${r.name}`} onClick={() => void resend(r.id, r.name)}>Send alert</Button>}
                         {isActive(r) ? (
                           <IconButton size="sm" variant="tertiary" icon={Trash} aria-label={`Stop ${r.name} before deleting it`} disabled />
@@ -576,6 +597,7 @@ function runJobIds(run: { chunks: { jobId?: string; lastJobId?: string }[]; cach
 }
 
 function DeleteRunsModal({ runs, onClose, onDone }: { runs: RunSummary[]; onClose: () => void; onDone: () => void }) {
+  const othersNote = othersRunsNote(runs.map((r) => r.createdBy), useCurrentUser(), 'Deleting them');
   const [alsoJobs, setAlsoJobs] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string>();
@@ -608,7 +630,8 @@ function DeleteRunsModal({ runs, onClose, onDone }: { runs: RunSummary[]; onClos
             try {
               await api.deleteJob(id);
               jobs++;
-            } catch {
+            } catch (quietErr) {
+              noteQuiet('RunsPage', quietErr);
               /* search history may already have expired it */
             }
           }
@@ -641,6 +664,7 @@ function DeleteRunsModal({ runs, onClose, onDone }: { runs: RunSummary[]; onClos
     >
       <div className="stack-md">
         <Text>{`${names} will be removed from the app: their chunks, activity and results summary. Data they already wrote to Lake, Lakehouse or Stream is not touched, and Lake cache datasets stay listed under Cache datasets. A copy of each is kept in the run archive (Archive, at the top of Runs) unless Settings turn it off, so you can restore it or run it again.`}</Text>
+        {othersNote && <Alert appearance="warning" layout="inline" title="Not all of these are yours">{othersNote}</Alert>}
         <Checkbox checked={alsoJobs} onChange={(e) => setAlsoJobs(e.target.checked)}>
           Also delete their search jobs from Cribl Search history (the last attempt of each chunk)
         </Checkbox>

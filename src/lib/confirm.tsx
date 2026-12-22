@@ -1,6 +1,7 @@
 import { Alert, Button, Modal } from '@capra/core';
 import { type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { othersRunNote } from '../../shared/run/ownership';
 
 interface ConfirmOptions {
   title: string;
@@ -9,6 +10,18 @@ interface ConfirmOptions {
   cancelButtonText?: string;
   onConfirm?: () => unknown;
   onClose?: () => void;
+  /**
+   * 1.3.134: whose run this changes. When someone else started it, the dialog says so above the text
+   * (shared/run/ownership.ts othersRunNote). It never refuses: the person can still go ahead.
+   */
+  owner?: Owner;
+}
+
+export interface Owner {
+  createdBy?: string;
+  me?: string;
+  /** "Stopping it", "Deleting it"… */
+  verb: string;
 }
 
 type Tone = 'warning' | 'danger';
@@ -34,6 +47,9 @@ function open(tone: Tone, o: ConfirmOptions): { close: () => void } {
     }, 200);
   };
   let closeRef = () => {};
+
+  const note = o.owner ? othersRunNote(o.owner.createdBy, o.owner.me, o.owner.verb) : '';
+  const body = typeof o.content === 'string' || o.content === undefined ? <Alert appearance={tone} layout="inline">{o.content}</Alert> : o.content;
 
   function Confirm() {
     const [isOpen, setOpen] = useState(true);
@@ -66,11 +82,7 @@ function open(tone: Tone, o: ConfirmOptions): { close: () => void } {
           </Modal.FooterActions>
         }
       >
-        {typeof o.content === 'string' || o.content === undefined ? (
-          <Alert appearance={tone} layout="inline">{o.content}</Alert>
-        ) : (
-          o.content
-        )}
+        {note ? <div className="stack-sm"><Alert appearance="warning" layout="inline" title="Someone else's run">{note}</Alert>{body}</div> : body}
       </Modal>
     );
   }

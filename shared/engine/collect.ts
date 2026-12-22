@@ -2,15 +2,16 @@
 // save the app's Collector, commit and deploy it), and the job adapter that lets the chunk loop
 // run Collector jobs in Stream the way it runs searches.
 import { ApiError, type CriblApi } from '../api.js';
-import { collectErrorAdvice } from '../collectSetup.js';
-import { buildAppRuleset, collectorRulesets, rulesetWhat, isBreakersFile, ownRuleset, sameRuleset } from '../breakers.js';
-import { WORKERS_SETTLE_MIN_MS, WORKERS_STEADY_MS, buildCollector, collectStatus, collectorId, isJobsFile, runBody, sameCollector, workersSettled } from '../collect.js';
-import { DEPLOY_WAIT_MS, buildLakeOutput, shortFiles, statusPaths, undeployedChanges } from '../streamRouting.js';
+import { collectErrorAdvice } from '../stream/collectSetup.js';
+import { buildAppRuleset, collectorRulesets, rulesetWhat, isBreakersFile, ownRuleset, sameRuleset } from '../stream/breakers.js';
+import { WORKERS_SETTLE_MIN_MS, WORKERS_STEADY_MS, buildCollector, collectStatus, collectorId, isJobsFile, runBody, sameCollector, workersSettled } from '../stream/collect.js';
+import { DEPLOY_WAIT_MS, buildLakeOutput, shortFiles, statusPaths, undeployedChanges } from '../stream/streamRouting.js';
 import { isAppLakeOutput } from '../ids.js';
-import { landText, newDatasetRange } from '../landing.js';
+import { landText, newDatasetRange } from '../stream/landing.js';
 import type { CollectConfig, Run } from '../types.js';
 import { CREATE_RETRY_MS, type EngineDeps, backoffMs, createLakeDatasetLogged, errMessage, isTransient, log, permissionHint } from './core.js';
 import { setFinal } from './step.js';
+import { quiet } from '../app/bestEffort.js';
 
 class Refused extends Error {}
 
@@ -129,7 +130,7 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
       }
     }
     if (cfg.source.kind === 's3') {
-      const cloud = await deps.api.groupCloud(g).catch(() => undefined);
+      const cloud = await deps.api.groupCloud(g).catch(quiet('engine/collect'));
       if (cloud?.provider === 'azure') throw new Refused(`Worker Group ${g} runs on Azure, and Azure-based Workers have no AWS identity, so the S3 Collector couldn't sign in with a role. Save an S3 Collector with access keys (or a secret) in Stream and choose A saved Collector, or use an AWS-based group.`);
     }
     const want = cfg.source.kind === 'saved' ? undefined : buildCollector(cfg.source, `Saved by the Chunker app for Stream Replay (first used by run ${run.config.name}).`);
@@ -165,7 +166,7 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
     const shared = theirs.filter((p) => !wroteBefore(p) && (mine(p) || (!!wantRs && isBreakersFile(p))));
     if (shared.length) return hold(run, s, now, `Worker Group ${g} has someone else's uncommitted changes in ${shortFiles(shared, g)}, the file${shared.length === 1 ? '' : 's'} the app would commit ${what} in. Cribl commits whole files, so committing now would take their change along. Commit or undo it in Stream and the run carries on by itself.`, 'commit');
     s.baseVersion = await deps.api.groupConfigVersion(g);
-    const changed = s.baseVersion ? await deps.api.filesChangedSince(g, s.baseVersion).catch(() => undefined) : undefined;
+    const changed = s.baseVersion ? await deps.api.filesChangedSince(g, s.baseVersion).catch(quiet('engine/collect')) : undefined;
     const others = undeployedChanges(g, changed, before);
     if (others.length) return hold(run, s, now, `Worker Group ${g} has changes committed but not deployed (${shortFiles(others, g)}). A deploy makes every commit up to it live, so deploying ${what} would make those live too. Deploy or revert them in Stream and the run carries on by itself.`, 'deploy');
     if (s.hold) endHold(run, s, now);
@@ -316,7 +317,7 @@ export function collectApi(api: CriblApi, run: Run): CriblApi {
   // Collector jobs aren't in Search's job list: each is checked on its own.
   a.jobStates = async () => new Map();
   a.jobFailure = async (id) => {
-    const info = await api.collectJob(g, id).catch(() => undefined);
+    const info = await api.collectJob(g, id).catch(quiet('engine/collect'));
     const errors = await api.collectJobErrors(g, id);
     const t = info?.tasks;
     const counts = t && (t.failed || t.orphaned) ? ` ${t.failed ?? 0} of ${t.count ?? '?'} tasks failed${t.orphaned ? `, ${t.orphaned} orphaned` : ''}.` : '';
@@ -334,7 +335,7 @@ export function collectApi(api: CriblApi, run: Run): CriblApi {
     return { sent: info.events ?? (nothing ? 0 : undefined), dropped: nothing ? 0 : undefined, bytesIn: info.bytes, eventsIn: info.events };
   };
   a.readStats = async (id) => {
-    const info = await api.collectJob(g, id).catch(() => undefined);
+    const info = await api.collectJob(g, id).catch(quiet('engine/collect'));
     return { bytes: info?.bytes, events: info?.events };
   };
   return a;

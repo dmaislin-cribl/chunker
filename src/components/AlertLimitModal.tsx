@@ -1,7 +1,7 @@
 import { Button, Modal, Text, Toast } from '@capra/core';
 import { useState } from 'react';
 import { AlertLimitFields } from './RunAlertPanel';
-import { alertEvents, alertLimitText, alertLimit, validateAlertLimit } from '../../shared/notify';
+import { alertEvents, alertLimitText, alertLimit, validateAlertLimit } from '../../shared/alerts/notify';
 import type { Run, RunAlert } from '../../shared/types';
 import { sendCommand } from '../lib/actions';
 import { errMsg } from '../../shared/text';

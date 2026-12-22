@@ -15,12 +15,13 @@ import {
   withTimeFirst,
   type FieldMap,
   type FieldProfile,
-} from '../../shared/schema';
-import { datasetsInQuery, trimTrailingPipe } from '../../shared/query';
+} from '../../shared/sources/schema';
+import { datasetsInQuery, trimTrailingPipe } from '../../shared/plan/query';
 import { api } from '../lib/clients';
 import { fmtNum } from '../lib/format';
 import { errMsg } from '../../shared/text';
 import { writeClipboard } from '../lib/clipboard';
+import { noteQuiet } from '../../shared/app/bestEffort';
 
 /** The first dataset the query reads. */
 export function datasetInQuery(query: string): string | undefined {
@@ -185,7 +186,8 @@ export default function FieldsDrawer({
     try {
       await writeClipboard(name);
       Toast.success(`Copied ${name}.`);
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('FieldsDrawer', quietErr);
       Toast.info(`Field name: ${name}`);
     }
   };

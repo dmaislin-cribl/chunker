@@ -2,9 +2,9 @@
 // dynamic concurrency), and the shipped defaults are gentle.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { SEARCH_CAP_IDLE_MS, searchCapLimit } from '../shared/engine/searchCap.ts';
-import { createRun } from '../shared/runs.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { DEFAULT_SETTINGS, type Run } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

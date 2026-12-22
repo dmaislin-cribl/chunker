@@ -10,7 +10,7 @@
 // Later: Cribl's agent bridge (provideTools / publishContext) as one more transport.
 // Pure, for tests (tests/agentLoop.test.ts).
 
-import { CHAT_AGENTS, type ChatMessage } from '../billy.js';
+import { CHAT_AGENTS, type ChatMessage } from '../app/billy.js';
 import { operatorBriefing, operatorMessages, parseToolCall, proseWithoutTool } from './protocol.js';
 import { argsKey, assistantMessage, NATIVE_RESULT_CHARS, nativeRequest, nativeTools, readTurn, resultContent, TurnReader, type NativeMessage, type StreamEvent, type ToolRequest, type TurnResult, type NativeTool } from './native.js';
 import type { ToolOutcome } from './tools.js';

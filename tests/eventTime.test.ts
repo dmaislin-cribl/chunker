@@ -1,7 +1,7 @@
 // Each event's own time (1.3.65): reading any timestamp, suggesting the field, explaining the check.
 import { describe, expect, it } from 'vitest';
-import { gapText, parseTimeText, parseTimeValue, suggestEventTime, suggestionText } from '../shared/eventTime.ts';
-import { explainEventTimeCheck } from '../shared/partitions.ts';
+import { gapText, parseTimeText, parseTimeValue, suggestEventTime, suggestionText } from '../shared/sources/eventTime.ts';
+import { explainEventTimeCheck } from '../shared/sources/partitions.ts';
 
 const T = 1797514646; // 2026-12-17T13:37:26Z, the value Cribl's todatetime gave for each of these live
 const NOW = Date.UTC(2026, 11, 17, 15);

@@ -1,8 +1,8 @@
 import { Alert, Button, Checkbox, IconButton, Pill, Text, TextField } from '@capra/core';
 import { Plus, Trash } from '@capra/icons';
 import { useState } from 'react';
-import { DEFAULT_TAG_FIELD, MAX_TAGS, resolveTag, validateTags, type TagSuggestion } from '../../shared/tags';
-import { easyLines } from '../../shared/sectionModes';
+import { DEFAULT_TAG_FIELD, MAX_TAGS, resolveTag, validateTags, type TagSuggestion } from '../../shared/plan/tags';
+import { easyLines } from '../../shared/app/sectionModes';
 import { useSectionMode } from '../lib/mode';
 import SectionHead, { FixInExpert, KeptFromExpert } from './newrun/SectionHead';
 

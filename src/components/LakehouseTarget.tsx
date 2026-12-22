@@ -1,10 +1,12 @@
 import { Alert, IconButton, NumberField, SelectField, Text, TextField, ToggleButtonGroup, type Key } from '@capra/core';
 import { Reload } from '@capra/icons';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { LakehouseEngine, SearchDataset } from '../../shared/api';
-import { ENGINE_ID } from '../../shared/query';
+import { ENGINE_ID } from '../../shared/plan/query';
 import { ENGINE_SIZES, ENGINE_SIZE_INFO, type EngineSize } from '../../shared/types';
 import EngineSizingGuide from './EngineSizingGuide';
+import { recommendEngineSize } from '../../shared/plan/engineSizing';
+import { useSectionMode } from '../lib/mode';
 
 /** SelectField key for "create a new engine". */
 export const NEW_ENGINE = '__new_engine__';
@@ -52,6 +54,21 @@ export default function LakehouseTarget(p: {
   sizing?: { runBytes?: number; runSeconds?: number; rangeSeconds?: number };
 }) {
   const engines = useMemo(() => (p.engines ?? []).filter((e) => !e.deleting), [p.engines]);
+  // 1.3.134: in Easy a new dataset's engine picks itself: the only Ready engine (or the largest Ready
+  // one), else a new engine named chunker_engine, sized from the run's estimate. Expert picks by hand.
+  const [mode] = useSectionMode('target');
+  const easy = mode !== 'expert';
+  const advice = recommendEngineSize({ runBytes: p.sizing?.runBytes, runSeconds: p.sizing?.runSeconds, rangeSeconds: p.sizing?.rangeSeconds });
+  useEffect(() => {
+    if (!easy || p.mode !== 'new' || !p.engines || p.engineChoice) return;
+    const ready = engines.filter((e) => (e.status ?? 'ready') === 'ready');
+    const order = ENGINE_SIZES as readonly string[];
+    const pick = [...ready].sort((a, b) => order.indexOf(b.tierSize ?? '') - order.indexOf(a.tierSize ?? ''))[0];
+    if (pick) { p.setEngineChoice(pick.id); return; }
+    p.setEngineChoice(NEW_ENGINE);
+    if (!p.newEngineId.trim()) p.setNewEngineId(engines.some((e) => e.id === 'chunker_engine') ? `chunker_engine_${Date.now().toString(36).slice(-4)}` : 'chunker_engine');
+    if (advice) p.setNewEngineSize(advice.size);
+  }, [easy, p.mode, p.engines, p.engineChoice]); // eslint-disable-line react-hooks/exhaustive-deps
   const lakehouse = useMemo(() => (p.datasets ?? []).filter((d) => d.lakehouse), [p.datasets]);
   const engineIds = new Set(engines.map((e) => e.id));
   const engine = engines.find((e) => e.id === p.engineChoice);
@@ -102,7 +119,14 @@ export default function LakehouseTarget(p: {
         <Alert appearance="warning" layout="inline">{`Could not list lakehouse engines: ${p.enginesError}`}</Alert>
       )}
 
-      <SelectField
+      {easy && p.mode === 'new' && p.engineChoice && (
+        <Text variant="body-sm-normal" color="subtle">
+          {isNewEngine
+            ? `A new ${ENGINE_SIZE_INFO[p.newEngineSize].label} engine, ${p.newEngineId}, is created when the run starts${advice ? ', sized from this run\'s estimate' : ''}. Engines are billed by size, plus storage, until you delete them; the app never deletes or resizes one. Expert changes its name and size, or picks an engine you have.`
+            : `On engine ${p.engineChoice}${engine?.tierSize ? ` (${sizeLabel(engine.tierSize)})` : ''}. Expert picks another engine or makes a new one.`}
+        </Text>
+      )}
+      {!(easy && (p.mode === 'existing' || p.engineChoice)) && <SelectField
         label={p.mode === 'existing' ? 'Lakehouse engine' : 'Engine for the new dataset'}
         required={p.mode === 'new'}
         canSearch
@@ -119,7 +143,7 @@ export default function LakehouseTarget(p: {
         placeholder={p.engines ? 'Choose an engine' : 'Loading engines…'}
         appearance={p.showErr(p.mode === 'new' && !p.engineChoice) ? 'danger' : 'default'}
         helperText={p.mode === 'existing' ? 'Narrows the dataset list.' : engines.length ? undefined : 'No engines yet. Choose New engine… to create one.'}
-      />
+      />}
 
       {engine && engine.status && engine.status !== 'ready' && (
         <Alert appearance="warning" layout="inline">
@@ -127,7 +151,7 @@ export default function LakehouseTarget(p: {
         </Alert>
       )}
 
-      {isNewEngine && (
+      {isNewEngine && !easy && (
         <div className="stack-sm">
           <div className="field-pair">
             <TextField
@@ -184,8 +208,8 @@ export default function LakehouseTarget(p: {
             appearance={p.showErr(!p.dataset.trim()) ? 'danger' : datasetTaken ? 'warning' : 'default'}
             helperText={datasetTaken ? `${(p.createName ?? p.dataset).trim()} already exists, so the run exports into it and keeps its retention.` : 'Created on the engine when the run starts.'}
           />
-          <NumberField label="Retention (days)" min={1} max={3650} value={p.retention} onChange={(v) => p.setRetention(Number.isFinite(v) ? v : 30)}
-            helperText="1 day to 10 years." />
+          {easy ? <Text variant="body-sm-normal" color="subtle">{`Kept ${p.retention} days (Expert changes it).`}</Text> : <NumberField label="Retention (days)" min={1} max={3650} value={p.retention} onChange={(v) => p.setRetention(Number.isFinite(v) ? v : 30)}
+            helperText="1 day to 10 years." />}
         </div>
       )}
       {!p.engines && !p.enginesError && <Text variant="body-sm-normal" color="subtle">Loading lakehouse engines…</Text>}

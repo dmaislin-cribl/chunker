@@ -1,10 +1,10 @@
 // 1.3.125: the Run Arcade's Replay challenge: sixty seconds of questions about what this run really did
-// (shared/arcade.ts replayQuiz, built from runHighlights). 1.3.131: the wait-time puzzles that shared
+// (shared/arcade/arcade.ts replayQuiz, built from runHighlights). 1.3.131: the wait-time puzzles that shared
 // MiniGames.tsx with it are gone; this is the quiz on its own.
 import { Alert, Button, Pill, Text } from '@capra/core';
 import { CircleCheck, CloseOutlined } from '@capra/icons';
 import { useEffect, useRef, useState } from 'react';
-import { replayQuiz, type ArcadeChunk, type QuizQuestion } from '../../../shared/arcade';
+import { replayQuiz, type ArcadeChunk, type QuizQuestion } from '../../../shared/arcade/arcade';
 import type { Run } from '../../../shared/types';
 
 function Choices({ options, picked, answer, onPick }: { options: string[]; picked?: string; answer: string; onPick: (o: string) => void }) {

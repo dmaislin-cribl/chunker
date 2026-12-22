@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SearchDataset } from '../shared/api.ts';
-import { deletability } from '../shared/datasets.ts';
-import { binSpan, exampleSearches, runExamples } from '../shared/examples.ts';
-import { createRun } from '../shared/runs.ts';
+import { deletability } from '../shared/sources/datasets.ts';
+import { binSpan, exampleSearches, runExamples } from '../shared/run/examples.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { config } from './helpers.ts';
 
 describe('example searches', () => {

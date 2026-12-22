@@ -1,9 +1,11 @@
 // New run's How it runs: the app's runs and what else Cribl Search is running.
 import { useEffect, useState } from 'react';
 import type { RunSummary } from '../../../shared/types';
-import { LOAD_CHECK_JOBS, otherSearches } from '../../../shared/searchLoad';
+import { LOAD_CHECK_JOBS, otherSearches } from '../../../shared/plan/searchLoad';
 import { REFRESH_SECONDS } from '../../components/newrun/StartOptions';
 import { api, store } from '../clients';
+import { appInterval, appVisible } from '../popout';
+import { quiet } from '../../../shared/app/bestEffort';
 
 export interface RunningSummaries {
   summaries: RunSummary[] | undefined;
@@ -24,7 +26,7 @@ export function useRunningSummaries(watching: boolean): RunningSummaries {
   const [outside, setOutside] = useState<number>();
   const refreshSummaries = () => {
     setSummariesBusy(true);
-    Promise.all([store.summaries(), api.listJobs({ limit: LOAD_CHECK_JOBS }).catch(() => undefined)])
+    Promise.all([store.summaries(), api.listJobs({ limit: LOAD_CHECK_JOBS }).catch(quiet('useRunningSummaries'))])
       .then(([s, jobs]) => {
         setSummaries(s);
         setSummariesAt(Date.now());
@@ -38,8 +40,7 @@ export function useRunningSummaries(watching: boolean): RunningSummaries {
   };
   useEffect(() => {
     if (!watching) return;
-    const t = window.setInterval(() => { if (document.visibilityState === 'visible') refreshSummaries(); }, REFRESH_SECONDS * 1000);
-    return () => window.clearInterval(t);
+    return appInterval(() => { if (appVisible()) refreshSummaries(); }, REFRESH_SECONDS * 1000);
   }, [watching]); // eslint-disable-line react-hooks/exhaustive-deps
   return { summaries, summariesAt, summariesBusy, outside, refreshSummaries };
 }

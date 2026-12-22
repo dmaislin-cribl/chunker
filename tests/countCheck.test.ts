@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
 import { configFromSpec } from '../shared/agent/spec.ts';
-import { compareCounts, describeCheck, sourceCountQuery } from '../shared/countCheck.ts';
-import { driveRun } from '../shared/driver.ts';
+import { compareCounts, describeCheck, sourceCountQuery } from '../shared/run/countCheck.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { applyCommand, VERIFY_INTERVAL_MS } from '../shared/engine.ts';
-import { createRun } from '../shared/runs.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { DEFAULT_SETTINGS, type Run, type RunConfig } from '../shared/types.ts';
-import { validateRun } from '../shared/validate.ts';
+import { validateRun } from '../shared/run/validate.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
 
@@ -188,7 +188,7 @@ describe('late recount', () => {
   });
 
   it('on the backend the run waits idle and is woken by the schedule check, at no cost per tick', async () => {
-    const { fireDueSchedules } = await import('../shared/scheduler.ts');
+    const { fireDueSchedules } = await import('../shared/schedule/scheduler.ts');
     const cribl = new FakeCribl();
     const f = (u: string, i?: RequestInit) => cribl.fetch(u, i);
     const api = new CriblApi(f, '/api/v1');

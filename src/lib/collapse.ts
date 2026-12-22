@@ -4,6 +4,7 @@ import { store } from './clients';
 import type { UserPrefs } from '../../shared/store';
 
 import { parseSize, type PanelSize } from './panelSize';
+import { quiet } from '../../shared/app/bestEffort';
 export * from './panelSize';
 
 export async function savePref(change: (p: UserPrefs) => UserPrefs): Promise<void> {
@@ -31,7 +32,7 @@ export function usePanelView(key: string, defaultSize: PanelSize = 'medium', def
         const s = parseSize(p.sizes?.[key]);
         if (s !== undefined) setSizeState(s);
       })
-      .catch(() => undefined);
+      .catch(quiet('collapse'));
     return () => {
       live = false;
     };
@@ -43,7 +44,7 @@ export function usePanelView(key: string, defaultSize: PanelSize = 'medium', def
     const next = !collapsedNow.current;
     collapsedNow.current = next;
     setCollapsed(next);
-    void savePref((p) => ({ ...p, collapsed: { ...p.collapsed, [key]: next } })).catch(() => undefined);
+    void savePref((p) => ({ ...p, collapsed: { ...p.collapsed, [key]: next } })).catch(quiet('collapse'));
   }, [key]);
   // The slider calls this on every step it moves, so the KV save waits until it stops.
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -52,7 +53,7 @@ export function usePanelView(key: string, defaultSize: PanelSize = 'medium', def
     setSizeState(s);
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      void savePref((p) => ({ ...p, sizes: { ...p.sizes, [key]: String(s) } })).catch(() => undefined);
+      void savePref((p) => ({ ...p, sizes: { ...p.sizes, [key]: String(s) } })).catch(quiet('collapse'));
     }, 500);
   }, [key]);
   return { collapsed, toggle, size, setSize };

@@ -1,7 +1,7 @@
 // The run page's summary (1.3.97): Source → Time range → Destination, in full.
 import { describe, expect, it } from 'vitest';
-import { runSummary, spanWords } from '../shared/runSummary.ts';
-import { createRun } from '../shared/runs.ts';
+import { runSummary, spanWords } from '../shared/run/runSummary.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { config } from './helpers.ts';
 
 const fmt = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 19).replace('T', ' ');

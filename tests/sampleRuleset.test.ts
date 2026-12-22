@@ -2,10 +2,10 @@
 // Test with the new ruleset (save it alone, commit only breakers.yml, deploy, wait, remove).
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { appRulesetId, IGNORE_TIME_AHEAD_SECONDS, isRestarting, sampleVerdict, sampleWindow } from '../shared/breakers.ts';
-import { describeSampleRuleset, saveSampleRuleset, waitGroupLive } from '../shared/sampleRuleset.ts';
+import { appRulesetId, IGNORE_TIME_AHEAD_SECONDS, isRestarting, sampleVerdict, sampleWindow } from '../shared/stream/breakers.ts';
+import { describeSampleRuleset, saveSampleRuleset, waitGroupLive } from '../shared/stream/sampleRuleset.ts';
 import { KvStore } from '../shared/store.ts';
-import { cleanupGroup, recordKey } from '../shared/streamObjects.ts';
+import { cleanupGroup, recordKey } from '../shared/stream/streamObjects.ts';
 import { FakeCribl } from './fakeCribl.ts';
 
 const CT = { arrayField: 'Records', timeField: 'eventTime' };

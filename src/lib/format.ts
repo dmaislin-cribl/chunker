@@ -1,4 +1,5 @@
 import type { TimeZoneMode } from '../../shared/types';
+import { durationText } from '../../shared/text';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -22,15 +23,7 @@ export function fmtStamp(ms?: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function fmtDuration(ms?: number): string {
-  if (ms === undefined || ms < 0) return '—';
-  const s = Math.round(ms / 1000);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  if (h) return `${h}h ${m}m`;
-  if (m) return `${m}m ${s % 60}s`;
-  return `${s}s`;
-}
+export const fmtDuration = (ms?: number): string => durationText(ms, 'short');
 
 export function fmtAgo(ms?: number, now = Date.now()): string {
   if (!ms) return 'never';

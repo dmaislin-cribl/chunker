@@ -13,6 +13,7 @@ import type { TimeZoneMode } from '../../shared/types';
 import { copyRange } from './CopyRangeButton';
 import { fmtTime, fromInputValue } from '../lib/format';
 import { aroundRange, isRelative, parseTimeExpr, QUICK_BUTTONS, QUICK_SELECTIONS, rangeFromClipboard, rangeText, withDay, zoneText, type PastedRange } from '../lib/timeRange';
+import { noteQuiet } from '../../shared/app/bestEffort';
 
 type Tab = 'relative' | 'absolute' | 'around';
 
@@ -185,7 +186,8 @@ export function TimeRangePicker(p: TimeRangePickerProps) {
     let text: string;
     try {
       text = await navigator.clipboard.readText();
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('TimeRangePicker', quietErr);
       Toast.error('The browser blocked reading the clipboard. Click the time range and press ⌘V or Ctrl+V, or paste it into Earliest.');
       return;
     }

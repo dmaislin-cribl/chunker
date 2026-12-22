@@ -2,10 +2,10 @@
 // them with the datasets as kind "Dataset view", read only.
 import { describe, expect, it } from 'vitest';
 import { CriblApi, DATASET_VIEW_TYPE } from '../shared/api.ts';
-import { datasetKind } from '../shared/datasetKinds.ts';
-import { deletability } from '../shared/datasets.ts';
+import { datasetKind } from '../shared/sources/datasetKinds.ts';
+import { deletability } from '../shared/sources/datasets.ts';
 import { FakeCribl } from '../shared/fakeCribl.ts';
-import { partitionAdvice, partitionLabel } from '../shared/partitions.ts';
+import { partitionAdvice, partitionLabel } from '../shared/sources/partitions.ts';
 
 function setup(views?: Record<string, unknown>[]) {
   const cribl = new FakeCribl();

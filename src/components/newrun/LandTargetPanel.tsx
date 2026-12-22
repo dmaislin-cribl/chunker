@@ -1,18 +1,20 @@
-// Stream Replay → one Lakehouse or Cribl Lake dataset (1.3.116, shared/landing.ts): pick or name the
+// Stream Replay → one Lakehouse or Cribl Lake dataset (1.3.116, shared/stream/landing.ts): pick or name the
 // dataset, the datatype Search reads it with (detected), and see what the app does at Start and why.
 import { useSectionMode } from '../../lib/mode';
 import { Alert, Button, Checkbox, NumberField, Radio, RadioGroup, SelectField, Text, TextField, type Key } from '@capra/core';
 import { useEffect, useMemo, useState } from 'react';
 
 import type { LakehouseEngine, SearchDataset } from '../../../shared/api';
-import { guessData } from '../../../shared/breakers';
+import { guessData } from '../../../shared/stream/breakers';
 import { listedDataset, lakeOutputId } from '../../../shared/ids';
-import { checkTimeRange, detectDatatype, landAdvice, lakeOutputFor, retentionText, RETENTION_CHOICES, type DatatypeInfo } from '../../../shared/landing';
+import { checkTimeRange, detectDatatype, landAdvice, lakeOutputFor, retentionText, RETENTION_CHOICES, type DatatypeInfo } from '../../../shared/stream/landing';
 import type { CollectConfig, LandTarget, RunConfig } from '../../../shared/types';
 import { errMsg } from '../../../shared/text';
-import { datasetSuffix, withDatasetSuffix } from '../../../shared/runs';
+import { datasetSuffix, withDatasetSuffix } from '../../../shared/run/runs';
 import { api } from '../../lib/clients';
+import { LakeVersionField } from './parts';
 import { sampleKey, useLastSample } from '../../lib/lastSample';
+import { reads } from '../../lib/criblData';
 
 export interface LandOutputs {
   /** Lakehouse Destinations (type cribl_search_engine) in the group. */
@@ -53,12 +55,12 @@ export default function LandTargetPanel({ kind, value, onChange, showErr, output
   useEffect(() => void datatypes().then(setTypes), []);
   useEffect(() => {
     if (kind !== 'lakehouse') return;
-    api.listEngines().then((l) => setEngines(l.filter((e) => !e.deleting)), (e: unknown) => setEngines(errMsg(e)));
-    api.searchDatasets().then((l) => setLhSets(l.filter((d) => d.lakehouse && listedDataset(d.id))), (e: unknown) => setLhSets(errMsg(e)));
+    reads.engines().then((l) => setEngines(l.filter((e) => !e.deleting)), (e: unknown) => setEngines(errMsg(e)));
+    reads.searchDatasets().then((l) => setLhSets(l.filter((d) => d.lakehouse && listedDataset(d.id))), (e: unknown) => setLhSets(errMsg(e)));
   }, [kind]);
   useEffect(() => {
     if (kind !== 'lake') return;
-    api.listDatasets(lakeId).then((l) => setLakeSets(l.filter((d) => listedDataset(d.id) && !d.deletionStartedAt)), (e: unknown) => setLakeSets(errMsg(e)));
+    reads.lakeDatasets(lakeId).then((l) => setLakeSets(l.filter((d) => listedDataset(d.id) && !d.deletionStartedAt)), (e: unknown) => setLakeSets(errMsg(e)));
   }, [kind, lakeId]);
   // An existing dataset: its retention and (Lakehouse) expected time range, for the advice.
   const existing = land && !isNew ? land.dataset : '';
@@ -159,6 +161,9 @@ export default function LandTargetPanel({ kind, value, onChange, showErr, output
               <Radio value="json">JSON</Radio>
               <Radio value="parquet">Parquet</Radio>
             </RadioGroup>
+          )}
+          {expert && land.kind === 'lake' && (
+            <LakeVersionField value={land.create?.searchVersion ?? 'v2'} onChange={(v) => set({ ...land, create: { ...land.create!, searchVersion: v } })} />
           )}
         </div>
       ) : (

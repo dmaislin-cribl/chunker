@@ -5,10 +5,10 @@ import { Alert, Button, Drawer, NumberField, Tag, Text, ToggleButtonGroup } from
 import { Pause, Play, Reload } from '@capra/icons';
 import { useEffect, useState } from 'react';
 import type { Run } from '../../shared/types';
-import { controlMode, runSpeed, type ControlMode } from '../../shared/runControl';
-import { KIND_LABEL } from '../../shared/searchKinds';
-import { capacityText } from '../../shared/searchCapacity';
-import { pauseAfterEach, waitsForEach } from '../../shared/pacing';
+import { controlMode, runSpeed, type ControlMode } from '../../shared/run/runControl';
+import { KIND_LABEL } from '../../shared/plan/searchKinds';
+import { capacityText } from '../../shared/plan/searchCapacity';
+import { pauseAfterEach, waitsForEach } from '../../shared/plan/pacing';
 import { fmtAgo, fmtDuration } from '../lib/format';
 import type { RunRoom } from '../lib/useRunRoom';
 

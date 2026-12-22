@@ -1,8 +1,8 @@
 // 1.3.131: Chunkalicious fed by the run: what the Goat tosses, points, the queue and the drift.
 import { describe, expect, it } from 'vitest';
-import type { ArcadeChunk } from '../shared/arcade.ts';
-import { rng } from '../shared/arcade.ts';
-import { catchPoints, FAILED_POINTS, GOLDEN_POINTS, CATCH_POINTS, nextToss, QUEUE_MAX, queueChanges, tossOf, windAmplitude } from '../shared/arcadeChunkalicious.ts';
+import type { ArcadeChunk } from '../shared/arcade/arcade.ts';
+import { rng } from '../shared/arcade/arcade.ts';
+import { catchPoints, FAILED_POINTS, GOLDEN_POINTS, CATCH_POINTS, nextToss, QUEUE_MAX, queueChanges, tossOf, windAmplitude } from '../shared/arcade/arcadeChunkalicious.ts';
 
 const ck = (id: string, status: ArcadeChunk['status'], events?: number): ArcadeChunk => ({ id, earliest: 0, latest: 60, status, attempts: 1, ...(events !== undefined ? { events } : {}) });
 const ds = () => 'CloudTrail_V2';

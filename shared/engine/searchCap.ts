@@ -3,12 +3,14 @@
 // template or Billy, or one that runs for hours while the Usage Groups or the dynamic cap change, could
 // still ask for more. When the run first launches, then every SEARCH_CAP_IDLE_MS (SEARCH_CAP_CHECK_MS
 // while Cribl queues the run's searches) as long as chunks wait, the engine reads the app's current
-// limit (Usage Groups, dynamic concurrency, Leader CPUs: shared/searchCapacity.ts, three calls) and
+// limit (Usage Groups, dynamic concurrency, Leader CPUs: shared/plan/searchCapacity.ts, three calls) and
 // starts at most that many searches at once. Unreadable: the last known limit stays.
-import { readCapacity } from '../searchCapacity.js';
-import { queuedCount } from '../searchLoad.js';
+import { readCapacity } from '../plan/searchCapacity.js';
+import { queuedCount } from '../plan/searchLoad.js';
 import type { Run } from '../types.js';
 import { type EngineDeps, log } from './core.js';
+import { numText } from '../text.js';
+import { quiet } from '../app/bestEffort.js';
 
 /** Read again this often while the run's searches wait in Cribl's queue (a sign it is over the limit)… */
 export const SEARCH_CAP_CHECK_MS = 5 * 60_000;
@@ -32,7 +34,7 @@ export async function checkSearchCap(run: Run, deps: EngineDeps): Promise<void> 
   if (run.searchCap && now - run.searchCap.at < every) return;
   if (deps.canSpend && !deps.canSpend(4)) return;
   const prev = searchCapLimit(run);
-  const cap = await readCapacity(deps.api, deps.memberIds ?? DEFAULT_MEMBER_IDS, { running: false }).catch(() => undefined);
+  const cap = await readCapacity(deps.api, deps.memberIds ?? DEFAULT_MEMBER_IDS, { running: false }).catch(quiet('engine/searchCap'));
   if (!cap || !(cap.now >= 1)) {
     run.searchCap = { ...run.searchCap, at: now };
     return;
@@ -42,6 +44,6 @@ export async function checkSearchCap(run: Run, deps: EngineDeps): Promise<void> 
   const was = Math.min(prev, want);
   const is = Math.min(cap.now, want);
   if (is === was) return;
-  if (is < want) log(run, now, 'info', `Cribl Search allows ${cap.now.toLocaleString('en-US')} ${cap.now === 1 ? 'search' : 'searches'} at a time now (set by ${cap.setBy}), so the run starts at most ${is.toLocaleString('en-US')} at once instead of ${want.toLocaleString('en-US')}.`);
-  else log(run, now, 'info', `Cribl Search allows ${cap.now.toLocaleString('en-US')} searches at a time now; back to ${want.toLocaleString('en-US')} at once.`);
+  if (is < want) log(run, now, 'info', `Cribl Search allows ${numText(cap.now)} ${cap.now === 1 ? 'search' : 'searches'} at a time now (set by ${cap.setBy}), so the run starts at most ${numText(is)} at once instead of ${numText(want)}.`);
+  else log(run, now, 'info', `Cribl Search allows ${numText(cap.now)} searches at a time now; back to ${numText(want)} at once.`);
 }

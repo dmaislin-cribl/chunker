@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { buildCollector, validateCollect } from '../shared/collect.ts';
+import { buildCollector, validateCollect } from '../shared/stream/collect.ts';
 import {
   collectErrorAdvice, collectorGuide, identityFromEnv, permissionsPolicyText, providerAuth, s3SourceFrom, savedS3, searchRoleArn,
   searchS3Source, splitBucketTemplate, staticPrefix, trustPolicyText, workerRoleArn, type GuideInput,
-} from '../shared/collectSetup.ts';
-import { driveRun } from '../shared/driver.ts';
-import { createRun } from '../shared/runs.ts';
+} from '../shared/stream/collectSetup.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { FAKE_CRIBL_ACCOUNT, FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';

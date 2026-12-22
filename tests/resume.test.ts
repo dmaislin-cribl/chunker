@@ -2,18 +2,18 @@
 // runs can wait for each chunk plus a pause.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { compareCounts, chunkCountQuery } from '../shared/countCheck.ts';
-import { driveRun } from '../shared/driver.ts';
+import { compareCounts, chunkCountQuery } from '../shared/run/countCheck.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { applyCommand } from '../shared/engine.ts';
 import { isDropped } from '../shared/engine/chunks.ts';
-import { chunkQuery } from '../shared/query.ts';
-import { pauseAfterEach, waitsForEach } from '../shared/pacing.ts';
+import { chunkQuery } from '../shared/plan/query.ts';
+import { pauseAfterEach, waitsForEach } from '../shared/plan/pacing.ts';
 import {
   RESUME_RIGHT_MAX, canResume, chunkTags, partLabel, partitionChunk, partsFor, resumeCountQuery, resumeStages, suggestKeyField, validateKeyField,
-} from '../shared/resume.ts';
-import { createRun } from '../shared/runs.ts';
+} from '../shared/run/resume.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
-import { suggestChunking } from '../shared/suggest.ts';
+import { suggestChunking } from '../shared/plan/suggest.ts';
 import type { Chunk, Run, RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
@@ -200,7 +200,7 @@ describe('wait for each chunk, then pause', () => {
     await t.store.saveRun(t.run);
     let r = (await t.drive())!;
     const deps = { api: undefined as never, store: t.store, engine: 'backend', now: t.now } as never;
-    // 1.3.75: an export with no setting already waits for each chunk (shared/pacing.ts).
+    // 1.3.75: an export with no setting already waits for each chunk (shared/plan/pacing.ts).
     expect(waitsForEach(r.config)).toBe(true);
     expect(pauseAfterEach(r.config)).toBe(10);
     r = await applyCommand(r, { id: 'p0', runId: 'r1', type: 'resize', at: t.now(), waitForEach: false }, deps);

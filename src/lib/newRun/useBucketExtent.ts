@@ -1,7 +1,8 @@
-// New run: where a bucket's objects are over all time (1.3.69, shared/objectsRange.ts).
+// New run: where a bucket's objects are over all time (1.3.69, shared/sources/objectsRange.ts).
 import { useEffect, useState } from 'react';
-import { objectsExtentQuery, parseExtent, type ObjectsExtent } from '../../../shared/objectsRange';
+import { objectsExtentQuery, parseExtent, type ObjectsExtent } from '../../../shared/sources/objectsRange';
 import { api } from '../clients';
+import { quiet, noteQuiet } from '../../../shared/app/bestEffort';
 
 export interface BucketExtent {
   key: string;
@@ -24,11 +25,12 @@ export function useBucketExtent(bucketKey: string | undefined, datasets: string[
       try {
         id = await api.createJob(objectsExtentQuery(datasets), 0, Math.floor(Date.now() / 1000));
         const done = await api.waitForJob(id, { timeoutMs: 300_000, isCurrent: () => current });
-        if (!done) return void api.cancelJob(id).catch(() => undefined);
+        if (!done) return void api.cancelJob(id).catch(quiet('useBucketExtent'));
         const res = await api.results(id, 1);
         if (current) setBucketAll({ key: bucketKey, x: parseExtent(res.rows[0]) });
-      } catch {
-        if (id) void api.cancelJob(id).catch(() => undefined);
+      } catch (quietErr) {
+        noteQuiet('useBucketExtent', quietErr);
+        if (id) void api.cancelJob(id).catch(quiet('useBucketExtent'));
         if (current) setBucketAll({ key: bucketKey });
       }
     })();

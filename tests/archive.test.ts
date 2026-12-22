@@ -1,8 +1,8 @@
 // 1.3.111: the run archive. A deleted run leaves a copy that can be listed, read whole (packed and
 // split as runs are), restored (ended, needing no engine), exported and imported, within the limits.
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ARCHIVE_DAYS, DEFAULT_ARCHIVE_KEEP, archiveSettings, exportArchive, parseArchiveFile, prunable, restoredRun } from '../shared/archive.ts';
-import { createRun } from '../shared/runs.ts';
+import { DEFAULT_ARCHIVE_DAYS, DEFAULT_ARCHIVE_KEEP, archiveSettings, exportArchive, parseArchiveFile, prunable, restoredRun } from '../shared/run/archive.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore, needsEngine } from '../shared/store.ts';
 import { DEFAULT_SETTINGS, type Run } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

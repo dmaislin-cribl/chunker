@@ -2,10 +2,11 @@
 // (prefs/<user>.vizStyle), never in browser storage. Every panel of a kind follows one choice, and a
 // change anywhere (the panel's Style menu or the Visualizations page) reaches the others at once.
 import { useCallback, useEffect, useState } from 'react';
-import { styleFor, VIZ_PANELS, type VizPanelId, type VizStyleId } from '../../shared/vizStyles';
+import { styleFor, VIZ_PANELS, type VizPanelId, type VizStyleId } from '../../shared/app/vizStyles';
 import { savePref } from './collapse';
 import { currentUserKey } from './env';
 import { store } from './clients';
+import { quiet } from '../../shared/app/bestEffort';
 
 const EVENT = 'chunker-viz-style';
 
@@ -13,7 +14,7 @@ export function useVizStyle(panel: VizPanelId): [VizStyleId, (s: VizStyleId) => 
   const [style, setStyleState] = useState<VizStyleId>(VIZ_PANELS[panel].default);
   useEffect(() => {
     let live = true;
-    void currentUserKey().then((u) => store.userPrefs(u)).then((p) => { if (live) setStyleState(styleFor(p, panel)); }).catch(() => undefined);
+    void currentUserKey().then((u) => store.userPrefs(u)).then((p) => { if (live) setStyleState(styleFor(p, panel)); }).catch(quiet('vizStyle'));
     const on = (e: Event) => { const d = (e as CustomEvent<{ panel: string; style: VizStyleId }>).detail; if (d.panel === panel) setStyleState(d.style); };
     window.addEventListener(EVENT, on);
     return () => { live = false; window.removeEventListener(EVENT, on); };
@@ -22,7 +23,7 @@ export function useVizStyle(panel: VizPanelId): [VizStyleId, (s: VizStyleId) => 
     if (!VIZ_PANELS[panel].styles.includes(s)) return;
     setStyleState(s);
     window.dispatchEvent(new CustomEvent(EVENT, { detail: { panel, style: s } }));
-    void savePref((p) => ({ ...p, vizStyle: { ...p.vizStyle, [panel]: s } })).catch(() => undefined);
+    void savePref((p) => ({ ...p, vizStyle: { ...p.vizStyle, [panel]: s } })).catch(quiet('vizStyle'));
   }, [panel]);
   return [style, setStyle];
 }

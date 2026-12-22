@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { buildCollector, collectStatus, collectText, collectorId, readCollectStats, runBody, sameCollector, workersSettled } from '../shared/collect.ts';
-import { driveRun } from '../shared/driver.ts';
-import { createRun } from '../shared/runs.ts';
+import { buildCollector, collectStatus, collectText, collectorId, readCollectStats, runBody, sameCollector, workersSettled } from '../shared/stream/collect.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore, summarize } from '../shared/store.ts';
-import { waitingReason } from '../shared/health.ts';
+import { waitingReason } from '../shared/app/health.ts';
 import type { CollectConfig, Run } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';

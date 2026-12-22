@@ -22,14 +22,14 @@ import { Lakehouse, PartitionOutlined, Play, Plus, Reload, Robot, Search, Trash 
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { DatasetIntelligence, SearchDataset } from '../../shared/api';
-import { kqlString } from '../../shared/query';
-import { partitionAdvice } from '../../shared/partitions';
+import { kqlString } from '../../shared/plan/query';
+import { partitionAdvice } from '../../shared/sources/partitions';
 import { repartitionState } from '../lib/templates';
-import { ADDITIVE, profileFields, sampleQuery, withSummarize, type AggFn, type Aggregation, type FieldProfile } from '../../shared/schema';
+import { ADDITIVE, profileFields, sampleQuery, withSummarize, type AggFn, type Aggregation, type FieldProfile } from '../../shared/sources/schema';
 import { Metric } from '../components/common';
 import { DatasetInUse, useDatasetDelete } from '../components/DeleteDatasetModal';
 import QueryPanel from '../components/QueryPanel';
-import { exampleSearches } from '../../shared/examples';
+import { exampleSearches } from '../../shared/run/examples';
 import { api } from '../lib/clients';
 import { fmtNum, nowSec } from '../lib/format';
 import { usePolled } from '../lib/hooks';
@@ -37,6 +37,7 @@ import { kindOf, migrateState } from './ExplorePage';
 import HelpTip, { HelpHeading } from '../components/HelpTip';
 import { confirmDanger } from '../lib/confirm';
 import { errMsg } from '../../shared/text';
+import { reads } from '../lib/criblData';
 
 const WINDOWS = [
   { id: '3600', label: 'Last hour' },
@@ -85,7 +86,7 @@ export default function DatasetDetailPage() {
   const tab = pathname.endsWith('/summarize') ? 'summarize' : pathname.endsWith('/intelligence') ? 'intelligence' : pathname.endsWith('/search') ? 'search' : 'fields';
   const base = `/explore/${encodeURIComponent(id)}`;
 
-  const { data: datasets } = usePolled(() => api.searchDatasets(), 120_000);
+  const { data: datasets } = usePolled(() => reads.searchDatasets(), 120_000);
   const ds = datasets?.find((d) => d.id === id);
   const parts = ds ? partitionAdvice(ds) : undefined;
   const del = useDatasetDelete(() => navigate('/explore'));

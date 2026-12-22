@@ -1,10 +1,10 @@
-// Live check of the alert confirm (1.3.43, shared/alertConfirm.ts) against a real Cribl.Cloud
+// Live check of the alert confirm (1.3.43, shared/alerts/alertConfirm.ts) against a real Cribl.Cloud
 // workspace. Skipped unless LIVE=1 (same variables as cribl.live.test.ts). Read-only apart from its
 // own log searches, which it deletes: it finds the newest app alert notification in notifications.log
 // (last 24 hours; a prefix is no search term, Cribl matches whole words) and runs the engine's checkAlertSent on it. Skips when there is none.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../../shared/api.ts';
-import type { AlertConfirm } from '../../shared/alertConfirm.ts';
+import type { AlertConfirm } from '../../shared/alerts/alertConfirm.ts';
 import { checkAlertSent } from '../../shared/engine/alerts.ts';
 import type { Run } from '../../shared/types.ts';
 

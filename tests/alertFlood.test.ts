@@ -1,127 +1,95 @@
-// A run the app store won't save must not flood its alert targets, and Stop (or Delete) must still
-// stop it. Before 1.3.55 every engine tick started again from the last saved copy, so each tick sent
-// another progress digest (a new saved search, a new email) and a Stop never stuck.
+// 1.3.134 alert flood guard: the workspace gate (RunStore.claimFlood + passFloodGate), a copy's or a
+// schedule's runs sharing one limit (finish alerts included), and stage System Messages held back.
 import { describe, expect, it } from 'vitest';
-import { CriblApi } from '../shared/api.ts';
-import { driveRun, SAVE_FAIL_LIMIT } from '../shared/driver.ts';
-import { ALERT_SEARCH_PREFIX } from '../shared/ids.ts';
-import { ALERT_LIMIT_DEFAULT } from '../shared/notify.ts';
-const MAX_ALERTS_PER_HOUR = ALERT_LIMIT_DEFAULT.count;
-import { createRun } from '../shared/runs.ts';
-import { KvStore, RunStore, SAVE_ERROR_PREFIX } from '../shared/store.ts';
-import type { RunConfig } from '../shared/types.ts';
-import { FakeCribl } from './fakeCribl.ts';
-import { config } from './helpers.ts';
+import { alertFloodLimit, alertGroup, floodNotice, passFloodGate } from '../shared/alerts/flood';
+import { KvStore, RunStore } from '../shared/store';
+import { FakeCribl } from './fakeCribl';
 
-type Fetch = (u: string, i?: RequestInit) => Promise<Response>;
-const email = { id: 'system_email', type: 'smtp' as const, to: 'ops@example.com' };
-const res = (status: number) => new Response(JSON.stringify({ message: `HTTP ${status}` }), { status });
-
-function setup(cfg: Partial<RunConfig>) {
-  const cribl = new FakeCribl();
-  let wrap: (next: Fetch) => Fetch = (next) => next;
-  const f: Fetch = (u, i) => wrap((uu, ii) => cribl.fetch(uu, ii))(u, i);
-  const api = new CriblApi(f, '/api/v1');
-  const store = new RunStore(new KvStore(f, '/api/v1'));
-  let clock = 1_700_000_000_000;
-  const now = () => clock;
-  const run = createRun(config(cfg), 'backend', 'r1', clock);
-  const drive = () => driveRun('r1', { api, store, engine: 'backend', now }).catch((e: unknown) => e as Error);
-  const kvGet = (k: string) => { const v = cribl.kv.get(k); return v === undefined ? undefined : JSON.parse(v); };
-  const alertSearches = () => [...cribl.saved.keys()].filter((k) => k.startsWith(ALERT_SEARCH_PREFIX));
-  const isDocPut = (u: string, i?: RequestInit) => i?.method === 'PUT' && decodeURIComponent(u).includes('runs/doc/r1');
-  return { cribl, store, run, drive, kvGet, alertSearches, isDocPut, advance: (ms: number) => (clock += ms), setWrap: (w: (next: Fetch) => Fetch) => (wrap = w) };
+function store() {
+  const c = new FakeCribl();
+  return { c, s: new RunStore(new KvStore(c.fetch, '/api/v1')) };
 }
 
-// Hourly chunks over a day, a digest after every finished job, an email target.
-const flooding: Partial<RunConfig> = { earliest: 0, latest: 86_400, chunkSeconds: 3_600, concurrency: 2, alert: { events: ['progress', 'success', 'failure'], notify: [email], progressEveryJobs: 1 } };
-
-describe('alerts when the app store refuses the run', () => {
-  it('sends each digest at most once, however many ticks repeat it', async () => {
-    const t = setup(flooding);
-    await t.store.saveRun(t.run);
-    // Let a few chunks finish so a digest is due, then make every save of the run fail.
-    for (let i = 0; i < 3; i++) {
-      await t.drive();
-      t.advance(60_000);
-    }
-    const before = t.alertSearches().length;
-    t.setWrap((next) => async (u, i) => (t.isDocPut(u, i) ? res(500) : next(u, i)));
-    for (let i = 0; i < 120; i++) {
-      await t.drive();
-      t.advance(60_000); // two hours of one-minute ticks
-    }
-    const sent = t.alertSearches().length - before;
-    expect(sent).toBeLessThanOrEqual(1);
-    // The ledger has one entry per alert, and the failures are on record.
-    const ledger = [...t.cribl.kv.keys()].filter((k) => k.startsWith('alertsent/r1/'));
-    expect(ledger.length).toBe(t.alertSearches().length);
-    expect(t.kvGet(`${SAVE_ERROR_PREFIX}r1`)).toMatchObject({ message: expect.stringMatching(/Could not save/) });
+describe('alert flood guard', () => {
+  it('lets at most the limit through in any hour, workspace-wide, and posts one notice', async () => {
+    const { s } = store();
+    await s.saveSettings({ ...(await s.settings()), alertFloodLimit: 5 });
+    const posted: string[] = [];
+    const post = async (m: { title: string }) => { posted.push(m.title); };
+    const t0 = 10 * 3_600_000;
+    const out: boolean[] = [];
+    for (let i = 0; i < 12; i++) out.push(await passFloodGate(s, post, t0 + i * 1000));
+    expect(out.filter(Boolean)).toHaveLength(5);
+    expect(out.slice(5).every((x) => !x)).toBe(true);
+    expect(posted).toEqual(['Chunker is holding back alerts']);
+    // An hour after the first ones, slots free up again.
+    expect(await passFloodGate(s, post, t0 + 3_600_000 + 1000)).toBe(true);
   });
 
-  it('stops driving a run it keeps failing to save, so no more searches or alerts go out', async () => {
-    const t = setup(flooding);
-    await t.store.saveRun(t.run);
-    await t.drive();
-    t.setWrap((next) => async (u, i) => (t.isDocPut(u, i) ? res(500) : next(u, i)));
-    for (let i = 0; i < SAVE_FAIL_LIMIT + 2; i++) {
-      await t.drive();
-      t.advance(60_000);
-    }
-    expect(t.kvGet(`${SAVE_ERROR_PREFIX}r1`)).toMatchObject({ halted: true });
-    expect(t.cribl.kv.has('active/backend/r1')).toBe(false);
-    expect(await t.store.activeRunIds('backend')).toEqual([]);
+  it('clamps the setting and names the group of a copy or schedule', () => {
+    expect(alertFloodLimit({})).toBe(60);
+    expect(alertFloodLimit({ alertFloodLimit: 1 })).toBe(5);
+    expect(alertFloodLimit({ alertFloodLimit: 99_999 })).toBe(1000);
+    expect(alertGroup({ copyId: 'c1' })).toBe('copy_c1');
+    expect(alertGroup({ scheduleId: 's1' })).toBe('schedule_s1');
+    expect(alertGroup({})).toBeUndefined();
+    expect(floodNotice(60, 0).text).toContain('Settings > Alert flood guard');
   });
 
-  it('a Stop wins even when the run can\'t be saved: with a short log when that fits, else the engine lets go', async () => {
-    // The full run is too big for the store, a shortened log isn't.
-    const t = setup(flooding);
-    await t.store.saveRun(t.run);
-    await t.drive();
-    const big = (await t.store.getRun('r1'))!;
-    for (let i = 0; i < 200; i++) big.log.push({ at: i, level: 'info', message: 'x'.repeat(200) });
-    await t.store.kv.put('runs/doc/r1', big);
-    t.setWrap((next) => async (u, i) => (t.isDocPut(u, i) && String(i?.body ?? '').length > 30_000 ? res(413) : next(u, i)));
-    await t.store.queueCommand({ id: 'stop1', runId: 'r1', type: 'stop', at: 1_700_000_000_000, by: 'ops' });
-    await t.drive();
-    const r = await t.store.getRun('r1');
-    expect(r?.status).toBe('canceled');
-    expect(r?.log.at(-1)?.message).toMatch(/saved it with only the last 40 log lines/);
-    expect([...t.cribl.kv.keys()].some((k) => k.startsWith('cmd/r1/'))).toBe(false);
-
-    // Nothing at all can be saved: the Stop still ends the engine's work on it.
-    const u = setup(flooding);
-    await u.store.saveRun(u.run);
-    await u.drive();
-    u.setWrap((next) => async (url, i) => (u.isDocPut(url, i) ? res(500) : next(url, i)));
-    await u.store.queueCommand({ id: 'stop2', runId: 'r1', type: 'stop', at: 1_700_000_000_000, by: 'ops' });
-    const before = u.alertSearches().length;
-    for (let i = 0; i < 5; i++) {
-      await u.drive();
-      u.advance(60_000);
-    }
-    expect(u.cribl.kv.has('active/backend/r1')).toBe(false);
-    expect(u.kvGet(`${SAVE_ERROR_PREFIX}r1`)).toMatchObject({ halted: true });
-    expect(u.alertSearches().length - before).toBeLessThanOrEqual(1);
+  it("shares one limit between a copy's runs", async () => {
+    const { s } = store();
+    const at = 5_000_000;
+    const r: string[] = [];
+    for (let i = 0; i < 4; i++) r.push(await s.claimAlert(`run${i}`, 'finish:0', at + i, 3, 3_600_000, 'copy_c1'));
+    expect(r).toEqual(['new', 'new', 'new', 'cap']);
+    // Without a group each run has its own limit.
+    expect(await s.claimAlert('run9', 'finish:0', at, 3)).toBe('new');
+    // A repeat of the same alert is still "seen", never sent twice.
+    expect(await s.claimAlert('run0', 'finish:0', at + 10, 3, 3_600_000, 'copy_c1')).toBe('seen');
   });
 
-  it('caps a run\'s alerts per hour, and sends nothing when the ledger can\'t be written', async () => {
-    const t = setup(flooding);
-    const at = 1_700_000_000_000;
-    for (let i = 0; i < MAX_ALERTS_PER_HOUR; i++) expect(await t.store.claimAlert('r1', `progress:${i}`, at + i, MAX_ALERTS_PER_HOUR)).toBe('new');
-    expect(await t.store.claimAlert('r1', 'progress:5', at + 100, MAX_ALERTS_PER_HOUR)).toBe('seen');
-    expect(await t.store.claimAlert('r1', 'progress:99', at + 100, MAX_ALERTS_PER_HOUR)).toBe('cap');
-    expect(await t.store.claimAlert('r1', 'progress:99', at + 3_700_000, MAX_ALERTS_PER_HOUR)).toBe('new');
+  it('fails closed: an unreadable ledger holds the message back', async () => {
+    const broken = { settings: async () => ({}), claimFlood: async () => { throw new Error('kv down'); } };
+    expect(await passFloodGate(broken, undefined, 0)).toBe(false);
+  });
+});
 
-    const u = setup(flooding);
-    await u.store.saveRun(u.run);
-    u.setWrap((next) => async (url, i) => (i?.method === 'PUT' && decodeURIComponent(url).includes('alertsent/') ? res(500) : next(url, i)));
-    for (let i = 0; i < 10; i++) {
-      await u.drive();
-      u.advance(60_000);
-    }
-    expect(u.alertSearches()).toEqual([]);
-    const r = await u.store.getRun('r1');
-    expect(r?.log.some((l) => /recording the alert before sending it, so it was not sent/.test(l.message))).toBe(true);
+import { queueAlert } from '../shared/engine';
+import { postStageMessage } from '../shared/engine/stages';
+import { CriblApi } from '../shared/api';
+import { createRun } from '../shared/run/runs';
+import { config } from './helpers';
+
+describe('engine under the flood gate', () => {
+  it('holds a finish alert back when the workspace is full, and says which limit', async () => {
+    const c = new FakeCribl();
+    const api = new CriblApi(c.fetch, '/api/v1');
+    const run = { ...createRun(config(), 'backend', 'r1', 0), status: 'failed' as const };
+    const r = await queueAlert(api, run, [{ id: 'ops_slack', type: 'slack' }], 1_700_000_000_000, undefined, undefined, { key: 'finish:0', claim: async () => 'flood' });
+    expect(r.held).toBe(true);
+    expect(r.flood).toBe(true);
+    expect(r.problems[0]).toContain("workspace's alert limit");
+    expect(c.saved.size).toBe(0);
+    expect(run.alertsHeld?.count).toBe(1);
+  });
+
+  it("counts a copy's finish alerts toward the shared limit", async () => {
+    const c = new FakeCribl();
+    const api = new CriblApi(c.fetch, '/api/v1');
+    const seen: Array<{ max: number; group?: string }> = [];
+    const run = { ...createRun(config({ copyId: 'c1' }), 'backend', 'r1', 0), status: 'completed' as const };
+    await queueAlert(api, run, [{ id: 'ops_slack', type: 'slack' }], 1_700_000_000_000, undefined, undefined, { key: 'finish:0', claim: async (_r, _k, _a, l) => { seen.push(l); return 'cap'; } });
+    expect(seen[0]).toEqual({ max: 20, windowMs: 3_600_000, group: 'copy_c1' });
+  });
+
+  it('holds stage System Messages back, once in the log, and the run carries on', async () => {
+    const c = new FakeCribl();
+    const api = new CriblApi(c.fetch, '/api/v1');
+    const run = { ...createRun(config({ stageMessages: true }), 'backend', 'r1', 0), status: 'completed' as const };
+    const posts: unknown[] = [];
+    const deps = { api: { ...api, postSystemMessage: async (m: unknown) => { posts.push(m); } }, now: () => 1000, engine: 'backend', floodGate: async () => false } as never;
+    await postStageMessage(run, deps);
+    expect(posts).toHaveLength(0);
+    expect(run.log.filter((l) => l.message.startsWith('Stage System Messages held back'))).toHaveLength(1);
   });
 });

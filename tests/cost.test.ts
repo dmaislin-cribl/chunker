@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { costPreview, SEND_OVERHEAD_BYTES, streamBytesFor, streamCopies } from '../shared/cost';
+import { costPreview, SEND_OVERHEAD_BYTES, streamBytesFor, streamCopies } from '../shared/plan/cost';
 
 describe('bytes sent to Stream', () => {
   it('counts one copy for Direct, one per Stream destination for Lake delivery, none otherwise', () => {

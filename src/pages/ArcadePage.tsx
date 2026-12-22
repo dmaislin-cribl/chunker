@@ -1,18 +1,18 @@
 // 1.3.125 Run Arcade (/runs/:id/play): games played on a real run while it runs. Every game is fed by
 // the run as this page reads it (useRun polls it every 2.5 s): chunks that start, finish, fail, retry
-// or get halved (shared/arcade.ts chunkChanges), and the run's status. The status strip and the run's own
+// or get halved (shared/arcade/arcade.ts chunkChanges), and the run's status. The status strip and the run's own
 // Pause, Resume, Stop and Re-run failed stay on top, so nothing is hidden while you play; the games never
 // change the run. The whole page can pop out into its own window and keeps going there (1.3.124).
 import { Alert, Breadcrumb, Breadcrumbs, Button, Card, PageHeader, Pill, RadioGroup, RadioTile, Spinner, Text, Toast, ToggleButtonGroup } from '@capra/core';
 import { Pause, Play, Reload } from '@capra/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { arcadeChunks, arcadeStatus, chunkChanges, GAMES, type ArcadeChange, type ArcadeChunk, type ArcadeStatus, type GameId, type KitGameId } from '../../shared/arcade';
-import { SIM_SPEEDS, type SimCommand } from '../../shared/arcadeSim';
-import { modelFromRun, flowLabels } from '../../shared/flowModel';
+import { arcadeChunks, arcadeStatus, chunkChanges, GAMES, type ArcadeChange, type ArcadeChunk, type ArcadeStatus, type GameId, type KitGameId } from '../../shared/arcade/arcade';
+import { SIM_SPEEDS, type SimCommand } from '../../shared/arcade/arcadeSim';
+import { modelFromRun, flowLabels } from '../../shared/app/flowModel';
 import { errMsg } from '../../shared/text';
 import type { CommandType, Run } from '../../shared/types';
-import { rerunAdvice } from '../../shared/validate';
+import { rerunAdvice } from '../../shared/run/validate';
 import { HighScores, HowToPlay, ScoreEntry, type PendingScore } from '../components/arcade/ArcadeChrome';
 import { mountBreaker } from '../components/arcade/breaker';
 import { mountChunkaga } from '../components/arcade/chunkaga';
@@ -28,12 +28,13 @@ import RunSummaryStrip from '../components/RunSummaryStrip';
 import { useReducedMotion } from '../components/viz/vizTheme';
 import { sendCommand } from '../lib/actions';
 import { readScores } from '../lib/arcadeScores';
-import { confirmWarning } from '../lib/confirm';
+import { confirmWarning, type Owner } from '../lib/confirm';
 import { fmtDuration, fmtNum, fmtTime } from '../lib/format';
-import { useRun } from '../lib/hooks';
+import { useCurrentUser, useRun } from '../lib/hooks';
 import { usePopout } from '../lib/popout';
 import { useLiveCounts } from '../lib/useLiveCounts';
 import { usePretendRun } from '../lib/usePretendRun';
+import { quiet } from '../../shared/app/bestEffort';
 
 /** What the page hands the kit games each time it reads the run. */
 interface RunNews { list: ArcadeChunk[]; changes: ArcadeChange[]; status: ArcadeStatus }
@@ -160,7 +161,7 @@ function SimulatedArcade({ like }: { like: Run }) {
   );
 }
 
-/** 1.3.129: the Arcade menu item's pretend run (shared/arcadeSim.ts): its own controls, no Cribl calls. */
+/** 1.3.129: the Arcade menu item's pretend run (shared/arcade/arcadeSim.ts): its own controls, no Cribl calls. */
 export interface PretendControls {
   live: Record<string, { events: number }>;
   command: (cmd: SimCommand) => void;
@@ -182,6 +183,8 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
   const [best, setBest] = useState<number>();
   const [hold, setHold] = useState(reduce);
   const [busy, setBusy] = useState<string>();
+  const me = useCurrentUser();
+  const own = (verb: string): Owner => ({ createdBy: run.createdBy, me, verb });
   const pop = usePopout(`chunker-arcade-${id}`, `${run.config.name || 'Run'}: Run Arcade · Chunker`, { width: 1100, height: 900 });
 
   const model = useMemo(() => modelFromRun(run, flowLabels(run.config)), [run]);
@@ -223,13 +226,15 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
   const command = (type: CommandType, label: string, done: string) => act(label, () => sendCommand(run, type), done);
   const confirmStop = () => confirmWarning({
     title: 'Stop this run?',
-    content: 'Running searches are canceled and waiting chunks are skipped. You can retry the unfinished chunks later. The games stop getting news once it has stopped.',
+    owner: own('Stopping it'),
+    content: `Running searches are canceled and waiting chunks are skipped. You can retry the unfinished chunks later. The games stop getting news once it has stopped.`,
     confirmButtonText: 'Stop run',
     onConfirm: () => command('stop', 'Stop', 'Stop requested.'),
   });
   const confirmPause = () => confirmWarning({
     title: 'Pause this run?',
-    content: 'No new chunks start; running chunks finish normally. Choose Resume to carry on.',
+    owner: own('Pausing it'),
+    content: `No new chunks start; running chunks finish normally. Choose Resume to carry on.`,
     confirmButtonText: 'Pause',
     onConfirm: () => command('pause', 'Pause', 'Pausing: no new chunks will start.'),
   });
@@ -266,7 +271,7 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
   useEffect(() => {
     let live = true;
     setBest(undefined);
-    readScores(game).then((l) => live && setBest(l[0]?.score ?? 0)).catch(() => undefined);
+    readScores(game).then((l) => live && setBest(l[0]?.score ?? 0)).catch(quiet('ArcadePage'));
     return () => { live = false; };
   }, [game, scoresVersion]);
   const ended = (g: GameId) => (points: number, level: number) => {

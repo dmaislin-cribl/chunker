@@ -1,5 +1,5 @@
 import { Alert, Button, Table, Text } from '@capra/core';
-import { HISTORY_LIMITS_TEXT, historyChunks, historySummary } from '../../../shared/historySource';
+import { HISTORY_LIMITS_TEXT, historyChunks, historySummary } from '../../../shared/sources/historySource';
 import type { HistorySource, TimeZoneMode } from '../../../shared/types';
 import { fmtNum, fmtTime } from '../../lib/format';
 import { HISTORY_COLUMNS } from '../../pages/newRun/constants';

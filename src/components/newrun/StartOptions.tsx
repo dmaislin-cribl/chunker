@@ -1,8 +1,8 @@
 import { Alert, Button, NumberField, SelectField, Text, type Key } from '@capra/core';
 import { useMemo } from 'react';
-import { activeLoad, capacityOf, DEFAULT_STAGGER_MINUTES, MAX_STAGGER_MINUTES, START_MODES, startAdvice, type RunStart, type StartMode } from '../../../shared/stagger';
+import { activeLoad, capacityOf, DEFAULT_STAGGER_MINUTES, MAX_STAGGER_MINUTES, START_MODES, startAdvice, type RunStart, type StartMode } from '../../../shared/plan/stagger';
 import type { RunSummary } from '../../../shared/types';
-import type { UsageGroup } from '../../../shared/usageGroups';
+import type { UsageGroup } from '../../../shared/sources/usageGroups';
 
 export interface StartChoice {
   /** One run: now, after a delay, or after another run finishes. */
@@ -40,7 +40,7 @@ export function startLine(c: StartChoice, parts: number | undefined, runName: (i
 
 /**
  * When the run (or its parts) start, with a recommendation: everything at once only if the searches
- * fit the Usage Group's concurrent-search limit together with runs already going (shared/stagger.ts).
+ * fit the Usage Group's concurrent-search limit together with runs already going (shared/plan/stagger.ts).
  */
 export default function StartOptions(p: {
   value: StartChoice;
@@ -57,7 +57,7 @@ export default function StartOptions(p: {
   refreshing?: boolean;
   /** Searches running in Cribl Search from outside this app, from the last read of Search history. */
   outside?: number;
-  /** What Cribl Search allows now (shared/searchCapacity.ts), when read; else the Usage Groups alone. */
+  /** What Cribl Search allows now (shared/plan/searchCapacity.ts), when read; else the Usage Groups alone. */
   limit?: number;
 }) {
   const { value: v, onChange } = p;

@@ -2,17 +2,18 @@
 // report the chunks that gained events (data indexed after the run read it). Reports only: the run
 // never resends, because a chunk can't be re-run without delivering its events a second time.
 import { ApiError, isTerminalJobStatus } from '../api.js';
-import { leafChunks } from '../chunking.js';
-import { chunksToRecount, describeLate, lateBaseline, LATE_RECOUNT_MAX_MINUTES, chunkCountQuery } from '../countCheck.js';
+import { leafChunks } from '../run/chunking.js';
+import { chunksToRecount, describeLate, lateBaseline, LATE_RECOUNT_MAX_MINUTES, chunkCountQuery } from '../run/countCheck.js';
 import type { Run, RunStatus } from '../types.js';
 import { isQueueFull } from './chunks.js';
 import { type EngineDeps, errMessage, log } from './core.js';
+import { quiet } from '../app/bestEffort.js';
 
 /** Called when a run takes its final status: schedules the recount if the run asked for one. */
 export function scheduleLateRecount(run: Run, status: RunStatus, now: number): void {
   const minutes = Math.min(run.config.lateRecountMinutes ?? 0, LATE_RECOUNT_MAX_MINUTES);
   // History runs deliver stored results, which never change: nothing to recount.
-  if (!(minutes > 0) || run.config.source || run.lateCheck || (status !== 'completed' && status !== 'completed_with_errors')) return;
+  if (!(minutes > 0) || run.config.source || run.config.delivery === 'collect' || run.lateCheck || (status !== 'completed' && status !== 'completed_with_errors')) return;
   if (!leafChunks(run.chunks).some((c) => c.status === 'completed')) return;
   run.lateCheck = { state: 'pending', dueAt: now + minutes * 60_000 };
   log(run, now, 'info', `Counting each chunk again in ${minutes} minutes, to report data that arrives late.`);
@@ -51,7 +52,7 @@ export async function runLateRecount(run: Run, deps: EngineDeps): Promise<void> 
     const jobId = k.jobId;
     delete k.jobId;
     if (status !== 'completed') {
-      const reason = (await deps.api.jobFailureReason(jobId).catch(() => undefined)) ?? `The count search ${status}.`;
+      const reason = (await deps.api.jobFailureReason(jobId).catch(quiet('engine/late'))) ?? `The count search ${status}.`;
       if (isQueueFull(reason)) k.tries = Math.max(0, (k.tries ?? 1) - 1);
       k.error = reason;
       continue;

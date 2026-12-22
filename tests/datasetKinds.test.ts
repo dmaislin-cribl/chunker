@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { datasetKind, datasetSource, kindCounts } from '../shared/datasetKinds';
+import { datasetKind, datasetSource, kindCounts } from '../shared/sources/datasetKinds';
 
 const ds = (type?: string, extra: { lakehouse?: boolean; provider?: string } = {}) => ({ type, lakehouse: false, ...extra });
 
@@ -30,7 +30,7 @@ describe('dataset kinds', () => {
 
 describe('Cribl Edge datasets are hidden (1.3.75)', () => {
   it('drops them from the dataset list, by type or provider', async () => {
-    const { isEdgeDataset } = await import('../shared/datasetKinds');
+    const { isEdgeDataset } = await import('../shared/sources/datasetKinds');
     const { CriblApi } = await import('../shared/api');
     const { FakeCribl } = await import('./fakeCribl');
     expect(isEdgeDataset({ type: 'cribl_edge' })).toBe(true);

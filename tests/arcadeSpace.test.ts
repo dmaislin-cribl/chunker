@@ -1,7 +1,7 @@
-// 1.3.133 Chunkeroids and Chunkaga (shared/arcadeSpace.ts).
+// 1.3.133 Chunkeroids and Chunkaga (shared/arcade/arcadeSpace.ts).
 import { describe, expect, it } from 'vitest';
-import type { ArcadeChunk } from '../shared/arcade.ts';
-import { diversAtOnce, flyerPoints, formationPlan, formationSize, rockCount, rockPlan, rockPoints, splitRock, waveChunks } from '../shared/arcadeSpace.ts';
+import type { ArcadeChunk } from '../shared/arcade/arcade.ts';
+import { diversAtOnce, flyerPoints, formationPlan, formationSize, rockCount, rockPlan, rockPoints, splitRock, waveChunks } from '../shared/arcade/arcadeSpace.ts';
 
 const chunk = (i: number, status: ArcadeChunk['status'] = 'pending'): ArcadeChunk => ({ id: `c${i}`, earliest: i * 60, latest: i * 60 + 60, status, attempts: 0 });
 const run = (n: number) => Array.from({ length: n }, (_, i) => chunk(i + 1, i % 4 === 0 ? 'completed' : i % 4 === 1 ? 'running' : i % 4 === 2 ? 'failed' : 'pending'));

@@ -2,8 +2,9 @@
 import { Tag, Text } from '@capra/core';
 import { ArrowRight, ClockOutlined, DatabaseOutlined, Destinations } from '@capra/icons';
 import type { ReactNode } from 'react';
-import { runHighlights, type RunHighlights } from '../../shared/runHighlights';
-import { runSummary } from '../../shared/runSummary';
+import { runHighlights, type RunHighlights } from '../../shared/run/runHighlights';
+import { runSummary } from '../../shared/run/runSummary';
+import { startedByText } from '../../shared/run/ownership';
 import type { Run } from '../../shared/types';
 import { fmtDuration, fmtNum, fmtTime } from '../lib/format';
 import CopyRangeButton from './CopyRangeButton';
@@ -22,8 +23,8 @@ function Part({ icon, label, children }: { icon: ReactNode; label: string; child
   );
 }
 
-/** 1.3.130: what the run really did (shared/runHighlights.ts), the facts the Replay challenge asks about. */
-function Highlights({ h, tz }: { h: RunHighlights; tz: Run['config']['timeZone'] }) {
+/** 1.3.130: what the run really did (shared/run/runHighlights.ts), the facts the Replay challenge asks about. */
+function Highlights({ h, tz, by }: { h: RunHighlights; tz: Run['config']['timeZone']; by: string }) {
   const when = (c: { earliest: number }) => fmtTime(c.earliest, tz).slice(0, 16);
   const facts: Array<[string, string]> = [];
   facts.push(['Events moved', `${fmtNum(h.events)} in ${fmtNum(h.finished)} of ${fmtNum(h.total)} chunks`]);
@@ -31,6 +32,7 @@ function Highlights({ h, tz }: { h: RunHighlights; tz: Run['config']['timeZone']
   if (h.quietest) facts.push(['Quietest chunk', `${h.quietest.id} (${when(h.quietest)}): ${fmtNum(h.quietest.value)} events`]);
   if (h.slowest) facts.push(['Slowest chunk', `${h.slowest.id} (${when(h.slowest)}): ${fmtDuration(h.slowest.value)}`]);
   facts.push(['Retries', h.retried ? `${fmtNum(h.retried)} ${h.retried === 1 ? 'chunk' : 'chunks'} needed more than one try${h.failed ? `, ${fmtNum(h.failed)} failed` : ''}${h.halved ? `, ${fmtNum(h.halved)} halved` : ''}` : h.failed ? `${fmtNum(h.failed)} failed` : 'none: every chunk worked the first time']);
+  facts.push(['Started by', by]);
   for (const d of h.dests) facts.push([`Into ${d.label.replace(/^(?:Stream: )?(?:Lake|Lakehouse): /, '')}`, d.events === undefined ? `nothing counted yet (${d.how})` : `${fmtNum(d.events)} events, ${d.how}`]);
   return (
     <dl className="run-highlights" aria-label="What this run did" data-run-highlights>
@@ -81,7 +83,7 @@ export default function RunSummaryStrip({ run }: { run: Run }) {
         </span>
         <Text variant="body-xs-normal" color="subtle">{s.destination.note}</Text>
       </Part>
-      {h.finished > 0 && <Highlights h={h} tz={run.config.timeZone} />}
+      {h.finished > 0 ? <Highlights h={h} tz={run.config.timeZone} by={startedByText(run.createdBy)} /> : <Text variant="body-xs-normal" color="subtle">{`Started by ${startedByText(run.createdBy)}`}</Text>}
     </div>
   );
 }

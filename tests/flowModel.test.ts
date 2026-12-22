@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { planChunks } from '../shared/chunking.ts';
+import { planChunks } from '../shared/run/chunking.ts';
 import {
   chunkCells, chunkTally, DEMO_DEFAULTS, notifyLines, notifyText, notifyPhrase, NOTIFY_LINE_MAX, flowLabels, demoConfig, demoModel, exampleRows, FLOW_STEPS, MAX_CELLS, methodOf, modelFromRun, SIM, simulatedRun, stepExplanation, type FlowMethod,
-} from '../shared/flowModel.ts';
-import { createRun } from '../shared/runs.ts';
+} from '../shared/app/flowModel.ts';
+import { createRun } from '../shared/run/runs.ts';
 import type { Chunk, Run } from '../shared/types.ts';
 import { config } from './helpers.ts';
 

@@ -1,42 +1,44 @@
 // Part of Chunker's tool list (shared/agent/tools.ts; 1.3.109: split by area, same tools in the same order).
 
-import { collectText } from '../../collect.js';
-import { savedS3 } from '../../collectSetup.js';
-import { appRulesetId, applyAuto, autoRuleset, guessData, rulesetWhat, savedRulesets } from '../../breakers.js';
-import { detectDatatype, landAdvice, withLandOutput } from '../../landing.js';
-import { trialStartText } from '../../trial.js';
-import { chunkLimit, maxChunksOf, TOO_MANY_CHUNKS } from '../../chunkLimit.js';
-import { describeStreamChanges, plannedSetups, planStreamChanges, routedTargets, routingSummary } from '../../streamRouting.js';
+import { collectText } from '../../stream/collect.js';
+import { savedS3 } from '../../stream/collectSetup.js';
+import { appRulesetId, applyAuto, autoRuleset, guessData, rulesetWhat, savedRulesets } from '../../stream/breakers.js';
+import { detectDatatype, landAdvice, withLandOutput } from '../../stream/landing.js';
+import { trialStartText } from '../../stream/trial.js';
+import { chunkLimit, maxChunksOf, TOO_MANY_CHUNKS } from '../../run/chunkLimit.js';
+import { describeStreamChanges, plannedSetups, planStreamChanges, routedTargets, routingSummary } from '../../stream/streamRouting.js';
 import type { SearchDataset } from '../../api.js';
-import { countChunks, chunkLabel } from '../../chunking.js';
-import { saveNewPartRuns, saveNewRun } from '../../commands.js';
-import { approvalReasons, costPreview, fmtHours, fmtTB, streamCopies } from '../../cost.js';
-import { configFromTemplate, defaultRange, templateFromConfig, type RunTemplate } from '../../templates.js';
-import { checkQuery, countQuery, httpTimeAdvice, sizeQuery } from '../../query.js';
-import { findOverlaps, newRunId, splitIntoParts, validateConfig } from '../../runs.js';
-import { scanConfig } from '../../secrets.js';
-import { approachAdvice, replaySourceOf, type Advice } from '../../advice.js';
-import { capacityText, type SearchCapacity } from '../../searchCapacity.js';
-import { activeLoad, DEFAULT_STAGGER_MINUTES, MAX_STAGGER_MINUTES, searchCapacity, startAdvice, type RunStart, type StartAdvice, type StartMode } from '../../stagger.js';
+import { countChunks, chunkLabel } from '../../run/chunking.js';
+import { saveNewPartRuns, saveNewRun } from '../../app/commands.js';
+import { approvalReasons, costPreview, fmtHours, fmtTB, streamCopies } from '../../plan/cost.js';
+import { configFromTemplate, defaultRange, templateFromConfig, type RunTemplate } from '../../schedule/templates.js';
+import { checkQuery, countQuery, httpTimeAdvice, sizeQuery } from '../../plan/query.js';
+import { findOverlaps, newRunId, splitIntoParts, validateConfig } from '../../run/runs.js';
+import { scanConfig } from '../../app/secrets.js';
+import { approachAdvice, replaySourceOf, type Advice } from '../../plan/advice.js';
+import { capacityText, type SearchCapacity } from '../../plan/searchCapacity.js';
+import { activeLoad, DEFAULT_STAGGER_MINUTES, MAX_STAGGER_MINUTES, searchCapacity, startAdvice, type RunStart, type StartAdvice, type StartMode } from '../../plan/stagger.js';
 import { deliveryTarget } from '../../store.js';
-import { DEFAULT_WRITE_FACTOR, FULL_COUNT_MAX_SECONDS, estimateFromSamples, fromFullCount, fromWindowSamples, looksSparse, NO_OBJECTS_NOTE, objectsWindowNote, sparseNote, unevenNote, sampleWindows, sizeForEvents, suggestChunking, type Estimate, type Sample } from '../../suggest.js';
-import { retrySafe, rowLimitApplies } from '../../limits.js';
-import { objectsQuery, parseObjects } from '../../objects.js';
-import { bucketCheckable, extentOf, objectsWindow } from '../../objectsRange.js';
-import { datasetsInQuery as bucketDatasets } from '../../query.js';
+import { DEFAULT_WRITE_FACTOR, FULL_COUNT_MAX_SECONDS, estimateFromSamples, fromFullCount, fromWindowSamples, looksSparse, NO_OBJECTS_NOTE, objectsWindowNote, sparseNote, unevenNote, sampleWindows, sizeForEvents, suggestChunking, type Estimate, type Sample } from '../../plan/suggest.js';
+import { retrySafe, rowLimitApplies } from '../../plan/limits.js';
+import { objectsQuery, parseObjects } from '../../sources/objects.js';
+import { STORED_EXPANSION, replaySizing, replaySizingText } from '../../stream/groupScale.js';
+import { bucketCheckable, extentOf, objectsWindow } from '../../sources/objectsRange.js';
+import { datasetsInQuery as bucketDatasets } from '../../plan/query.js';
 import { httpDatasetCheck, httpDatasets } from '../httpCheck.js';
-import { recommendEngineSize } from '../../engineSizing.js';
-import { SPLUNK_ONESHOT_LIMIT, splunkRunQuery } from '../../splunk.js';
-import { collectorId, validateCollect, validateCollectTarget } from '../../collect.js';
-import { connectedConfig, splunkDatasetId } from '../../splunkSetup.js';
-import { VENDORS, datasetIdFor, providerId, resolve as resolveVendor, vendorProblems, vendorRunParts } from '../../vendors.js';
+import { recommendEngineSize } from '../../plan/engineSizing.js';
+import { SPLUNK_ONESHOT_LIMIT, splunkRunQuery } from '../../sources/splunk.js';
+import { collectorId, validateCollect, validateCollectTarget } from '../../stream/collect.js';
+import { connectedConfig, splunkDatasetId } from '../../sources/splunkSetup.js';
+import { VENDORS, datasetIdFor, providerId, resolve as resolveVendor, vendorProblems, vendorRunParts } from '../../sources/vendors.js';
 import { DEFAULT_SETTINGS, ENGINE_SIZES } from '../../types.js';
 import type { RunConfig, Settings } from '../../types.js';
-import { allTimeBlocked, allTimeRange, findExtent, METHOD_TEXT } from '../../dataExtent.js';
+import { allTimeBlocked, allTimeRange, findExtent, METHOD_TEXT } from '../../sources/dataExtent.js';
 import { configFromSpec, parseChunk, parseTime, SPEC_DELIVERIES, type RunSpec } from '../spec.js';
 import { confirmFirst, deps, fail, isOutcome, iso, loadRun, nowMs, num, ok, str } from '../kit.js';
-import { errMsg } from '../../text.js';
+import { durationText, errMsg, numText } from '../../text.js';
 import { type ToolContext, type ToolOutcome, type Json, destination, configSummary } from './types.js';
+import { quiet, noteQuiet } from '../../app/bestEffort.js';
 
 // ---------------------------------------------------------------------------------------------
 // Planning (shared by plan_run and start_run)
@@ -147,6 +149,8 @@ export const SPEC_SCHEMA: Json = {
       },
       required: ['vendor', 'query'],
     },
+    approveCleanup: { type: 'boolean', description: 'Only when the user agrees: approve the Stream cleanup (Routes, size back, the saved Collector) now; else it waits for approval after the run.' },
+    finishWithinHours: { type: 'number', description: 'Stream Replay: finish time to size the Worker Group for (default 4); plan_run returns replaySizing.' },
     sourceLimit: { type: 'number', description: 'Generic HTTP API sources only: most events the API returns per call when it cannot page (Exabeam Search API: 3000). Chunks are sized under it; a chunk returning that many is marked cut off.' },
     retries: { type: 'number' },
     timeoutMinutes: { type: 'number' },
@@ -216,8 +220,20 @@ export interface Plan {
   approval: string[];
   secrets: { where: string; kind: string; sample: string }[];
   overlaps: ReturnType<typeof findOverlaps>;
-  /** Recommended approach (shared/advice.ts); the user decides. */
+  /** Recommended approach (shared/plan/advice.ts); the user decides. */
   approach: Advice[];
+  /** 1.3.134 Stream Replay: each Worker Group size's estimated time for this replay. */
+  replaySizing?: ReplayPlanSizing;
+}
+
+export interface ReplayPlanSizing {
+  storedBytes: number;
+  assumedBytes: number;
+  finishSeconds: number;
+  recommendedRate?: number;
+  currentRate?: number;
+  sizes: Array<{ rate: number; mbps: number; minutes: number; inTime: boolean; pickable: boolean }>;
+  summary: string;
 }
 
 export async function measure(ctx: ToolContext, query: string, earliest: number, latest: number, o: { timeoutMs?: number; span?: boolean } = {}): Promise<Sample & { first?: number; last?: number }> {
@@ -228,7 +244,8 @@ export async function measure(ctx: ToolContext, query: string, earliest: number,
   let rows: Record<string, unknown>[];
   try {
     rows = (await ctx.api.runAndWait(withSpan(sizeQuery(query)), earliest, latest, 1, timeout, poll)).rows;
-  } catch {
+  } catch (quietErr) {
+    noteQuiet('agent/tools/plan', quietErr);
     // Queries without _raw can't sum its length; count only.
     rows = (await ctx.api.runAndWait(withSpan(countQuery(query)), earliest, latest, 1, timeout, poll)).rows;
   }
@@ -258,7 +275,8 @@ export async function bucketEstimate(ctx: ToolContext, query: string, earliest: 
   if (!w) return undefined;
   const again: Sample[] = [];
   for (const s of sampleWindows(w.earliest, w.latest, count)) {
-    try { again.push(await measure(ctx, query, s.earliest, s.latest)); } catch { /* left out */ }
+    try { again.push(await measure(ctx, query, s.earliest, s.latest)); } catch (quietErr) {
+      noteQuiet('agent/tools/plan', quietErr); /* left out */ }
   }
   const e = again.length ? fromWindowSamples(again, w.latest - w.earliest, latest - earliest) : undefined;
   const iso = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ');
@@ -284,7 +302,7 @@ export async function estimateRange(ctx: ToolContext, query: string, earliest: n
   // bucket the object listing decides instead (1.3.70): a whole-range count there can take thousands of
   // CPU seconds.
   if (sampled && looksSparse(samples)) {
-    const b = await bucketEstimate(ctx, query, earliest, latest, windows.length).catch(() => undefined);
+    const b = await bucketEstimate(ctx, query, earliest, latest, windows.length).catch(quiet('agent/tools/plan'));
     if (b) return b;
     try {
       const full = fromFullCount(await measure(ctx, query, earliest, latest, { timeoutMs: ctx.where === 'backend' ? 120_000 : 300_000, span: true }), range);
@@ -305,7 +323,7 @@ export async function planRun(ctx: ToolContext, args: Json): Promise<Plan | Tool
     if (s.mode !== 'oneshot' && s.mode !== 'paged') return fail('spec.splunk.mode must be oneshot or paged.');
     // No datasets named: the app's own Splunk connection (New run's Connect to Splunk).
     if (!s.dataset) {
-      const ids = new Set((await ctx.api.searchDatasets().catch(() => [])).map((d) => d.id));
+      const ids = new Set((await ctx.api.searchDatasets().catch(quiet('agent/tools/plan', []))).map((d) => d.id));
       if (!ids.has(splunkDatasetId('oneshot'))) return fail('No Splunk connection yet: ask the user to open New run, choose Migrate from Splunk and use Connect to Splunk (search head and a token), or give spec.splunk.dataset for their own Generic HTTP dataset.');
       s = { ...connectedConfig(s.mode, s.spl, s.pageSize), ...s, dataset: splunkDatasetId(s.mode === 'oneshot' ? 'oneshot' : 'job') };
       spec = { ...spec, splunk: s };
@@ -317,7 +335,7 @@ export async function planRun(ctx: ToolContext, args: Json): Promise<Plan | Tool
     const r = resolveVendor(spec.vendor);
     if (!r.vendor || !r.backend || !r.stream) return fail(`Unknown tool or stream: ${JSON.stringify(spec.vendor)}. Tools: ${VENDORS.map((v) => v.id).join(', ')}.`);
     const pid = providerId(r.vendor, r.backend);
-    const ids = new Set((await ctx.api.searchDatasets().catch(() => [])).map((d) => d.id));
+    const ids = new Set((await ctx.api.searchDatasets().catch(quiet('agent/tools/plan', []))).map((d) => d.id));
     if (!ids.has(datasetIdFor(pid, r.stream.id))) return fail(`No ${r.vendor.name} connection yet: ask the user to open New run, choose Migrate from ${r.vendor.generic ? 'another tool (any API)' : r.vendor.name} and press Connect (address and sign-in). The app then creates ${pid}.`);
     const v = { ...spec.vendor, backend: r.backend.id, stream: r.stream.id, provider: pid };
     const problems = vendorProblems(v);
@@ -329,9 +347,9 @@ export async function planRun(ctx: ToolContext, args: Json): Promise<Plan | Tool
     // 1.3.118: the ruleset the data needs, chosen as New run does (names, the rulesets in use).
     const src = spec.collect.source;
     if (!src.newRuleset && !src.autoPick && !src.noAutoRuleset && !(src.kind === 's3' && src.keepWhole)) {
-      const job = src.kind === 'saved' ? await ctx.api.savedCollector(spec.collect.group, src.id).catch(() => undefined) : undefined;
+      const job = src.kind === 'saved' ? await ctx.api.savedCollector(spec.collect.group, src.id).catch(quiet('agent/tools/plan')) : undefined;
       const auto = autoRuleset({
-        selected: src.breakerRulesets ?? savedRulesets(job), rulesets: await ctx.api.streamBreakers(spec.collect.group).catch(() => undefined),
+        selected: src.breakerRulesets ?? savedRulesets(job), rulesets: await ctx.api.streamBreakers(spec.collect.group).catch(quiet('agent/tools/plan')),
         ...(src.kind === 's3' ? { bucket: src.bucket, path: src.path, name: src.fromDataset } : { name: src.id, bucket: job ? savedS3(job)?.bucket : undefined, path: job ? savedS3(job)?.path : undefined }),
       });
       if (auto) spec = { ...spec, collect: { ...spec.collect, source: applyAuto(src, auto) } };
@@ -339,7 +357,7 @@ export async function planRun(ctx: ToolContext, args: Json): Promise<Plan | Tool
   }
   if (spec && typeof spec === 'object' && spec.delivery === 'collect' && spec.collect?.land) {
     // 1.3.116: a landing picks its own Destination and, unless given, the datatype the names suggest.
-    let c = withLandOutput(spec.collect, await ctx.api.streamOutputs(spec.collect.group).catch(() => []));
+    let c = withLandOutput(spec.collect, await ctx.api.streamOutputs(spec.collect.group).catch(quiet('agent/tools/plan', [])));
     if (c.land && !('datatype' in c.land)) {
       const types = await ctx.api.searchDatatypes().then((l) => l.map((d) => ({ id: String(d.id) })), () => undefined);
       const src = c.source;
@@ -371,14 +389,14 @@ export async function planRun(ctx: ToolContext, args: Json): Promise<Plan | Tool
   const nowSec = Math.floor(nowMs(ctx) / 1000);
   let allTimeNote: string | undefined;
   if (typeof spec.earliest === 'string' && /^all( time)?$/i.test(spec.earliest.trim())) {
-    // All time (1.3.83): from the data's first event, found the cheapest way (shared/dataExtent.ts).
+    // All time (1.3.83): from the data's first event, found the cheapest way (shared/sources/dataExtent.ts).
     if (spec.splunk || spec.vendor || collecting) return fail('earliest "all" is for Cribl Lake, Lakehouse and bucket datasets; give a start time for this source.');
-    const all = await ctx.api.searchDatasets().catch(() => [] as SearchDataset[]);
+    const all = await ctx.api.searchDatasets().catch(quiet('agent/tools/plan', [] as SearchDataset[]));
     const ids = bucketDatasets(spec.query);
     const sets = ids.map((id) => all.find((d) => d.id === id)).filter((d): d is SearchDataset => !!d);
     const why = sets.length < ids.length ? `Not every dataset in the query is in the list (${ids.join(', ')}).` : allTimeBlocked(sets);
     if (why) return fail(`earliest "all": ${why} Give a start time instead.`);
-    const x = await findExtent(ctx.api, sets, { nowSec, timeoutMs: ctx.where === 'backend' ? 60_000 : 180_000 }).catch(() => undefined);
+    const x = await findExtent(ctx.api, sets, { nowSec, timeoutMs: ctx.where === 'backend' ? 60_000 : 180_000 }).catch(quiet('agent/tools/plan'));
     if (!x) return fail('earliest "all": the first event can\'t be found without searching every event (a Lakehouse dataset without statistics, or Lake objects with a custom partition). Give a start time instead.');
     if (x.empty || x.first === undefined) return fail('earliest "all": these datasets hold no data.');
     const r = allTimeRange(x, parseTime(spec.latest ?? 'now', nowSec) ?? nowSec);
@@ -481,9 +499,29 @@ export async function planRun(ctx: ToolContext, args: Json): Promise<Plan | Tool
       : `Stream Replay: ${c.source.kind === 's3' && c.source.newRuleset?.auto ? `The app chose ruleset ${appRulesetId(c.source.newRuleset)} because ${c.source.newRuleset.auto} (plan again with source.noAutoRuleset true if the user says no). At` : 'at'} Start the app saves Collector ${collectorId(c.source)} in Worker Group ${c.group} (or reuses one an earlier run saved), commits only that change and deploys ${c.group}, then runs it once per chunk. Tell the user before start_run. It stops instead if ${c.group} has someone else's undeployed changes. ${collectText(c)}.`);
     plan.warnings.push('A Collector run that failed after sending is not re-run (it may have sent some events); one that sent nothing is retried.');
     if (c.land) {
-      const conf = !c.land.create ? (c.land.kind === 'lakehouse' ? await ctx.api.searchDatasetConfig(c.land.dataset).catch(() => undefined) : undefined) : undefined;
+      const conf = !c.land.create ? (c.land.kind === 'lakehouse' ? await ctx.api.searchDatasetConfig(c.land.dataset).catch(quiet('agent/tools/plan')) : undefined) : undefined;
       for (const a of landAdvice(c.land, { earliest: earliest ?? nowSec, latest: latest ?? nowSec, now: nowSec, retentionDays: typeof conf?.retentionPeriod === 'number' ? conf.retentionPeriod : undefined, range: conf?.expectedRelativeTimeRange as { earliest?: string } | undefined })) {
         plan.warnings.push(`${a.title}: ${a.text}${a.fix ? ' Ask the user; if yes, plan again with collect.land.widen set to that value.' : ''}`);
+      }
+    }
+    // 1.3.134: size the Worker Group for the finish time (stored files listed, nothing read).
+    const ids = c.source.kind === 'lake' ? [c.source.dataset] : c.source.kind === 's3' && c.source.fromDataset ? [c.source.fromDataset] : [];
+    if (ids.length && earliest !== undefined && latest !== undefined && latest > earliest && ctx.where !== 'backend') {
+      const [listed, size, load] = await Promise.all([
+        ctx.api.runAndWait(objectsQuery(ids), earliest, latest, 100, 120_000, 1000).then((r) => parseObjects(r.rows, ids).bytes).catch(quiet('agent/tools/plan')),
+        ctx.api.groupSize(c.group).catch(quiet('agent/tools/plan')),
+        ctx.api.streamGroupLoad(c.group, 900).catch(quiet('agent/tools/plan')),
+      ]);
+      if (listed && size?.estimatedIngestRate) {
+        const finishSeconds = Math.max(3600, Math.round((spec.finishWithinHours ?? 4) * 3600));
+        const r = replaySizing(listed * STORED_EXPANSION, finishSeconds, size.estimatedIngestRate, load?.inRate ?? 0, size.managed);
+        const hours = finishSeconds / 3600;
+        plan.replaySizing = {
+          storedBytes: listed, assumedBytes: listed * STORED_EXPANSION, finishSeconds, currentRate: size.estimatedIngestRate, recommendedRate: r.recommended,
+          sizes: r.sizes.filter((x) => x.pickable).map((x) => ({ rate: x.rate, mbps: x.mbps, minutes: Math.round(x.seconds / 60), inTime: x.meets, pickable: x.pickable })),
+          summary: replaySizingText(c.group, r, `${hours} ${hours === 1 ? 'hour' : 'hours'}`, (ms) => durationText(ms, 'words')),
+        };
+        plan.warnings.push(`Worker Group size: ${plan.replaySizing.summary} Tell the user the sizes (replaySizing) and let them pick; a bigger one is collect.scale {to: rate}, set only if they agree (it costs money while set).`);
       }
     }
     if (c.land && !c.trial) plan.warnings.push('Suggest collect.trial {seconds: 900}: the run sends 15 minutes first, checks where they landed and pauses for the user; nothing is sent twice.');
@@ -538,7 +576,7 @@ export async function assessPlan(
       delivery: config.delivery, exportKind: config.export?.kind, query: config.query, events: est?.events, bytes: est?.bytes,
       rangeSeconds: config.latest - config.earliest, concurrency: config.concurrency, tuneConcurrency: !!config.tuneConcurrency,
       destinations: config.lake?.destinations?.length,
-      replay: config.splunk || config.vendor || config.delivery === 'collect' ? undefined : replaySourceOf(config.query, await ctx.api.searchDatasets().catch(() => [])),
+      replay: config.splunk || config.vendor || config.delivery === 'collect' ? undefined : replaySourceOf(config.query, await ctx.api.searchDatasets().catch(quiet('agent/tools/plan', []))),
     });
   }
   const cost = costPreview(config ?? p.range, {
@@ -565,7 +603,7 @@ export async function planTemplate(ctx: ToolContext, args: Json): Promise<Plan |
 export async function planRunAgain(ctx: ToolContext, args: Json): Promise<Plan | ToolOutcome> {
   // 1.3.111: a deleted run is read from the run archive (list_runs archived: true).
   const id = str(args.runId);
-  const kept = id && !(await ctx.store.getRun(id)) ? await ctx.store.getArchived(id).catch(() => undefined) : undefined;
+  const kept = id && !(await ctx.store.getRun(id)) ? await ctx.store.getArchived(id).catch(quiet('agent/tools/plan')) : undefined;
   const run = kept ?? (await loadRun(ctx, args));
   if (isOutcome(run)) return run;
   const t = templateFromConfig(run.config, { name: run.config.name, now: nowMs(ctx) });
@@ -601,7 +639,7 @@ export const floorHour = (sec: number) => sec - (sec % 3600);
 export async function startPlanned(ctx: ToolContext, args: Json, confirm: boolean | undefined, p: Plan, again: Json): Promise<ToolOutcome> {
   const blocking = args.splitParts ? p.errors.filter((e) => !TOO_MANY_CHUNKS.test(e)) : p.errors;
   if (blocking.length || !p.config) return fail('The run cannot start yet.', { errors: blocking.length ? blocking : ['Could not build the run.'] });
-  if (p.parts && !args.splitParts) return fail(`This needs ${p.chunks.toLocaleString()} chunks, more than one run allows. Use a larger chunk, a shorter range, or splitParts: true to start ${p.parts.length} runs back to back.`);
+  if (p.parts && !args.splitParts) return fail(`This needs ${numText(p.chunks)} chunks, more than one run allows. Use a larger chunk, a shorter range, or splitParts: true to start ${p.parts.length} runs back to back.`);
   if (p.overlaps.length && !args.acknowledgeOverlap)
     return fail('Earlier runs already delivered this time range to the same destination. Tell the user; pass acknowledgeOverlap: true only if they want it delivered again.', { overlaps: planResult(p).overlaps });
   if (p.secrets.length && !args.acknowledgeSecrets)
@@ -626,7 +664,7 @@ export async function startPlanned(ctx: ToolContext, args: Json, confirm: boolea
   const lines = [
     p.parts ? `Start ${p.parts.length} runs ${how} named "${c.name}" (parts 1 to ${p.parts.length}).` : `Start the run "${c.name}"${when ? ` ${when}` : ''}.`,
     `Query: ${c.query}`,
-    `Range: ${iso(c.earliest)} to ${iso(c.latest)}, ${p.chunks.toLocaleString()} chunks of ${c.chunkLabel}, ${c.concurrency} at a time.`,
+    `Range: ${iso(c.earliest)} to ${iso(c.latest)}, ${numText(p.chunks)} chunks of ${c.chunkLabel}, ${c.concurrency} at a time.`,
     `Delivery: ${destination(c)}.`,
     ...(costLine(p) ? [`Expected: ${costLine(p)}.`] : []),
     ...(p.approval.length ? [`Needs approval: ${p.approval.join(' ')}`] : []),
@@ -690,6 +728,7 @@ export function planResult(p: Plan) {
       : undefined,
     possibleSecrets: p.secrets,
     overlaps: p.overlaps.map((o) => ({ runId: o.id, name: o.name, status: o.status, from: iso(o.earliest), to: iso(o.latest), sameQuery: o.sameQuery })),
+    replaySizing: p.replaySizing,
     engineSizing: p.config?.delivery === 'export' && p.config.export?.kind === 'search' ? recommendEngineSize({ runBytes: p.cost.bytes, runSeconds: p.cost.totalSeconds, rangeSeconds: p.config.latest - p.config.earliest }) : undefined,
     startRunArgs: { spec: p.spec, events: p.estimate ? Math.round(p.estimate.events) : undefined, bytes: p.estimate?.bytes },
   };

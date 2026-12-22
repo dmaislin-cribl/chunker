@@ -1,17 +1,19 @@
 // Chunk searches: launch, poll, throttle on 429/queue-full, split, adapt sizes.
 import { trialAllows } from './trial.js';
 import { ApiError, PROVISIONING_GRACE_MS, isTerminalJobStatus, type JobStateItem } from '../api.js';
-import { isUnstarted, launchOrder, leafChunks, splitChunk } from '../chunking.js';
-import { isStalled, launchAllowance, progressDue, recordProgress, tuneFlow } from '../flow.js';
-import { keptResultsCapCount, retrySafe, rowLimitApplies, sourceCapped } from '../limits.js';
-import { chunkQuery, newCacheTag, writesAsItRuns } from '../query.js';
-import { canResume } from '../resume.js';
-import { jobTool, readSid, readStatus, runPageSize } from '../splunk.js';
+import { isUnstarted, launchOrder, leafChunks, splitChunk } from '../run/chunking.js';
+import { isStalled, launchAllowance, progressDue, recordProgress, tuneFlow } from '../app/flow.js';
+import { keptResultsCapCount, retrySafe, rowLimitApplies, sourceCapped } from '../plan/limits.js';
+import { chunkQuery, newCacheTag, writesAsItRuns } from '../plan/query.js';
+import { canResume } from '../run/resume.js';
+import { jobTool, readSid, readStatus, runPageSize } from '../sources/splunk.js';
 import type { Chunk, Run, RunStatus } from '../types.js';
 import { searchCapLimit } from './searchCap.js';
-import { sharingLimit } from '../sharing.js';
-import { pauseAfterEach, waitsForEach } from '../pacing.js';
+import { sharingLimit } from '../plan/sharing.js';
+import { pauseAfterEach, waitsForEach } from '../plan/pacing.js';
 import { type EngineDeps, LAUNCH_GRACE_MS, MAX_POLL_ERRORS, type PollErrors, backoffMs, errMessage, failAttempt, failMaybeWrote, isHeavyFailure, isDatasetDenied, datasetDeniedText, isQueryError, log, noteCanceledOutside, permissionFailure, permissionHint, queryErrorText, REFUSAL_RETRIES, refusedText, refusedUnderStrain } from './core.js';
+import { numText } from '../text.js';
+import { quiet, noteQuiet } from '../app/bestEffort.js';
 
 /** Job ids per batched status read (one call each); keeps the URL short. */
 export const STATUS_BATCH = 50;
@@ -30,7 +32,8 @@ export async function batchStates(run: Run, deps: EngineDeps): Promise<Map<strin
     if (deps.canSpend && !deps.canSpend(1)) break;
     try {
       for (const [k, v] of await deps.api.jobStates(ids.slice(i, i + STATUS_BATCH))) out.set(k, v);
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('engine/chunks', quietErr);
       // Checked one by one below.
     }
   }
@@ -153,7 +156,7 @@ export async function pollChunks(run: Run, deps: EngineDeps): Promise<void> {
         failAttempt(run, c, now, reason, true);
       } else {
         // A direct job failed part-way: retry on its own only if it delivered nothing.
-        const m = run.config.delivery === 'direct' || run.config.delivery === 'collect' ? await deps.api.sendMetrics(c.jobId).catch(() => undefined) : undefined;
+        const m = run.config.delivery === 'direct' || run.config.delivery === 'collect' ? await deps.api.sendMetrics(c.jobId).catch(quiet('engine/chunks')) : undefined;
         const nothingSent = !!m && (m.sent ?? 0) === 0 && (m.dropped ?? 0) === 0;
         failAttempt(
           run, c, now,
@@ -217,7 +220,7 @@ async function completeChunk(run: Run, c: Chunk, deps: EngineDeps): Promise<void
   if (paged && c.splunk) for (const k of PAGE_FIELDS) delete c[k];
   if (delivery === 'collect') {
     // Stream Replay: what the Collector job reports collecting (shared/engine/collect.ts).
-    const m = await deps.api.sendMetrics(c.jobId!).catch(() => undefined);
+    const m = await deps.api.sendMetrics(c.jobId!).catch(quiet('engine/chunks'));
     if (m?.bytesIn !== undefined) c.bytesRead = m.bytesIn;
     if (m?.eventsIn !== undefined) c.eventsScanned = m.eventsIn;
     c.sentCount = m?.sent;
@@ -247,7 +250,7 @@ async function completeChunk(run: Run, c: Chunk, deps: EngineDeps): Promise<void
   else if (delivery === 'lake') {
     // The verify step reads the exact counts from the cache. What the export reported writing is
     // a floor for them, so verify never settles on a cache that is still filling (or empty).
-    const m = await deps.api.exportStats(c.jobId!).catch(() => undefined);
+    const m = await deps.api.exportStats(c.jobId!).catch(quiet('engine/chunks'));
     if (m?.sent !== undefined) c.writtenCount = m.sent;
     else delete c.writtenCount;
   }
@@ -262,7 +265,7 @@ async function completeChunk(run: Run, c: Chunk, deps: EngineDeps): Promise<void
   if (paged && c.splunk && splunkPageDone(run, c, now)) return;
   const shortOfSplunk = paged && c.maybeTruncated === true;
   // Lake: counts come from the verify step, which reads the cache itself.
-  // The row limit caps what a job keeps, not what export writes (shared/limits.ts). Splunk pages are
+  // The row limit caps what a job keeps, not what export writes (shared/plan/limits.ts). Splunk pages are
   // sized under it, so their total can pass it.
   const atLimit = !paged && rowLimit > 0 && c.eventCount !== undefined && c.eventCount >= rowLimit;
   const bySource = sourceCapped(run.config, c.eventCount ?? c.sentCount);
@@ -280,16 +283,16 @@ async function completeChunk(run: Run, c: Chunk, deps: EngineDeps): Promise<void
 
   c.status = 'completed';
   if (c.droppedCount) {
-    c.error = `${c.droppedCount.toLocaleString()} events were dropped by the ${delivery === 'export' ? 'export' : 'send'} operator.`;
+    c.error = `${numText(c.droppedCount)} events were dropped by the ${delivery === 'export' ? 'export' : 'send'} operator.`;
     log(run, now, 'warn', c.error, c.id);
   }
   if (c.sourceCapped) {
-    log(run, now, 'warn', `Returned ${(c.eventCount ?? c.sentCount)?.toLocaleString()} events, the data source's limit per request (${run.config.sourceLimit?.toLocaleString()}), so the API probably cut it off. ${retrySafe(run) ? 'It is already at the minimum chunk size.' : 'This delivery may already have sent those events, so it is not re-run on its own: re-run it with smaller chunks if events are missing.'}`, c.id);
+    log(run, now, 'warn', `Returned ${numText(c.eventCount ?? c.sentCount)} events, the data source's limit per request (${numText(run.config.sourceLimit)}), so the API probably cut it off. ${retrySafe(run) ? 'It is already at the minimum chunk size.' : 'This delivery may already have sent those events, so it is not re-run on its own: re-run it with smaller chunks if events are missing.'}`, c.id);
   } else if (c.maybeTruncated) {
-    log(run, now, 'warn', `Returned ${c.eventCount?.toLocaleString()} events, at or above the row limit. Results may be truncated.`, c.id);
+    log(run, now, 'warn', `Returned ${numText(c.eventCount)} events, at or above the row limit. Results may be truncated.`, c.id);
   }
   if (c.countIsMinimum) {
-    log(run, now, 'info', `The search job kept only the first ${c.eventCount?.toLocaleString()} results (tee=true), so at least that many events were exported. The export itself wrote every event${run.config.export?.tag ? '; the exact count follows when the run finishes' : ''}.`, c.id);
+    log(run, now, 'info', `The search job kept only the first ${numText(c.eventCount)} results (tee=true), so at least that many events were exported. The export itself wrote every event${run.config.export?.tag ? '; the exact count follows when the run finishes' : ''}.`, c.id);
   }
 }
 
@@ -355,7 +358,7 @@ async function splunkControlDone(run: Run, c: Chunk, deps: EngineDeps): Promise<
     c.eventCount = st.expected;
     if (trySplit(run, c, now, 'source')) return;
   }
-  log(run, now, 'info', `${tool} finished the ${xsiam ? 'query' : 'search'}${st.expected !== undefined ? `: ${st.expected.toLocaleString()} events` : ''}; reading them ${xsiam ? 'in one call' : `${runPageSize(run.config).toLocaleString()} at a time`}.`, c.id);
+  log(run, now, 'info', `${tool} finished the ${xsiam ? 'query' : 'search'}${st.expected !== undefined ? `: ${numText(st.expected)} events` : ''}; reading them ${xsiam ? 'in one call' : `${numText(runPageSize(run.config))} at a time`}.`, c.id);
   next('page');
 }
 
@@ -394,7 +397,7 @@ function splunkPageDone(run: Run, c: Chunk, now: number): boolean {
     c.status = 'pending';
     c.jobStatus = 'reading pages';
     delete c.jobId;
-    if (st.pages % 10 === 0) log(run, now, 'info', `Read ${st.pages} pages from ${tool} (${(st.offset).toLocaleString()} events so far).`, c.id);
+    if (st.pages % 10 === 0) log(run, now, 'info', `Read ${st.pages} pages from ${tool} (${numText(st.offset)} events so far).`, c.id);
     return true;
   }
   const delivered = d === 'lake' ? t.written : d === 'direct' ? t.sent : t.events;
@@ -402,10 +405,10 @@ function splunkPageDone(run: Run, c: Chunk, now: number): boolean {
     c.check = { ...c.check, source: st.expected };
     if (delivered !== undefined && delivered < st.expected) {
       c.maybeTruncated = true;
-      log(run, now, 'warn', `${tool} found ${st.expected.toLocaleString()} events; ${delivered.toLocaleString()} came through its ${st.pages} ${st.pages === 1 ? 'page' : 'pages'}.`, c.id);
+      log(run, now, 'warn', `${tool} found ${numText(st.expected)} events; ${numText(delivered)} came through its ${st.pages} ${st.pages === 1 ? 'page' : 'pages'}.`, c.id);
     }
   }
-  log(run, now, 'info', `Read all ${st.pages} ${st.pages === 1 ? 'page' : 'pages'} of ${tool} job ${st.sid}${delivered !== undefined ? ` (${delivered.toLocaleString()} events)` : ''}.`, c.id);
+  log(run, now, 'info', `Read all ${st.pages} ${st.pages === 1 ? 'page' : 'pages'} of ${tool} job ${st.sid}${delivered !== undefined ? ` (${numText(delivered)} events)` : ''}.`, c.id);
   return false;
 }
 
@@ -420,7 +423,7 @@ export function trySplit(run: Run, c: Chunk, now: number, why: 'rows' | 'source'
   c.status = 'split';
   const idx = run.chunks.indexOf(c);
   run.chunks.splice(idx + 1, 0, ...halves);
-  log(run, now, 'info', `Hit ${what} (${(c.eventCount ?? c.sentCount)?.toLocaleString()} events). Split into ${halves[0].id} and ${halves[1].id}.`, c.id);
+  log(run, now, 'info', `Hit ${what} (${numText(c.eventCount ?? c.sentCount)} events). Split into ${halves[0].id} and ${halves[1].id}.`, c.id);
   return true;
 }
 
@@ -702,7 +705,7 @@ export function adaptChunks(run: Run, now: number): number {
     run.chunks.splice(run.chunks.indexOf(c) + 1, 0, ...halves);
     split++;
   }
-  if (split) log(run, now, 'info', `Adaptive chunk sizing: halved ${split} unstarted ${split === 1 ? 'chunk' : 'chunks'}, because finished chunks show ${run.config.chunkLabel} chunks come close to the row limit or the chunk timeout${run.config.targetEvents ? `, or hold well over the ${run.config.targetEvents.toLocaleString()} events per chunk you chose` : ''}.`);
+  if (split) log(run, now, 'info', `Adaptive chunk sizing: halved ${split} unstarted ${split === 1 ? 'chunk' : 'chunks'}, because finished chunks show ${run.config.chunkLabel} chunks come close to the row limit or the chunk timeout${run.config.targetEvents ? `, or hold well over the ${numText(run.config.targetEvents)} events per chunk you chose` : ''}.`);
   return split;
 }
 

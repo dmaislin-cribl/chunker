@@ -1,11 +1,12 @@
 import { Alert, Button, Modal, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
 import { useEffect, useState } from 'react';
 import type { LakehouseEngine } from '../../shared/api';
-import { ENGINE_ID } from '../../shared/query';
+import { ENGINE_ID } from '../../shared/plan/query';
 import { ENGINE_SIZES, ENGINE_SIZE_INFO, type EngineSize } from '../../shared/types';
 import { api } from '../lib/clients';
 import EngineSizingGuide from './EngineSizingGuide';
 import { errMsg } from '../../shared/text';
+import { useEngines } from '../lib/criblData';
 
 /**
  * Creates a Lakehouse engine on its own (New run can also create one as part of a migration).
@@ -14,14 +15,14 @@ import { errMsg } from '../../shared/text';
 export default function CreateEngineModal({ isOpen, onClose, onCreated }: { isOpen: boolean; onClose: () => void; onCreated?: (id: string) => void }) {
   const [id, setId] = useState('');
   const [size, setSize] = useState<EngineSize>('3xsmall');
-  const [engines, setEngines] = useState<LakehouseEngine[]>();
+  const eng = useEngines(isOpen);
+  const engines: LakehouseEngine[] | undefined = eng.data ?? (eng.error ? [] : undefined);
   const [saving, setSaving] = useState(false);
   const [tried, setTried] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setTried(false);
-    api.listEngines().then(setEngines, () => setEngines([]));
   }, [isOpen]);
 
   const bad = !!id && (!ENGINE_ID.test(id) || id === 'main');

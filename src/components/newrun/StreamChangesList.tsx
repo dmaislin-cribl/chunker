@@ -1,5 +1,5 @@
 import { Prose } from '@capra/core';
-import { describeStreamChanges, type StreamChangePlan } from '../../../shared/streamRouting';
+import { describeStreamChanges, type StreamChangePlan } from '../../../shared/stream/streamRouting';
 
 /**
  * Start confirm: exactly what a routed run changes in Stream, one list per Worker Group target.

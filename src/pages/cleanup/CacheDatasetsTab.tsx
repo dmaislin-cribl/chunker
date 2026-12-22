@@ -1,11 +1,11 @@
 import { Alert, Button, EmptyState, IconButton, Link, Pill, Table, Text, Toast, defineColumns, Spinner } from '@capra/core';
 import { Reload, Trash } from '@capra/icons';
 import { useMemo, useState } from 'react';
-import { cacheDatasetRow, isCacheDataset, LEGACY_CACHE_PREFIXES, type CacheDatasetRow, type CacheStatus } from '../../../shared/cacheDatasets';
+import { cacheDatasetRow, isCacheDataset, LEGACY_CACHE_PREFIXES, type CacheDatasetRow, type CacheStatus } from '../../../shared/sources/cacheDatasets';
 import { needsEngine } from '../../../shared/store';
 import { CACHE_DATASET_PREFIX, type Run } from '../../../shared/types';
 import { deleteDatasets, sendCommand } from '../../lib/actions';
-import { api, store } from '../../lib/clients';
+import { store } from '../../lib/clients';
 import { fmtStamp } from '../../lib/format';
 import { useAppState, usePolled } from '../../lib/hooks';
 import HelpTip from '../../components/HelpTip';
@@ -13,6 +13,8 @@ import TableFilterBar from '../../components/TableFilterBar';
 import { useTableView } from '../../lib/tableView';
 import { confirmDanger } from '../../lib/confirm';
 import { errMsg } from '../../../shared/text';
+import { quiet } from '../../../shared/app/bestEffort';
+import { reads } from '../../lib/criblData';
 
 const STATUS: Record<CacheStatus, ['info' | 'warning' | 'default' | 'danger', string]> = {
   in_use: ['info', 'In use'],
@@ -73,13 +75,13 @@ export default function CacheDatasetsTab() {
   const [busy, setBusy] = useState(false);
   const { data, error, loading, refresh } = usePolled(
     async () => {
-      const [datasets, summaries] = await Promise.all([api.listDatasets(settings.lakeId), store.summaries()]);
+      const [datasets, summaries] = await Promise.all([reads.lakeDatasets(settings.lakeId), store.summaries()]);
       const caches = datasets.filter((d) => isCacheDataset(d.id));
       const ids = new Set(summaries.map((s) => s.id));
       const owned = caches.map((d) => d.id.slice(CACHE_DATASET_PREFIX.length)).filter((id) => ids.has(id)).slice(0, MAX_RUN_READS);
       const runs = new Map<string, Run>();
       await Promise.all(owned.map(async (id) => {
-        const r = await store.getRun(id).catch(() => undefined);
+        const r = await store.getRun(id).catch(quiet('CacheDatasetsTab'));
         if (r) runs.set(id, r);
       }));
       return { caches, runs };

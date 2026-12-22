@@ -1,9 +1,9 @@
 // 1.3.89: the Runs page folds a Continuous Copy's or a repeating schedule's runs into one row.
 import { describe, expect, it } from 'vitest';
 import { config } from './helpers.ts';
-import { countStatuses, groupKey, groupRuns, recentStatuses } from '../shared/runGroups.ts';
-import { firstCopyAt, newCopySpec } from '../shared/copies.ts';
-import type { Schedule } from '../shared/schedules.ts';
+import { countStatuses, groupKey, groupRuns, recentStatuses } from '../shared/run/runGroups.ts';
+import { firstCopyAt, newCopySpec } from '../shared/schedule/copies.ts';
+import type { Schedule } from '../shared/schedule/schedules.ts';
 import type { RunStatus, RunSummary } from '../shared/types.ts';
 
 const T0 = Date.UTC(2026, 11, 1) / 1000;

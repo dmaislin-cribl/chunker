@@ -1,7 +1,7 @@
-// New run: what earlier runs wrote into the source dataset (shared/lineage.ts), read from the app's
+// New run: what earlier runs wrote into the source dataset (shared/run/lineage.ts), read from the app's
 // store once per dataset, so a Lake to Lakehouse run starts with the range the Lake copy covered.
 import { useEffect, useState } from 'react';
-import { lineageSuggestion, type LineageSuggestion } from '../../../shared/lineage';
+import { lineageSuggestion, type LineageSuggestion } from '../../../shared/run/lineage';
 import { store } from '../clients';
 
 /** The suggestion for `datasetId` once read; undefined while reading, when there is none, or with no dataset. */

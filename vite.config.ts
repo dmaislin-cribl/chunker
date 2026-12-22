@@ -103,6 +103,9 @@ export default defineConfig({
           groups: [
             { name: 'capra-icons', test: /node_modules[\\/]@capra[\\/]icons[\\/]/, priority: 20 },
             { name: 'capra', test: /node_modules[\\/]@capra[\\/]/, priority: 15 },
+            // 1.3.134: charts and the 3D river load only with the pages that draw them.
+            { name: 'echarts', test: /node_modules[\\/](echarts|zrender)[\\/]/, priority: 12 },
+            { name: 'three', test: /node_modules[\\/]three[\\/]/, priority: 12 },
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 10 },
             { name: 'vendor', test: /node_modules[\\/]/, priority: 5 },
           ],

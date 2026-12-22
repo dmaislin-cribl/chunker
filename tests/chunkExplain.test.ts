@@ -1,7 +1,7 @@
 // Easy mode's "How the app chose this": the explanation must say what the sizing actually did.
 import { describe, expect, it } from 'vitest';
-import { explainChunking } from '../shared/chunkExplain.ts';
-import { suggestChunking, type SuggestInput } from '../shared/suggest.ts';
+import { explainChunking } from '../shared/run/chunkExplain.ts';
+import { suggestChunking, type SuggestInput } from '../shared/plan/suggest.ts';
 
 const DAY = 86_400;
 const base = (over: Partial<SuggestInput> = {}): SuggestInput => ({ earliest: 0, latest: 30 * DAY, rowLimit: 50_000, maxChunks: 2000, maxConcurrency: 8, ...over });

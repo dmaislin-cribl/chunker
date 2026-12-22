@@ -1,13 +1,15 @@
 // Stream routing: pre-flight, add the run's Route (and Output Router, Lake Destinations), commit, deploy, wait, clean up.
 import { ApiError } from '../api.js';
-import { CRIBL_HTTP_ID, DEPLOY_WAIT_MS, PASSTHRU, buildLakeOutput, pipelineOf, buildRoute, buildRouter, checkCriblHttp, cleanupLabel, configFiles, hasRoute, pendingConflicts, routeInPlace, routedTargets, routerInPlace, shortFiles, touchesOutputs, undeployedChanges, withRoute, withoutRoute } from '../streamRouting.js';
-import type { RoutesTable } from '../streamRouting.js';
+import { CRIBL_HTTP_ID, DEPLOY_WAIT_MS, PASSTHRU, buildLakeOutput, pipelineOf, buildRoute, buildRouter, checkCriblHttp, cleanupLabel, configFiles, hasRoute, pendingConflicts, routeInPlace, routedTargets, routerInPlace, shortFiles, touchesOutputs, undeployedChanges, withRoute, withoutRoute } from '../stream/streamRouting.js';
+import type { RoutesTable } from '../stream/streamRouting.js';
 import type { Run, StreamRouting, StreamSetup } from '../types.js';
 import { CREATE_RETRY_MS, type EngineDeps, backoffMs, createLakeDatasetLogged, errMessage, isTransient, layoutText, log, permissionHint } from './core.js';
 import { setFinal } from './step.js';
 import { arrivalHolding } from './arrival.js';
 import { heldReason, queueAlert } from './alerts.js';
-import { LAKE_ARRIVAL_MIN_SECONDS, lastSentAt, stagedLakeOutputs } from '../arrival.js';
+import { LAKE_ARRIVAL_MIN_SECONDS, lastSentAt, stagedLakeOutputs } from '../run/arrival.js';
+import { quiet, noteQuiet } from '../app/bestEffort.js';
+import { routingMayRun } from '../stream/cleanupPlan.js';
 
 function routingOf(run: Run, s: StreamSetup): StreamRouting | undefined {
   return routedTargets(run.config).find((t) => t.key === s.key)?.send.routing;
@@ -32,7 +34,7 @@ export function cleanupHeldForLake(run: Run, now: number): boolean {
 
 export function routingCleanupDue(run: Run, now: number): boolean {
   const held = cleanupHeldForLake(run, now);
-  return (run.streamSetup ?? []).some((s) => (!held && (s.cleanup === 'pending' || s.cleanup === 'running') && (s.retryAt ?? 0) <= now) || cleanupWatchDue(s, now));
+  return (run.streamSetup ?? []).some((s) => (!held && (s.cleanup === 'pending' || s.cleanup === 'running') && (s.retryAt ?? 0) <= now && routingMayRun(run, s)) || cleanupWatchDue(s, now));
 }
 
 /** How long the app checks for the commit and deploy that make a cleanup live. */
@@ -74,7 +76,7 @@ export async function checkCleanupLive(run: Run, deps: EngineDeps): Promise<void
     let live: string | undefined;
     try {
       pending = pendingConflicts(await deps.api.versionStatus(s.group), files);
-      live = await deps.api.groupConfigVersion(s.group).catch(() => undefined);
+      live = await deps.api.groupConfigVersion(s.group).catch(quiet('engine/stream'));
     } catch (e) {
       if (isTransient(e)) continue;
       throw e;
@@ -194,7 +196,7 @@ export async function setupStreamRouting(run: Run, deps: EngineDeps): Promise<bo
             if (theirs.length) log(run, now, 'warn', `${shortFiles(theirs)} in Worker Group ${s.group} already ${theirs.length === 1 ? 'has' : 'have'} someone else's uncommitted edits. The run's changes go into the same ${theirs.length === 1 ? 'file' : 'files'}, so check those edits in Stream before you commit.`);
             // Before writing anything: the version the group runs, and what a deploy would also publish.
             s.baseVersion = await deps.api.groupConfigVersion(s.group);
-            const changed = s.baseVersion ? await deps.api.filesChangedSince(s.group, s.baseVersion).catch(() => undefined) : undefined;
+            const changed = s.baseVersion ? await deps.api.filesChangedSince(s.group, s.baseVersion).catch(quiet('engine/stream')) : undefined;
             s.othersUndeployed = undeployedChanges(s.group, changed, status);
             s.written = true;
             await deps.checkpoint?.(run);
@@ -332,7 +334,7 @@ export const TABLE_WRITE_ATTEMPTS = 3;
  */
 async function lockGroup(run: Run, s: StreamSetup, deps: EngineDeps, now: number): Promise<(() => Promise<void>) | undefined | false> {
   if (!deps.lock) return undefined;
-  const release = await deps.lock(`stream/${s.group}`, GROUP_LOCK_MS).catch(() => undefined);
+  const release = await deps.lock(`stream/${s.group}`, GROUP_LOCK_MS).catch(quiet('engine/stream'));
   if (release) {
     if (s.error?.startsWith(LOCK_WAIT)) delete s.error;
     return release;
@@ -384,10 +386,12 @@ export async function cleanupStreamRouting(run: Run, deps: EngineDeps): Promise<
     if (s.cleanup !== 'pending' && s.cleanup !== 'running') continue;
     const now = deps.now();
     if ((s.retryAt ?? 0) > now) continue;
+    // 1.3.134: a change in Stream waits for the customer's approval (run page, or approved at Start).
+    if (!routingMayRun(run, s)) continue;
     let mode = s.cleanupMode ?? routingOf(run, s)?.cleanup ?? 'remove';
     if (s.shared) {
       const want = s.cleanupMode ?? routingOf(run, s)?.reuseCleanup ?? 'keep';
-      const users = want !== 'keep' && deps.routeInUse ? await deps.routeInUse(s.routeId, run.id).catch(() => undefined) : undefined;
+      const users = want !== 'keep' && deps.routeInUse ? await deps.routeInUse(s.routeId, run.id).catch(quiet('engine/stream')) : undefined;
       // 1.3.76: a reusable Route this run wrote itself (not reused) is cleaned up even when the run
       // failed or stopped before it was ready, so a half-done setup doesn't stay in Stream.
       const ours = s.state === 'ready' || (!!s.written && !s.reused);
@@ -416,7 +420,7 @@ export async function cleanupStreamRouting(run: Run, deps: EngineDeps): Promise<
     if (release === false) continue;
     // 1.3.76: with the group locked, check again that no other run started using the reusable Route.
     if (s.shared && deps.routeInUse) {
-      const again = await deps.routeInUse(s.routeId, run.id).catch(() => undefined);
+      const again = await deps.routeInUse(s.routeId, run.id).catch(quiet('engine/stream'));
       if (!again || again.length) {
         await release?.();
         s.cleanup = 'skipped';
@@ -429,7 +433,7 @@ export async function cleanupStreamRouting(run: Run, deps: EngineDeps): Promise<
       try {
         // Someone else's uncommitted edits in the files cleanup changes: Commit and deploy refuses them.
         // A status that can't be read keeps what was known (1.3.76): it never clears the guard.
-        const st = await deps.api.versionStatus(s.group).catch(() => undefined);
+        const st = await deps.api.versionStatus(s.group).catch(quiet('engine/stream'));
         if (st) {
           const theirs = pendingConflicts(st, configFiles(s.group, { router: mode === 'remove' && (!!s.routerId || !!s.createdOutputs?.length) }));
           s.othersInFiles = theirs.length ? theirs : undefined;
@@ -465,7 +469,7 @@ export async function cleanupStreamRouting(run: Run, deps: EngineDeps): Promise<
         const what = `Route ${s.routeId}${removed.length ? `, ${removed.join(', ')}` : s.routerId && mode !== 'remove' ? ` (Output Router ${s.routerId} kept, unused)` : ''} in Worker Group ${s.group}`;
         s.cleanupUncommitted = true;
         s.commitFiles = files;
-        s.cleanupBaseVersion = await deps.api.groupConfigVersion(s.group).catch(() => undefined);
+        s.cleanupBaseVersion = await deps.api.groupConfigVersion(s.group).catch(quiet('engine/stream'));
         delete s.cleanupLiveAt;
         watchCleanup(s, deps.now());
         log(run, deps.now(), 'warn', `${verb} ${what}. To finish, commit ${shortFiles(files)} in Worker Group ${s.group} in Stream and deploy it; until then the group keeps running the old version.${keptLake.length ? ` Kept ${keptLake.join(', ')}: another Route or Output Router still sends to ${keptLake.length === 1 ? 'it' : 'them'}.` : ''}${s.createdDatasets?.length && mode === 'remove' ? ` The Lake ${s.createdDatasets.length === 1 ? 'dataset' : 'datasets'} ${s.createdDatasets.join(', ')} and ${s.createdDatasets.length === 1 ? 'its' : 'their'} events stay in Lake.` : ''}${s.enabledSource ? ` The Cribl HTTP Source ${CRIBL_HTTP_ID} stays on.` : ''}`);
@@ -566,7 +570,8 @@ export async function watchRouting(run: Run, deps: EngineDeps): Promise<void> {
     let problem: string | undefined;
     try {
       problem = await routingProblem(run, s, deps);
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('engine/stream', quietErr);
       continue;
     }
     if (!problem) continue;
@@ -583,7 +588,7 @@ export async function watchRouting(run: Run, deps: EngineDeps): Promise<void> {
     if (notify.length) {
       const r = await queueAlert(deps.api, run, notify, now, { status: running ? 'paused' : 'on hold', message: `"${run.config.name}" ${running ? 'paused' : 'on hold'}: ${problem}.` }, deps.markAlertSearches, { key: `stream:${s.group}:${run.log.filter((l) => /^(Paused|Delivery on hold): /.test(l.message)).length}`, claim: deps.claimAlert }).catch((e) => ({ ready: [], problems: [errMessage(e)] }));
       if (r.ready.length) log(run, now, 'info', `Alert queued for ${r.ready.map((t) => t.id).join(', ')}.`);
-      if ('held' in r && r.held) log(run, now, 'info', `The alert held back: ${heldReason(run)}.`);
+      if ('held' in r && r.held) log(run, now, 'info', `The alert held back: ${heldReason(run, r)}.`);
       else if (r.problems.length) log(run, now, 'warn', `Could not alert ${r.problems.join('; ')}.`);
     }
   }

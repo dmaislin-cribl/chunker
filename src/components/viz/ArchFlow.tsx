@@ -1,4 +1,4 @@
-// Architecture flows (1.3.112): a run's path through Cribl (shared/runViz.ts architecture), or every run
+// Architecture flows (1.3.112): a run's path through Cribl (shared/run/runViz.ts architecture), or every run
 // at once (systemFlow), drawn with React Flow (MIT) and laid out left to right by ELK (EPL-2.0, the
 // bundled build: no web worker). Edges are animated while data moves along them.
 import { Background, Controls, Handle, MarkerType, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react';
@@ -7,7 +7,7 @@ import ELK from 'elkjs/lib/elk.bundled.js';
 import { Collector, Database, Destinations, Lake, Lakehouse, Routes, Search, Stream } from '@capra/icons';
 import { Text } from '@capra/core';
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
-import type { ArchEdge, ArchKind, ArchNode } from '../../../shared/runViz';
+import type { ArchEdge, ArchKind, ArchNode } from '../../../shared/run/runViz';
 import { useReducedMotion, useVizColors } from './vizTheme';
 
 const ICON: Record<ArchKind, ComponentType> = { source: Database, search: Search, cache: Lake, stream: Stream, route: Routes, destination: Destinations, dataset: Lakehouse };

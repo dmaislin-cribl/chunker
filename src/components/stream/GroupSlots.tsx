@@ -3,12 +3,14 @@
 // this run. Read-only here; the engine makes the one write (shared/engine/scale.ts).
 import { Alert, Button, Checkbox, NumberField, Pill, SelectField, Table, Text, defineColumns, type Key } from '@capra/core';
 import { useEffect, useState } from 'react';
-import { JOB_LIMIT_DEFAULTS, SCALE_MAX_HOURS, biggerSizes, mbpsOf, processesFor, saturationOf, saturationText, sizeOptions, type JobLimits } from '../../../shared/groupScale';
-import type { GroupSize } from '../../../shared/streamLoad';
+import { JOB_LIMIT_DEFAULTS, SCALE_MAX_HOURS, biggerSizes, mbpsOf, processesFor, saturationOf, saturationText, sizeOptions, type JobLimits } from '../../../shared/stream/groupScale';
+import type { GroupSize } from '../../../shared/stream/streamLoad';
 import type { CollectConfig } from '../../../shared/types';
 import { fmtDuration } from '../../lib/format';
 import { api } from '../../lib/clients';
+import { appInterval, appVisible } from '../../lib/popout';
 import { errMsg } from '../../../shared/text';
+import { quiet } from '../../../shared/app/bestEffort';
 
 interface Info {
   size?: GroupSize;
@@ -34,8 +36,8 @@ export async function readSlots(group: string): Promise<Info> {
   try {
     const [size, limits, busy] = await Promise.all([
       api.groupSize(group),
-      api.jobLimits(group).catch(() => JOB_LIMIT_DEFAULTS),
-      api.groupTasksInFlight(group).catch(() => undefined),
+      api.jobLimits(group).catch(quiet('GroupSlots', JOB_LIMIT_DEFAULTS)),
+      api.groupTasksInFlight(group).catch(quiet('GroupSlots')),
     ]);
     return { size, limits, inFlight: busy?.total, jobs: busy?.jobs };
   } catch (e) {
@@ -61,10 +63,10 @@ export default function GroupSlots(p: {
     let live = true;
     const read = () => void readSlots(p.group).then((i) => live && setInfo(i));
     read();
-    const t = p.refreshMs ? setInterval(read, p.refreshMs) : undefined;
+    const stop = p.refreshMs ? appInterval(() => appVisible() && read(), p.refreshMs) : undefined;
     return () => {
       live = false;
-      if (t) clearInterval(t);
+      stop?.();
     };
   }, [p.group, p.refreshMs]);
 

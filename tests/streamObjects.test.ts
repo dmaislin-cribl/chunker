@@ -2,15 +2,15 @@
 // deploys only the app's own files (holding, writing nothing, when someone else's change is in the way).
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { appRulesetId } from '../shared/breakers.ts';
-import { collectorId } from '../shared/collect.ts';
-import { driveRun } from '../shared/driver.ts';
-import { createRun } from '../shared/runs.ts';
+import { appRulesetId } from '../shared/stream/breakers.ts';
+import { collectorId } from '../shared/stream/collect.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
-import {
+import { AWAITING_APPROVAL,
   DEFAULT_CLEANUP, type ObjRecord, type RunLink, UNDO_PREFIX, activeUses, cleanupGroup, cleanupSettings, confHash, dueFor, groupMap, inQuietHours, inventoryCsv, inventoryOf, isKindFile,
   readGroup, readRecords, recordKey, restoreObject, runUses, sweepStreamObjects, touchRecord, undoCopy, type UndoEntry,
-} from '../shared/streamObjects.ts';
+} from '../shared/stream/streamObjects.ts';
 import { DEFAULT_SETTINGS, type CollectConfig, type Run } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
@@ -232,11 +232,20 @@ describe('which files are the app\'s', () => {
     t.g.pending.add('groups/default/default/cribl/outputs.yml');
     t.g.pending.add('groups/default/default/cribl/pipelines/route.yml');
     await t.store.saveSettings({ ...(await t.store.settings()), objectCleanupMode: 'auto' });
+    await approve(t, 'collector', JOB);
     const res = await sweepStreamObjects(t.api, t.store, t.t.clock + 8 * DAY, 100);
     expect(res).toMatchObject({ removed: [{ kind: 'collector', id: JOB }] });
     expect(res).not.toHaveProperty('holdFor');
   });
 });
+
+
+/** 1.3.134: the sweep removes only approved objects; approve them as the Stream map's button does. */
+async function approve(t: { store: { kv: { get: <T>(k: string) => Promise<T | undefined>; put: (k: string, v: unknown) => Promise<void> } } }, kind: 'collector' | 'ruleset', id: string) {
+  const key = recordKey('default', kind, id);
+  const rec = (await t.store.kv.get<ObjRecord>(key)) ?? { group: 'default', kind, id, firstSeen: 0 };
+  await t.store.kv.put(key, { ...rec, approvedAt: 1, approvedBy: 'test' });
+}
 
 describe('the backend sweep', () => {
   it('is Automatic in quiet hours by default, does nothing on press only, and acts by itself when Settings say Automatic', async () => {
@@ -250,6 +259,10 @@ describe('the backend sweep', () => {
     const noon = Date.UTC(2026, 11, 20, 12);
     expect(await sweepStreamObjects(t.api, t.store, noon, 100)).toEqual({ skipped: 'outside quiet hours' });
     await t.store.saveSettings({ ...(await t.store.settings()), objectCleanupMode: 'auto' });
+    // 1.3.134: due but not approved: the sweep only proposes, and says so on the record.
+    expect(await sweepStreamObjects(t.api, t.store, t.t.clock + 8 * DAY, 100)).toMatchObject({ removed: [] });
+    expect((await t.store.kv.get<ObjRecord>(recordKey('default', 'collector', JOB)))?.hold).toBe(AWAITING_APPROVAL);
+    await approve(t, 'collector', JOB);
     const res = await sweepStreamObjects(t.api, t.store, t.t.clock + 8 * DAY, 100);
     expect(res).toMatchObject({ group: 'default', removed: [{ kind: 'collector', id: JOB }] });
     expect(t.g.commits.at(-1)!.files).toEqual([`${DIR}/jobs.yml`]);
@@ -258,6 +271,7 @@ describe('the backend sweep', () => {
     expect(t.cribl.breakerRulesets.some((r) => (typeof r === 'string' ? r : r.id) === RS)).toBe(true);
     // With the rule set to remove unused rulesets, the next sweep removes it.
     await t.store.saveSettings({ ...(await t.store.settings()), cleanupRulesets: 'unused' });
+    await approve(t, 'ruleset', RS);
     const again = await sweepStreamObjects(t.api, t.store, t.t.clock + 8 * DAY, 100);
     expect(again).toMatchObject({ removed: [{ kind: 'ruleset', id: RS }] });
   });
@@ -267,6 +281,7 @@ describe('the backend sweep', () => {
     await t.finish();
     await t.store.saveSettings({ ...(await t.store.settings()), objectCleanupMode: 'auto' });
     t.g.pending.add(`${DIR}/jobs.yml`);
+    await approve(t, 'collector', JOB);
     const res = await sweepStreamObjects(t.api, t.store, t.t.clock + 8 * DAY, 100);
     expect(res).toMatchObject({ holdFor: 'commit' });
     expect((await t.store.kv.get<ObjRecord>(recordKey('default', 'collector', JOB)))?.hold).toMatch(/jobs\.yml/);

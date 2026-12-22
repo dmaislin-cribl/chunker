@@ -1,13 +1,14 @@
 import { Text, ToggleButtonGroup, type Key } from '@capra/core';
 import { useEffect, useMemo, useState } from 'react';
-import { fmtBytes, fmtSpan, runStats, totals, type Period, type RunStats } from '../../shared/runStats';
+import { fmtBytes, fmtSpan, summaryStats, totals, type Period, type SummaryStats } from '../../shared/run/runStats';
 import type { DeliveryMode, RunSummary } from '../../shared/types';
-import { DELIVERY_GUIDE } from '../../shared/deliveryGuide';
+import { DELIVERY_GUIDE } from '../../shared/plan/deliveryGuide';
 import { store } from '../lib/clients';
 import { fmtDuration, fmtNum } from '../lib/format';
 import { Metric } from './common';
 import { WithHelp } from './HelpTip';
 import { plural } from '../../shared/text';
+import { quiet } from '../../shared/app/bestEffort';
 
 const PERIODS: Array<{ key: Period; text: string }> = [
   { key: 'day', text: '24 hours' },
@@ -17,7 +18,7 @@ const PERIODS: Array<{ key: Period; text: string }> = [
 ];
 
 // Summaries saved before 1.3.19 carry no stats: read those runs once (per update) and compute them.
-const backfill = new Map<string, { at: number; stats: RunStats }>();
+const backfill = new Map<string, { at: number; stats: SummaryStats }>();
 
 
 /** "Across all runs": what the runs created in the chosen period searched, found, delivered and how they validated. */
@@ -31,9 +32,9 @@ export default function RunTotals({ runs }: { runs: RunSummary[] }) {
     let live = true;
     (async () => {
       for (const r of todo) {
-        const run = await store.getRun(r.id).catch(() => undefined);
+        const run = await store.getRun(r.id).catch(quiet('RunTotals'));
         if (!live) return;
-        if (run) backfill.set(r.id, { at: r.updatedAt, stats: runStats(run) });
+        if (run) backfill.set(r.id, { at: r.updatedAt, stats: summaryStats(run) });
       }
       setFilled((n) => n + 1);
     })();

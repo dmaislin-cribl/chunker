@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ArcadeChunk } from '../shared/arcade';
-import { brickKind, brickPlan, brickPoints, levelTarget, MAX_BRICKS, MIN_BRICKS } from '../shared/arcadeBricks';
-import { addScore, cleanInitials, initialsFrom, qualifies, tidy, TOP_N, type HighScore } from '../shared/arcadeScores';
+import type { ArcadeChunk } from '../shared/arcade/arcade';
+import { brickKind, brickPlan, brickPoints, levelTarget, MAX_BRICKS, MIN_BRICKS } from '../shared/arcade/arcadeBricks';
+import { addScore, cleanInitials, initialsFrom, qualifies, tidy, TOP_N, type HighScore } from '../shared/arcade/arcadeScores';
 
 const chunk = (i: number, status: ArcadeChunk['status'] = 'pending', events?: number): ArcadeChunk => ({ id: `c${i}`, earliest: 1000 + i * 60, latest: 1060 + i * 60, status, attempts: 1, ...(events !== undefined ? { events } : {}) });
 

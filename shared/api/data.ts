@@ -1,18 +1,19 @@
 // Cribl REST client, part of shared/api.ts (1.3.109: split by area; CriblApi in shared/api.ts
 // extends these in turn, so every method is still on CriblApi). Every path used here must be declared
 // in config/policies.yml (policiesOnly / Strict mode).
-import { isEdgeDataset } from '../datasetKinds.js';
-import type { UsageGroup } from '../usageGroups.js';
-import { cpusOf, type SearchLimits } from '../searchCapacity.js';
+import { isEdgeDataset } from '../sources/datasetKinds.js';
+import type { UsageGroup } from '../sources/usageGroups.js';
+import { cpusOf, type SearchLimits } from '../plan/searchCapacity.js';
 import type { LakeLayout, LakeSearchVersion } from '../types.js';
 import { APP_PREFIX, isAlertSearchId } from '../ids.js';
-import { readProvider, type HttpProvider } from '../httpProvider.js';
-import type { StoredNotification, SystemMessage } from '../notify.js';
+import { readProvider, type HttpProvider } from '../sources/httpProvider.js';
+import type { StoredNotification, SystemMessage } from '../alerts/notify.js';
 import { ApiError, SEARCH_GROUP, type LakeDataset, type LakehouseEngine, toEngine, type SearchDataset, DATASET_VIEW_TYPE, LAKEHOUSE_TYPES, MIGRATABLE_TYPES, toError } from './core.js';
 import { CriblStream } from './stream.js';
+import { quiet, noteQuiet } from '../app/bestEffort.js';
 
 export class CriblData extends CriblStream {
-  // ---- Notification targets and saved searches (run alerts, shared/notify.ts) --------------------
+  // ---- Notification targets and saved searches (run alerts, shared/alerts/notify.ts) --------------------
 
   /** Every notification target (all types; pickableTargets filters them). Empty when none exist. */
   async notificationTargets(): Promise<Array<{ id: string; type: string }>> {
@@ -140,13 +141,13 @@ export class CriblData extends CriblStream {
     let res = await post(true);
     let layoutRefused: string | undefined;
     if (res.status === 400 && Object.keys(extras).length) {
-      layoutRefused = (await res.text().catch(() => '')).slice(0, 300) || 'HTTP 400';
+      layoutRefused = (await res.text().catch(quiet('api/data', ''))).slice(0, 300) || 'HTTP 400';
       res = await post(false);
     }
     const done = (created: boolean) => ({ created, ...(layoutRefused ? { layoutRefused } : {}) });
     if (res.status === 409) return done(false);
     if (res.status === 403 && searchVersion === 'v2') {
-      const body = await res.text().catch(() => '');
+      const body = await res.text().catch(quiet('api/data', ''));
       if (/v2|licen/i.test(body)) {
         throw new Error(`Cribl refused a Search v2 dataset (it needs an Enterprise license with Search v2 turned on). Start the run again with dataset type v1. ${body.slice(0, 200)}`.trim());
       }
@@ -178,7 +179,7 @@ export class CriblData extends CriblStream {
   }
   // ---- Lakehouse engines ------------------------------------------------------------------------
 
-  /** Cribl Search's limits, with dynamic concurrency's live cap (shared/searchCapacity.ts). */
+  /** Cribl Search's limits, with dynamic concurrency's live cap (shared/plan/searchCapacity.ts). */
   async searchLimits(): Promise<SearchLimits | undefined> {
     const res = await this.call(`/m/${SEARCH_GROUP}/system/search-limits`);
     if (!res.ok) return toError(res);
@@ -223,7 +224,7 @@ export class CriblData extends CriblStream {
       body: JSON.stringify(g),
     });
     if (!res.ok) return toError(res);
-    return (await res.json().catch(() => undefined))?.items?.[0];
+    return (await res.json().catch(quiet('api/data')))?.items?.[0];
   }
 
   /** Every lakehouse engine, with its size and status (provisioning, ready, failed, …). */
@@ -252,7 +253,7 @@ export class CriblData extends CriblStream {
     if (res.status === 409) return false;
     if (!res.ok) {
       // Cribl answers 400 rather than 409 for some duplicates.
-      const text = await res.clone().text().catch(() => '');
+      const text = await res.clone().text().catch(quiet('api/data', ''));
       if (res.status === 400 && /already exists/i.test(text)) return false;
       return toError(res);
     }
@@ -268,7 +269,7 @@ export class CriblData extends CriblStream {
     });
     if (res.status === 409) return false;
     if (!res.ok) {
-      const text = await res.clone().text().catch(() => '');
+      const text = await res.clone().text().catch(quiet('api/data', ''));
       if (res.status === 400 && /already exists/i.test(text)) return false;
       return toError(res);
     }
@@ -316,11 +317,12 @@ export class CriblData extends CriblStream {
     let res: Response;
     try {
       res = await this.call(`/m/${SEARCH_GROUP}/search/dataset/views`);
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('api/data', quietErr);
       return [];
     }
     if (!res.ok) return [];
-    const body = await res.json().catch(() => undefined);
+    const body = await res.json().catch(quiet('api/data'));
     const items: Array<Record<string, unknown>> = Array.isArray(body?.items) ? body.items : [];
     return items
       .filter((v) => typeof v.id === 'string' && v.id)
@@ -335,7 +337,7 @@ export class CriblData extends CriblStream {
       }));
   }
 
-  /** A Generic HTTP API provider's endpoints (shared/httpProvider.ts), or undefined if Cribl has none by that id. */
+  /** A Generic HTTP API provider's endpoints (shared/sources/httpProvider.ts), or undefined if Cribl has none by that id. */
   async httpProvider(id: string): Promise<HttpProvider | undefined> {
     const res = await this.call(`/m/${SEARCH_GROUP}/search/dataset-providers/${encodeURIComponent(id)}`);
     if (res.status === 404) return undefined;
@@ -345,7 +347,7 @@ export class CriblData extends CriblStream {
   }
 
   /**
-   * Creates a Generic HTTP API provider (Connect to Splunk, shared/splunkSetup.ts), or updates it when
+   * Creates a Generic HTTP API provider (Connect to Splunk, shared/sources/splunkSetup.ts), or updates it when
    * `update` is set (PATCH takes a partial provider). Only the app's own provider ids are written.
    */
   async saveHttpProvider(body: { id: string } & Record<string, unknown>, update: boolean): Promise<void> {
@@ -361,14 +363,14 @@ export class CriblData extends CriblStream {
     const res = await this.call(`/m/${SEARCH_GROUP}/search/datasets`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (res.status === 409) return false;
     if (!res.ok) {
-      const text = await res.clone().text().catch(() => '');
+      const text = await res.clone().text().catch(quiet('api/data', ''));
       if (res.status === 400 && /already exists/i.test(text)) return false;
       return toError(res);
     }
     return true;
   }
 
-  // ---- Event size (1.3.103, shared/eventSize.ts) ------------------------------------------------
+  // ---- Event size (1.3.103, shared/sources/eventSize.ts) ------------------------------------------------
 
   /** A Search dataset's raw config (paths and their datatypes, breaker rulesets); undefined when it isn't one (a view, a 404). */
   async searchDatasetConfig(id: string): Promise<Record<string, unknown> | undefined> {
@@ -395,7 +397,7 @@ export class CriblData extends CriblStream {
 
   /**
    * Raises the Max Event Bytes of a custom datatype, keeping everything else as it is. Only on the
-   * user's confirmed press of Raise the limit (shared/eventSize.ts). Cribl's own datatypes can't be
+   * user's confirmed press of Raise the limit (shared/sources/eventSize.ts). Cribl's own datatypes can't be
    * changed: use copySearchDatatype.
    */
   async setDatatypeMaxBytes(id: string, bytes: number): Promise<void> {

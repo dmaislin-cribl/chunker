@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { agentRequest, advisorBriefing, agentMessages, chunkToSeconds, cleanKql, kqlRequest, parseRecommendation, replyProse, replyText, xContext, type AdvisorContext } from '../shared/billy.ts';
+import { agentRequest, advisorBriefing, agentMessages, chunkToSeconds, cleanKql, kqlRequest, parseRecommendation, replyProse, replyText, xContext, type AdvisorContext } from '../shared/app/billy.ts';
 
 const ctx: AdvisorContext = {
   query: 'dataset="fw" action="deny"', datasets: ['fw'], availableDatasets: ['fw', 'proxy'], fields: ['_time', 'src'],

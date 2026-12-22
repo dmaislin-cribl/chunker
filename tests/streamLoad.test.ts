@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
-import { createRun } from '../shared/runs.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
-import { MANAGED_RATES, STREAM_CHECK_MS, STREAM_RECOVER_MS, capacityOf, ingestOf, fitText, fmtRate, pressured, streamFit, streamGroupsOf, trackStreamPressure, type GroupLoad, type GroupSize } from '../shared/streamLoad.ts';
+import { MANAGED_RATES, STREAM_CHECK_MS, STREAM_RECOVER_MS, capacityOf, ingestOf, fitText, fmtRate, pressured, streamFit, streamGroupsOf, trackStreamPressure, type GroupLoad, type GroupSize } from '../shared/stream/streamLoad.ts';
 import type { Run, RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';

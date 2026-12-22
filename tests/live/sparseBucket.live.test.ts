@@ -5,10 +5,10 @@
 // Skipped unless LIVE=1.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../../shared/api.ts';
-import { objectsQuery, parseObjects } from '../../shared/objects.ts';
-import { extentOf, objectsWindow } from '../../shared/objectsRange.ts';
-import { fromWindowSamples, sampleWindows, type Sample } from '../../shared/suggest.ts';
-import { sizeQuery } from '../../shared/query.ts';
+import { objectsQuery, parseObjects } from '../../shared/sources/objects.ts';
+import { extentOf, objectsWindow } from '../../shared/sources/objectsRange.ts';
+import { fromWindowSamples, sampleWindows, type Sample } from '../../shared/plan/suggest.ts';
+import { sizeQuery } from '../../shared/plan/query.ts';
 
 const env: Record<string, string | undefined> = (globalThis as { process?: { env: Record<string, string> } }).process?.env ?? {};
 const live = env.LIVE === '1';

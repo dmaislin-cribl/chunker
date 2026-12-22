@@ -1,6 +1,6 @@
 // The chunk table lists chunks in the run's order, running ones in place (1.3.75); Chunk's pose per state.
 import { describe, expect, it } from 'vitest';
-import { inTableOrder } from '../shared/chunking.ts';
+import { inTableOrder } from '../shared/run/chunking.ts';
 import { poseOf } from '../src/components/ChunkMascot.tsx';
 
 const c = (earliest: number, status: string) => ({ earliest, status });

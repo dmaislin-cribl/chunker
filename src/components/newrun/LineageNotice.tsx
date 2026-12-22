@@ -1,8 +1,8 @@
 // 1.3.110: under the time range, the range earlier runs wrote into the source dataset
-// (shared/lineage.ts), so a Lake to Lakehouse run copies what the Lake copy holds.
+// (shared/run/lineage.ts), so a Lake to Lakehouse run copies what the Lake copy holds.
 import { Alert, Button } from '@capra/core';
-import { fmtDuration, fmtTime, tzLabel } from '../../lib/format';
-import type { LineageSuggestion } from '../../../shared/lineage';
+import { fmtDuration, fmtTime, tzLabel, fmtNum } from '../../lib/format';
+import type { LineageSuggestion } from '../../../shared/run/lineage';
 import type { TimeZoneMode } from '../../../shared/types';
 import { plural } from '../../../shared/text';
 
@@ -40,7 +40,7 @@ export function LineageNotice({ s, tz, earliest, latest, query, undo, onUse, onQ
       {`${who} wrote ${s.datasetId} from ${t(s.earliest)} to ${t(s.latest)} (${tzLabel(tz)}). `}
       {same ? 'The time range is set to it, so this run copies exactly what is there.' : 'Set the time range to it to copy exactly what is there.'}
       {gaps.length ? ` ${gaps.join('; ')}.` : ''}
-      {last.retried ? ` ${last.retried.toLocaleString()} events in it come from attempts that were retried.` : ''}
+      {last.retried ? ` ${fmtNum(last.retried)} events in it come from attempts that were retried.` : ''}
       {clean && (
         <div className="row-tight">
           <Button size="sm" variant="secondary" onClick={() => onQuery(clean)}>Leave out retried attempts</Button>

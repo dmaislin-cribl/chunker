@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
 import { callTool, type ToolContext } from '../shared/agent/tools.ts';
-import { configFromTemplate, defaultRange, exportTemplates, parseTemplateFile, templateFromConfig, TEMPLATE_KIND } from '../shared/templates.ts';
+import { configFromTemplate, defaultRange, exportTemplates, parseTemplateFile, templateFromConfig, TEMPLATE_KIND } from '../shared/schedule/templates.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { templateRunState } from '../src/lib/templates.ts';
 import { FakeCribl } from './fakeCribl.ts';

@@ -1,7 +1,9 @@
 // Types, errors and response parsers of the Cribl REST client (1.3.109: moved out of shared/api.ts,
 // which re-exports them).
 
-import { type CollectJobInfo } from '../collect.js';
+import { type CollectJobInfo } from '../stream/collect.js';
+import { numText } from '../text.js';
+import { quiet } from '../app/bestEffort.js';
 
 /** The sample check: events at most, and seconds of capture (the app's requests time out at 30 s). */
 export const SAMPLE_EVENTS = 200;
@@ -25,10 +27,10 @@ export function jobLine(i: CollectJobInfo): string {
   const t = i.tasks;
   const parts = [`state ${i.state}`];
   if (t) parts.push(`tasks ${t.finished ?? 0} finished, ${t.inFlight ?? 0} running, ${t.failed ?? 0} failed of ${t.count ?? 0}`);
-  if (i.discovered !== undefined) parts.push(`${i.discovered.toLocaleString('en-US')} files found`);
-  if (i.bytes !== undefined) parts.push(`${i.bytes.toLocaleString('en-US')} bytes read`);
-  if (i.events !== undefined) parts.push(`${i.events.toLocaleString('en-US')} events`);
-  if (i.filtered) parts.push(`${i.filtered.toLocaleString('en-US')} of ${(i.read ?? i.filtered).toLocaleString('en-US')} read dropped by the time range`);
+  if (i.discovered !== undefined) parts.push(`${numText(i.discovered)} files found`);
+  if (i.bytes !== undefined) parts.push(`${numText(i.bytes)} bytes read`);
+  if (i.events !== undefined) parts.push(`${numText(i.events)} events`);
+  if (i.filtered) parts.push(`${numText(i.filtered)} of ${numText(i.read ?? i.filtered)} read dropped by the time range`);
   if (i.reason) parts.push(`reason: ${i.reason}`);
   return parts.join(', ');
 }
@@ -112,13 +114,13 @@ export interface SearchDataset {
   /** Lakehouse datasets: the engine that hosts it. */
   engine?: string;
   /** Federated datasets (S3, Amazon Security Lake…): the object path template, with its partition
-   * tokens such as `${region}` and `${_time:%Y%m%d}` (shared/partitions.ts reads it). */
+   * tokens such as `${region}` and `${_time:%Y%m%d}` (shared/sources/partitions.ts reads it). */
   path?: string;
   /** Federated datasets: the bucket or container. */
   bucket?: string;
   /** Generic HTTP API datasets: which of the provider's endpoints the dataset calls. */
   enabledEndpoints?: string[];
-  /** "v2" runs on Search v2 compute, which Cribl starts on demand (shared/compute.ts). */
+  /** "v2" runs on Search v2 compute, which Cribl starts on demand (shared/plan/compute.ts). */
   searchVersion?: string;
   /** A Dataset view (1.3.63): a dataset defined by a Search query over other datasets. Searched as
    * `dataset="<id>"`, read-only, never an export target; type is DATASET_VIEW_TYPE. */
@@ -169,7 +171,7 @@ export class CallBudget {
 }
 
 export async function toError(res: Response): Promise<never> {
-  const text = await res.text().catch(() => '');
+  const text = await res.text().catch(quiet('api/core', ''));
   let message = text;
   try {
     const body = JSON.parse(text);

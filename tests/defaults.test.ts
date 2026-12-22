@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { floorToHour, toInputValue } from '../src/lib/format.ts';
-import { initialFieldMaps, withTimeFirst, type FieldMap } from '../shared/schema.ts';
+import { initialFieldMaps, withTimeFirst, type FieldMap } from '../shared/sources/schema.ts';
 
 describe('New run defaults', () => {
   it('start and end sit on the hour in the chosen zone', () => {

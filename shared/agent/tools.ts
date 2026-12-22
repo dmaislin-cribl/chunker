@@ -8,7 +8,7 @@
 //   what will happen, and does it only when called again with `confirm: true`.
 // - Nothing here deletes (runs, datasets, caches, schedules) or changes Usage Groups; those stay in
 //   the app's own screens with their type-to-confirm dialogs.
-// - Runs are started and commanded through shared/commands.ts, the same path as the UI.
+// - Runs are started and commanded through shared/app/commands.ts, the same path as the UI.
 //
 // The catalog is published in MCP tool shape (name, description, inputSchema, annotations).
 

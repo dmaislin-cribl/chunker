@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appLogsQuery, mergeLogRows, parseLogRow, runLogRows } from '../shared/appLogs.ts';
+import { appLogsQuery, mergeLogRows, parseLogRow, runLogRows } from '../shared/app/appLogs.ts';
 
 describe('Logs page: the app\'s own lines', () => {
   it('reads only this app\'s lines from cribl_internal_logs', () => {

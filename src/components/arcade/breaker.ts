@@ -1,18 +1,19 @@
 // Chunk Breaker (1.3.130; rebuilt on the arcade kit in 1.3.131): a breakout wall built from the run's own
-// chunks, in time order, left to right and top to bottom (shared/arcadeBricks.ts). Chunk is the paddle:
+// chunks, in time order, left to right and top to bottom (shared/arcade/arcadeBricks.ts). Chunk is the paddle:
 // he carries a length of pipeline on his head, opens his mouth as the ball comes down, cheers a run of
 // hits and winces when a ball gets past. The wall follows the run while you play: a chunk that finishes
 // turns gold and drops a power-up, one that fails gets armour, a halved chunk splits. Each S.level asks for
 // a number of bricks; clearing it brings Chunk's happy dance, and the ball gets faster and the bricks
 // tougher. Five balls at most; at 0 the game is over and the score can go on the high-score table.
-import type { ArcadeChunk } from '../../../shared/arcade';
-import { brickKind, brickPlan, brickPoints, levelTarget, type BrickKind } from '../../../shared/arcadeBricks';
+import type { ArcadeChunk } from '../../../shared/arcade/arcade';
+import { brickKind, brickPlan, brickPoints, levelTarget, type BrickKind } from '../../../shared/arcade/arcadeBricks';
 import { CONFETTI, drawLevelBanner, Effects, GOLD } from './kit/effects';
 import { drawChunk, drawGoat, ellipse, rrect, type ChunkMood } from './kit/figures';
 import { pathIcons, type GameIcon } from './kit/icons';
 import { Session, type ArcadeHandle, type ArcadeOpts } from './kit/session';
 import { Scenery } from './kit/scenery';
 import { mountStage, pad4 } from './kit/stage';
+import { fmtNum } from '../../lib/format';
 
 interface Brick { key: string; ids: string[]; kind: BrickKind; hp: number; max: number; events: number; broken: boolean; flash: number; shake: number }
 interface Ball { x: number; y: number; vx: number; vy: number; held: boolean }
@@ -57,7 +58,7 @@ export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameI
     startLevel: () => startLevel(),
     newGame: () => { bestCombo = 0; fx.clear(); },
     intermission: (lvl, bonus) => ({
-      kicker: `★ LEVEL ${lvl} CLEAR! ★`, title: "WALL DOWN! CHUNK'S HAPPY DANCE", dance: `+${bonus.toLocaleString('en-US')} LEVEL BONUS & AN EXTRA BALL!`, next: `GET READY FOR LEVEL ${lvl + 1}!`,
+      kicker: `★ LEVEL ${lvl} CLEAR! ★`, title: "WALL DOWN! CHUNK'S HAPPY DANCE", dance: `+${fmtNum(bonus)} LEVEL BONUS & AN EXTRA BALL!`, next: `GET READY FOR LEVEL ${lvl + 1}!`,
     }),
     overLines: () => [`Best run of hits: ${bestCombo}.`],
   }, opts);
@@ -263,7 +264,7 @@ export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameI
     if (wall.length && brokenNow >= target) {
       const levelBonus = 200 * S.level + 100 * S.lives;
       S.clear(levelBonus);
-      stage.ticker(`Level ${S.level} cleared! +${levelBonus.toLocaleString('en-US')} and an extra ball. Chunk's happy dance!`);
+      stage.ticker(`Level ${S.level} cleared! +${fmtNum(levelBonus)} and an extra ball. Chunk's happy dance!`);
     } else if (!inPlay.length) {
       combo = 0;
       oopsFor = 0.9;

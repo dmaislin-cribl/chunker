@@ -1,21 +1,22 @@
 import { Alert, Button, Checkbox, Modal, Pill, Progress, Radio, RadioGroup, Spinner, Table, Text, defineColumns, type Key } from '@capra/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { historyJobsFrom } from '../../shared/historySource';
+import { historyJobsFrom } from '../../shared/sources/historySource';
 import type { NewRunState } from '../lib/templates';
 import { ApiError, type SearchJobInfo } from '../../shared/api';
 import {
   EXPIRED_TEXT, rowStream, type RowFormat, type RowStream, archiveName, crc32Blob, fetchJobRows, partFileName, partNote, pickedByDefault, safeFileName, tarBlob, zipBlob, zipTooLarge,
   type ArchiveKind, type ExportCandidate,
-} from '../../shared/resultsExport';
+} from '../../shared/run/resultsExport';
 import type { TimeZoneMode } from '../../shared/types';
 import { api } from '../lib/clients';
 import { deflateRawBlob, gzipBlob } from '../lib/compress';
-import { fmtTime } from '../lib/format';
+import { fmtTime, fmtNum } from '../lib/format';
 import { JobLink } from './JobViewer';
-import { jobOwner, type JobRunInfo } from '../../shared/jobs';
+import { jobOwner, type JobRunInfo } from '../../shared/app/jobs';
 import { runsForJobs } from '../lib/jobRuns';
 import { errMsg } from '../../shared/text';
+import { quiet } from '../../shared/app/bestEffort';
 
 type Selection = 'all' | Set<Key>;
 type Layout = 'single' | 'zip';
@@ -73,7 +74,7 @@ function download(parts: BlobPart[], name: string, type: string): string {
  * Export results: pick searches from Cribl Search history (any owner the caller can read, the
  * app's own server-side jobs included), then download their stored results as CSV or NDJSON, one
  * file or one per search (plain, .zip or .tgz). Read-only: it only reads job results. Send to a
- * destination opens New run with the picked searches as a history source (shared/historySource.ts).
+ * destination opens New run with the picked searches as a history source (shared/sources/historySource.ts).
  */
 export default function ExportResultsModal({ title, fileBase, candidates, timeZone = 'utc', fromRun, onClose }: Props) {
   const navigate = useNavigate();
@@ -106,7 +107,7 @@ export default function ExportResultsModal({ title, fileBase, candidates, timeZo
         const res = await api.listJobs({ ids: batch, limit: batch.length });
         for (const j of res.items) found.set(j.id, j);
       }
-      const owners = await runsForJobs(ids).catch(() => new Map<string, JobRunInfo>());
+      const owners = await runsForJobs(ids).catch(quiet('ExportResultsModal', new Map<string, JobRunInfo>()));
       if (!live.current) return;
       setRuns(owners);
       setHistory(found);
@@ -130,7 +131,7 @@ export default function ExportResultsModal({ title, fileBase, candidates, timeZo
       window: c.earliest !== undefined && c.latest !== undefined ? `${fmtTime(c.earliest, timeZone)} to ${fmtTime(c.latest, timeZone).slice(11)}` : '—',
       owner: !j ? runs.get(c.jobId)?.owner ?? '—' : jobOwner(j, runs.get(c.jobId)),
       history: status,
-      events: c.events !== undefined ? c.events.toLocaleString() : '—',
+      events: c.events !== undefined ? fmtNum(c.events) : '—',
       note: notes.join('. ') || '—',
     };
   }), [candidates, history, runs, timeZone]);
@@ -264,7 +265,7 @@ export default function ExportResultsModal({ title, fileBase, candidates, timeZo
           </div>
         )}
         <Text variant="body-sm-normal" color="subtle">
-          {`${picked.length} of ${candidates.length} picked${expectedRows ? `, about ${expectedRows.toLocaleString()} events` : ''}.`}
+          {`${picked.length} of ${candidates.length} picked${expectedRows ? `, about ${fmtNum(expectedRows)} events` : ''}.`}
         </Text>
         <RadioGroup name="export-format" aria-label="Format" layout="horizontal" value={format} onChange={(e) => setFormat(e.target.value as RowFormat)}>
           <Text variant="body-sm-semibold">Format</Text>
@@ -291,13 +292,13 @@ export default function ExportResultsModal({ title, fileBase, candidates, timeZo
         {busy && progress && (
           <div className="stack-xs">
             <Progress aria-label="Export progress" value={percent} aria-valuetext={`${progress.done} of ${picked.length} searches`} />
-            <Text variant="body-sm-normal" color="subtle">{`${progress.done} of ${picked.length} searches read, ${progress.rows.toLocaleString()} rows${progress.current === 'compressing' ? '; compressing' : progress.current ? `; reading ${progress.current}` : ''}.`}</Text>
+            <Text variant="body-sm-normal" color="subtle">{`${progress.done} of ${picked.length} searches read, ${fmtNum(progress.rows)} rows${progress.current === 'compressing' ? '; compressing' : progress.current ? `; reading ${progress.current}` : ''}.`}</Text>
           </div>
         )}
         {error && <Alert appearance="warning" layout="inline" title="Not exported">{error}</Alert>}
         {file && (
           <Alert appearance="success" layout="inline" title={`Downloaded ${file.name}`}>
-            {`${file.rows.toLocaleString()} rows from ${outcomes?.filter((o) => o.rows > 0).length ?? 0} ${outcomes?.filter((o) => o.rows > 0).length === 1 ? 'search' : 'searches'}.${file.note ? ` ${file.note}` : ''} If no download started, your browser or Cribl blocked it: choose Download again.`}
+            {`${fmtNum(file.rows)} rows from ${outcomes?.filter((o) => o.rows > 0).length ?? 0} ${outcomes?.filter((o) => o.rows > 0).length === 1 ? 'search' : 'searches'}.${file.note ? ` ${file.note}` : ''} If no download started, your browser or Cribl blocked it: choose Download again.`}
           </Alert>
         )}
         {problems.length > 0 && (

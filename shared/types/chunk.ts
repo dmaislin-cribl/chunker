@@ -1,5 +1,5 @@
 // Shared domain types: chunk (1.3.109: split out of shared/types.ts, which re-exports every part).
-import type { SplunkChunk } from '../splunk.js';
+import type { SplunkChunk } from '../sources/splunk.js';
 import type { ChunkStatus, RunStatus, StepStatus, ResumeState } from './basics.js';
 
 export interface Chunk {
@@ -47,7 +47,7 @@ export interface Chunk {
   late?: ChunkCheck;
   /** Chunk id this one was split from, when auto-split created it. */
   splitFrom?: string;
-  /** Resume of a tagged export (1.3.73, shared/resume.ts): attempts whose events count toward this
+  /** Resume of a tagged export (1.3.73, shared/run/resume.ts): attempts whose events count toward this
    * chunk besides its own cacheTag. They wrote part of the window before failing. */
   keptTags?: string[];
   /** Resume: earlier attempts' tags whose events this chunk's export skips (anti-join on the run's
@@ -61,7 +61,7 @@ export interface Chunk {
   /** Resume: counting what the earlier attempts wrote before the next attempt starts. */
   resume?: ResumeState;
   /** 1.3.80: Stop canceled this chunk's search part-way (epoch ms). Retry asks whether to run it again
-   * when that could deliver events twice (shared/pickUp.ts stopPickUp). */
+   * when that could deliver events twice (shared/plan/pickUp.ts stopPickUp). */
   stoppedMidway?: number;
   /** 1.3.82: when the user stopped or skipped this chunk on its own (the run went on). */
   skipped?: number;

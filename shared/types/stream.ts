@@ -3,7 +3,7 @@ import type { LakeSearchVersion } from './lake.js';
 
 /**
  * Stream Replay: a Collector in Cribl Stream reads the data (S3, Cribl Lake, …) and sends it on
- * through the Worker Group. Each chunk is one Collector run over its time window (shared/collect.ts).
+ * through the Worker Group. Each chunk is one Collector run over its time window (shared/stream/collect.ts).
  */
 export type CollectSource =
   /** A Collector already saved in the group; its own auth stays in Stream. */
@@ -23,7 +23,7 @@ export type CollectSource =
   /** An S3 bucket: the app saves an S3 Collector that signs in with the Workers' IAM role or an
    * AssumeRole ARN (with its External ID, which AWS treats as an identifier, not a secret). Never
    * access keys: the app stores no credentials. `fromDataset`: copied from this Cribl Search dataset
-   * (shared/collectSetup.ts); '' while the user is still choosing one. */
+   * (shared/stream/collectSetup.ts); '' while the user is still choosing one. */
   | { kind: 's3'; bucket: string; path?: string; region?: string; assumeRoleArn?: string; externalId?: string; fromDataset?: string; breakerRulesets?: string[]; newRuleset?: AppRulesetSpec; keepWhole?: boolean; noAutoRuleset?: true; autoPick?: AutoPick };
 
 export interface CollectConfig {
@@ -32,12 +32,12 @@ export interface CollectConfig {
   /** Straight to this Destination (through `pipeline`, passthru when unset). Unset: the group's Routes decide. */
   output?: string;
   pipeline?: string;
-  /** 1.3.116: land the events in one Lake or Lakehouse dataset (shared/landing.ts). `output` is then the
+  /** 1.3.116: land the events in one Lake or Lakehouse dataset (shared/stream/landing.ts). `output` is then the
    * Lakehouse Destination, or the Lake Destination for the dataset (the app's chunker_lake_<dataset>). */
   land?: LandTarget;
-  /** 1.3.116: send a short window first, check where it landed, and pause (shared/trial.ts). No seconds = the first chunk. */
+  /** 1.3.116: send a short window first, check where it landed, and pause (shared/stream/trial.ts). No seconds = the first chunk. */
   trial?: { seconds?: number };
-  /** 1.3.127: Scale up for this run (shared/groupScale.ts). A Cribl-managed group only; the original size is put back when the run ends. */
+  /** 1.3.127: Scale up for this run (shared/stream/groupScale.ts). A Cribl-managed group only; the original size is put back when the run ends. */
   scale?: { to: number; fill?: boolean; maxHours?: number };
 }
 
@@ -67,7 +67,7 @@ export type LandTarget =
   };
 
 /** Stream Replay setup: the Collector the chunks run, and the commit and deploy that make it live. */
-/** An Event Breaker ruleset the app makes for its Collector (1.3.92, shared/breakers.ts): one JSON Array rule. */
+/** An Event Breaker ruleset the app makes for its Collector (1.3.92, shared/stream/breakers.ts): one JSON Array rule. */
 export interface AppRulesetSpec {
   /** The field that holds the records (CloudTrail: Records). Empty with `lines`. */
   arrayField: string;
@@ -173,7 +173,7 @@ export interface SendTarget {
   url?: string;
   tee: boolean;
   /** How Stream handles the events once its Cribl HTTP Source receives them. Missing on older runs
-   * = manual (Stream's existing Routes decide). shared/streamRouting.ts */
+   * = manual (Stream's existing Routes decide). shared/stream/streamRouting.ts */
   routing?: StreamRouting;
 }
 

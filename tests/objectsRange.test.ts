@@ -1,7 +1,7 @@
 // Fitting the run's range to a bucket's objects (1.3.69).
 import { describe, expect, it } from 'vitest';
-import { bucketCheckable, extentOf, objectsExtentQuery, parseExtent, rangeAdvice, rangeAdviceText } from '../shared/objectsRange.ts';
-import { parseObjects } from '../shared/objects.ts';
+import { bucketCheckable, extentOf, objectsExtentQuery, parseExtent, rangeAdvice, rangeAdviceText } from '../shared/sources/objectsRange.ts';
+import { parseObjects } from '../shared/sources/objects.ts';
 
 const DAY = 86_400;
 const apr13 = 1_776_046_920; // 2026-04-13 02:22 UTC, the oldest CloudTrail object live
@@ -42,8 +42,8 @@ describe('objects range', () => {
   });
 });
 
-import { objectsWindow } from '../shared/objectsRange';
-import { fromWindowSamples, NO_OBJECTS_NOTE } from '../shared/suggest';
+import { objectsWindow } from '../shared/sources/objectsRange';
+import { fromWindowSamples, NO_OBJECTS_NOTE } from '../shared/plan/suggest';
 
 describe('sizing a sparse range from where the bucket objects are (1.3.70)', () => {
   const D = 86_400;

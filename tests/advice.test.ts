@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approachAdvice, replaySourceOf, searchWork, type AdviceInput } from '../shared/advice.ts';
+import { arrayUnrollOf, approachAdvice, replaySourceOf, searchWork, type AdviceInput } from '../shared/plan/advice.ts';
 
 const base: AdviceInput = { delivery: 'export', exportKind: 'lake', query: 'dataset="fw" | where action=="deny"', concurrency: 4, tuneConcurrency: true };
 const ids = (i: Partial<AdviceInput>) => approachAdvice({ ...base, ...i }).map((a) => a.id);
@@ -88,5 +88,21 @@ describe('bulk data movement goes to Stream Replay first (1.3.127)', () => {
     expect(ids({ ...plain, replay: undefined, events: 2e9 })).toEqual(['use-send']);
     // S3 adds the trust note.
     expect(approachAdvice({ ...plain, replay: { kind: 's3', dataset: 'ct' }, events: 2e9 })[0].costs.join(' ')).toMatch(/Check access/);
+  });
+
+  it('1.3.134: says why the coordinator is the limit, and treats unrolling an array as Collector work', () => {
+    const a = approachAdvice({ ...plain, events: 2e9 });
+    expect(a[0].why).toMatch(/coordinator/);
+    const unroll = 'dataset="ct" | extend o=parse_json(_raw) | extend item=o.Records | mv-expand item | project-away o | extend _raw=tostring(item)';
+    expect(arrayUnrollOf(unroll)).toEqual({ field: 'Records' });
+    const u = approachAdvice({ ...plain, query: unroll, replay: { kind: 's3', dataset: 'ct' }, events: 2e9 });
+    expect(u[0].id).toBe('use-replay');
+    expect(u[0].why).toMatch(/Records array/);
+    expect(u[0].gains.join(' ')).toMatch(/one event per record/);
+    // A CloudTrail dataset says so even when the query only names it.
+    expect(approachAdvice({ ...plain, query: 'dataset="CloudTrail_V2"', replay: { kind: 's3', dataset: 'CloudTrail_V2' }, events: 2e9 })[0].why).toMatch(/Records array/);
+    // Unrolling plus real search work is still search work.
+    expect(arrayUnrollOf(`${unroll} | summarize count() by eventName`)).toBeUndefined();
+    expect(arrayUnrollOf('dataset="ct" | where x == 1')).toBeUndefined();
   });
 });

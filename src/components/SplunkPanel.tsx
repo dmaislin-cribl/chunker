@@ -1,18 +1,18 @@
 // Migrate from Splunk (New run, Data step). Three plain steps: where the data is, Connect to Splunk
-// (the app creates its own Generic HTTP provider and datasets, shared/splunkSetup.ts) and what to copy
+// (the app creates its own Generic HTTP provider and datasets, shared/sources/splunkSetup.ts) and what to copy
 // (indexes from Splunk's own list). How Splunk is read and hand-made datasets are under Advanced.
-// The page turns the draft into the run's query and RunConfig.splunk (shared/splunk.ts).
+// The page turns the draft into the run's query and RunConfig.splunk (shared/sources/splunk.ts).
 import { Alert, Button, Checkbox, Collapse, NumberField, PasswordField, Radio, RadioGroup, SelectField, Text, TextField, type Key } from '@capra/core';
 import { useEffect, useMemo, useState } from 'react';
 import type { SearchDataset } from '../../shared/api';
-import { datasetSource } from '../../shared/datasetKinds';
-import { HTTP_DATASET_TYPE, kqlString } from '../../shared/query';
-import { SPLUNK_ONESHOT_LIMIT, SPLUNK_PAGE_DEFAULT, SPLUNK_PAGE_MAX, splunkRecipe, splunkRunQuery, type SplunkConfig } from '../../shared/splunk';
+import { datasetSource } from '../../shared/sources/datasetKinds';
+import { HTTP_DATASET_TYPE, kqlString } from '../../shared/plan/query';
+import { SPLUNK_ONESHOT_LIMIT, SPLUNK_PAGE_DEFAULT, SPLUNK_PAGE_MAX, splunkRecipe, splunkRunQuery, type SplunkConfig } from '../../shared/sources/splunk';
 import {
   INDEXES_QUERY, SPLUNK_DATASET_PREFIX, SPLUNK_PROVIDER_ID, authProblem, connectedConfig, connectionHost, connectionRoles, describeConnect, indexSpan,
   normalizeHost, parseIndexes, providerHasDdaa, splFromPicks, splunkDatasetBody, splunkDatasetId, splunkProviderBody, type SplunkAuth, type SplunkIndex,
-} from '../../shared/splunkSetup';
-import { DDAA_ROLES, RESTORE_POLL_DEFAULT, RESTORE_WAIT_DEFAULT, indexesInSpl, isSplunkCloudHost } from '../../shared/ddaa';
+} from '../../shared/sources/splunkSetup';
+import { DDAA_ROLES, RESTORE_POLL_DEFAULT, RESTORE_WAIT_DEFAULT, indexesInSpl, isSplunkCloudHost } from '../../shared/sources/ddaa';
 import DdaaRestore, { type RestoreDraft } from './DdaaRestore';
 import { api } from '../lib/clients';
 import { confirmWarning } from '../lib/confirm';
@@ -20,6 +20,8 @@ import HelpTip from './HelpTip';
 import { useSectionMode } from '../lib/mode';
 import SectionHead, { FixInExpert, KeptFromExpert } from './newrun/SectionHead';
 import { errMsg } from '../../shared/text';
+import { fmtNum } from '../lib/format';
+import { quiet } from '../../shared/app/bestEffort';
 
 export type SplunkSource = 'oneshot' | 'paged' | 'archive';
 
@@ -146,7 +148,7 @@ interface Props {
   children?: React.ReactNode;
 }
 
-const fmtCount = (n?: number) => (n === undefined ? '' : `${n.toLocaleString('en-US')} events`);
+const fmtCount = (n?: number) => (n === undefined ? '' : `${fmtNum(n)} events`);
 const fmtDay = (s?: number) => (s === undefined ? '?' : new Date(s * 1000).toISOString().slice(0, 10));
 
 export default function SplunkPanel({ draft, onChange, datasets, showErrors, onDatasetsChanged, onUseRange, range, children }: Props) {
@@ -214,7 +216,7 @@ export default function SplunkPanel({ draft, onChange, datasets, showErrors, onD
     setConnectError(undefined);
     if (!hostCheck.host || authErr) return;
     const h = hostCheck.host;
-    const providerExists = !!(await api.httpProvider(SPLUNK_PROVIDER_ID).catch(() => undefined));
+    const providerExists = !!(await api.httpProvider(SPLUNK_PROVIDER_ID).catch(quiet('SplunkPanel')));
     confirmWarning({
       title: providerExists ? 'Update the Splunk connection' : 'Connect to Splunk',
       confirmButtonText: providerExists ? 'Update' : 'Connect',
@@ -454,7 +456,7 @@ export default function SplunkPanel({ draft, onChange, datasets, showErrors, onD
           <Text variant="body-sm-normal" color="subtle">Where the copy lands: step 3, Destinations.</Text>
 
           {mode === 'easy' && <KeptFromExpert lines={[
-            ...(draft.source === 'paged' ? [`read as a Splunk search job in pages of ${(draft.pageSize || SPLUNK_PAGE_DEFAULT).toLocaleString('en-US')}`] : []),
+            ...(draft.source === 'paged' ? [`read as a Splunk search job in pages of ${fmtNum(draft.pageSize || SPLUNK_PAGE_DEFAULT)}`] : []),
             ...(draft.ownDatasets ? ['your own Generic HTTP datasets'] : []),
           ]} />}
           {mode === 'easy' && <FixInExpert id="connection" problems={showErrors && draft.ownDatasets && !draft.dataset ? ['Choose your Splunk dataset.'] : []} />}
@@ -462,7 +464,7 @@ export default function SplunkPanel({ draft, onChange, datasets, showErrors, onD
             <div className="stack-sm">
               <Text variant="body-sm-semibold">Read each chunk with</Text>
               <RadioGroup name="splunk-mode" aria-label="Read each chunk with" value={draft.source} onChange={(e) => set({ source: e.target.value as SplunkSource })}>
-                <Radio value="oneshot">{`One search call (simplest; at most ${SPLUNK_ONESHOT_LIMIT.toLocaleString('en-US')} events per chunk)`}</Radio>
+                <Radio value="oneshot">{`One search call (simplest; at most ${fmtNum(SPLUNK_ONESHOT_LIMIT)} events per chunk)`}</Radio>
                 <Radio value="paged">A Splunk search job read in pages (large volumes, checked against Splunk&apos;s count)</Radio>
               </RadioGroup>
               <Text variant="body-sm-normal" color="subtle">
@@ -474,7 +476,7 @@ export default function SplunkPanel({ draft, onChange, datasets, showErrors, onD
                 <div className="field-pair">
                   <NumberField label="Events per page" min={1} max={SPLUNK_PAGE_MAX} value={draft.pageSize}
                     onChange={(v) => set({ pageSize: Number.isFinite(v) ? Math.max(1, Math.min(SPLUNK_PAGE_MAX, Math.round(v))) : SPLUNK_PAGE_DEFAULT })}
-                    helperText={`At most ${SPLUNK_PAGE_MAX.toLocaleString('en-US')} (Splunk's maxresultrows).`} />
+                    helperText={`At most ${fmtNum(SPLUNK_PAGE_MAX)} (Splunk's maxresultrows).`} />
                 </div>
               )}
               <Text variant="body-sm-normal" color="subtle">Splunk limits searches per role (srchJobsQuota), so keep parallel searches at a time (step 2, Processing) at or under it. Splunk Cloud: turn on REST API access and allow Cribl Cloud&apos;s addresses on port 8089.</Text>

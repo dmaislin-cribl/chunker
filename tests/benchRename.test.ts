@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest';
 import {
   BENCH_TESTS, benchCopies, benchTargets, builtTargets, defaultTests, findRecordArray, libTestId, pickFields, reportModel, sampleRecords, schedule,
   type Benchmark, type BenchmarkSpec, type LibSearch,
-} from '../shared/benchmark.ts';
+} from '../shared/bench/benchmark.ts';
 import { addDatasets, addTests, driveBenchmarks, renameBench } from '../shared/engine/benchmark.ts';
-import { BenchStore } from '../shared/benchStore.ts';
+import { BenchStore } from '../shared/bench/benchStore.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { CriblApi } from '../shared/api.ts';
 import { FakeCribl } from './fakeCribl.ts';
-import { profileFields } from '../shared/schema.ts';
+import { profileFields } from '../shared/sources/schema.ts';
 
 const NOW = Date.UTC(2026, 11, 21, 12);
 const E = Math.floor(NOW / 1000) - 7200;

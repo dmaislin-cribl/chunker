@@ -1,5 +1,5 @@
 import { Text } from '@capra/core';
-import type { FlowStepId } from '../../../shared/flowModel';
+import type { FlowStepId } from '../../../shared/app/flowModel';
 
 /** A section heading on the one-page form, numbered and coloured like the wizard's steps. */
 export default function FormSection({ n, step, title, text }: { n: number; step: FlowStepId; title: string; text: string }) {

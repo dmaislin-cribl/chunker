@@ -3,10 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { toJobInfo } from '../shared/api.ts';
 import { applyCommand } from '../shared/engine.ts';
-import { controlMode, effectiveSharing, runSpeed, setControl } from '../shared/runControl.ts';
-import { createRun } from '../shared/runs.ts';
-import { DEFAULT_SHARING } from '../shared/sharing.ts';
-import { kindOf, mixWords, searchMix, STALE_MS } from '../shared/searchKinds.ts';
+import { controlMode, effectiveSharing, runSpeed, setControl } from '../shared/run/runControl.ts';
+import { createRun } from '../shared/run/runs.ts';
+import { DEFAULT_SHARING } from '../shared/plan/sharing.ts';
+import { kindOf, mixWords, searchMix, STALE_MS } from '../shared/plan/searchKinds.ts';
 import type { Run } from '../shared/types.ts';
 import { config } from './helpers.ts';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createRun } from '../shared/runs.ts';
-import { failureGroups, runStats, timeline } from '../shared/stats.ts';
+import { createRun } from '../shared/run/runs.ts';
+import { failureGroups, runStats, timeline } from '../shared/run/stats.ts';
 import type { Run } from '../shared/types.ts';
 import { runAgainState, choiceFor } from '../src/lib/templates.ts';
 import { config } from './helpers.ts';

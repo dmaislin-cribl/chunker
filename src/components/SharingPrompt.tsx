@@ -1,11 +1,11 @@
 import { Button, Modal, Text, Toast } from '@capra/core';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import type { SharingAnswer } from '../../shared/sharing';
+import type { SharingAnswer } from '../../shared/plan/sharing';
 import type { RunSummary } from '../../shared/types';
 import { sendCommand } from '../lib/actions';
 import { store } from '../lib/clients';
-import { useRuns } from '../lib/hooks';
+import { useEvery, useRuns } from '../lib/hooks';
 import { errMsg } from '../../shared/text';
 
 /** Ask for one run: Apply now, or Not now; Keep full speed on the run page. */
@@ -46,11 +46,7 @@ export default function SharingPrompt() {
     const t = setTimeout(() => setSettled(wait), SETTLE_MS);
     return () => clearTimeout(t);
   }, [wait]);
-  useEffect(() => {
-    if (!key) return;
-    const t = setInterval(() => setTick((n) => n + 1), 1000);
-    return () => clearInterval(t);
-  }, [key]);
+  useEvery(() => setTick((n) => n + 1), 1000, !!key);
   if (!r || settled !== wait) return null;
   const left = Math.max(0, Math.ceil((r.sharing.ask.deadline - now) / 1000));
   const hide = () => setHidden((h) => [...h, key]);

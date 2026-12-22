@@ -2,8 +2,8 @@
 // searches the app may run at once. Shapes from a live Cribl.Cloud org (2026-12-15).
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api';
-import { capacityText, concurrencyMax, cpusOf, FALLBACK_MAX, overCapacityText, readCapacity, resolveCapacity, resolveLimit } from '../shared/searchCapacity';
-import { validateConfig } from '../shared/runs';
+import { capacityText, concurrencyMax, cpusOf, FALLBACK_MAX, overCapacityText, readCapacity, resolveCapacity, resolveLimit } from '../shared/plan/searchCapacity';
+import { validateConfig } from '../shared/run/runs';
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { FakeCribl } from './fakeCribl';
 import { config } from './helpers';

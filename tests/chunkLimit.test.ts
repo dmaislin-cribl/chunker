@@ -1,9 +1,9 @@
 // The most chunks a run may have (1.3.67): a margin under Cribl Search's Search history job limit.
 import { describe, expect, it } from 'vitest';
-import { chunkLimit, chunkLimitText, maxChunksOf } from '../shared/chunkLimit.ts';
+import { chunkLimit, chunkLimitText, maxChunksOf } from '../shared/run/chunkLimit.ts';
 import { DEFAULT_SETTINGS } from '../shared/types.ts';
-import { validateConfig } from '../shared/runs.ts';
-import { suggestChunking } from '../shared/suggest.ts';
+import { validateConfig } from '../shared/run/runs.ts';
+import { suggestChunking } from '../shared/plan/suggest.ts';
 
 const s = { ...DEFAULT_SETTINGS, criblHistoryMaxJobs: 1000 };
 

@@ -1,10 +1,11 @@
-import { Alert, Button, Card, Modal, Pill, Text } from '@capra/core';
+import { Alert, Button, Card, Pill, Text } from '@capra/core';
 import { useNavigate } from 'react-router-dom';
-import { describeLate } from '../../shared/countCheck';
+import { describeLate } from '../../shared/run/countCheck';
 import type { Run } from '../../shared/types';
 import { lateDataState } from '../lib/templates';
 import { fmtNum } from '../lib/format';
 import { HelpHeading } from './HelpTip';
+import { confirmWarning } from '../lib/confirm';
 
 const when = (ms: number) => new Date(ms).toISOString().replace('T', ' ').slice(0, 16);
 const SHOWN = 20;
@@ -28,7 +29,7 @@ export default function LateDataCard({ run }: { run: Run }) {
   const rerun = () => {
     const state = lateDataState(run);
     if (!state) return;
-    Modal.confirm({
+    confirmWarning({
       title: 'New run for the windows with late data?',
       content: `The new run searches ${when(state.from!.earliest * 1000)} to ${when(state.from!.latest * 1000)} UTC again with the same settings. It delivers every event in that range, including the ones this run already delivered, so the destination gets duplicates unless it removes them. You can change anything before starting it.`,
       confirmButtonText: 'Open in New run',

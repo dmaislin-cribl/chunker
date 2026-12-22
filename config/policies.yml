@@ -35,7 +35,7 @@ policies:
     actions: ['POST']
 
 
-  # Run alerts through Cribl notification targets (shared/notify.ts). List the targets for the Alerts
+  # Run alerts through Cribl notification targets (shared/alerts/notify.ts). List the targets for the Alerts
   # picker; for each alert the engine creates one saved search (chunker_alert_<alert>),
   # scheduled once for the next minute, with one notification per chosen target.
   # It never edits or deletes saved searches it didn't create. DELETE: it deletes its own alert
@@ -63,7 +63,7 @@ policies:
   # System Messages (the notification bell): Send test message posts one test message when you press
   # it, and runs with "Post a short System Message at each stage" (RunConfig.stageMessages, on by
   # default) post one short line per stage: started, on hold in Stream, ready to deliver, delivering,
-  # finished or failed (shared/stageMessages.ts). Send test alert uses the alert grants above.
+  # finished or failed (shared/alerts/stageMessages.ts). Send test alert uses the alert grants above.
   - object: '/system/messages'
     actions: ['POST']
 
@@ -71,7 +71,7 @@ policies:
   - object: '/products/stream/groups'
     actions: ['GET']
 
-  # Stream Replay (shared/streamLoad.ts), read-only. Workers: each connected Worker's processes and
+  # Stream Replay (shared/stream/streamLoad.ts), read-only. Workers: each connected Worker's processes and
   # architecture, for a group's rule-of-thumb capacity. Metrics query (POST is how Cribl's metrics
   # API takes a query; it changes nothing): a target group's bytes in and out and its Destinations'
   # and Cribl HTTP Source's health, read every 2 minutes while a run sends to Stream, so the run can
@@ -81,7 +81,7 @@ policies:
   - object: '/system/metrics/query'
     actions: ['POST']
 
-  # 1.3.127 Worker Group slots (shared/groupScale.ts), read-only: the group's job limits (tasks per
+  # 1.3.127 Worker Group slots (shared/stream/groupScale.ts), read-only: the group's job limits (tasks per
   # Worker Process, the share one job may use, jobs at once), for how many Collector tasks can run.
   - object: '/m/*/system/job-limits'
     actions: ['GET']
@@ -92,7 +92,7 @@ policies:
   - object: '/products/stream/groups/*'
     actions: ['PATCH']
 
-  # Stream routing (shared/streamRouting.ts), for runs that choose "Route to Destinations".
+  # Stream routing (shared/stream/streamRouting.ts), for runs that choose "Route to Destinations".
   # Read: the group's Cribl HTTP Source (is it on, does it send to Routes), its Destinations (the
   # picker), its Pipelines (the Route sends through passthru unless the run picks another), the Routing table, uncommitted changes and the deployed version.
   # Write, only for runs that chose routing and after the user confirmed at Start:
@@ -127,7 +127,7 @@ policies:
     actions: ['GET', 'POST']
   - object: '/m/*/system/outputs/*'
     actions: ['GET', 'PATCH', 'DELETE']
-  # Stream Replay (shared/collect.ts): the group's saved Collectors (the picker, and the one a run
+  # Stream Replay (shared/stream/collect.ts): the group's saved Collectors (the picker, and the one a run
   # uses), saving the app's own Lake or S3 Collector, and running, checking and canceling one
   # Collector job per chunk with its task errors.
   - object: '/m/*/lib/jobs'
@@ -223,7 +223,7 @@ policies:
   - object: '/m/default_search/search/datasets/*'
     actions: ['GET', 'PATCH', 'DELETE']
 
-  # Datatypes (1.3.103, shared/eventSize.ts): read them to check a dataset's Max Event Bytes against
+  # Datatypes (1.3.103, shared/sources/eventSize.ts): read them to check a dataset's Max Event Bytes against
   # its events. Writes only when the user presses Raise the limit and confirms: PATCH their own (custom)
   # datatype's maxEventBytes, or POST a chunker_<id>_large copy of one of Cribl's (the dataset is then
   # pointed at it, a PATCH of /search/datasets/* above).
@@ -293,7 +293,7 @@ policies:
     actions: ['POST']
   - object: '/ai/q/agents/:agentId'
     actions: ['POST']
-  # Search capacity (1.3.57, shared/searchCapacity.ts): read-only. The search limits say whether
+  # Search capacity (1.3.57, shared/plan/searchCapacity.ts): read-only. The search limits say whether
   # dynamic concurrency is on and its live cap; the Leader's CPU count turns percentage limits into
   # counts. Together with the Usage Groups they set how many parallel searches a run may use.
   - object: '/m/default_search/system/search-limits'

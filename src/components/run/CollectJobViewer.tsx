@@ -4,16 +4,17 @@
 // Read-only: a capture copies events and changes nothing in Stream.
 import { Alert, Button, Card, Link, Modal, Pill, Spinner, Text } from '@capra/core';
 import { useEffect, useMemo, useState } from 'react';
-import { collectLive, collectLiveText } from '../../../shared/liveCounts';
-import { CAPTURE_EVENTS, CAPTURE_SECONDS, captureFilter, capturedEvent, collectSearchDataset } from '../../../shared/liveCapture';
-import { exampleSearches } from '../../../shared/examples';
-import type { CollectJobInfo } from '../../../shared/collect';
+import { collectLive, collectLiveText } from '../../../shared/run/liveCounts';
+import { CAPTURE_EVENTS, CAPTURE_SECONDS, captureFilter, capturedEvent, collectSearchDataset } from '../../../shared/stream/liveCapture';
+import { exampleSearches } from '../../../shared/run/examples';
+import type { CollectJobInfo } from '../../../shared/stream/collect';
 import type { Chunk, Run } from '../../../shared/types';
 import { fmtBytes, errMsg } from '../../../shared/text';
 import { api } from '../../lib/clients';
 import { fmtNum, fmtTime } from '../../lib/format';
 import { EventList } from '../EventList';
 import QueryPanel from '../QueryPanel';
+import { quiet } from '../../../shared/app/bestEffort';
 
 const POLL_MS = 4_000;
 const ENDED = ['finished', 'failed', 'cancelled', 'orphaned'];
@@ -51,7 +52,7 @@ export default function CollectJobViewer({ run, jobId, onClose }: { run: Run; jo
         setInfo(i);
         setInfoError(undefined);
         if (ENDED.includes(i.state)) {
-          if ((i.tasks?.failed ?? 0) > 0 || i.state !== 'finished') setErrors(await api.collectJobErrors(group, jobId).catch(() => undefined));
+          if ((i.tasks?.failed ?? 0) > 0 || i.state !== 'finished') setErrors(await api.collectJobErrors(group, jobId).catch(quiet('CollectJobViewer')));
           return;
         }
       } catch (e) {

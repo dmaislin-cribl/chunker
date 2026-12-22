@@ -1,7 +1,7 @@
 import { Card, RadioGroup, RadioTile, Text } from '@capra/core';
 import { Collector, Database, Lakehouse, Search, Stream, Upload } from '@capra/icons';
 import type { ReactNode } from 'react';
-import { DELIVERY_GUIDE, DELIVERY_ORDER, type DeliveryKey } from '../../shared/deliveryGuide';
+import { DELIVERY_GUIDE, DELIVERY_ORDER, type DeliveryKey } from '../../shared/plan/deliveryGuide';
 
 export const DELIVERY_ICON: Record<DeliveryKey, ReactNode> = {
   collect: <Collector />,

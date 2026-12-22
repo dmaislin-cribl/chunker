@@ -1,15 +1,16 @@
 // The Flow tab's charts (1.3.112), ECharts with Capra's chart theme: the parallel search lanes over the
 // run's wall clock, events per second, events across the time range, and where every event went.
 import { useMemo } from 'react';
-import type { Density, FlowLink, FlowNode, Throughput, VizChunk } from '../../../shared/runViz';
-import { stateAt } from '../../../shared/runViz';
+import type { Density, FlowLink, FlowNode, Throughput, VizChunk } from '../../../shared/run/runViz';
+import { stateAt } from '../../../shared/run/runViz';
 import EChart, { type EChartsOption } from './EChart';
 import { useVizColors, type VizColors } from './vizTheme';
+import { fmtNum } from '../../lib/format';
 
 const STATE_LABEL = { waiting: 'Waiting', running: 'Running', done: 'Done', failed: 'Failed', canceled: 'Canceled' } as const;
 const stateColor = (s: keyof typeof STATE_LABEL, c: VizColors) => (s === 'done' ? c.ramp[5] ?? c.done : s === 'running' ? c.running : s === 'failed' ? c.failed : c.waiting);
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const fmtN = (n: number) => Math.round(n).toLocaleString();
+const fmtN = (n: number) => fmtNum(Math.round(n));
 const tipBox = (c: VizColors) => ({ backgroundColor: c.surface, borderColor: c.line, textStyle: { color: c.text } });
 
 /** One bar per chunk on its search lane, from when it started to when it finished; the line is "now". */

@@ -11,7 +11,7 @@ import { nativeTools } from '../../shared/agent/native.ts';
 import { AREA_NAMES, Toolset, areaOf, areasForPage } from '../../shared/agent/toolsets.ts';
 import type { RunSpec } from '../../shared/agent/spec.ts';
 import { callTool, findTool, type ToolContext } from '../../shared/agent/tools.ts';
-import { createRun } from '../../shared/runs.ts';
+import { createRun } from '../../shared/run/runs.ts';
 import { KvStore, RunStore } from '../../shared/store.ts';
 import { FakeCribl } from '../fakeCribl.ts';
 import { config } from '../helpers.ts';

@@ -1,9 +1,10 @@
-import { Alert, Button, Card, Modal, Spinner, Text } from '@capra/core';
+import { Alert, Button, Card, Spinner, Text } from '@capra/core';
 import { useCallback, useEffect, useState } from 'react';
-import { ALERT_IDLE_MS, alertSearches, deleteAlertSearch, type AlertSearchInfo } from '../../shared/alertCleanup';
+import { ALERT_IDLE_MS, alertSearches, deleteAlertSearch, type AlertSearchInfo } from '../../shared/alerts/alertCleanup';
 import { api, store } from '../lib/clients';
 import { fmtStamp } from '../lib/format';
 import { HelpHeading } from './HelpTip';
+import { confirmDanger } from '../lib/confirm';
 import { errMsg } from '../../shared/text';
 
 const IDLE_MIN = ALERT_IDLE_MS / 60_000;
@@ -25,7 +26,7 @@ export default function AlertSearchesCard() {
   useEffect(load, [load]);
 
   const remove = (ids: string[]) =>
-    Modal.confirm({
+    confirmDanger({
       title: ids.length === 1 ? 'Delete this alert search?' : `Delete ${ids.length} alert searches?`,
       content: `In Cribl Search, the app deletes the saved ${ids.length === 1 ? 'search' : 'searches'} ${ids.join(', ')} and ${ids.length === 1 ? 'its' : 'their'} notification. Nothing else changes. An alert queued in the last few minutes that hasn't been sent yet won't be sent.`,
       confirmButtonText: 'Delete',

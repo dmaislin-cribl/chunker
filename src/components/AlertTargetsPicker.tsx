@@ -1,13 +1,17 @@
-import { DISABLED_LOOKBACK_S, DISABLED_TEXT } from '../../shared/alertConfirm';
+import { DISABLED_LOOKBACK_S, DISABLED_TEXT } from '../../shared/alerts/alertConfirm';
 import { Alert, Button, SelectField, Text, TextField, type Key } from '@capra/core';
 import CreateTargetModal from './CreateTargetModal';
 import { useEffect, useState } from 'react';
-import { ALERT_DELAY_TEXT, EMAIL_SPAM_TIP, NOTIFY_TYPES, normalizeRecipients, pickableTargets, SYSTEM_EMAIL_TARGET, SYSTEM_MESSAGES_TARGET, systemTestMessage, validateNotify, type NotificationTarget } from '../../shared/notify';
+import { ALERT_DELAY_TEXT, EMAIL_SPAM_TIP, NOTIFY_TYPES, normalizeRecipients, pickableTargets, SYSTEM_EMAIL_TARGET, SYSTEM_MESSAGES_TARGET, systemTestMessage, validateNotify, type NotificationTarget } from '../../shared/alerts/notify';
 import { sendTestAlert } from '../../shared/engine';
 import type { NotifyTarget } from '../../shared/types';
-import { markAlertSearches } from '../../shared/alertCleanup';
+import { markAlertSearches } from '../../shared/alerts/alertCleanup';
 import { api, store } from '../lib/clients';
 import { errMsg } from '../../shared/text';
+import { floodText, passFloodGate } from '../../shared/alerts/flood';
+import { noteQuiet } from '../../shared/app/bestEffort';
+
+const FLOOD_REFUSED = `Not sent: ${floodText()}. Try again within the hour.`;
 
 /**
  * Picks the Cribl notification targets an alert goes to: the Notify list, New target…, email
@@ -44,10 +48,14 @@ export default function AlertTargetsPicker({ notify, setNotify, legacySend, rese
     }
   };
 
+  // 1.3.134: tests take a slot of the workspace's alert flood gate too, and are refused when it is full.
+  const testGate = () => passFloodGate(store, (m) => api.postSystemMessage(m), Date.now());
+
   /** System Messages: one bell message now (POST /system/messages). */
   const sendSystemTest = async () => {
     setTests((t) => ({ ...t, [SYSTEM_MESSAGES_TARGET]: { busy: true } }));
     try {
+      if (!(await testGate())) throw new Error(FLOOD_REFUSED);
       await api.postSystemMessage(systemTestMessage(Date.now()));
       setTests((t) => ({ ...t, [SYSTEM_MESSAGES_TARGET]: { ok: 'Added. Open the bell (Messages) in Cribl to see it.' } }));
     } catch (e) {
@@ -60,6 +68,7 @@ export default function AlertTargetsPicker({ notify, setNotify, legacySend, rese
   const sendPathTest = async () => {
     setPathTest({ busy: true });
     try {
+      if (!(await testGate())) throw new Error(FLOOD_REFUSED);
       const r = await sendTestAlert(api, notify.filter((n) => n.id), Date.now(), (ids, at) => markAlertSearches(store.kv, ids, at));
       if (!r.ready.length) throw new Error(r.problems.join('; ') || 'No target was ready');
       setPathTest({
@@ -191,7 +200,8 @@ async function targetTurnedOff(id: string): Promise<boolean> {
     const now = Math.floor(Date.now() / 1000);
     const { rows } = await api.runAndWait(`dataset="cribl_internal_logs" "${DISABLED_TEXT}" | where message contains "target ${id} is disabled" | summarize n=count()`, now - DISABLED_LOOKBACK_S, now, 1, 30_000);
     return Number(rows[0]?.n ?? 0) > 0;
-  } catch {
+  } catch (quietErr) {
+    noteQuiet('AlertTargetsPicker', quietErr);
     return false; // can't read the log: say nothing either way
   }
 }

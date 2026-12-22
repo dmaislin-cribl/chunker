@@ -10,8 +10,9 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { stateAt, type VizChunk, type VizState } from '../../../shared/runViz';
+import { stateAt, type VizChunk, type VizState } from '../../../shared/run/runViz';
 import { useReducedMotion, useVizColors, type VizColors } from './vizTheme';
+import { fmtNum } from '../../lib/format';
 
 /** The camera's vertical angle at the panel shape the scene is framed for (wide), 1.3.126. */
 const RIVER_FOV = 42;
@@ -419,7 +420,7 @@ export default function RiverOfTime({ chunks, t, source, hub, destination, fmtTi
         <div className="viz-tip" style={{ insetInlineStart: Math.min(tip.x + 14, (host.current?.clientWidth ?? 600) - 260), insetBlockStart: tip.y + 14 }}>
           <strong>{`${fmtTime(tip.c.earliest)} to ${fmtTime(tip.c.latest)}`}</strong>
           <div>{tip.state === 'done' ? 'Done' : tip.state === 'running' ? 'Running' : tip.state === 'failed' ? 'Failed' : tip.state === 'canceled' ? 'Canceled' : 'Waiting'}{tip.c.attempts > 1 ? ` · attempt ${tip.c.attempts}` : ''}{tip.c.split ? ' · split' : ''}</div>
-          {tip.c.events !== undefined && <div>{`${tip.c.events.toLocaleString()} events`}</div>}
+          {tip.c.events !== undefined && <div>{`${fmtNum(tip.c.events)} events`}</div>}
           {tip.c.start !== undefined && tip.c.end !== undefined && <div>{`Searched in ${Math.max(1, Math.round((tip.c.end - tip.c.start) / 1000))} s`}</div>}
           {tip.c.error && <div>{tip.c.error.slice(0, 140)}</div>}
         </div>

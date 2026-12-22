@@ -1,8 +1,8 @@
 import { Button, Drawer, Text, Toast } from '@capra/core';
 import { useMemo, useState } from 'react';
-import { chunkQueries, TAG_PLACEHOLDER } from '../../shared/report';
+import { chunkQueries, TAG_PLACEHOLDER } from '../../shared/run/report';
 import type { Chunk, RunConfig, TimeZoneMode } from '../../shared/types';
-import { fmtTime } from '../lib/format';
+import { fmtTime, fmtNum } from '../lib/format';
 import { writeClipboard } from '../lib/clipboard';
 
 interface Props {
@@ -23,7 +23,7 @@ export default function ChunkQueriesDrawer({ isOpen, onClose, config, runId, chu
   const same = rows.length > 1 && rows.every((r) => r.query === rows[0].query);
   const copy = (t: string) => writeClipboard(t).then(() => Toast.success('Copied.'), () => Toast.error('Could not copy.'));
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} width={760} mode="overlay" title={`Chunk queries (${chunks.length.toLocaleString()})`}>
+    <Drawer isOpen={isOpen} onClose={onClose} width={760} mode="overlay" title={`Chunk queries (${fmtNum(chunks.length)})`}>
       <div className="stack-md">
         <Text variant="body-sm-normal" color="subtle">
           {`Exactly what each chunk sends to Cribl Search, with its own time range (earliest and latest are set on the search job, not in the query).${rows.some((r) => r.query.includes(TAG_PLACEHOLDER)) ? ` ${TAG_PLACEHOLDER} is filled in when the chunk starts, with a new value for each attempt.` : ''}${same ? ' Every chunk runs the same query; only the time range differs.' : ''}`}

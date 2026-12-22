@@ -1,4 +1,4 @@
-// Restore from DDAA, then copy: the wait before any chunk launches (shared/ddaa.ts explains it).
+// Restore from DDAA, then copy: the wait before any chunk launches (shared/sources/ddaa.ts explains it).
 //
 // Each check runs one `| tstats count` over the run's range (and, when the connection has the DDAA
 // status call, one status search per index). Ready when Splunk says Success for every index, or the
@@ -8,12 +8,14 @@ import { ApiError, isTerminalJobStatus } from '../api.js';
 import {
   RESTORE_KEEP_DAYS, RESTORE_WARN_DAYS, countSaysReady, ddaaQuery, readRestores, restoreCountQuery, restoreExpiresAt, statusForRange,
   type RestoreConfig, type RestoreState,
-} from '../ddaa.js';
-import { ALERT_DELAY_TEXT, describeTarget } from '../notify.js';
+} from '../sources/ddaa.js';
+import { ALERT_DELAY_TEXT, describeTarget } from '../alerts/notify.js';
 import type { Run } from '../types.js';
 import { heldReason, queueAlert } from './alerts.js';
 import { TERMINAL } from './chunks.js';
 import { type EngineDeps, errMessage, log } from './core.js';
+import { numText } from '../text.js';
+import { quiet } from '../app/bestEffort.js';
 
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const list = (a: string[]) => a.join(', ');
@@ -62,7 +64,7 @@ async function readJob(deps: EngineDeps, id: string): Promise<JobRead> {
     return { state: 'running' };
   }
   if (!isTerminalJobStatus(status)) return { state: 'running' };
-  if (status !== 'completed') return { state: 'error', error: (await deps.api.jobFailureReason(id).catch(() => undefined)) ?? `The search ${status}.` };
+  if (status !== 'completed') return { state: 'error', error: (await deps.api.jobFailureReason(id).catch(quiet('engine/restore'))) ?? `The search ${status}.` };
   try {
     return { state: 'done', rows: (await deps.api.results(id, 100)).rows };
   } catch (e) {
@@ -92,7 +94,7 @@ export async function markRestoreReady(run: Run, deps: EngineDeps, by: NonNullab
   delete st.countJob;
   delete st.statusJobs;
   const n = st.lastCount;
-  const why = by === 'status' ? 'Splunk reports Success' : by === 'user' ? 'you chose Start copying now' : `the count rose to ${n?.toLocaleString('en-US')} events and held`;
+  const why = by === 'status' ? 'Splunk reports Success' : by === 'user' ? 'you chose Start copying now' : `the count rose to ${numText(n)} events and held`;
   const message = `"${run.config.name}": the DDAA restore of ${list(rc.indexes)} is searchable (${why}). Copying now. Splunk keeps it until about ${day(restoreExpiresAt(now))}.`;
   log(run, now, 'info', `Restore ready: ${why}. Copying now; Splunk keeps the restored data until about ${day(restoreExpiresAt(now))}.`);
   const notify = run.config.alert?.notify ?? [];
@@ -101,7 +103,7 @@ export async function markRestoreReady(run: Run, deps: EngineDeps, by: NonNullab
     const r = await queueAlert(deps.api, run, notify, now, { status: 'restore_ready', message }, deps.markAlertSearches, { key: 'restore_ready', claim: deps.claimAlert });
     st.alerted = { at: now, notified: r.ready.map((t) => t.id), ...(r.problems.length ? { error: r.problems.join('; ') } : {}) };
     if (r.ready.length) log(run, now, 'info', `Restore-ready alert queued for ${r.ready.map(describeTarget).join(', ')} (${ALERT_DELAY_TEXT}).`);
-    if (r.held) log(run, now, 'info', `The restore-ready alert held back: ${heldReason(run)}.`);
+    if (r.held) log(run, now, 'info', `The restore-ready alert held back: ${heldReason(run, r)}.`);
     else if (r.problems.length) log(run, now, 'warn', `Could not send the restore-ready alert to ${r.problems.join('; ')}.`);
   } catch (e) {
     st.alerted = { at: now, error: errMessage(e) };

@@ -5,6 +5,8 @@ import { browserEngine } from './browserEngine';
 import { api, store } from './clients';
 import { errMsg } from '../../shared/text';
 import { appInterval, appVisible } from './popout';
+import { currentUser } from './env';
+import { quiet } from '../../shared/app/bestEffort';
 
 // ---- Settings + engine context -------------------------------------------------------------------
 
@@ -32,7 +34,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       .settings()
       .then((s) => {
         setSettings(s);
-        // Cribl Search's Search history job limit sets the most chunks a run may have (shared/chunkLimit.ts).
+        // Cribl Search's Search history job limit sets the most chunks a run may have (shared/run/chunkLimit.ts).
         // Keep the saved copy current so the server-side engine, schedules and Billy use the same number.
         void api.searchLimits().then((l) => {
           const jobs = typeof l?.searchHistoryMaxJobs === 'number' && l.searchHistoryMaxJobs > 0 ? l.searchHistoryMaxJobs : undefined;
@@ -42,7 +44,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           setSettings((cur) => ({ ...cur, ...seen }));
           // Read again just before writing, so a save made meanwhile (Settings) isn't overwritten.
           return store.settings().then((cur) => store.saveSettings({ ...cur, ...seen }));
-        }).catch(() => undefined);
+        }).catch(quiet('hooks'));
       })
       .catch((e) => setError(errMsg(e)))
       .finally(() => setLoaded(true));
@@ -131,3 +133,16 @@ export function usePolled<T>(load: () => Promise<T>, ms: number, key: unknown[] 
 
 export const useRuns = (ms = 5000) => usePolled<RunSummary[]>(() => store.summaries(), ms);
 export const useRun = (id: string) => usePolled<Run | undefined>(() => store.getRun(id), 2500, [id]);
+
+export { useEvery, useNow } from './useEvery';
+
+/** 1.3.134: the signed-in Cribl username (undefined until known, or outside Cribl), for "started by someone else" notes. */
+export function useCurrentUser(): string | undefined {
+  const [me, setMe] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    void currentUser().then((u) => { if (live) setMe(u); }, () => undefined);
+    return () => { live = false; };
+  }, []);
+  return me;
+}

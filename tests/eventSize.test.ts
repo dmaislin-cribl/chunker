@@ -1,8 +1,8 @@
-// 1.3.103: events longer than the dataset's datatype allows (shared/eventSize.ts), from the shapes Cribl
+// 1.3.103: events longer than the dataset's datatype allows (shared/sources/eventSize.ts), from the shapes Cribl
 // returned live (demo, 2026-12-19): CloudTrail_V2 is a v2 S3 dataset whose paths use the custom datatype
 // CloudTrail_NDJSON; Cribl's own datatypes carry no maxEventBytes (v2 default 65,536).
 import { describe, expect, it } from 'vitest';
-import { MAX_EVENT_BYTES, V1_DEFAULT_EVENT_BYTES, V2_DEFAULT_EVENT_BYTES, copyId, eventLimits, proposedLimit, readSizeCheck, sampleSizes, sizeAdvice, sizeCheckQuery } from '../shared/eventSize.ts';
+import { MAX_EVENT_BYTES, V1_DEFAULT_EVENT_BYTES, V2_DEFAULT_EVENT_BYTES, copyId, eventLimits, proposedLimit, readSizeCheck, sampleSizes, sizeAdvice, sizeCheckQuery } from '../shared/sources/eventSize.ts';
 
 const dataset = { id: 'CloudTrail_V2', type: 's3', searchVersion: 'v2', breakerRulesets: ['Cribl Search'], paths: [{ filters: [{ filter: '**', dataTypeId: 'CloudTrail_NDJSON' }], bucket: 'b/AWSLogs/' }] };
 const custom = (bytes?: number) => ({ id: 'CloudTrail_NDJSON', lib: 'custom', dataFormat: 'ndjson', ...(bytes ? { maxEventBytes: bytes } : {}) });

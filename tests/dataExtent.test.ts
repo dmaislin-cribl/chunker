@@ -1,9 +1,9 @@
-// 1.3.83: All time and where the data starts (shared/dataExtent.ts, shared/engine/dataStart.ts).
+// 1.3.83: All time and where the data starts (shared/sources/dataExtent.ts, shared/engine/dataStart.ts).
 import { describe, expect, it } from 'vitest';
-import { allTimeBlocked, allTimeRange, extentMethod, findExtent, findingText, hourKeySeconds, lakeExtentQuery, parseLakeExtent, trimStart } from '../shared/dataExtent.ts';
+import { allTimeBlocked, allTimeRange, extentMethod, findExtent, findingText, hourKeySeconds, lakeExtentQuery, parseLakeExtent, trimStart } from '../shared/sources/dataExtent.ts';
 import { firstStage, probeDue, probeable, skipBeforeData } from '../shared/engine/dataStart.ts';
 import type { EngineDeps } from '../shared/engine/core.ts';
-import { createRun } from '../shared/runs.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { CriblApi, type SearchDataset } from '../shared/api.ts';
 import { config } from './helpers.ts';
 

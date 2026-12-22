@@ -1,12 +1,13 @@
 // Part of Chunker's tool list (shared/agent/tools.ts; 1.3.109: split by area, same tools in the same order).
 
-import { describeDestination, runDestinations } from '../../deliver.js';
-import { stopPickUp, stoppedChunks } from '../../pickUp.js';
-import { leafChunks } from '../../chunking.js';
-import { issueCommand } from '../../commands.js';
+import { describeDestination, runDestinations } from '../../plan/deliver.js';
+import { stopPickUp, stoppedChunks } from '../../plan/pickUp.js';
+import { leafChunks } from '../../run/chunking.js';
+import { issueCommand } from '../../app/commands.js';
 import { needsEngine } from '../../store.js';
 import type { CommandType, Run } from '../../types.js';
 import { confirmFirst, deps, fail, isOutcome, loadRun, num, ok } from '../kit.js';
+import { othersRunNote } from '../../run/ownership.js';
 import { type AgentTool } from './types.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -119,7 +120,9 @@ export function commandTool(d: CommandToolDef): AgentTool {
       const why = d.allowed(run);
       if (why) return fail(why);
       const skipStopped = d.type === 'retry' && args.skipStopped === true;
-      if (!confirm) return confirmFirst([d.line(run), ...(d.type === 'retry' ? stoppedLine(run, skipStopped) : [])], { runId: run.id, ...(skipStopped ? { skipStopped } : {}) });
+      // 1.3.134: the card says whose run it is when it isn't the user's (shared/run/ownership.ts).
+      const owner = othersRunNote(run.createdBy, ctx.user, 'Changing it');
+      if (!confirm) return confirmFirst([d.line(run), ...(d.type === 'retry' ? stoppedLine(run, skipStopped) : []), ...(owner ? [owner] : [])], { runId: run.id, ...(skipStopped ? { skipStopped } : {}) });
       const next = await issueCommand(deps(ctx), run, d.type, skipStopped ? { skipStopped } : {});
       return ok({ runId: run.id, applied: next ? 'now' : 'queued', status: next?.status }, next ? `Done. "${run.config.name}" is now ${next.status}.` : `Sent to the engine; it applies on its next pass (within a minute).`);
     },

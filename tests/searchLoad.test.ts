@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi, toJobInfo } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { applyCommand } from '../shared/engine.ts';
-import { createRun } from '../shared/runs.ts';
-import { QUEUED_AFTER_MS, isQueuedSearch, loadText, otherSearches } from '../shared/searchLoad.ts';
+import { createRun } from '../shared/run/runs.ts';
+import { QUEUED_AFTER_MS, isQueuedSearch, loadText, otherSearches } from '../shared/plan/searchLoad.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import type { Run } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
@@ -114,7 +114,7 @@ describe('search load: engine', () => {
 
 describe('Room to start now counts searches from outside the app', () => {
   it('adds them to the load and says so', async () => {
-    const { startAdvice } = await import('../shared/stagger.ts');
+    const { startAdvice } = await import('../shared/plan/stagger.ts');
     const a = startAdvice({ runs: 1, concurrency: 3, active: { runs: 0, searches: 0 }, outside: 4, limit: 6, settingsMax: 8 });
     expect(a.peak).toBe(7);
     expect(a.lines.join(' ')).toMatch(/also running 4 searches from outside this app/);

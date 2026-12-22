@@ -2,11 +2,12 @@
 // run didn't record them (older builds, or metrics Cribl hadn't published yet when the chunk ended).
 // Read-only: it never reruns a search and never sends anything.
 
-import { leafChunks } from '../chunking.js';
-import { keptResultsCapCount, rowLimitApplies, sourceCapped } from '../limits.js';
+import { leafChunks } from '../run/chunking.js';
+import { keptResultsCapCount, rowLimitApplies, sourceCapped } from '../plan/limits.js';
 import type { Run } from '../types.js';
-import { refreshableChunks } from '../validate.js';
+import { refreshableChunks } from '../run/validate.js';
 import type { EngineDeps } from './core.js';
+import { noteQuiet } from '../app/bestEffort.js';
 
 /** At most this many chunks are read per refresh (each is one or two calls). */
 export const REFRESH_MAX_CHUNKS = 200;
@@ -44,7 +45,8 @@ export async function refreshCounts(run: Run, deps: EngineDeps): Promise<{ updat
         if (n === undefined) { missing++; continue; }
         c.eventCount = n;
       }
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('engine/refresh', quietErr);
       missing++;
       continue;
     }

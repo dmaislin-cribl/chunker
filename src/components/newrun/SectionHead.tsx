@@ -4,7 +4,7 @@
 import { Alert, Button, ToggleButtonGroup } from '@capra/core';
 import type { ReactNode } from 'react';
 
-import { sectionOf, type SectionId } from '../../../shared/sectionModes';
+import { sectionOf, type SectionId } from '../../../shared/app/sectionModes';
 import { useSectionMode, type Mode } from '../../lib/mode';
 import { HelpHeading } from '../HelpTip';
 

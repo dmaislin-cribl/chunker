@@ -2,16 +2,16 @@
 // build. Defaults match New run's for a new run (src/pages/NewRunPage.tsx), so a run started by an
 // agent behaves like one started from the form with the same choices.
 
-import { ALERT_LIMIT_DEFAULT, alertLimit, progressCadence } from '../notify.js';
-import { LATE_RECOUNT_MAX_MINUTES } from '../countCheck.js';
-import { LAKE_ARRIVAL_MAX_SECONDS, LAKE_ARRIVAL_MIN_SECONDS, stagedLakeOutputs } from '../arrival.js';
-import { DEFAULT_LAUNCH_GAP_SECONDS, DEFAULT_STALL_MINUTES } from '../flow.js';
-import { chunkLabel, type ChunkUnit } from '../chunking.js';
-import { CUSTOM_URL_GROUP, lakeOutputId } from '../query.js';
-import { cacheDatasetId } from '../runs.js';
-import { DEFAULT_TAG_FIELD } from '../tags.js';
-import { splunkRunQuery, type SplunkConfig } from '../splunk.js';
-import type { VendorConfig } from '../vendors.js';
+import { ALERT_LIMIT_DEFAULT, alertLimit, progressCadence } from '../alerts/notify.js';
+import { LATE_RECOUNT_MAX_MINUTES } from '../run/countCheck.js';
+import { LAKE_ARRIVAL_MAX_SECONDS, LAKE_ARRIVAL_MIN_SECONDS, stagedLakeOutputs } from '../run/arrival.js';
+import { DEFAULT_LAUNCH_GAP_SECONDS, DEFAULT_STALL_MINUTES } from '../app/flow.js';
+import { chunkLabel, type ChunkUnit } from '../run/chunking.js';
+import { CUSTOM_URL_GROUP, lakeOutputId } from '../plan/query.js';
+import { cacheDatasetId } from '../run/runs.js';
+import { DEFAULT_TAG_FIELD } from '../plan/tags.js';
+import { splunkRunQuery, type SplunkConfig } from '../sources/splunk.js';
+import type { VendorConfig } from '../sources/vendors.js';
 import { DEFAULT_SETTINGS, ENGINE_SIZES, type CacheDestination, type CollectConfig, type EngineSize, type EventTimeUnit, type ExtraField, type LakeFormat, type LakeSearchVersion, type RunConfig, type Settings, type StreamRouting, type TimeZoneMode } from '../types.js';
 
 export type SpecDelivery = 'search' | 'direct' | 'lake' | 'export-lake' | 'export-search' | 'collect';
@@ -173,9 +173,13 @@ export interface RunSpec {
   maxResults?: number;
   /** Generic HTTP API sources: the API's most events per request (RunConfig.sourceLimit). */
   sourceLimit?: number;
+  /** 1.3.134 Stream Replay: the finish time plan_run sizes the Worker Group for (hours, default 4). Planning only. */
+  finishWithinHours?: number;
+  /** 1.3.134: the user approved the run's Stream cleanup up front (else it waits for approval after the run). */
+  approveCleanup?: boolean;
   /** Migrate from Splunk (search head): SPL and the Generic HTTP datasets that call Splunk. The query is built from it. */
   splunk?: SplunkConfig;
-  /** Migrate from another tool (shared/vendors.ts), resolved by plan_run into query, sourceLimit (and splunk for XSIAM XQL). */
+  /** Migrate from another tool (shared/sources/vendors.ts), resolved by plan_run into query, sourceLimit (and splunk for XSIAM XQL). */
   vendor?: VendorConfig;
   retries?: number;
   timeoutMinutes?: number;
@@ -375,6 +379,7 @@ export function configFromSpec(spec: RunSpec, settings: Settings, opts: { runId:
     stageMessages: spec.stageMessages ?? true,
     verifyCounts: (!collecting && spec.verifyCounts) || undefined,
     lateRecountMinutes: spec.lateRecountMinutes || undefined,
+    cleanupApproval: spec.approveCleanup ? 'approved' : 'ask',
   };
   if (stagedLakeOutputs(config).length) {
     if (spec.checkLakeArrival === false) config.lakeArrivalCheck = false;

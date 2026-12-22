@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { splitChunk, replanUnstarted } from '../shared/chunking.ts';
-import { driveRun } from '../shared/driver.ts';
-import { asHistoryRun, chunkSourceQuery, historyChunks, historyQuery, historySummary, isJobId, validateHistory } from '../shared/historySource.ts';
-import { chunkQuery } from '../shared/query.ts';
-import { createRun, splitIntoParts, validateConfig } from '../shared/runs.ts';
+import { splitChunk, replanUnstarted } from '../shared/run/chunking.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { asHistoryRun, chunkSourceQuery, historyChunks, historyQuery, historySummary, isJobId, validateHistory } from '../shared/sources/historySource.ts';
+import { chunkQuery } from '../shared/plan/query.ts';
+import { createRun, splitIntoParts, validateConfig } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { DEFAULT_SETTINGS, type HistoryJob, type Run, type RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

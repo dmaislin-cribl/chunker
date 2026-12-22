@@ -1,17 +1,17 @@
 // 1.3.128: cells not run (Run what wasn't run), failed searches again, the Search library, the charts
 // and the sample report (S3 federated search vs Lakehouse).
 import { describe, expect, it } from 'vitest';
-import { chartData, speedupChartSvg, timeChartSvg } from '../shared/benchCharts.ts';
+import { chartData, speedupChartSvg, timeChartSvg } from '../shared/bench/benchCharts.ts';
 import {
   COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, SAMPLE_CAVEAT, answerOf, answersAgree, benchCopies, benchHtml, benchQuery, benchTargets, builtinTemplate, defaultTests, failedCount, fillLibQuery, findRecordArray,
   libNeeds, libTestId, missingCount, missingExecs, pickFields, reportModel, sampleRecords, schedule, scorecard, testOf, testRows, validateLibSearch,
   type Benchmark, type BenchmarkSpec, type LibSearch,
-} from '../shared/benchmark.ts';
-import { BenchLibrary, editsOf, libIdFor } from '../shared/benchLibrary.ts';
-import { SAMPLE_BENCH_ID, sampleBenchmark } from '../shared/benchSample.ts';
-import { BenchStore } from '../shared/benchStore.ts';
+} from '../shared/bench/benchmark.ts';
+import { BenchLibrary, editsOf, libIdFor } from '../shared/bench/benchLibrary.ts';
+import { SAMPLE_BENCH_ID, sampleBenchmark } from '../shared/bench/benchSample.ts';
+import { BenchStore } from '../shared/bench/benchStore.ts';
 import { CHECK_TIMEOUT_MS, checkTimeoutMs, driveBenchmarks, retryFailed, runMissing, setTimeoutMinutes } from '../shared/engine/benchmark.ts';
-import { profileFields } from '../shared/schema.ts';
+import { profileFields } from '../shared/sources/schema.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { CriblApi } from '../shared/api.ts';
 import { FakeCribl } from './fakeCribl.ts';

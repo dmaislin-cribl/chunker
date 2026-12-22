@@ -1,6 +1,6 @@
 import { Button, Link, Text, Toast } from '@capra/core';
 import { Copy } from '@capra/icons';
-import { shortFiles } from '../../shared/streamRouting';
+import { shortFiles } from '../../shared/stream/streamRouting';
 import { streamGroupUrl } from '../lib/criblLinks';
 import { writeClipboard } from '../lib/clipboard';
 

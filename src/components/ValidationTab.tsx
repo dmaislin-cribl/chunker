@@ -1,15 +1,15 @@
 import { Alert, Button, Card, EMPTY_CELL_PLACEHOLDER, Modal, Pill, Spinner, Table, Text, Toast, defineColumns } from '@capra/core';
 import { useEffect, useMemo, useState } from 'react';
-import { leafChunks } from '../../shared/chunking';
+import { leafChunks } from '../../shared/run/chunking';
 import { TERMINAL as TERMINAL_RUN } from '../../shared/engine/chunks';
 import type { Chunk, Run } from '../../shared/types';
 import {
   chunkVerdicts, edgeQueries, edgeVerdict, EDGE_ROWS, logText, refreshableChunks, rerunAdvice, runVerdict, validateRun,
   type CheckState, type Verdict,
-} from '../../shared/validate';
+} from '../../shared/run/validate';
 import { useNavigate } from 'react-router-dom';
-import { safeFileName } from '../../shared/resultsExport';
-import { fmtBytes } from '../../shared/runStats';
+import { safeFileName } from '../../shared/run/resultsExport';
+import { fmtBytes } from '../../shared/run/runStats';
 import { confirmWarning } from '../lib/confirm';
 import { fmtDuration } from '../lib/format';
 import { sendCommand } from '../lib/actions';
@@ -21,6 +21,8 @@ import { Metric } from './common';
 import { ResultsTable } from './QueryPanel';
 import { errMsg } from '../../shared/text';
 import { saveFile } from '../lib/download';
+import { qualityPlan, qualityVerdict, readQuality } from '../../shared/run/dataQuality';
+import { summaryStats } from '../../shared/run/runStats';
 
 const CHECK_PILL: Record<CheckState, ['success' | 'warning' | 'danger' | 'default', string]> = {
   pass: ['success', 'Pass'],
@@ -205,6 +207,8 @@ export default function ValidationTab({ run }: { run: Run }) {
           </Text>
         )}
       </div>
+
+      <DataQuality run={run} />
 
       <div className="span-12 panel stack-sm">
         <HelpHeading help="Each chunk's own evidence. First and last events runs two read-only searches over the chunk's window and checks its events fall inside it.">Chunk by chunk</HelpHeading>
@@ -401,5 +405,49 @@ function ChunkDetailsModal({ run, chunk, reasons, onRerun, onDownload, onClose }
         </div>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * 1.3.134 Data quality: on a finished run, one read-only search over the destination counts duplicate
+ * events (identical _raw) in the run's range, leaving out superseded attempts of a tagged export.
+ */
+function DataQuality({ run }: { run: Run }) {
+  const plan = useMemo(() => (TERMINAL_RUN.has(run.status) ? qualityPlan(run) : undefined), [run]);
+  const [state, setState] = useState<{ running?: boolean; error?: string; lines?: string[]; level?: 'pass' | 'warn'; examples?: Record<string, unknown>[] }>({});
+  if (!plan) return null;
+  const delivered = summaryStats(run).delivered;
+  const check = () => confirmWarning({
+    title: 'Check the destination for duplicates?',
+    content: `One read-only search over ${plan.label} for the run's whole range (${fmtTime(plan.earliest, run.config.timeZone).slice(0, 16)} to ${fmtTime(plan.latest, run.config.timeZone).slice(0, 16)}), grouping every event by _raw. It reads every event once, like a search of that range, and changes nothing.`,
+    confirmButtonText: 'Check now',
+    onConfirm: async () => {
+      setState({ running: true });
+      try {
+        const r = readQuality((await api.runAndWait(plan.query, plan.earliest, plan.latest, 1, 600_000)).rows[0]);
+        if (!r) throw new Error('The search returned nothing.');
+        const v = qualityVerdict(r, plan, delivered);
+        const examples = r.extra > 0 ? (await api.runAndWait(plan.examples, plan.earliest, plan.latest, 20, 300_000).catch(() => ({ rows: [] }))).rows : undefined;
+        setState({ lines: v.lines, level: v.level, examples });
+      } catch (e) {
+        setState({ error: errMsg(e) });
+      }
+    },
+  });
+  return (
+    <div className="span-12 panel stack-sm" data-quality>
+      <div className="row-between">
+        <HelpHeading help="Duplicates are events with the same _raw in the run's range. For a tagged export, attempts that were retried are left out first, so what is left is what a clean read sees.">Data quality</HelpHeading>
+        <Button size="sm" variant="secondary" pending={state.running} onClick={check}>{state.lines ? 'Check again' : 'Check for duplicates'}</Button>
+      </div>
+      {!state.lines && !state.error && <Text variant="body-sm-normal" color="subtle">{`Counts duplicate events in ${plan.label} over the run's range. It runs only when you ask.`}</Text>}
+      {state.error && <Alert appearance="danger" layout="inline" title="Could not check">{state.error}</Alert>}
+      {state.lines && (
+        <Alert appearance={state.level === 'pass' ? 'success' : 'warning'} layout="inline" title={state.lines[0]!}>
+          {state.lines.length > 1 && <ul className="plain-list">{state.lines.slice(1).map((l) => <li key={l}>{l}</li>)}</ul>}
+        </Alert>
+      )}
+      {!!state.examples?.length && <ResultsTable rows={state.examples} />}
+    </div>
   );
 }

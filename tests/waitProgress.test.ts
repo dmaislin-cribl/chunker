@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { alertFireAt } from '../shared/notify.ts';
-import { alertWait, clock, lakeStaging, waitProgress } from '../shared/progress.ts';
-import { createRun } from '../shared/runs.ts';
+import { alertFireAt } from '../shared/alerts/notify.ts';
+import { alertWait, clock, lakeStaging, waitProgress } from '../shared/run/progress.ts';
+import { createRun } from '../shared/run/runs.ts';
 import type { Run } from '../shared/types.ts';
 import { config } from './helpers.ts';
 
@@ -60,7 +60,7 @@ describe('progress of slow waits', () => {
   });
 });
 
-import { objectFormatText, objectStoreFormat, pickableOutputs } from '../shared/streamRouting.ts';
+import { objectFormatText, objectStoreFormat, pickableOutputs } from '../shared/stream/streamRouting.ts';
 
 describe('federated Destination format (shown, never changed)', () => {
   it('reads the format object stores write, JSON by default', () => {

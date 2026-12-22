@@ -1,7 +1,7 @@
 import { Alert, Button, Modal, Spinner, Text, Toast } from '@capra/core';
 import { useEffect, useState } from 'react';
-import { KIND_FILE, cleanupGroup, cleanupGuard, objLabel, type CleanupResult, type ObjItem } from '../../../shared/streamObjects';
-import { shortFiles } from '../../../shared/streamRouting';
+import { KIND_FILE, cleanupGroup, cleanupGuard, objLabel, type CleanupResult, type ObjItem } from '../../../shared/stream/streamObjects';
+import { shortFiles } from '../../../shared/stream/streamRouting';
 import { api, store } from '../../lib/clients';
 import { currentUser } from '../../lib/env';
 import { errMsg } from '../../../shared/text';

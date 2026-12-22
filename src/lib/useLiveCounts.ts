@@ -1,7 +1,7 @@
-// The run page's live "events so far" for running chunks (shared/liveCounts.ts).
+// The run page's live "events so far" for running chunks (shared/run/liveCounts.ts).
 // 1.3.123: Stream Replay chunks are Collector jobs: their files, tasks, events and bytes so far.
 import { useEffect, useState } from 'react';
-import { collectLive, LIVE_COUNT_MS, liveCountJobs, liveCountSource, type LiveCount } from '../../shared/liveCounts';
+import { collectLive, LIVE_COUNT_MS, liveCountJobs, liveCountSource, type LiveCount } from '../../shared/run/liveCounts';
 import type { Run } from '../../shared/types';
 import { api } from './clients';
 import { appInterval, appVisible } from './popout';

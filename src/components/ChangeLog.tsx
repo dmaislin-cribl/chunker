@@ -1,6 +1,6 @@
 import { Button, Pill, Table, Text, defineColumns } from '@capra/core';
 import { useCallback, useEffect, useState } from 'react';
-import type { AuditEntry } from '../../shared/audit';
+import type { AuditEntry } from '../../shared/run/audit';
 import { undoUsageGroupChange } from '../lib/audit';
 import { store } from '../lib/clients';
 import { fmtStamp } from '../lib/format';

@@ -1,9 +1,9 @@
 // Stream Replay's All time (1.3.120): the first event from the folders a Collector lists.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { buildCollector } from '../shared/collect.ts';
-import { collectorAllTimeBlocked, collectorFirstEvent, hasPathTime, pathStep } from '../shared/collectExtent.ts';
-import { allTimeRange } from '../shared/dataExtent.ts';
+import { buildCollector } from '../shared/stream/collect.ts';
+import { collectorAllTimeBlocked, collectorFirstEvent, hasPathTime, pathStep } from '../shared/stream/collectExtent.ts';
+import { allTimeRange } from '../shared/sources/dataExtent.ts';
 import { FakeCribl } from './fakeCribl.ts';
 
 const CT = '/AWSLogs/${account_id}/CloudTrail/${region}/${_time:%Y}/${_time:%m}/${_time:%d}/';

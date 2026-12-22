@@ -1,8 +1,10 @@
-// Search v2 compute status for the page (shared/compute.ts): one `.show compute` at a time, reused
+// Search v2 compute status for the page (shared/plan/compute.ts): one `.show compute` at a time, reused
 // for a minute, so picking datasets or opening the Fields drawer doesn't run it again and again.
 import { useEffect, useState } from 'react';
-import { computeStatus, SHOW_COMPUTE, type ComputeStatus } from '../../shared/compute';
+import { computeStatus, SHOW_COMPUTE, type ComputeStatus } from '../../shared/plan/compute';
 import { api } from './clients';
+import { appInterval, appVisible } from './popout';
+import { noteQuiet } from '../../shared/app/bestEffort';
 
 const FRESH_MS = 60_000;
 let last: ComputeStatus | undefined;
@@ -17,7 +19,8 @@ export function readCompute(force = false): Promise<ComputeStatus | undefined> {
       const res = await api.runAndWait(SHOW_COMPUTE, now - 3600, now, 500, 30_000, 500);
       last = computeStatus(res.rows, Date.now());
       return last;
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('compute', quietErr);
       return undefined; // not allowed, or no v2 in this workspace: show nothing
     } finally {
       inFlight = undefined;
@@ -34,8 +37,8 @@ export function useComputeStatus(on: boolean): ComputeStatus | undefined {
     let live = true;
     const tick = () => void readCompute().then((x) => live && setS(x));
     tick();
-    const t = setInterval(tick, FRESH_MS);
-    return () => { live = false; clearInterval(t); };
+    const stop = appInterval(() => appVisible() && tick(), FRESH_MS);
+    return () => { live = false; stop(); };
   }, [on]);
   return on ? s : undefined;
 }

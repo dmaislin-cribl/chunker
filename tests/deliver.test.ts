@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { VERIFY_INTERVAL_MS } from '../shared/engine.ts';
-import { BATCH_MAX_CHUNKS, deliveryProgress, destinationCleanQuery, deliveryQuery, planBatchGroups, planDeliveries, runDestinations, validateDestinations } from '../shared/deliver.ts';
-import { createRun, findOverlaps, validateConfig } from '../shared/runs.ts';
-import { scanConfig } from '../shared/secrets.ts';
+import { BATCH_MAX_CHUNKS, deliveryProgress, destinationCleanQuery, deliveryQuery, planBatchGroups, planDeliveries, runDestinations, validateDestinations } from '../shared/plan/deliver.ts';
+import { createRun, findOverlaps, validateConfig } from '../shared/run/runs.ts';
+import { scanConfig } from '../shared/app/secrets.ts';
 import { deliveryTarget, KvStore, RunStore, summarize } from '../shared/store.ts';
 import { DEFAULT_SETTINGS, type CacheDestination, type Chunk, type Run, type RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

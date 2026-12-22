@@ -2,11 +2,11 @@
 // Lake dataset; commits and deploys only its own files; never copies keys.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { appRulesetId } from '../shared/breakers.ts';
-import { createCollector, createProblems, describeCreate, namedCollector, namedCollectorId, providerAuthText, s3Providers, sourceFromProvider } from '../shared/collectorCreate.ts';
+import { appRulesetId } from '../shared/stream/breakers.ts';
+import { createCollector, createProblems, describeCreate, namedCollector, namedCollectorId, providerAuthText, s3Providers, sourceFromProvider } from '../shared/stream/collectorCreate.ts';
 import { AGENT_TOOLS } from '../shared/agent/tools.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
-import { HISTORY_PREFIX, recordKey, type ObjRecord } from '../shared/streamObjects.ts';
+import { HISTORY_PREFIX, recordKey, type ObjRecord } from '../shared/stream/streamObjects.ts';
 import { FakeCribl } from './fakeCribl.ts';
 
 const DIR = 'groups/default/local/cribl';

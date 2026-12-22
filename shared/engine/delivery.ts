@@ -1,13 +1,14 @@
 // Delivery from the Lake cache to each destination, and Direct-to-Stream send cleanup.
 import { ApiError, isTerminalJobStatus } from '../api.js';
-import { leafChunks } from '../chunking.js';
-import { lakeNameConflict } from '../datasets.js';
-import { deliveryProgress, deliveryQuery, deliveryTag, describeDestination, newEngineDestinations, planDeliveries } from '../deliver.js';
-import { finalSendQuery } from '../query.js';
+import { leafChunks } from '../run/chunking.js';
+import { lakeNameConflict } from '../sources/datasets.js';
+import { deliveryProgress, deliveryQuery, deliveryTag, describeDestination, newEngineDestinations, planDeliveries } from '../plan/deliver.js';
+import { finalSendQuery } from '../plan/query.js';
 import type { CacheDestination, DeliveryBatch, Run } from '../types.js';
 import { type EngineDeps, LAUNCH_GRACE_MS, createLakeDatasetLogged, errMessage, isTransient, log, noteCanceledOutside, permissionHint } from './core.js';
 import { ENGINE_DEAD, ENGINE_READY_TIMEOUT_MS } from './exports.js';
 import { cleanupAndFinish, setFinal } from './step.js';
+import { numText } from '../text.js';
 
 export async function sendAndCleanup(run: Run, deps: EngineDeps): Promise<void> {
   const cache = run.cache!;
@@ -59,14 +60,14 @@ export async function sendAndCleanup(run: Run, deps: EngineDeps): Promise<void> 
     cache.sendDropped = m?.dropped;
     cache.send = 'completed';
     log(run, now, m?.dropped ? 'warn' : 'info',
-      m ? `Send finished: ${m.sent?.toLocaleString() ?? '?'} delivered, ${(m.dropped ?? 0).toLocaleString()} dropped.` : 'Send finished.');
+      m ? `Send finished: ${m.sent?.toLocaleString() ?? '?'} delivered, ${numText(m.dropped ?? 0)} dropped.` : 'Send finished.');
   }
 
   await cleanupAndFinish(run, deps, now);
 }
 
 /** After everything was delivered: delete the cache if asked, then finish the run. */
-// ---- Stream routing (shared/streamRouting.ts) ----------------------------------------------------
+// ---- Stream routing (shared/stream/streamRouting.ts) ----------------------------------------------------
 
 /** The routing a setup was planned from. */
 export function failBatch(b: DeliveryBatch, now: number, reason: string): void {
@@ -267,7 +268,7 @@ export async function deliverAll(run: Run, deps: EngineDeps): Promise<void> {
   cache.sendDropped = progress.reduce((n, p) => n + p.dropped, 0);
   for (const p of progress) {
     log(run, now, p.failed || p.dropped ? 'warn' : 'info',
-      `${describeDestination(p.dest)}: ${p.completed} of ${p.total} ${p.total === 1 ? 'batch' : 'batches'} delivered, ${p.events.toLocaleString()} events${p.dropped ? `, ${p.dropped.toLocaleString()} dropped` : ''}${p.failed ? `, ${p.failed} failed` : ''}.`);
+      `${describeDestination(p.dest)}: ${p.completed} of ${p.total} ${p.total === 1 ? 'batch' : 'batches'} delivered, ${numText(p.events)} events${p.dropped ? `, ${numText(p.dropped)} dropped` : ''}${p.failed ? `, ${p.failed} failed` : ''}.`);
   }
   const failed = progress.filter((p) => p.failed);
   if (failed.length) {

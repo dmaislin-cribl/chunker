@@ -1,20 +1,21 @@
 // Chunkman (1.3.133): a maze chase through a data centre, on the arcade kit. Chunk runs the aisles
 // between the server racks eating events; four bugs hunt him, each named after a way a chunk goes wrong
-// (TIMEOUT, THROTTLE, OOM, RETRY) and each with its own way of hunting (shared/arcadeMaze.ts). A golden
+// (TIMEOUT, THROTTLE, OOM, RETRY) and each with its own way of hunting (shared/arcade/arcadeMaze.ts). A golden
 // chunk lets Chunk fix the bugs for a few seconds; fixed bugs fly back to the repair bay. The run plays
 // along: a chunk that finishes in the run drops a golden chunk into the maze, labelled with its id; a
 // failed chunk makes a bug angry (faster for a while); a storm in the run speeds every bug up. Clearing
 // every event brings Chunk's happy dance and the next maze; three lives, an extra one every 10,000 points.
-import type { ArcadeChange, ArcadeChunk, ArcadeStatus } from '../../../shared/arcade';
+import type { ArcadeChange, ArcadeChunk, ArcadeStatus } from '../../../shared/arcade/arcade';
 import {
   BUGS, bugTarget, canGo, chaseSeconds, chooseDir, corners, DELTA, DOT_POINTS, fixPoints, fixSeconds, mazeFor, OPPOSITE, POWER_POINTS,
   RUN_CHUNK_POINTS, scatterSeconds, speeds, stepCell, type BugKind, type Dir, type Maze,
-} from '../../../shared/arcadeMaze';
+} from '../../../shared/arcade/arcadeMaze';
 import { CONFETTI, drawLevelBanner, Effects, GOLD } from './kit/effects';
 import { drawChunk, drawFoodTile, ellipse, ORANGE, ORANGE_LIGHT } from './kit/figures';
 import { foodFor, pathIcons, type GameIcon } from './kit/icons';
 import { chunkTag, drawLabel, drawWaiting, heldKeys, Session, type ArcadeHandle, type ArcadeOpts } from './kit/session';
 import { mountStage, pad4 } from './kit/stage';
+import { fmtNum } from '../../lib/format';
 
 type BugState = 'home' | 'exiting' | 'out' | 'eyes';
 interface Walker { x: number; y: number; dir: Dir; prog: number }
@@ -118,7 +119,7 @@ export function mountChunkman(root: HTMLElement, capraIcons: Record<string, Game
   const session = new Session(stage, {
     title: 'CHUNKMAN', lives: LIVES, maxLives: MAX_LIVES, livesLabel: 'LIVES', extraLifeEvery: 10000,
     startLevel,
-    intermission: (level, bonus) => ({ kicker: `★ LEVEL ${level} CLEAR! ★`, title: `${m.name} IS CLEAN! CHUNK'S HAPPY DANCE`, dance: `+${bonus.toLocaleString('en-US')} LEVEL BONUS & AN EXTRA LIFE!`, next: `GET READY FOR LEVEL ${level + 1}!` }),
+    intermission: (level, bonus) => ({ kicker: `★ LEVEL ${level} CLEAR! ★`, title: `${m.name} IS CLEAN! CHUNK'S HAPPY DANCE`, dance: `+${fmtNum(bonus)} LEVEL BONUS & AN EXTRA LIFE!`, next: `GET READY FOR LEVEL ${level + 1}!` }),
   }, opts);
 
   // ---------------------------------------------------------------- moving

@@ -1,6 +1,6 @@
 // 1.3.108: running chunks show about how far they've got, from this run's finished chunks.
 import { describe, expect, it } from 'vitest';
-import { MAX_PERCENT, chunkPercent, percentText, typicalChunkMs } from '../shared/chunkProgress.ts';
+import { MAX_PERCENT, chunkPercent, percentText, typicalChunkMs } from '../shared/run/chunkProgress.ts';
 
 const done = (span: number, ms: number) => ({ status: 'completed' as const, earliest: 0, latest: span, criblMs: ms });
 

@@ -1,9 +1,9 @@
 // 1.3.128: Benchmarks > Search library: your own performance searches, and edited copies of the
-// built-in ones (shared/benchLibrary.ts, KV bench/lib/<id>). New benchmark offers every one.
+// built-in ones (shared/bench/benchLibrary.ts, KV bench/lib/<id>). New benchmark offers every one.
 import { Alert, Breadcrumb, Breadcrumbs, Button, IconButton, Menu, PageHeader, Spinner, Table, Text, Toast, defineColumns } from '@capra/core';
 import { Ellipsis, Plus, Reload } from '@capra/icons';
 import { useCallback, useEffect, useState } from 'react';
-import { BENCH_TESTS, type LibSearch } from '../../shared/benchmark';
+import { BENCH_TESTS, type LibSearch } from '../../shared/bench/benchmark';
 import { errMsg } from '../../shared/text';
 import LibSearchModal, { type LibDraft } from '../components/bench/LibSearchModal';
 import { ChunkEmpty, PageCrumbs } from '../components/ChunkMascot';

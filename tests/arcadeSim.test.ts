@@ -1,8 +1,8 @@
 // 1.3.129: the pretend run behind the Arcade menu item and a run's Simulated data feed.
 import { describe, expect, it } from 'vitest';
-import { arcadeChunks, arcadeStatus, chunkChanges } from '../shared/arcade.ts';
-import { MAX_SIM_CHUNKS, newSim, simCommand, simLive, simSnapshot, stepSim } from '../shared/arcadeSim.ts';
-import { leafChunks } from '../shared/chunking.ts';
+import { arcadeChunks, arcadeStatus, chunkChanges } from '../shared/arcade/arcade.ts';
+import { MAX_SIM_CHUNKS, newSim, simCommand, simLive, simSnapshot, stepSim } from '../shared/arcade/arcadeSim.ts';
+import { leafChunks } from '../shared/run/chunking.ts';
 
 const NOW = Date.UTC(2026, 11, 21, 12);
 

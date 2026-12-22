@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { onRequest } from '../backend/engine.ts';
 import { CALL_BUDGET_PER_TICK } from '../backend/env.ts';
-import { createRun } from '../shared/runs.ts';
-import { scheduledRunId } from '../shared/schedules.ts';
+import { createRun } from '../shared/run/runs.ts';
+import { scheduledRunId } from '../shared/schedule/schedules.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';

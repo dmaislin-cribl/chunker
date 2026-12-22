@@ -1,6 +1,6 @@
 import { Button, defineColumns } from '@capra/core';
 import type { Provisioning } from '../../../shared/api';
-import type { ChunkUnit } from '../../../shared/chunking';
+import type { ChunkUnit } from '../../../shared/run/chunking';
 
 /** Events per search when sizing chunks by events (1.3.76: 50,000, Cribl's default results limit). */
 export const DEFAULT_TARGET_EVENTS = 50_000;

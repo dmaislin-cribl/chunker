@@ -1,12 +1,13 @@
-// 1.3.128: add or change a search in the Search library (shared/benchLibrary.ts). Used by the library
+// 1.3.128: add or change a search in the Search library (shared/bench/benchLibrary.ts). Used by the library
 // page and by New benchmark's Edit a copy (a built-in search as the starting text, `basedOn`).
 import { Alert, Button, Checkbox, Modal, Text, TextArea, TextField } from '@capra/core';
 import { useMemo, useState } from 'react';
-import { LIB_TOKENS, fillLibQuery, validateLibSearch, type BenchFields, type BuiltinTestId, type LibSearch } from '../../../shared/benchmark';
-import { libIdFor } from '../../../shared/benchLibrary';
+import { LIB_TOKENS, fillLibQuery, validateLibSearch, type BenchFields, type BuiltinTestId, type LibSearch } from '../../../shared/bench/benchmark';
+import { libIdFor } from '../../../shared/bench/benchLibrary';
 import { errMsg } from '../../../shared/text';
 import { benchLibrary } from '../../lib/benchmarks';
 import { currentUser } from '../../lib/env';
+import { quiet } from '../../../shared/app/bestEffort';
 
 export interface LibDraft {
   title: string;
@@ -52,7 +53,7 @@ export default function LibSearchModal({ editing, draft, taken, preview, onClose
     setError(undefined);
     try {
       const now = Date.now();
-      const by = await currentUser().catch(() => undefined);
+      const by = await currentUser().catch(quiet('LibSearchModal'));
       const s: LibSearch = {
         id, title: title.trim(), ...(what.trim() ? { what: what.trim() } : {}), query: query.trim(), ...(compare ? { compare: true } : {}),
         ...((editing?.basedOn ?? draft?.basedOn) ? { basedOn: editing?.basedOn ?? draft?.basedOn } : {}),

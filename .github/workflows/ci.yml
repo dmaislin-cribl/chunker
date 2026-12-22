@@ -1,4 +1,4 @@
-# Lint, type-check, test, leak-check and package on every push and pull request.
+# Lint, type-check, test, leak-check and package on every push and pull request; the ui job runs the browser tests.
 name: CI
 
 on:
@@ -36,4 +36,26 @@ jobs:
         with:
           name: chunker-package
           path: build/*.tgz
+          retention-days: 14
+
+  # 1.3.134: the UI in a real browser (Playwright, preview mode with made-up data; nothing reaches Cribl).
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
           retention-days: 14

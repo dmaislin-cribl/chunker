@@ -1,10 +1,10 @@
 // New run's draft as a RunConfig: a plain function of the form's values (the page keeps the state).
 import type { CollectConfig, CacheDestination, ChunkOrder, DeliveryMode, EngineSize, EventTimeUnit, ExportKind, ExtraField, LakeFormat, LakeSearchVersion, AlertEvent, NotifyTarget, RunAlert, RunConfig, Settings, StreamRouting, TimeZoneMode } from '../../../shared/types';
-import type { SplunkConfig } from '../../../shared/splunk';
-import type { VendorConfig } from '../../../shared/vendors';
-import { chunkLabel, type ChunkUnit } from '../../../shared/chunking';
-import { CUSTOM_URL_GROUP } from '../../../shared/query';
-import { cacheDatasetId } from '../../../shared/runs';
+import type { SplunkConfig } from '../../../shared/sources/splunk';
+import type { VendorConfig } from '../../../shared/sources/vendors';
+import { chunkLabel, type ChunkUnit } from '../../../shared/run/chunking';
+import { CUSTOM_URL_GROUP } from '../../../shared/plan/query';
+import { cacheDatasetId } from '../../../shared/run/runs';
 import { NEW_ENGINE } from '../../components/LakehouseTarget';
 import { alertFrom } from '../../components/RunAlertPanel';
 
@@ -73,6 +73,10 @@ export interface RunConfigInputs {
   stallMin: number;
   tune: boolean;
   noSharing: boolean;
+  sharingMode?: 'advise' | 'ask' | 'auto';
+  /** 1.3.134 Expert overrides of Settings for this run (absent = Settings'). */
+  runLakeId?: string;
+  cacheRetention?: number;
   streamPressure: boolean;
   launchGap: number;
   waitForEach: boolean;
@@ -83,6 +87,8 @@ export interface RunConfigInputs {
   stageMsgs: boolean;
   verifyCounts: boolean;
   lateRecount: number;
+  /** 1.3.134: the Stream cleanup was approved at Start (else it waits for approval after the run). */
+  approveCleanup?: boolean;
 }
 
 /** The run's config from the form (before a history source or the Lake arrival settings are applied). */
@@ -92,8 +98,8 @@ export function buildRunConfig(i: RunConfigInputs): RunConfig {
     exportKind, exportDataset, settings, exportCreate, exportRetention, lakeVersion, exportSuffix, lakeFormat, lhMode, engineChoice, newEngineId,
     newEngineSize, exportTag, exportTee, keyField, runIdPreview, deleteAfter, autoSend, destinations, rowLimit, httpSource, splunkPaged, sourceLimit,
     splunkCfg, vendorParts, autoSplit, minChunkSeconds, retries, timeoutMin, tz, fields, tagsOn, tagTemplates, tagField, eventTimeOn, eventField, eventUnit, eventZone,
-    eventKeepSource, maxResults, sizeBy, targetEvents, adaptive, stallMin, tune, noSharing, streamPressure, launchGap, waitForEach, pauseSeconds,
-    alertEvs, alertNotify, alertCadence, stageMsgs, verifyCounts, lateRecount,
+    eventKeepSource, maxResults, sizeBy, targetEvents, adaptive, stallMin, tune, noSharing, sharingMode, runLakeId, cacheRetention, streamPressure, launchGap, waitForEach, pauseSeconds,
+    alertEvs, alertNotify, alertCadence, stageMsgs, verifyCounts, lateRecount, approveCleanup,
   } = i;
   return {
     name: name.trim() || `Run ${new Date().toLocaleString()}`,
@@ -113,7 +119,7 @@ export function buildRunConfig(i: RunConfigInputs): RunConfig {
         ? {
             kind: exportKind,
             datasetId: exportDataset.trim(),
-            lakeId: exportKind === 'lake' ? settings.lakeId : undefined,
+            lakeId: exportKind === 'lake' ? runLakeId?.trim() || settings.lakeId : undefined,
             create:
               exportKind === 'lake'
                 ? exportCreate
@@ -135,9 +141,9 @@ export function buildRunConfig(i: RunConfigInputs): RunConfig {
     lake:
       delivery === 'lake'
         ? {
-            lakeId: settings.lakeId,
+            lakeId: runLakeId?.trim() || settings.lakeId,
             datasetId: cacheDatasetId(runIdPreview),
-            retentionDays: settings.cacheRetentionDays,
+            retentionDays: cacheRetention && cacheRetention > 0 ? cacheRetention : settings.cacheRetentionDays,
             exportClause: settings.exportClause,
             tee,
             searchVersion: lakeVersion,
@@ -166,14 +172,17 @@ export function buildRunConfig(i: RunConfigInputs): RunConfig {
     tuneConcurrency: tune || undefined,
     control: tune ? 'auto' : 'manual',
     noSharing: !collecting && noSharing ? true : undefined,
+    sharingMode: !collecting && !noSharing ? sharingMode : undefined,
     streamPressure: streamPressure ? undefined : false,
     launchGapSeconds: launchGap > 0 ? launchGap : undefined,
-    // Exports store an explicit false when turned off: unset means one at a time (shared/pacing.ts).
+    // Exports store an explicit false when turned off: unset means one at a time (shared/plan/pacing.ts).
     waitForEach: delivery === 'export' ? waitForEach : waitForEach || undefined,
     pauseSeconds: waitForEach ? pauseSeconds : undefined,
     alert: alertFrom(alertEvs, delivery === 'lake', alertNotify, alertCadence),
     stageMessages: stageMsgs,
     verifyCounts: (!collecting && verifyCounts) || undefined,
-    lateRecountMinutes: lateRecount > 0 ? lateRecount : undefined,
+    // 1.3.134: Stream Replay has no query to recount, so the late recount is for searches only.
+    lateRecountMinutes: !collecting && lateRecount > 0 ? lateRecount : undefined,
+    cleanupApproval: approveCleanup ? 'approved' : 'ask',
   };
 }

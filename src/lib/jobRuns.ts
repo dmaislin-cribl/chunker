@@ -1,6 +1,7 @@
-import { jobRuns, type JobRunInfo } from '../../shared/jobs';
+import { jobRuns, type JobRunInfo } from '../../shared/app/jobs';
 import { store } from './clients';
 import type { Run } from '../../shared/types';
+import { quiet } from '../../shared/app/bestEffort';
 
 // Which run each chunk job belongs to, for Owner and Started from on Search jobs and in Export
 // results. Read from the runs in KV once per page load (and again when a job isn't found and the
@@ -15,7 +16,7 @@ async function read(): Promise<Map<string, JobRunInfo>> {
   const queue = [...sums];
   await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => {
     for (let s = queue.shift(); s; s = queue.shift()) {
-      const r = await store.getRun(s.id).catch(() => undefined);
+      const r = await store.getRun(s.id).catch(quiet('jobRuns'));
       if (r) runs.push(r);
     }
   }));

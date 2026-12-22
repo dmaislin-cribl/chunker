@@ -3,10 +3,11 @@
 // intermission and its tune, the game-over card and the keys that start, skip or restart. Each game
 // keeps only what is its own: its level, its sprites, its rules. Chunk Breaker, Chunkman, Chunkeroids and
 // Chunkaga share this one; Chunkalicious keeps its own (it also runs endless, as Welcome's Easter egg).
-import type { ArcadeChange, ArcadeChunk, ArcadeStatus } from '../../../../shared/arcade';
+import type { ArcadeChange, ArcadeChunk, ArcadeStatus } from '../../../../shared/arcade/arcade';
 import type { Icons } from './icons';
 import { drawIntermission, INTERMISSION_SECONDS, SKIP_AFTER, type IntermissionText } from './intermission';
 import { pad4, type Stage } from './stage';
+import { fmtNum } from '../../../lib/format';
 
 export type Phase = 'ready' | 'playing' | 'dance' | 'over';
 
@@ -80,7 +81,7 @@ export class Session {
       if (this.lives < this.spec.maxLives) {
         this.lives++;
         this.stage.audio.power();
-        this.stage.ticker(`${every.toLocaleString('en-US')} points: an extra life!`);
+        this.stage.ticker(`${fmtNum(every)} points: an extra life!`);
       }
     }
   }
@@ -132,7 +133,7 @@ export class Session {
     this.stage.audio.gameOver();
     const best = this.score > 0 && this.score >= this.best;
     this.stage.card({
-      kicker: 'GAME OVER', title: this.spec.title, subtitle: `${this.score.toLocaleString('en-US')} POINTS · LEVEL ${this.level}`,
+      kicker: 'GAME OVER', title: this.spec.title, subtitle: `${fmtNum(this.score)} POINTS · LEVEL ${this.level}`,
       lines: [...(this.spec.overLines?.() ?? []), best ? 'A new best! Put your initials on the table below.' : 'A high score goes on the table below.'],
       button: 'PLAY AGAIN',
     });

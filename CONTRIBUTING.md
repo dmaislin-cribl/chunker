@@ -29,7 +29,7 @@ and deploys it, so run it only on a group where that is fine.
 - **Tests:** every change comes with tests. Use `tests/fakeCribl.ts` for anything that talks to Cribl.
 - **Docs:** a change that alters behavior, options or permissions updates all of these:
   - README.md
-  - the in-app Help (src/pages/DocsPage.tsx, Welcome, Tour)
+  - the in-app Help (src/help/help.md, Welcome, Tour)
   - both skill copies (skills/chunker/SKILL.md and public/chunker-skill.md, which must be identical)
   - AGENTS.md
   - config/policies.yml comments, when grants change

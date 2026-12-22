@@ -4,9 +4,9 @@ import PageIntro from '../components/PageIntro';
 import { Reload } from '@capra/icons';
 import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
-import { type AppDataset, type GroupInventory, appDatasets, classifyGroup, lakeDestinationFor, runIndex, streamItemLabel } from '../../shared/appInventory';
+import { type AppDataset, type GroupInventory, appDatasets, classifyGroup, lakeDestinationFor, runIndex, streamItemLabel } from '../../shared/stream/appInventory';
 import { ALERTS_DATASET, CRIBL_HTTP_ID } from '../../shared/ids';
-import { checkCriblHttp } from '../../shared/streamRouting';
+import { checkCriblHttp } from '../../shared/stream/streamRouting';
 import type { Run, RunSummary } from '../../shared/types';
 import AlertSearchesCard from '../components/AlertSearchesCard';
 import HelpTip from '../components/HelpTip';
@@ -15,6 +15,8 @@ import { streamGroupUrl } from '../lib/criblLinks';
 import { usePolled } from '../lib/hooks';
 import CacheDatasetsTab from './cleanup/CacheDatasetsTab';
 import { errMsg } from '../../shared/text';
+import { quiet } from '../../shared/app/bestEffort';
+import { reads } from '../lib/criblData';
 
 /** Most runs read in full per refresh (newest first), to find what they created. */
 const MAX_RUN_READS = 60;
@@ -62,25 +64,27 @@ interface Inventory {
 }
 
 async function loadInventory(): Promise<Inventory> {
-  const [summaries, groupList] = await Promise.all([store.summaries(), api.workerGroups().catch(() => [])]);
-  const runs = (await Promise.all(summaries.slice(0, MAX_RUN_READS).map((s) => store.getRun(s.id).catch(() => undefined)))).filter((r): r is Run => !!r);
+  const [summaries, groupList] = await Promise.all([store.summaries(), reads.workerGroups().catch(quiet('CleanupPage', []))]);
+  const runs = (await Promise.all(summaries.slice(0, MAX_RUN_READS).map((s) => store.getRun(s.id).catch(quiet('CleanupPage'))))).filter((r): r is Run => !!r);
   const { infos, creators } = runIndex(runs, isActive);
   // Runs not read in full still count for who owns a Route.
   for (const s of summaries) if (!infos.some((i) => i.id === s.id)) infos.push({ id: s.id, name: s.name, active: ACTIVE.has(s.status) });
   const groups = await Promise.all(groupList.map(async (g): Promise<GroupInventory> => {
     try {
-      const [table, outputs, status] = await Promise.all([api.routesTable(g.id), api.streamOutputs(g.id), api.versionStatus(g.id).catch(() => undefined)]);
+      const [table, outputs, status] = await Promise.all([api.routesTable(g.id), api.streamOutputs(g.id), api.versionStatus(g.id).catch(quiet('CleanupPage'))]);
       return classifyGroup(g.id, table, outputs, status, infos, creators);
     } catch (e) {
       return { group: g.id, items: [], pendingFiles: [], error: errMsg(e) };
     }
   }));
   const datasets = appDatasets(runs, isActive);
-  const lakeIds = new Set((await api.listDatasets('default').catch(() => [])).map((d) => d.id));
+  // 1.3.134: every Lake the runs wrote to (a run can pick its own), not only Lake default.
+  const lakes = new Set(['default', ...runs.flatMap((r) => [r.config.export?.kind === 'lake' ? r.config.export.lakeId : undefined, r.config.lake?.lakeId]).filter((x): x is string => !!x)]);
+  const lakeIds = new Set((await Promise.all([...lakes].map((l) => reads.lakeDatasets(l).catch(quiet('CleanupPage', []))))).flat().map((d) => d.id));
   const enabledBy = new Map<string, string[]>();
   for (const r of runs) for (const s of r.streamSetup ?? []) if (s.enabledSource) enabledBy.set(s.group, [...(enabledBy.get(s.group) ?? []), r.config.name]);
   const sources = await Promise.all([...enabledBy].map(async ([group, byApp]) => {
-    const input = await api.streamInput(group, CRIBL_HTTP_ID).catch(() => undefined);
+    const input = await api.streamInput(group, CRIBL_HTTP_ID).catch(quiet('CleanupPage'));
     return { group, on: checkCriblHttp(input).state === 'ok', byApp };
   }));
   return { groups, runs, summaries, datasets, lakeIds, sources };

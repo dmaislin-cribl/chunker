@@ -1,20 +1,21 @@
 // The 2D styles of the visualization library (1.3.117): Metro map, Particle Sankey, Chunk calendar and
 // Conveyor, plus VizView, which draws any style (the 3D River lazily) from one VizScene. Layouts are pure
-// (shared/vizStyles.ts); this file only draws them. Every mark has a hover tooltip, every picture a
+// (shared/app/vizStyles.ts); this file only draws them. Every mark has a hover tooltip, every picture a
 // screen-reader sentence (vizSummary), and with reduced motion nothing moves.
 import { Text } from '@capra/core';
 import { lazy, Suspense, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import type { VizScene } from '../../../shared/runViz';
+import type { VizScene } from '../../../shared/run/runViz';
 import {
   calendarColLabel, calendarLayout, clip, LOOK_LABEL, lookColor, particlesFor, riders, sankeyLayout, shade, skeletonFlow, tallyAt, withPending,
   VIZ_COLORS, vizSummary, type CellLook, type VizPalette, type VizStyleId,
-} from '../../../shared/vizStyles';
+} from '../../../shared/app/vizStyles';
 import { useDark, useReducedMotion } from './vizTheme';
 import './viz.css';
+import { fmtNum } from '../../lib/format';
 
 const RiverOfTime = lazy(() => import('./RiverOfTime'));
 
-const num = (n: number) => Math.round(n).toLocaleString('en-US');
+const num = (n: number) => fmtNum(Math.round(n));
 const isoMin = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 16).replace('T', ' ');
 
 export function useVizPalette(): VizPalette {

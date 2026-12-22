@@ -1,8 +1,8 @@
 import { Text } from '@capra/core';
 import { useMemo, useState } from 'react';
 import ChunkMascot, { poseOf } from './ChunkMascot';
-import { leafChunks } from '../../shared/chunking';
-import { timeline, timelineStatus, type Segment, type TimelineStatus } from '../../shared/stats';
+import { leafChunks } from '../../shared/run/chunking';
+import { timeline, timelineStatus, type Segment, type TimelineStatus } from '../../shared/run/stats';
 import type { Run } from '../../shared/types';
 import { fmtNum, fmtTime } from '../lib/format';
 

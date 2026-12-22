@@ -1,12 +1,12 @@
 // 1.3.127: All time for every time range over a source's data (New run, New benchmark), one way.
 // The source says what to find (Search datasets, or a Collector's finder) or why All time isn't
-// offered; this finds the first event without reading the data (shared/dataExtent.ts), lets All
+// offered; this finds the first event without reading the data (shared/sources/dataExtent.ts), lets All
 // time be picked before the source is chosen or while the find runs, applies it once known, follows
 // a change of source, and renders the picker's All time item, its label and the find's status.
 import { Text, Toast, ToggleButtonGroup } from '@capra/core';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { SearchDataset } from '../../shared/api';
-import { allTimeBlocked, allTimeRange, findingText, METHOD_TEXT, type DataExtent } from '../../shared/dataExtent';
+import { allTimeBlocked, allTimeRange, findingText, METHOD_TEXT, type DataExtent } from '../../shared/sources/dataExtent';
 import type { TimeZoneMode } from '../../shared/types';
 import FirstEventStatus from '../components/FirstEventStatus';
 import type { TimeRangePickerProps } from '../components/TimeRangePicker';

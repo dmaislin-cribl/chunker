@@ -3,7 +3,7 @@
 // is a Dataset view that exists in the workspace and returns events over all time.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../../shared/api.ts';
-import { datasetKind } from '../../shared/datasetKinds.ts';
+import { datasetKind } from '../../shared/sources/datasetKinds.ts';
 
 const env: Record<string, string | undefined> = (globalThis as { process?: { env: Record<string, string> } }).process?.env ?? {};
 const live = env.LIVE === '1';

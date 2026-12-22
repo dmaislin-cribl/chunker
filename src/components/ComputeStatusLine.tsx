@@ -2,7 +2,7 @@
 // so a slow first search doesn't look broken. While a search waits for compute it says so instead.
 import { Alert, Text } from '@capra/core';
 import { PROVISIONING_TEXT } from '../../shared/api';
-import { computeText } from '../../shared/compute';
+import { computeText } from '../../shared/plan/compute';
 import { useComputeStatus } from '../lib/compute';
 import { useProvisioning } from '../lib/provisioning';
 

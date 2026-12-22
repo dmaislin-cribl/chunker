@@ -1,8 +1,9 @@
 // Small helpers shared by the AI tool files (tools.ts, opsTools.ts).
 
-import type { CommandDeps } from '../commands.js';
+import type { CommandDeps } from '../app/commands.js';
 import type { Run } from '../types.js';
 import type { ToolContext, ToolOutcome } from './tools.js';
+import { numText } from '../text.js';
 
 export type Json = Record<string, unknown>;
 
@@ -17,7 +18,7 @@ export const confirmFirst = (summary: string[], proposal?: unknown): ToolOutcome
 
 export const nowMs = (ctx: ToolContext) => ctx.now?.() ?? Date.now();
 export const iso = (sec: number) => new Date(sec * 1000).toISOString().replace('.000Z', 'Z');
-export const num = (n: number | undefined) => (n === undefined ? undefined : Math.round(n).toLocaleString('en-US'));
+export const num = (n: number | undefined) => (n === undefined ? undefined : numText(Math.round(n)));
 export const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
 
 export function deps(ctx: ToolContext): CommandDeps {

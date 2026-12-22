@@ -21,13 +21,13 @@
 //   CRIBL_WORKSPACE, CRIBL_ORG, CRIBL_CLIENT_ID, CRIBL_CLIENT_SECRET as for the other live tests.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../../shared/api.ts';
-import { BenchStore } from '../../shared/benchStore.ts';
+import { BenchStore } from '../../shared/bench/benchStore.ts';
 import {
   benchCopies, checkQuery, defaultTests, otherKey, findRecordArray, pickFields, readCheck, reportModel, sampleRecords, type Benchmark, type BenchmarkSpec, type BenchDest,
-} from '../../shared/benchmark.ts';
-import { driveRun } from '../../shared/driver.ts';
+} from '../../shared/bench/benchmark.ts';
+import { driveRun } from '../../shared/app/driver.ts';
 import { driveBenchmarks } from '../../shared/engine/benchmark.ts';
-import { profileFields } from '../../shared/schema.ts';
+import { profileFields } from '../../shared/sources/schema.ts';
 import { KvStore, RunStore } from '../../shared/store.ts';
 import { FakeCribl } from '../fakeCribl.ts';
 

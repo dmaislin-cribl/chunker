@@ -1,16 +1,18 @@
 import { Alert, Button, Checkbox, Pill, Radio, RadioGroup, SelectField, Text, Toast, type Key } from '@capra/core';
 import { Copy, Reload } from '@capra/icons';
 import { useEffect, useState } from 'react';
-import { CUSTOM_URL_GROUP, lakeOutputId, MAX_ROUTED_OUTPUTS, targetMarker } from '../../../shared/query';
-import { buildRoute, checkCriblHttp, CRIBL_HTTP_ID, routeInPlace, setupFor, type RoutesTable, LAKE_OUTPUT_PREFIX, lakeDestinationsOf, lakeStagingText, MARKER_FIELD, OBJECT_FORMAT_LABEL, OBJECT_STORE_TYPES, objectFormatText, PASSTHRU, pickableOutputs, type ObjectFormat, preflightAdvice, readPreflight, routeFilter, type Preflight, type SourceCheck } from '../../../shared/streamRouting';
+import { CUSTOM_URL_GROUP, lakeOutputId, MAX_ROUTED_OUTPUTS, targetMarker } from '../../../shared/plan/query';
+import { buildRoute, checkCriblHttp, CRIBL_HTTP_ID, routeInPlace, setupFor, type RoutesTable, LAKE_OUTPUT_PREFIX, lakeDestinationsOf, lakeStagingText, MARKER_FIELD, OBJECT_FORMAT_LABEL, OBJECT_STORE_TYPES, objectFormatText, PASSTHRU, pickableOutputs, type ObjectFormat, preflightAdvice, readPreflight, routeFilter, type Preflight, type SourceCheck } from '../../../shared/stream/streamRouting';
 import type { StreamRouting } from '../../../shared/types';
 import { api } from '../../lib/clients';
 import { HelpHeading } from '../HelpTip';
 import LakeRouteTargets from './LakeRouteTargets';
 import { errMsg } from '../../../shared/text';
 import { writeClipboard } from '../../lib/clipboard';
+import { useSectionMode } from '../../lib/mode';
+import { quiet } from '../../../shared/app/bestEffort';
 
-export { DEFAULT_ROUTING, loadedRouting } from '../../../shared/streamRouting';
+export { DEFAULT_ROUTING, loadedRouting } from '../../../shared/stream/streamRouting';
 
 interface Props {
   group: string;
@@ -41,7 +43,7 @@ function loadGroup(group: string, fresh = false): Promise<GroupInfo> {
   if (fresh) cache.delete(group);
   let p = cache.get(group);
   if (!p) {
-    p = Promise.all([api.streamInput(group, CRIBL_HTTP_ID), api.streamOutputs(group), readPreflight(api, group).catch(() => undefined), api.streamPipelines(group).catch(() => undefined), api.routesTable(group).catch(() => undefined)])
+    p = Promise.all([api.streamInput(group, CRIBL_HTTP_ID), api.streamOutputs(group), readPreflight(api, group).catch(quiet('StreamTargetPanel')), api.streamPipelines(group).catch(quiet('StreamTargetPanel')), api.routesTable(group).catch(quiet('StreamTargetPanel'))])
       .then(([input, outputs, preflight, pipelines, routes]) => ({ check: checkCriblHttp(input), outputs: pickableOutputs(outputs), preflight, pipelines, routes }))
       .catch((e: unknown) => ({ error: errMsg(e) }));
     cache.set(group, p);
@@ -56,6 +58,10 @@ function loadGroup(group: string, fresh = false): Promise<GroupInfo> {
  */
 export default function StreamTargetPanel({ group, routing, onChange, runId, targetKey, showErr }: Props) {
   const custom = group === CUSTOM_URL_GROUP;
+  // 1.3.134: Easy shows the check, the Destinations and the Lake datasets; the rest keeps its defaults
+  // (passthru, a reusable Route, kept for later runs) and is set in Expert.
+  const [mode] = useSectionMode('target');
+  const expert = mode === 'expert';
   const [info, setInfo] = useState<GroupInfo>();
   const [gen, setGen] = useState(0);
 
@@ -99,6 +105,12 @@ export default function StreamTargetPanel({ group, routing, onChange, runId, tar
     if (!info?.outputs || (routing.lakeDestinations ?? []).join(',') === lakeKey) return;
     onChange({ ...routing, lakeDestinations: lakeKey ? lakeKey.split(',') : undefined });
   }, [lakeKey, info?.outputs]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Easy: a group with one Destination besides devnull gets it picked, so there is nothing to choose.
+  const onlyOne = outputItems.filter((o) => o.id !== 'devnull');
+  useEffect(() => {
+    if (expert || custom || routing.mode !== 'route' || chosen.length || !info?.outputs || onlyOne.length !== 1) return;
+    onChange({ ...routing, outputs: [onlyOne[0]!.id] });
+  }, [expert, info?.outputs]); // eslint-disable-line react-hooks/exhaustive-deps
   const toLake = lakeDestinationsOf({ ...routing, lakeDestinations: lakeTyped });
   // Federated (S3, Blob, GCS) Destinations: their format is theirs; the app shows it and says where to change it.
   const objectOuts = (info?.outputs ?? []).filter((o) => o.format && OBJECT_STORE_TYPES[o.type] && chosen.includes(o.id));
@@ -155,7 +167,7 @@ export default function StreamTargetPanel({ group, routing, onChange, runId, tar
           {`Turn ${CRIBL_HTTP_ID} on when the run starts (part of the same commit and deploy)`}
         </Checkbox>
       )}
-      <RadioGroup
+      {expert && <RadioGroup
         name={`routing-${targetKey}`}
         aria-label="How Stream handles the events"
         layout="horizontal"
@@ -164,7 +176,7 @@ export default function StreamTargetPanel({ group, routing, onChange, runId, tar
       >
         <Radio value="route" disabled={custom}>Route to Destinations (recommended)</Radio>
         <Radio value="manual">I&apos;ll set up Stream myself</Radio>
-      </RadioGroup>
+      </RadioGroup>}
 
       {routing.mode === 'route' && !custom && (
         <div className="stack-sm">
@@ -186,6 +198,14 @@ export default function StreamTargetPanel({ group, routing, onChange, runId, tar
           />
           <LakeRouteTargets group={group} routing={routing} onChange={onChange} inStream={info?.outputs ? appLakeInStream : undefined} />
           {toLake.length > 0 && <Alert appearance="info" layout="inline" title="Lake data arrives about 5 minutes later">{lakeStagingText(toLake)}</Alert>}
+          {!expert && (
+            <Text variant="body-sm-normal" color="subtle">
+              {`One Route at the top of ${group || 'default'} sends ${chosen.length ? `the events to ${chosen.join(', ')}` : 'the events where you pick'}${pipeline === PASSTHRU ? ' unchanged' : ` through ${pipeline}`}. ${reuse ? 'The Route is shared with later runs to the same Destinations' : 'The Route is this run\'s own'}; it needs one commit and deploy, which the run page walks you through. Expert changes the Pipeline, the Route and what happens after the run.`}
+            </Text>
+          )}
+          {!expert && formatOff && <Alert appearance="warning" layout="inline" title="A Destination writes a different format">{objectFormatText(group, objectOuts, want)}</Alert>}
+          {!expert && pipelineMissing && <Alert appearance="warning" layout="inline">{`${group || 'default'} has no Pipeline ${pipeline}; the run stops at setup unless it exists by then. Fix in Expert.`}</Alert>}
+          {expert && <>
           {objectOuts.length > 0 && (
             <div className="stack-xs">
               <Text variant="body-sm-semibold">Format that lands in object storage</Text>
@@ -292,15 +312,17 @@ export default function StreamTargetPanel({ group, routing, onChange, runId, tar
                 : `When the run ends, the app ${reuseCleanup === 'remove' ? `removes the Route${chosen.length > 1 ? ' and its Output Router' : ''}${(routing.lakeOutputs ?? []).length ? ' and the Lake Destinations this run created (Lake datasets and their events stay)' : ''}` : 'disables the Route'}, unless another active run still uses it (then it stays). The next run adds it back with one more commit and deploy. The cleanup is live once committed and deployed.`}
             </Text>
           </>)}
+          </>}
           {(() => {
             const advice = info?.preflight ? preflightAdvice(info.preflight, { group: group || 'default', routerId: chosen.length > 1 ? 'router' : undefined, lakeOutputs: routing.lakeOutputs }, routing) : undefined;
+            if (!expert && advice?.level !== 'warning') return null;
             return (
               <Alert appearance={advice?.level === 'warning' ? 'warning' : 'info'} layout="inline" title="Commit and deploy, after you review">
                 {advice?.text ?? `The app adds what the run needs in ${group || 'default'}, then the run waits on hold until it is committed and deployed. On the run page, Review, commit and deploy shows the exact files and diff and commits only the app's files, after you confirm; or commit and deploy ${group || 'default'} in Stream. The run then starts sending by itself.`}
               </Alert>
             );
           })()}
-          {!reuse && (<>
+          {!reuse && expert && (<>
           <RadioGroup
             name={`cleanup-${targetKey}`}
             aria-label="When the run ends"

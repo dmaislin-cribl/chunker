@@ -1,6 +1,7 @@
 import type { CriblApi } from '../../shared/api';
-import { countQuery, sizeQuery } from '../../shared/query';
-import { fromFullCount, sparseNote, SPARSE_NOTE, UNCONFIRMED_NOTE, unevenNote, type Estimate, type Sample } from '../../shared/suggest';
+import { countQuery, sizeQuery } from '../../shared/plan/query';
+import { fromFullCount, sparseNote, SPARSE_NOTE, UNCONFIRMED_NOTE, unevenNote, type Estimate, type Sample } from '../../shared/plan/suggest';
+import { quiet, noteQuiet } from '../../shared/app/bestEffort';
 
 /**
  * Runs one count search over [earliest, latest) and measures it: events, bytes of _raw, and how long
@@ -21,7 +22,7 @@ export async function measureWindow(api: CriblApi, query: string, earliest: numb
         throw new Error('superseded');
       }
       const res = await api.results(id, 1);
-      const info = (await api.listJobs({ ids: [id], limit: 1 }).catch(() => undefined))?.items[0];
+      const info = (await api.listJobs({ ids: [id], limit: 1 }).catch(quiet('measure')))?.items[0];
       const ran = info?.started && info.completed ? info.completed - info.started : Date.now() - t0;
       const events = Number(res.rows[0]?.events ?? 0);
       const bytes = Number(res.rows[0]?.bytes);
@@ -35,7 +36,7 @@ export async function measureWindow(api: CriblApi, query: string, earliest: numb
         searchSeconds: ran / 1000,
       };
     } catch (err) {
-      await api.cancelJob(id).catch(() => undefined);
+      await api.cancelJob(id).catch(quiet('measure'));
       if (attempt === 0 && !exact && isCurrent() && q !== withSpan(countQuery(query)) && !/longer than/.test(String(err))) {
         q = withSpan(countQuery(query));
         continue;
@@ -65,10 +66,11 @@ export async function recheckSparse(api: CriblApi, query: string, earliest: numb
     if (!full) return { est };
     if (full.events === 0) return { est: full };
     return { est: full, note: est.events > 0 ? unevenNote(full.events, est.events) : sparseNote(full.events) };
-  } catch {
+  } catch (quietErr) {
+    noteQuiet('measure', quietErr);
     if (!isCurrent()) return { est };
     if (est.events > 0) return { est, note: "Most sampled windows were empty and the count over the whole range didn't finish, so the estimate is a rough guess from the samples." };
-    const found = await hasAnyEvent(api, query, earliest, latest).catch(() => undefined);
+    const found = await hasAnyEvent(api, query, earliest, latest).catch(quiet('measure'));
     if (found === false) return { est: { ...est, coverage: 1 } };
     return { note: found ? SPARSE_NOTE : UNCONFIRMED_NOTE };
   }

@@ -22,7 +22,7 @@ import JobsLogsTabs from '../components/JobsLogsTabs';
 import { Reload } from '@capra/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { appLogsQuery, INTERNAL_LOGS_DATASET, LOG_AREA_LABEL, LOG_AREAS, mergeLogRows, parseLogRow, runLogRows, type AppLogRow, type LogArea } from '../../shared/appLogs';
+import { appLogsQuery, INTERNAL_LOGS_DATASET, LOG_AREA_LABEL, LOG_AREAS, mergeLogRows, parseLogRow, runLogRows, type AppLogRow, type LogArea } from '../../shared/app/appLogs';
 import type { Run } from '../../shared/types';
 import HelpTip from '../components/HelpTip';
 import { JobLink } from '../components/JobViewer';
@@ -31,6 +31,7 @@ import { api, store } from '../lib/clients';
 import { fmtStamp } from '../lib/format';
 import { useTableView } from '../lib/tableView';
 import { errMsg } from '../../shared/text';
+import { quiet } from '../../shared/app/bestEffort';
 
 const RANGES = [
   { key: '3600', text: 'Last hour' },
@@ -99,7 +100,7 @@ export default function LogsPage() {
       const all = await store.summaries();
       setNames(new Map(all.map((s) => [s.id, s.name])));
       const ids = all.filter((s) => (runId ? s.id === runId : s.updatedAt >= since)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_RUNS).map((s) => s.id);
-      const runs = (await Promise.all(ids.map((id) => store.getRun(id).catch(() => undefined)))).filter((r): r is Run => !!r);
+      const runs = (await Promise.all(ids.map((id) => store.getRun(id).catch(quiet('LogsPage'))))).filter((r): r is Run => !!r);
       return runLogRows(runs, { ...filter, since });
     })().catch((e: unknown) => {
       setRunError(errMsg(e));

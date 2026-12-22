@@ -5,10 +5,11 @@
  * chunk is in the cache and the totals were checked, before anything is delivered. progress: while
  * the run goes, a digest of the jobs finished since the last one, every `progressEveryJobs` jobs or
  * `progressEveryMinutes` minutes, whichever comes first (1.3.21). */
-export type AlertEvent = 'failure' | 'success' | 'cache_ready' | 'progress';
+/** 1.3.134 `stuck`: on hold (a commit, a deploy, someone's Stream change, other people's searches) or no chunk finished for an hour (shared/alerts/stuck.ts). */
+export type AlertEvent = 'failure' | 'success' | 'cache_ready' | 'progress' | 'stuck';
 
 export interface RunAlert {
-  /** What to alert on, any combination (shared/notify.ts alertEvents). Missing on runs before 1.3.12. */
+  /** What to alert on, any combination (shared/alerts/notify.ts alertEvents). Missing on runs before 1.3.12. */
   events?: AlertEvent[];
   /** Before 1.3.12: only on failure, or on every finish. Read only when `events` is missing. */
   on?: 'failure' | 'always';
@@ -17,9 +18,9 @@ export interface RunAlert {
   /** progress: or once this many minutes have passed with at least one job finished (default PROGRESS_EVERY_MINUTES). */
   progressEveryMinutes?: number;
   /** Cribl notification targets (Webhook, Slack, PagerDuty, SNS, Email) to notify, through one
-   * scheduled saved search per target (shared/notify.ts). Missing or empty = in-app only. */
+   * scheduled saved search per target (shared/alerts/notify.ts). Missing or empty = in-app only. */
   notify?: NotifyTarget[];
-  /** At most `count` alerts in any `minutes` (shared/notify.ts alertLimit; default 20 an hour). The finish
+  /** At most `count` alerts in any `minutes` (shared/alerts/notify.ts alertLimit; default 20 an hour). The finish
    * alert still goes out over the limit unless `finishCounts` is set. */
   limit?: { count: number; minutes: number; finishCounts?: boolean };
   /** Older runs only: one alert event sent to Stream (`print ... | send`). New run no longer offers it. */
@@ -34,7 +35,7 @@ export interface NotifyTarget {
   to?: string;
 }
 
-/** Recorded when a run needed approval before it could start (shared/cost.ts). */
+/** Recorded when a run needed approval before it could start (shared/plan/cost.ts). */
 export interface RunApproval {
   by?: string;
   at: number;

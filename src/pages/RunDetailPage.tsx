@@ -2,67 +2,69 @@
 
 import TrialCard from '../components/run/TrialCard';
 import ScaleCard from '../components/run/ScaleCard';
-import { confirmText } from '../../shared/alertConfirm';
-import { maxChunksOf } from '../../shared/chunkLimit';
-import { waitProgress } from '../../shared/progress';
-import { waitingToStart } from '../../shared/stagger';
+import { confirmText } from '../../shared/alerts/alertConfirm';
+import { maxChunksOf } from '../../shared/run/chunkLimit';
+import { waitProgress } from '../../shared/run/progress';
+import { waitingToStart } from '../../shared/plan/stagger';
 import { announce, revealAtTop, revealIfHidden } from '../lib/stepFlow';
 import { Alert, Link, Breadcrumb, Breadcrumbs, Button, IconButton, Menu, Modal, PageHeader, Spinner, TabNav, Text, Toast } from '@capra/core';
 import { Copy, Download, Ellipsis, Pause, Play, Reload, Stream } from '@capra/icons';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { leafChunks } from '../../shared/chunking';
+import { leafChunks } from '../../shared/run/chunking';
 
 import ChunkMascot, { PageCrumbs } from '../components/ChunkMascot';
 
 import RetryStoppedModal from '../components/RetryStoppedModal';
-import { pickUpPoint, stopPickUp, stoppedChunks } from '../../shared/pickUp';
-import { describeDestination, runDestinations } from '../../shared/deliver';
+import { pickUpPoint, stopPickUp, stoppedChunks } from '../../shared/plan/pickUp';
+import { describeDestination, runDestinations } from '../../shared/plan/deliver';
 import { needsEngine } from '../../shared/store';
 import type { CommandType, Run } from '../../shared/types';
-import { failureGroups, runStats, type Segment } from '../../shared/stats';
+import { failureGroups, runStats, type Segment } from '../../shared/run/stats';
 import RunTimeline from '../components/RunTimeline';
 
 import LiveFlow from '../components/flow/LiveFlow';
 import LateDataCard from '../components/LateDataCard';
-import { canDrive, NEWER_RUN_TEXT } from '../../shared/migrate';
+import { canDrive, NEWER_RUN_TEXT } from '../../shared/run/migrate';
 import StreamRoutingCard from '../components/StreamRoutingCard';
+import CleanupApprovalCard from '../components/run/CleanupApprovalCard';
+import { cleanupAsks, cleanupTasks } from '../../shared/stream/cleanupPlan';
 import RestoreCard from '../components/RestoreCard';
 import RunProgressDialog from '../components/RunProgressDialog';
-import { routedTargets as routedTargetsOf, streamLeftovers } from '../../shared/streamRouting';
+import { routedTargets as routedTargetsOf, streamLeftovers } from '../../shared/stream/streamRouting';
 import { runAgainState } from '../lib/templates';
 
 import RunResultsTab from '../components/RunResultsTab';
 import ExportResultsModal from '../components/ExportResultsModal';
-import { runExportCandidates, type ExportCandidate } from '../../shared/resultsExport';
+import { runExportCandidates, type ExportCandidate } from '../../shared/run/resultsExport';
 import ValidationTab from '../components/ValidationTab';
 // The Flow tab carries three.js, ECharts and React Flow: loaded only when it is opened.
 const FlowTab = lazy(() => import('../components/run/FlowTab'));
 import { EnginePill, RunStatusPill } from '../components/common';
 import { deleteRun, driveAgain, forceStop, moveRun, runJobIds, runSaveError, sendCommand, streamLeftoverText } from '../lib/actions';
-import type { SaveError } from '../../shared/driver';
+import type { SaveError } from '../../shared/app/driver';
 import { TERMINAL as TERMINAL_RUN } from '../../shared/engine/chunks';
 import { browserEngine } from '../lib/browserEngine';
 import { fmtAgo, fmtDuration, fmtNum, fmtStamp, fmtTime } from '../lib/format';
-import { useAppState, useRun } from '../lib/hooks';
+import { useAppState, useCurrentUser, useRun } from '../lib/hooks';
 import { store } from '../lib/clients';
 import HelpTip from '../components/HelpTip';
 import ResizeModal from '../components/ResizeModal';
 import ParallelModal from '../components/ParallelModal';
-import { loadText } from '../../shared/searchLoad';
-import type { SharingAnswer } from '../../shared/sharing';
+import { loadText } from '../../shared/plan/searchLoad';
+import type { SharingAnswer } from '../../shared/plan/sharing';
 import SaveTemplateModal from '../components/SaveTemplateModal';
 import ChunkQueriesDrawer from '../components/ChunkQueriesDrawer';
 import DiagnoseModal, { DiagnosisView } from '../components/DiagnoseModal';
 import RunOverview, { type NextAction, type OverviewTarget } from '../components/RunOverview';
-import { slowestChunk, type Diagnosis } from '../../shared/flow';
-import { runReport } from '../../shared/report';
-import { confirmWarning, confirmDanger } from '../lib/confirm';
-import { rerunAdvice } from '../../shared/validate';
+import { slowestChunk, type Diagnosis } from '../../shared/app/flow';
+import { runReport } from '../../shared/run/report';
+import { confirmWarning, confirmDanger, type Owner } from '../lib/confirm';
+import { rerunAdvice } from '../../shared/run/validate';
 import ResendAlertModal from '../components/ResendAlertModal';
 import AlertLimitModal from '../components/AlertLimitModal';
-import { alertLimit, alertLimitText } from '../../shared/notify';
-import { concurrencyMax } from '../../shared/searchCapacity';
+import { alertLimit, alertLimitText } from '../../shared/alerts/notify';
+import { concurrencyMax } from '../../shared/plan/searchCapacity';
 import { useSearchCapacity } from '../lib/useSearchCapacity';
 import { useRunRoom } from '../lib/useRunRoom';
 import { usePanelView } from '../lib/collapse';
@@ -72,11 +74,13 @@ import { errMsg } from '../../shared/text';
 import { ChunksTab } from '../components/run/ChunksTab';
 import { ActivityTab } from '../components/run/ActivityTab';
 import { saveFile } from '../lib/download';
+import { quiet } from '../../shared/app/bestEffort';
 
 /** The engine should save a heartbeat at least once a minute; warn well after that. */
 const STALE_MS = 4 * 60_000;
 
 export default function RunDetailPage() {
+  const me = useCurrentUser();
   const { id = '' } = useParams();
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -89,7 +93,7 @@ export default function RunDetailPage() {
   const [resizeOpen, setResizeOpen] = useState(false);
   const [retryStoppedOpen, setRetryStoppedOpen] = useState(false);
   const [suggestPacing, setSuggestPacing] = useState(false);
-  /** The engine couldn't save this run (shared/driver.ts saveOrHalt). */
+  /** The engine couldn't save this run (shared/app/driver.ts saveOrHalt). */
   const [saveErr, setSaveErr] = useState<SaveError>();
   useEffect(() => {
     let live = true;
@@ -118,7 +122,7 @@ export default function RunDetailPage() {
   const [diagnosis, setDiagnosis] = useState<Diagnosis>();
   useEffect(() => {
     let live = true;
-    store.diagnosis(id).then((d) => live && setDiagnosis(d)).catch(() => undefined);
+    store.diagnosis(id).then((d) => live && setDiagnosis(d)).catch(quiet('RunDetailPage'));
     return () => {
       live = false;
     };
@@ -166,7 +170,7 @@ export default function RunDetailPage() {
       if (!live || again) return;
       Toast.info('That run no longer exists, so you are back on Runs.');
       navigate('/', { replace: true });
-    }).catch(() => undefined);
+    }).catch(quiet('RunDetailPage'));
     return () => { live = false; };
   }, [loading, run, error, id, navigate]);
 
@@ -257,9 +261,12 @@ export default function RunDetailPage() {
   const waitingFor = run.after && run.status === 'running' && !run.chunks.some((c) => c.attempts > 0) ? run.after : undefined;
   const cacheLeft = !!run.cache && run.cache.create === 'completed' && run.cache.cleanup !== 'completed';
 
+  // 1.3.134: say whose run it is before changing someone else's (shared/run/ownership.ts); nothing is refused.
+  const own = (verb: string): Owner => ({ createdBy: run.createdBy, me, verb });
   const confirmStop = () =>
     confirmWarning({
       title: 'Stop this run?',
+      owner: own('Stopping it'),
       content: `Running searches are canceled and waiting chunks are skipped. ${run.config.delivery === 'direct' ? 'Chunks that already sent events are not undone. ' : run.config.delivery === 'export' ? 'Events already written to the dataset stay there. ' : ''}You can retry the unfinished chunks later.`,
       confirmButtonText: 'Stop run',
       onConfirm: () => { setStopAskedAt(Date.now()); return command('stop', 'Stop', 'Stop requested.'); },
@@ -268,6 +275,7 @@ export default function RunDetailPage() {
   const confirmForceStop = () =>
     confirmDanger({
       title: TERMINAL_RUN.has(run.status) ? 'Stop waiting for these searches?' : 'Force stop this run?',
+      owner: TERMINAL_RUN.has(run.status) ? undefined : own('Force stopping it'),
       content: TERMINAL_RUN.has(run.status)
         ? `The run has finished (${run.status}), but Cribl hasn't canceled ${run.pendingCancels?.length ?? 0} of its searches. The app cancels them from here, as the app itself when your browser isn't allowed, and stops waiting. The run's result doesn't change.`
         : `Use this only when Stop didn't work. The app cancels each search the run has running from here (${runJobIds(run).length} now), as the app itself when your browser isn't allowed, then marks the run stopped without waiting for the engine. Finished chunks are kept; Retry unfinished can carry on later.`,
@@ -280,8 +288,9 @@ export default function RunDetailPage() {
     });
 
   const confirmPause = () =>
-    Modal.confirm({
+    confirmWarning({
       title: 'Pause this run?',
+      owner: own('Pausing it'),
       content: `No new chunks start. ${inFlight ? `The ${inFlight} running ${inFlight === 1 ? 'chunk finishes' : 'chunks finish'} normally, so nothing is cut off or written twice. ` : ''}Finished chunks are kept. Choose Resume to carry on from where it stopped.`,
       confirmButtonText: 'Pause',
       onConfirm: () => command('pause', 'Pause', 'Pausing: no new chunks will start.'),
@@ -289,8 +298,9 @@ export default function RunDetailPage() {
 
   const confirmRetry = () => (stopped.length && stopPickUp(run) === 'duplicates' ? setRetryStoppedOpen(true) : confirmRetryAll());
   const confirmRetryAll = () =>
-    Modal.confirm({
+    confirmWarning({
       title: `Retry ${unfinished || ''} unfinished ${unfinished === 1 ? 'chunk' : 'chunks'}?`.replace('  ', ' '),
+      owner: own('Retrying it'),
       content:
         `${stopped.length && stopPickUp(run) === 'exact' ? `${stopped.length === 1 ? `${stopped[0].id}, which Stop cut off part-way, picks` : `The ${stopped.length} chunks Stop cut off part-way pick`} up exactly: Chunker counts what ${stopped.length === 1 ? 'it' : 'they'} wrote and writes only the rest. ` : ''}${run.config.delivery === 'direct'
           ? 'Chunks that failed part-way may have sent some events already, so retrying can deliver those events twice.'
@@ -301,7 +311,8 @@ export default function RunDetailPage() {
 
   // While the run is going, only chunks that already failed are retried; running chunks are left alone.
   const confirmRetryFailed = () =>
-    Modal.confirm({
+    confirmWarning({
+      owner: own('Retrying it'),
       title: `Retry ${failed} failed ${failed === 1 ? 'chunk' : 'chunks'} now?`,
       content: `They go back in the queue behind the waiting chunks. Running chunks are not touched. ${
         run.config.delivery === 'direct' || run.config.delivery === 'export'
@@ -340,7 +351,7 @@ export default function RunDetailPage() {
     return lines;
   };
   const startSend = () => command('send', 'Send', multi ? 'Delivery started.' : 'Send started.');
-  const confirmSend = () => Modal.confirm({ title: `${sendLabel}?`, content: sendLines().join(' '), confirmButtonText: sendLabel, onConfirm: startSend });
+  const confirmSend = () => confirmWarning({ owner: own('Sending it'), title: `${sendLabel}?`, content: sendLines().join(' '), confirmButtonText: sendLabel, onConfirm: startSend });
 
   // The Run status card's top line: what is happening and what, if anything, you need to do.
   const destText = run.cache ? runDestinations(run.config).map(describeDestination).join(', ') : '';
@@ -384,6 +395,7 @@ export default function RunDetailPage() {
   const confirmDeleteRun = () =>
     confirmDanger({
       title: 'Delete this run?',
+      owner: own('Deleting it'),
       content: `"${run.config.name}" is removed from the app, and a copy is kept in the run archive (Runs, Archive) unless Settings turn it off. Nothing in Cribl Search, Lake or your destinations is deleted.${streamLeft.length ? ` ${streamLeftoverText(streamLeft)} ${deleteAnyway ? 'Deleting it leaves that in Stream: remove it afterwards on Cleanup, Stream.' : 'Delete waits until that is done, so nothing the run added stays in Stream.'}` : ''}${cacheLeft ? ' Its cache dataset is kept; delete it from Cache datasets.' : ''}${deleteAnyway ? ' It still looks active, but its engine hasn\'t been able to save it, so deleting it is what stops it: no engine drives it afterwards and it sends no more alerts. Searches it already started finish in Cribl Search; Stop them there if needed.' : ''}`,
       confirmButtonText: 'Delete run',
       onConfirm: async () => {
@@ -421,7 +433,7 @@ export default function RunDetailPage() {
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb>{run.config.name}</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
-          <div className="row">
+          <div className="row header-actions">
             <HelpTip placement="bottom" label="this run" text="Stop cancels running searches. Retry unfinished runs failed or stopped chunks again and keeps finished ones. Run again copies the settings to a new run. The run keeps going on Cribl when you close the app." />
             <RunStatusPill status={run.status} />
             <EnginePill engine={run.engine} />
@@ -429,7 +441,6 @@ export default function RunDetailPage() {
             <Button variant="secondary" onClick={() => navigate(`/runs/${run.id}/play`)}>{active || paused ? 'Play while it runs' : 'Play'}</Button>
             {(run.status === 'running' || paused) && <Button variant={controlsOpen ? 'primary' : 'secondary'} leadingIcon={Sliders} onClick={controls.toggle} aria-pressed={controlsOpen}>Controls</Button>}
             {run.status === 'running' && <Button variant="secondary" leadingIcon={Pause} onClick={confirmPause} pending={busy === 'Pause'}>Pause</Button>}
-            {(run.status === 'running' || paused) && <Button variant="secondary" onClick={() => setParallelOpen(true)}>{`Parallel searches: ${run.config.concurrency}`}</Button>}
             {canPace && <Button variant="secondary" onClick={() => { setSuggestPacing(false); setResizeOpen(true); }}>Pacing</Button>}
             {paused && <Button variant="primary" leadingIcon={Play} onClick={() => command('resume', 'Resume', 'Resuming. The next chunks start within a minute.')} pending={busy === 'Resume'}>Resume</Button>}
             {(active || paused) && failedNow.length > 0 && <Button variant="secondary" leadingIcon={Reload} onClick={rerunFailed} pending={busy === 'Re-run failed'}>{`${anySkipped ? 'Re-run failed and skipped' : 'Re-run failed'} (${failedNow.length})`}</Button>}
@@ -585,7 +596,7 @@ export default function RunDetailPage() {
           </div>
         )}
         {run.sharing && run.status === 'running' && (run.sharing.state !== 'normal' || run.sharing.ask || run.sharing.advice || run.sharing.share !== undefined) && (() => {
-          // Search sharing (1.3.90, shared/sharing.ts).
+          // Search sharing (1.3.90, shared/plan/sharing.ts).
           const sh = run.sharing;
           const pend = sh.ask ?? sh.advice;
           const say = (a: SharingAnswer, done: string) => act('Search sharing', () => sendCommand(run, 'sharing', { sharing: a }), done);
@@ -738,6 +749,10 @@ export default function RunDetailPage() {
             <RestoreCard run={run} busy={busy} onCommand={(type, label, done) => void command(type, label, done)} />
           </div>
         )}
+        {cleanupAsks(run) && cleanupTasks(run).length > 0 && <div className="span-12" id="run-cleanup">
+          <CleanupApprovalCard run={run} terminal={TERMINAL_RUN.has(run.status)} owner={own('Deciding its cleanup')} busy={busy === 'Stream cleanup'}
+            onDecide={(approve, ids) => void act('Stream cleanup', () => sendCommand(run, approve ? 'approveCleanup' : 'keepCleanup', { taskIds: ids }), approve ? 'Approved. The app does it within a minute.' : 'Kept as it is: nothing changes in Stream for it.')} />
+        </div>}
         {streamNeedsYou && (run.streamSetup?.length || routedTargetsOf(run.config).length) ? (
           <div className="span-12" id="run-stream">
             <StreamRoutingCard run={run} busy={busy === 'Clean up the Stream Route'} onCleanup={(mode) => act('Clean up the Stream Route', () => sendCommand(run, 'cleanupStream', mode ? { cleanupMode: mode } : {}), 'Cleanup requested. The engine does it within a minute.')} onCheckCleanup={() => act('Check the Stream cleanup', () => sendCommand(run, 'checkCleanup'), 'The app checks Stream within a minute.')} />

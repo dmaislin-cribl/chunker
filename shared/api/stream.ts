@@ -2,17 +2,18 @@
 // extends these in turn, so every method is still on CriblApi). Every path used here must be declared
 // in config/policies.yml (policiesOnly / Strict mode).
 
-import { jobLimitsOf, type JobLimits } from '../groupScale.js';
-import { capacityOf, ingestOf, type GroupLoad, type GroupSize, type OutputHealth } from '../streamLoad.js';
-import type { GitStatus, RoutesTable } from '../streamRouting.js';
-import { LAKE_RULESET, needsLakeRuleset, readCollectStats, runBody, type CollectJobInfo } from '../collect.js';
-import { parseRulesets, type BreakerRuleset } from '../breakers.js';
-import { collectErrorAdvice, identityFromEnv, s3Providers, type S3Provider, savedS3, searchS3Source, type AccessCheck, type CloudIdentity, type GroupCloud, type SearchS3Source } from '../collectSetup.js';
+import { jobLimitsOf, type JobLimits } from '../stream/groupScale.js';
+import { capacityOf, ingestOf, type GroupLoad, type GroupSize, type OutputHealth } from '../stream/streamLoad.js';
+import type { GitStatus, RoutesTable } from '../stream/streamRouting.js';
+import { LAKE_RULESET, needsLakeRuleset, readCollectStats, runBody, type CollectJobInfo } from '../stream/collect.js';
+import { parseRulesets, type BreakerRuleset } from '../stream/breakers.js';
+import { collectErrorAdvice, identityFromEnv, s3Providers, type S3Provider, savedS3, searchS3Source, type AccessCheck, type CloudIdentity, type GroupCloud, type SearchS3Source } from '../stream/collectSetup.js';
 import { assertAppId, CRIBL_HTTP_ID } from '../ids.js';
-import { errMsg } from '../text.js';
+import { errMsg, numText } from '../text.js';
 import { SAMPLE_EVENTS, SAMPLE_SECONDS, type SampleLogLine, type SampleResult, jobLine, maskSecrets, ApiError, SEARCH_GROUP, toError, taskErrorText } from './core.js';
 import { CHANGED_LOG_WINDOW, MAX_CHANGED_COMMITS, diffLines, sameCommit, gitDate, filePaths } from './util.js';
 import { CriblBase } from './base.js';
+import { quiet, noteQuiet } from '../app/bestEffort.js';
 
 /** One connected Worker of a group (groupWorkers). */
 export interface GroupWorker {
@@ -23,7 +24,7 @@ export interface GroupWorker {
 }
 
 export class CriblStream extends CriblBase {
-  // ---- Stream Replay: a Worker Group's size and load (shared/streamLoad.ts) ----------------------
+  // ---- Stream Replay: a Worker Group's size and load (shared/stream/streamLoad.ts) ----------------------
 
   /** A Worker Group's size: Cribl-managed or not, its connected Workers and their processes. */
   async groupSize(group: string): Promise<GroupSize | undefined> {
@@ -54,7 +55,7 @@ export class CriblStream extends CriblBase {
 
   /**
    * 1.3.110: each connected Worker of a group, for the settle check after the app's own deploy
-   * (shared/collect.ts workersSettled). Live (demo, 2026-12-20): `status` "healthy", the config version
+   * (shared/stream/collect.ts workersSettled). Live (demo, 2026-12-20): `status` "healthy", the config version
    * at `info.cribl.config.version` (7 characters, as configVersion), `connectionStatus` "connected".
    */
   async groupWorkers(group: string): Promise<GroupWorker[]> {
@@ -70,7 +71,7 @@ export class CriblStream extends CriblBase {
       }));
   }
 
-  // ---- 1.3.127 Worker Group slots and Scale up for this run (shared/groupScale.ts) ---------------
+  // ---- 1.3.127 Worker Group slots and Scale up for this run (shared/stream/groupScale.ts) ---------------
 
   /** The group's job limits (job-limits.yml), Cribl's defaults for what is unset. Read-only. */
   async jobLimits(group: string): Promise<JobLimits> {
@@ -158,7 +159,7 @@ export class CriblStream extends CriblBase {
     return { inRate: inBytes / span, outRate: outBytes / span, outputs: [...outputs.values()], source };
   }
 
-  // ---- Stream: Cribl HTTP Source, Destinations, Routes, commit and deploy (shared/streamRouting.ts)
+  // ---- Stream: Cribl HTTP Source, Destinations, Routes, commit and deploy (shared/stream/streamRouting.ts)
 
   protected gp(group: string, rest: string): string {
     return `/m/${encodeURIComponent(group)}${rest}`;
@@ -186,7 +187,7 @@ export class CriblStream extends CriblBase {
     if (!res.ok) return toError(res);
   }
 
-  // ---- Stream Replay: Collectors (shared/collect.ts) ----
+  // ---- Stream Replay: Collectors (shared/stream/collect.ts) ----
 
   /** The group's saved Collectors (saved jobs of type collection). */
   async savedCollectors(group: string): Promise<Array<{ id: string; type?: string; description?: string; output?: string }>> {
@@ -216,7 +217,7 @@ export class CriblStream extends CriblBase {
     if (!res.ok) return toError(res);
   }
 
-  /** Runs a Collector job body (shared/collect.ts runBody); returns the job id. 429: the group's job limit is reached. */
+  /** Runs a Collector job body (shared/stream/collect.ts runBody); returns the job id. 429: the group's job limit is reached. */
   async runCollectJob(group: string, body: Record<string, unknown>): Promise<string> {
     const res = await this.call(this.gp(group, '/jobs'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!res.ok) return toError(res);
@@ -236,12 +237,12 @@ export class CriblStream extends CriblBase {
 
   /** The first task errors of a Collector job, as text. */
   async collectJobErrors(group: string, id: string): Promise<string | undefined> {
-    const res = await this.call(this.gp(group, `/jobs/${encodeURIComponent(id)}/errors`)).catch(() => undefined);
+    const res = await this.call(this.gp(group, `/jobs/${encodeURIComponent(id)}/errors`)).catch(quiet('api/stream'));
     if (!res?.ok) return undefined;
     return taskErrorText(await res.text());
   }
 
-  /** A Worker Group's cloud and Workers, for the Collector setup guide (shared/collectSetup.ts). */
+  /** A Worker Group's cloud and Workers, for the Collector setup guide (shared/stream/collectSetup.ts). */
   async groupCloud(group: string): Promise<GroupCloud | undefined> {
     const [gr, wr] = await Promise.all([this.call('/products/stream/groups'), this.call('/master/workers')]);
     if (!gr.ok) return toError(gr);
@@ -251,7 +252,7 @@ export class CriblStream extends CriblBase {
     return { provider: typeof g.cloud?.provider === 'string' ? g.cloud.provider : undefined, region: typeof g.cloud?.region === 'string' ? g.cloud.region : undefined, onPrem: g.onPrem === true, provisioned: typeof g.provisioned === 'boolean' ? g.provisioned : undefined, workers };
   }
 
-  /** Cribl's AWS account and the workspace name, read from a Cribl-managed Worker's env (shared/collectSetup.ts). */
+  /** Cribl's AWS account and the workspace name, read from a Cribl-managed Worker's env (shared/stream/collectSetup.ts). */
   async cloudIdentity(): Promise<CloudIdentity> {
     const res = await this.call('/master/workers');
     if (!res.ok) return toError(res);
@@ -267,7 +268,7 @@ export class CriblStream extends CriblBase {
     return (await this.streamBreakers(group)).map((r) => r.id);
   }
 
-  /** A Worker Group's Event Breaker rulesets with their rules (shared/breakers.ts). Read-only. */
+  /** A Worker Group's Event Breaker rulesets with their rules (shared/stream/breakers.ts). Read-only. */
   async streamBreakers(group: string): Promise<BreakerRuleset[]> {
     const res = await this.call(this.gp(group, '/lib/breakers'));
     if (!res.ok) return toError(res);
@@ -282,7 +283,7 @@ export class CriblStream extends CriblBase {
     return (await res.json())?.items?.[0];
   }
 
-  // ---- Stream map and cleanup (1.3.93, shared/streamObjects.ts) ----
+  // ---- Stream map and cleanup (1.3.93, shared/stream/streamObjects.ts) ----
 
   /** Every saved job in a group, as Stream keeps it (Collectors and others). Read-only. */
   async streamJobs(group: string): Promise<Array<Record<string, unknown>>> {
@@ -440,7 +441,7 @@ export class CriblStream extends CriblBase {
       const cap = this.captureEvents(group, { filter, level: 0, duration, maxEvents, signal: ctl?.signal }).finally(() => {
         capturing = false;
       });
-      cap.catch(() => undefined);
+      cap.catch(quiet('api/stream'));
       await sleep(opts.resumeAfterMs ?? 1_000);
       try {
         note('resume', `POST /m/${group}/jobs/${jobId}/resume: HTTP ${await this.resumeCollectJob(group, jobId)}`);
@@ -455,7 +456,8 @@ export class CriblStream extends CriblBase {
           if (!capturing) break;
           try {
             info = await this.collectJob(group, jobId);
-          } catch {
+          } catch (quietErr) {
+            noteQuiet('api/stream', quietErr);
             continue;
           }
           const line = jobLine(info);
@@ -470,7 +472,7 @@ export class CriblStream extends CriblBase {
       })();
       const events = await cap;
       await watch;
-      note('capture', `${events.length.toLocaleString('en-US')} event${events.length === 1 ? '' : 's'} captured${ctl?.signal.aborted ? ' (stopped when the job ended)' : ''}.`, events.length ? 'info' : 'warn');
+      note('capture', `${numText(events.length)} event${events.length === 1 ? '' : 's'} captured${ctl?.signal.aborted ? ' (stopped when the job ended)' : ''}.`, events.length ? 'info' : 'warn');
       info = await this.collectJob(group, jobId).catch(() => info);
       if (info) note('status', jobLine(info));
       let errors: string | undefined;
@@ -482,7 +484,7 @@ export class CriblStream extends CriblBase {
       return { jobId, events, ...(info ? { job: info } : {}), ...(errors ? { errors } : {}), log };
     } finally {
       if (!info || !['finished', 'failed', 'cancelled', 'orphaned'].includes(info.state)) {
-        const ok = await this.cancelCollectJob(group, jobId).catch(() => false);
+        const ok = await this.cancelCollectJob(group, jobId).catch(quiet('api/stream', false));
         note('cancel', ok ? `Job ${jobId} cancelled.` : `Couldn't cancel job ${jobId}; Stream ends Preview jobs by themselves after 60 seconds.`, ok ? 'info' : 'warn');
       }
     }
@@ -505,7 +507,7 @@ export class CriblStream extends CriblBase {
     if (!res.ok) return toError(res);
     const raw = (((await res.json())?.items ?? []) as Array<Record<string, unknown>>).filter((p) => p.type === 's3');
     const safe = raw.map((p) => ({ type: p.type, id: p.id, description: p.description, region: p.region, awsAuthenticationMethod: p.awsAuthenticationMethod, enableAssumeRole: p.enableAssumeRole, assumeRoleArn: p.assumeRoleArn, assumeRoleExternalId: p.assumeRoleExternalId }));
-    return s3Providers(safe, await this.searchS3Datasets().catch(() => []));
+    return s3Providers(safe, await this.searchS3Datasets().catch(quiet('api/stream', [])));
   }
 
   /** A Search S3 dataset read into Collector settings. Only the provider's role ARN and External ID are kept: never keys. */
@@ -565,7 +567,8 @@ export class CriblStream extends CriblBase {
     try {
       const res = await this.call(this.gp(group, `/jobs/${encodeURIComponent(id)}/cancel`), { method: 'POST' });
       return res.ok || res.status === 404 || res.status === 409;
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('api/stream', quietErr);
       return false;
     }
   }
@@ -651,7 +654,7 @@ export class CriblStream extends CriblBase {
     if (!log) return undefined;
     let at = log.findIndex((c) => sameCommit(c.hash, commit));
     if (at < 0) {
-      const leader = await this.versionLog(`/version?count=${CHANGED_LOG_WINDOW * 2}`).catch(() => undefined);
+      const leader = await this.versionLog(`/version?count=${CHANGED_LOG_WINDOW * 2}`).catch(quiet('api/stream'));
       const dep = leader?.find((c) => sameCommit(c.hash, commit));
       const depAt = dep && gitDate(dep.date);
       if (depAt === undefined) return undefined;

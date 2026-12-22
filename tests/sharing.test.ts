@@ -3,10 +3,10 @@
 // share between the app's own runs, and a per-run opt-out.
 import { describe, expect, it } from 'vitest';
 import { CriblApi, toJobInfo } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { applyCommand } from '../shared/engine.ts';
-import { createRun } from '../shared/runs.ts';
-import { answer, countOthers, decide, DECLINE_MS, DEFAULT_SHARING, fairShare, SharingPeers, sharingLimit, sharingSettings, sharingText, wanted, type OtherSearches, type SharingSettings } from '../shared/sharing.ts';
+import { createRun } from '../shared/run/runs.ts';
+import { answer, countOthers, decide, DECLINE_MS, DEFAULT_SHARING, fairShare, SharingPeers, sharingLimit, sharingSettings, sharingText, wanted, type OtherSearches, type SharingSettings } from '../shared/plan/sharing.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { DEFAULT_SETTINGS, type Run } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

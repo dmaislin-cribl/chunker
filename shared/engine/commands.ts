@@ -1,22 +1,24 @@
 import { restoreScale } from './scale.js';
+import { cleanupAsks, decideCleanup, routingTaskId, scaleTaskId } from '../stream/cleanupPlan.js';
 import { recheckTrial } from './trial.js';
-import { waitsForEach } from '../pacing.js';
+import { waitsForEach } from '../plan/pacing.js';
 // User commands (pause, resume, stop, retry, resize, deliver…) applied to a saved run.
-import { CONCURRENCY_LIMIT } from '../searchCapacity.js';
-import { answer } from '../sharing.js';
-import { setControl } from '../runControl.js';
+import { CONCURRENCY_LIMIT } from '../plan/searchCapacity.js';
+import { answer } from '../plan/sharing.js';
+import { setControl } from '../run/runControl.js';
 import { collectApi } from './collect.js';
-import { leafChunks, replanUnstarted } from '../chunking.js';
+import { leafChunks, replanUnstarted } from '../run/chunking.js';
 import { needsEngine } from '../store.js';
-import { alertLimit, alertLimitText, describeTarget, normalizeRecipients, validateAlertLimit, validateNotify } from '../notify.js';
+import { alertLimit, alertLimitText, describeTarget, normalizeRecipients, validateAlertLimit, validateNotify } from '../alerts/notify.js';
 import type { Chunk, Command, NotifyTarget, Run } from '../types.js';
 import { TERMINAL } from './chunks.js';
 import { type EngineDeps, clone, halveHeavy, isOutOfMemory, log, resetChunk } from './core.js';
 import { reactivateRouting, routingRetryDone, watchCleanup } from './stream.js';
 import { refreshCounts } from './refresh.js';
 import { skipChunks, stopRun } from './stop.js';
-import { pickUpPoint, stopPickUp } from '../pickUp.js';
+import { pickUpPoint, stopPickUp } from '../plan/pickUp.js';
 import { clearRestore, markRestoreReady, restoreConfig } from './restore.js';
+import { quiet } from '../app/bestEffort.js';
 
 /** A retried run counts again from scratch, including its late recount and its Lake arrival check
  * (it sends again, so the wait starts from its new last send). */
@@ -84,7 +86,7 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       // straight away), not after the pause after each chunk, the launch gap or a retry's backoff.
       run.startNow = true;
       const left = leafChunks(run.chunks).filter((c) => c.status === 'pending').length;
-      // 1.3.80: where it carries on, recorded for the run page and Validation (shared/pickUp.ts).
+      // 1.3.80: where it carries on, recorded for the run page and Validation (shared/plan/pickUp.ts).
       const at = pickUpPoint(run);
       const mark = run.pauses?.[run.pauses.length - 1];
       if (mark && mark.resumedAt === undefined) Object.assign(mark, { resumedAt: now, nextChunk: at.next?.id, nextEarliest: at.next?.earliest, doneBefore: at.done });
@@ -214,7 +216,7 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
     }
     case 'rerunChunks': {
       // Run chosen chunks again (from Validation), finished ones included. The UI says first whether
-      // that duplicates data (rerunAdvice in shared/validate.ts); the engine refuses the case that
+      // that duplicates data (rerunAdvice in shared/run/validate.ts); the engine refuses the case that
       // can't be undone: a Lake cache that was already sent.
       const want = new Set(cmd.chunkIds ?? []);
       const pick = leafChunks(run.chunks).filter((c) => want.has(c.id) && (c.status === 'completed' || c.status === 'failed' || c.status === 'canceled'));
@@ -317,6 +319,7 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
             x.cleanupMode = cmd.cleanupMode;
             delete x.error;
             routingRetryDone(x);
+            if (cleanupAsks(run)) decideCleanup(run, true, cmd.by, now, [routingTaskId(x)]);
             n++;
           }
           continue;
@@ -326,6 +329,7 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
           if (cmd.cleanupMode) x.cleanupMode = cmd.cleanupMode;
           delete x.error;
           routingRetryDone(x);
+          if (cleanupAsks(run)) decideCleanup(run, true, cmd.by, now, [routingTaskId(x)]);
           n++;
         }
       }
@@ -353,7 +357,7 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
     case 'restoreReady': {
       // Start copying now: the user knows the restore is done (or wants to copy what is there).
       if (!restoreConfig(run) || run.restore?.state === 'ready' || run.status !== 'running') break;
-      for (const id of [run.restore?.countJob, ...Object.values(run.restore?.statusJobs ?? {})]) if (id) await deps.api.cancelJob(id).catch(() => undefined);
+      for (const id of [run.restore?.countJob, ...Object.values(run.restore?.statusJobs ?? {})]) if (id) await deps.api.cancelJob(id).catch(quiet('engine/commands'));
       await markRestoreReady(run, deps, 'user');
       break;
     }
@@ -378,6 +382,7 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       sc.restoreTries = 0;
       sc.restoreBy = now;
       log(run, now, 'info', `Put size back requested by ${cmd.by ?? 'user'}.`);
+      if (cleanupAsks(run)) decideCleanup(run, true, cmd.by, now, [scaleTaskId(sc.group)]);
       await restoreScale(run, deps);
       break;
     }
@@ -389,6 +394,27 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       sc.readyAt = now;
       sc.note = 'Started before every new Worker was ready.';
       log(run, now, 'info', `Starting without waiting for the new Workers, requested by ${cmd.by ?? 'user'}.`);
+      break;
+    }
+    case 'approveCleanup':
+    case 'keepCleanup': {
+      // 1.3.134 The customer's answer to the run's Stream cleanup tasks (shared/stream/cleanupPlan.ts).
+      const approve = cmd.type === 'approveCleanup';
+      // Approve any time; Keep once the run has ended (a kept size mid-run would drop the safety limit).
+      if (!cleanupAsks(run) || (!approve && !TERMINAL.has(run.status))) break;
+      const tasks = decideCleanup(run, approve, cmd.by, now, cmd.taskIds);
+      if (!tasks.length) break;
+      if (!approve) {
+        for (const t of tasks) {
+          if (t.kind === 'routing') for (const x of run.streamSetup ?? []) if (routingTaskId(x) === t.id && (x.cleanup === 'pending' || x.cleanup === 'running')) x.cleanup = 'skipped';
+          if (t.kind === 'scale' && run.scale && run.scale.group === t.group) {
+            run.scale.state = 'kept';
+            run.scale.applied = false;
+            run.scale.note = `Kept at ${t.group}'s bigger size, as ${cmd.by ?? 'the user'} chose. Cribl.Cloud bills it until someone changes it in Worker Group Settings.`;
+          }
+        }
+      }
+      log(run, now, approve ? 'info' : 'warn', `${approve ? 'Approved' : 'Kept as it is'} by ${cmd.by ?? 'user'}: ${tasks.map((t) => t.title).join('; ')}.${approve ? ' The app does it now.' : ' Nothing is changed in Stream for it.'}`);
       break;
     }
     case 'clearRestore': {

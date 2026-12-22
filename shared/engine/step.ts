@@ -1,13 +1,14 @@
 // stepRun: one pass over a run, picking the next piece of work from its status.
-import { leafChunks } from '../chunking.js';
-import { newEngineDestinations } from '../deliver.js';
-import { waitingToStart } from '../stagger.js';
+import { leafChunks } from '../run/chunking.js';
+import { newEngineDestinations } from '../plan/deliver.js';
+import { waitingToStart } from '../plan/stagger.js';
 import type { Run, RunStatus } from '../types.js';
-import { alertConfirmDue, cacheAlertDue, resendAlert, checkAlertSent, checkAlertTargets, finishAlertDue, progressDue, raiseAlert, raiseCacheAlert, raiseProgressAlert } from './alerts.js';
+import { alertConfirmDue, cacheAlertDue, resendAlert, checkAlertSent, checkAlertTargets, finishAlertDue, progressDue, raiseAlert, raiseCacheAlert, raiseProgressAlert, raiseStuckAlert, stuckAlertDue } from './alerts.js';
+import { stuckReason, trackStuck } from '../alerts/stuck.js';
 import { postStageMessage } from './stages.js';
 import { createCache, finalize, verifyCache } from './cache.js';
-import { trackSearchLoad } from '../searchLoad.js';
-import { trackStreamPressure } from '../streamLoad.js';
+import { trackSearchLoad } from '../plan/searchLoad.js';
+import { trackStreamPressure } from '../stream/streamLoad.js';
 import { TERMINAL, adaptChunks, launchChunks, pollChunks, retryCancels } from './chunks.js';
 import { countResumes } from './resume.js';
 import { checkSearchCap } from './searchCap.js';
@@ -25,6 +26,7 @@ import { stepTrial } from './trial.js';
 import { stopCanceledOutside } from './stop.js';
 import { skipBeforeData } from './dataStart.js';
 import { checkCleanupLive, cleanupStreamRouting, routingCleanupDue, routingPending, setupStreamRouting, watchRouting } from './stream.js';
+import { quiet } from '../app/bestEffort.js';
 
 export interface StepResult {
   run: Run;
@@ -56,6 +58,8 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
   // Stream Replay: chunks run Collector jobs in Stream instead of searches.
   const jobs: EngineDeps = run.config.delivery === 'collect' && run.config.collect ? { ...deps, api: collectApi(deps.api, run) } : deps;
   try {
+    // 1.3.134: the episode `finish` recorded last pass, alerted once (AlertEvent 'stuck').
+    if (stuckAlertDue(run, now)) await raiseStuckAlert(run, deps).catch(quiet('engine/step'));
     await retryCancels(run, jobs);
     // 1.3.127 Scale up for this run: resize first; the Collector setup runs while the Workers come up.
     const scaling = run.status === 'running' && scalePending(run) && !waitingToStart(run, now) ? !(await stepScale(run, deps)) : false;
@@ -170,7 +174,7 @@ export async function stepRun(input: Run, deps: EngineDeps): Promise<StepResult>
     const last = run.log[run.log.length - 1];
     if (last?.message !== `Engine error: ${msg}`) log(run, now, 'error', `Engine error: ${msg}`);
   }
-  await postStageMessage(run, deps).catch(() => undefined);
+  await postStageMessage(run, deps).catch(quiet('engine/step'));
   return finish(run, before, now, deps);
 }
 
@@ -187,18 +191,21 @@ async function stoppedOutside(run: Run, deps: EngineDeps): Promise<boolean> {
 
 async function finishAfterAlert(run: Run, before: string, now: number, deps: EngineDeps): Promise<StepResult> {
   if (TERMINAL.has(run.status)) scheduleArrival(run, deps.now());
-  if (scaleRestoreDue(run, deps.now(), TERMINAL.has(run.status))) await restoreScale(run, deps).catch(() => undefined);
+  if (scaleRestoreDue(run, deps.now(), TERMINAL.has(run.status))) await restoreScale(run, deps).catch(quiet('engine/step'));
   if (TERMINAL.has(run.status) && routingCleanupDue(run, deps.now())) {
-    await cleanupStreamRouting(run, deps).catch(() => undefined);
-    await checkCleanupLive(run, deps).catch(() => undefined);
+    await cleanupStreamRouting(run, deps).catch(quiet('engine/step'));
+    await checkCleanupLive(run, deps).catch(quiet('engine/step'));
   }
-  if (TERMINAL.has(run.status) && finishAlertDue(run)) await raiseAlert(run, deps).catch(() => undefined);
+  if (TERMINAL.has(run.status) && finishAlertDue(run)) await raiseAlert(run, deps).catch(quiet('engine/step'));
   if (restoreChoreDue(run, deps.now())) restoreChores(run, deps.now());
-  await postStageMessage(run, deps).catch(() => undefined);
+  await postStageMessage(run, deps).catch(quiet('engine/step'));
   return finish(run, before, now, deps);
 }
 
 export function finish(run: Run, before: string, now: number, deps: EngineDeps): StepResult {
+  const stuck = trackStuck(run.stuck, stuckReason(run, now), now);
+  if (stuck) run.stuck = stuck;
+  else delete run.stuck;
   const changed = JSON.stringify(run) !== before;
   run.heartbeat = { by: deps.engine, at: now };
   if (changed) run.updatedAt = now;
@@ -235,7 +242,7 @@ export async function cleanupAndFinish(run: Run, deps: EngineDeps, now: number):
   setFinal(run, cache.sendDropped ? 'completed_with_errors' : 'completed', now);
 }
 
-/** Stream pressure check (shared/streamLoad.ts): lowers the launch limit while a target Worker Group backs up. */
+/** Stream pressure check (shared/stream/streamLoad.ts): lowers the launch limit while a target Worker Group backs up. */
 async function watchStream(run: Run, deps: EngineDeps): Promise<void> {
   const inFlight = run.chunks.filter((c) => c.status === 'running' || c.status === 'launching').length + (run.cache?.deliveries ?? []).filter((b) => b.status === 'running').length;
   for (const n of await trackStreamPressure(run, deps.now(), deps.api, inFlight, deps.canSpend)) log(run, deps.now(), n.level, n.message);

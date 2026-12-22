@@ -1,17 +1,19 @@
-import { CONCURRENCY_LIMIT, capacityText } from '../../shared/searchCapacity';
+import { CONCURRENCY_LIMIT, capacityText } from '../../shared/plan/searchCapacity';
+import { ALERT_FLOOD_DEFAULT, ALERT_FLOOD_RANGE, alertFloodLimit } from '../../shared/alerts/flood';
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
 import { Alert, Breadcrumb, Breadcrumbs, Button, Checkbox, NumberField, PageHeader, Pill, Radio, RadioGroup, RadioTile, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
 import { useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS, type Settings } from '../../shared/types';
-import { chunkLimit, DEFAULT_HISTORY_MARGIN, MAX_CHUNKS_CAP } from '../../shared/chunkLimit';
+import { chunkLimit, DEFAULT_HISTORY_MARGIN, MAX_CHUNKS_CAP } from '../../shared/run/chunkLimit';
 import { useAppState } from '../lib/hooks';
 import HelpTip, { HelpHeading } from '../components/HelpTip';
 import ChangeLog from '../components/ChangeLog';
+import SetupFilePanel from '../components/SetupFilePanel';
 import { resetModeLocal, resetSections, setSectionMode, useMode, useModePrefs, type Mode } from '../lib/mode';
-import { sectionsSetApart } from '../../shared/sectionModes';
-import type { SharingMode } from '../../shared/sharing';
-import { factoryPrefs, factorySettings, panelIsDefault, prefsAreFactory, resetPanel, settingsAreFactory, type SettingsPanel } from '../../shared/settingsReset';
+import { sectionsSetApart } from '../../shared/app/sectionModes';
+import type { SharingMode } from '../../shared/plan/sharing';
+import { factoryPrefs, factorySettings, panelIsDefault, prefsAreFactory, resetPanel, settingsAreFactory, type SettingsPanel } from '../../shared/app/settingsReset';
 import { savePref } from '../lib/collapse';
 import { confirmDanger } from '../lib/confirm';
 import { currentUserKey } from '../lib/env';
@@ -19,6 +21,7 @@ import { store } from '../lib/clients';
 import type { UserPrefs } from '../../shared/store';
 import { useSearchCapacity } from '../lib/useSearchCapacity';
 import { errMsg } from '../../shared/text';
+import { fmtNum } from '../lib/format';
 
 export default function SettingsPage() {
   const { settings, saveSettings, settingsError, backend, recheckBackend } = useAppState();
@@ -186,10 +189,10 @@ export default function SettingsPage() {
                   <NumberField label="Chunks per run (at most)" min={1} max={MAX_CHUNKS_CAP} value={s.maxChunks} onChange={num('maxChunks', 1, MAX_CHUNKS_CAP)} />
                 )}
                 <Text variant="body-sm-normal" color="subtle">
-                  {`${s.criblHistoryMaxJobs ? `Cribl Search keeps ${s.criblHistoryMaxJobs.toLocaleString('en-US')} jobs${s.criblHistoryTtl ? ` for ${s.criblHistoryTtl}` : ''} (Search history job limit). ` : 'Cribl Search\'s Search history job limit could not be read yet; it is read each time the app opens. '}A run may have up to ${l.max.toLocaleString('en-US')} chunks${mode === 'fixed' ? '' : `: ${l.why}`}. Longer ranges split into several runs.`}
+                  {`${s.criblHistoryMaxJobs ? `Cribl Search keeps ${fmtNum(s.criblHistoryMaxJobs)} jobs${s.criblHistoryTtl ? ` for ${s.criblHistoryTtl}` : ''} (Search history job limit). ` : 'Cribl Search\'s Search history job limit could not be read yet; it is read each time the app opens. '}A run may have up to ${fmtNum(l.max)} chunks${mode === 'fixed' ? '' : `: ${l.why}`}. Longer ranges split into several runs.`}
                 </Text>
                 {mode === 'fixed' && l.historyJobs && s.maxChunks > l.historyJobs && (
-                  <Alert appearance="warning" layout="inline">{`${s.maxChunks.toLocaleString('en-US')} is more than the ${l.historyJobs.toLocaleString('en-US')} jobs Cribl Search keeps. A run that long pushes its first chunks' jobs, and other people's, out of Search history. Raise Cribl's Search history job limit first, or use a smaller number.`}</Alert>
+                  <Alert appearance="warning" layout="inline">{`${fmtNum(s.maxChunks)} is more than the ${fmtNum(l.historyJobs)} jobs Cribl Search keeps. A run that long pushes its first chunks' jobs, and other people's, out of Search history. Raise Cribl's Search history job limit first, or use a smaller number.`}</Alert>
                 )}
               </div>
             );
@@ -214,14 +217,27 @@ export default function SettingsPage() {
               onChange={(v) => set('approvalBytes', Number.isFinite(v) ? Math.max(0, v) * 1e12 : DEFAULT_SETTINGS.approvalBytes)} />
             <NumberField label="Total search time more than (hours)" min={0} max={100_000} value={s.approvalSearchHours} onChange={num('approvalSearchHours', 0, 100_000)} />
           </div>
+          <HelpHeading as="h3" help="The app knows no price. Enter your own contract's rates and New run shows an estimate in credits next to the search time and data read. 0 leaves it off.">Credit estimate (your rates)</HelpHeading>
+          <div className="field-pair">
+            <NumberField label="Credits per search hour" min={0} max={1_000_000} step={0.01} value={s.creditsPerSearchHour ?? 0} onChange={(v) => set('creditsPerSearchHour', Number.isFinite(v) ? Math.max(0, v) : 0)} />
+            <NumberField label="Credits per TB read" min={0} max={1_000_000} step={0.01} value={s.creditsPerTB ?? 0} onChange={(v) => set('creditsPerTB', Number.isFinite(v) ? Math.max(0, v) : 0)} />
+          </div>
+        </div>
+
+        <div className="span-12 panel stack-md" id="alert-flood">
+          {head('alertFlood', 'Alert flood guard', <HelpHeading help="However many runs, copies and schedules alert at once, Chunker sends at most this many alert notifications and System Messages in any hour, all together. Past it, the rest of that hour is held back (each run's log says so) and one System Message, at most one an hour, says Chunker is holding alerts back. Each run also keeps its own limit (20 an hour by default), shared by the runs of one copy or schedule.">Alert flood guard</HelpHeading>)}
+          <NumberField label="Most alerts and System Messages in any hour, all runs together" min={ALERT_FLOOD_RANGE[0]} max={ALERT_FLOOD_RANGE[1]} value={alertFloodLimit(s)}
+            onChange={num('alertFloodLimit', ALERT_FLOOD_RANGE[0], ALERT_FLOOD_RANGE[1])}
+            helperText={`${ALERT_FLOOD_RANGE[0]} to ${ALERT_FLOOD_RANGE[1]}; ${ALERT_FLOOD_DEFAULT} by default. Test alerts and test messages count too.`} />
         </div>
 
         <div className="span-12 panel stack-md" id="stream-cleanup">
-          {head('streamCleanup', 'Stream cleanup', <HelpHeading help="What happens to the Collectors, Event Breaker rulesets, Routes and Destinations the app made in Stream once no run uses them. A cleanup removes them, commits only the files they live in (jobs.yml, breakers.yml, pipelines/route.yml, outputs.yml) and deploys that commit. It waits, writing nothing, while someone else's change is in one of those files or the group has commits not yet deployed. Objects changed in Stream since the app saved them, kept ones and anything in use are never removed by a rule. See and remove them yourself on the Stream map.">Stream cleanup</HelpHeading>)}
-          <RadioGroup name="objectCleanupMode" aria-label="When cleanup rules act" layout="horizontal" FORCE__className="tile-grid" value={s.objectCleanupMode ?? 'quiet'} onChange={(e) => set('objectCleanupMode', e.target.value as 'press' | 'auto' | 'quiet')}>
-            <RadioTile value="press" description="The Stream map shows what is due; nothing is removed, committed or deployed until you press Clean up." FORCE__className="tile-even">When you press it</RadioTile>
-            <RadioTile value="auto" description="The server-side engine removes what is due by itself, one Worker Group every 10 minutes, and commits and deploys only those files." FORCE__className="tile-even">Automatic</RadioTile>
-            <RadioTile value="quiet" description="As Automatic, but only between the hours below (UTC), when a deploy disturbs least. Each sweep removes what is due in one Worker Group with one deploy." FORCE__className="tile-even">Automatic in quiet hours (default)</RadioTile>
+          {head('streamCleanup', 'Stream cleanup', <HelpHeading help="What happens to the Collectors, Event Breaker rulesets, Routes and Destinations the app made in Stream once no run uses them. A cleanup removes them, commits only the files they live in (jobs.yml, breakers.yml, pipelines/route.yml, outputs.yml) and deploys that commit. It waits, writing nothing, while someone else's change is in one of those files or the group has commits not yet deployed. Objects changed in Stream since the app saved them, kept ones and anything in use are never removed by a rule. Nothing is removed without approval: approve it on the Stream map or on the run that made it, or at Start. See and remove them yourself on the Stream map.">Stream cleanup</HelpHeading>)}
+          <Text variant="body-sm-normal" color="subtle">The rules below only propose: an object is removed once someone approves it (on the Stream map, on the run that made it, or at Start). These choices set when an approved cleanup runs.</Text>
+          <RadioGroup name="objectCleanupMode" aria-label="When an approved cleanup runs" layout="horizontal" FORCE__className="tile-grid" value={s.objectCleanupMode ?? 'quiet'} onChange={(e) => set('objectCleanupMode', e.target.value as 'press' | 'auto' | 'quiet')}>
+            <RadioTile value="press" description="The Stream map shows what is due and approved; nothing is removed, committed or deployed until you press Clean up." FORCE__className="tile-even">When you press it</RadioTile>
+            <RadioTile value="auto" description="The server-side engine removes what is due and approved, one Worker Group every 10 minutes, and commits and deploys only those files." FORCE__className="tile-even">Automatic</RadioTile>
+            <RadioTile value="quiet" description="As Automatic, but only between the hours below (UTC), when a deploy disturbs least. Each sweep removes what is due and approved in one Worker Group with one deploy." FORCE__className="tile-even">Automatic in quiet hours (default)</RadioTile>
           </RadioGroup>
           {(() => {
             const rule = (k: 'cleanupCollectors' | 'cleanupRulesets' | 'cleanupRoutes', label: string, d: 'keep' | 'unused') => (
@@ -281,6 +297,7 @@ export default function SettingsPage() {
           <Checkbox checked={s.sharingFairShare !== false} disabled={s.sharingMode === 'off'} onChange={(e) => set('sharingFairShare', e.target.checked)}>Share fairly between this app&apos;s runs: when several search at once, each starts an equal part of what Cribl allows the app (at least one)</Checkbox>
         </div>
 
+        <SetupFilePanel settings={settings} saveSettings={saveSettings} />
         <div className="span-12 panel stack-md">
           <div className="row-between">
             <HelpHeading help="Puts every setting on this page back to how the app ships, for everyone using the app, and your own choices (Easy mode, minimized panels and diagram sizes, Welcome at start) back for you. Runs, schedules, templates, datasets and connections are kept.">Factory defaults</HelpHeading>

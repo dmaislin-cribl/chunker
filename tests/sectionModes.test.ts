@@ -2,7 +2,7 @@
 // the source, modes resolve per section then the default, Reset drops the saved choices, and Easy lists
 // what Expert set.
 import { describe, expect, it } from 'vitest';
-import { SECTIONS, SECTION_IDS, easyLines, sectionMode, sectionsSetApart, stepMode, withAllSections, withSectionMode } from '../shared/sectionModes.ts';
+import { SECTIONS, SECTION_IDS, easyLines, sectionMode, sectionsSetApart, stepMode, withAllSections, withSectionMode } from '../shared/app/sectionModes.ts';
 import type { UserPrefs } from '../shared/store.ts';
 
 const pages = import.meta.glob('../src/**/*.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -13,6 +13,12 @@ const D = { retries: 2, jobTimeoutMinutes: 60, rowLimit: 50_000 };
 describe('section modes', () => {
   it('gives every section in the catalog a SectionHead and reads its own mode', () => {
     for (const id of SECTION_IDS) {
+      // 1.3.134: dialogs outside New run (step 3) carry the switch alone.
+      if (SECTIONS.find((s) => s.id === id)!.step === 3) {
+        expect(src, `ModeSwitch for ${id}`).toContain(`ModeSwitch id="${id}"`);
+        expect(src, `useSectionMode('${id}')`).toContain(`useSectionMode('${id}')`);
+        continue;
+      }
       expect(src, `SectionHead for ${id}`).toMatch(new RegExp(`SectionHead id=(?:"${id}"|\\{[^}]*'${id}'[^}]*\\})`));
       expect(src, `useSectionMode('${id}')`).toContain(`useSectionMode('${id}')`);
     }
@@ -58,7 +64,7 @@ describe('section modes', () => {
       ['src/components/newrun/EventBreakers.tsx', 'KeptFromExpert'],
       ['src/components/newrun/EventTimePanel.tsx', 'KeptFromExpert'],
       ['src/components/SplunkPanel.tsx', 'KeptFromExpert'],
-      ['src/pages/NewRunPage.tsx', "searchMode === 'easy' && <KeptFromExpert"],
+      ['src/pages/newRun/sources.tsx', "searchMode === 'easy' && <KeptFromExpert"],
       ['src/components/newrun/CollectPanel.tsx', "sourceMode === 'expert' || !!s.region"],
     ] as const) expect(pages[`../${file}`] ?? '', file).toContain(marker);
     // The time picker keeps every tab where there is no mode (Benchmarks, Dataset pages).
@@ -66,7 +72,7 @@ describe('section modes', () => {
   });
 });
 
-import { datasetIdFromName } from '../shared/datasets.ts';
+import { datasetIdFromName } from '../shared/sources/datasets.ts';
 describe('1.3.133 dataset IDs from the run name', () => {
   it('makes a valid ID', () => {
     expect(datasetIdFromName('Firewall backfill (May)')).toBe('firewall_backfill_may');

@@ -2,19 +2,20 @@
 // proposes a spec, kept in this chat as a planId; 1.3.127: more datasets searched as they are, copies optional); `benchmark_change` starts a planned one, stops it,
 // searches anyway past copies that differ, runs the searches again, or (1.3.128) fills cells not run and re-runs failed ones. Deleting copies stays in the app
 // (typed confirmation), like every delete.
-import { datasetKind } from '../../datasetKinds.js';
+import { datasetKind } from '../../sources/datasetKinds.js';
 import {
   COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, PHASE_TEXT, availableTests, benchTargets, isLibTest, libTestId, failedCount, fmtMs, missingCount, otherKey, reportModel, schedule, specWarnings, speedWords, testOf, validateSpec,
   type ArrayMode, type BenchDest, type BenchOther, type BenchShape, type BenchTestId, type Benchmark,
-} from '../../benchmark.js';
-import { buildSpec, inspectSource, newBenchmark, startLines } from '../../benchInspect.js';
-import { BenchStore, benchActive } from '../../benchStore.js';
+} from '../../bench/benchmark.js';
+import { buildSpec, inspectSource, newBenchmark, startLines } from '../../bench/benchInspect.js';
+import { BenchStore, benchActive } from '../../bench/benchStore.js';
 import { addDatasets, addTests, renameBench, rerun, retryFailed, runMissing } from '../../engine/benchmark.js';
-import { BenchLibrary } from '../../benchLibrary.js';
+import { BenchLibrary } from '../../bench/benchLibrary.js';
 import { errMsg } from '../../text.js';
 import { confirmFirst, iso, nowMs, str } from '../kit.js';
 import { parseTime } from '../spec.js';
 import type { AgentTool, ToolContext, ToolOutcome } from './types.js';
+import { quiet } from '../../app/bestEffort.js';
 
 const store = (ctx: ToolContext) => new BenchStore(ctx.store.kv);
 /** parseTime plus a snap: -2h@h, -1d@d. */
@@ -91,15 +92,15 @@ export const BENCH_TOOLS: AgentTool[] = [
       const earliest = when(str(a.earliest) ?? '-2h@h', nowSec);
       const latest = when(str(a.latest) ?? (a.earliest ? 'now' : '-1h@h'), nowSec);
       if (earliest === undefined || latest === undefined) return fail('Can\'t read earliest or latest: use ISO 8601 or -2h@h.');
-      const ds = (await ctx.api.searchDatasets().catch(() => [])).find((d) => d.id === dataset);
+      const ds = (await ctx.api.searchDatasets().catch(quiet('agent/tools/bench', []))).find((d) => d.id === dataset);
       if (!ds) return fail(`No Search dataset "${dataset}". Call list_datasets.`);
       const otherIds = (Array.isArray(a.others) ? a.others.map(String) : []).filter((x, i, l) => x && x !== dataset && l.indexOf(x) === i);
-      const all = await ctx.api.searchDatasets().catch(() => []);
+      const all = await ctx.api.searchDatasets().catch(quiet('agent/tools/bench', []));
       const missing = otherIds.filter((x) => !all.some((d) => d.id === x));
       if (missing.length) return fail(`No Search dataset ${missing.join(', ')}. Call list_datasets.`);
       const dests = (Array.isArray(a.dests) ? a.dests : otherIds.length ? [] : ['lake', 'lakehouse']) as BenchDest[];
       let engine = str(a.engine);
-      if (dests.includes('lakehouse') && !engine) engine = (await ctx.api.listEngines().catch(() => [])).find((e) => !e.deleting && e.status === 'ready')?.id;
+      if (dests.includes('lakehouse') && !engine) engine = (await ctx.api.listEngines().catch(quiet('agent/tools/bench', []))).find((e) => !e.deleting && e.status === 'ready')?.id;
       let look;
       try {
         look = await inspectSource(ctx.api, dataset, earliest, latest);
@@ -111,7 +112,7 @@ export const BENCH_TOOLS: AgentTool[] = [
       const others: BenchOther[] = [];
       for (const [i, id] of otherIds.entries()) {
         const d = all.find((x) => x.id === id)!;
-        const l = look.array ? await inspectSource(ctx.api, id, earliest, latest).catch(() => undefined) : undefined;
+        const l = look.array ? await inspectSource(ctx.api, id, earliest, latest).catch(quiet('agent/tools/bench')) : undefined;
         others.push({ key: otherKey(i), datasetId: id, kind: datasetKind(d), type: d.type, ...(l?.array && l.array.field === look.array?.field ? { hasArray: true } : {}) });
       }
       const { lakeId } = await ctx.store.settings();
@@ -253,15 +254,15 @@ export const BENCH_TOOLS: AgentTool[] = [
         if (benchActive(b)) return fail(`"${b.name}" is still running: add datasets once it has finished, or stop it first.`);
         const ids = Array.isArray(a.others) ? a.others.map(String) : [];
         const dests = (Array.isArray(a.dests) ? a.dests.map(String) : []).filter((x): x is BenchDest => x === 'lake' || x === 'lakehouse');
-        const all = ids.length ? await ctx.api.searchDatasets().catch(() => []) : [];
+        const all = ids.length ? await ctx.api.searchDatasets().catch(quiet('agent/tools/bench', [])) : [];
         const missing = ids.filter((x) => !all.some((d) => d.id === x));
         if (missing.length) return fail(`No Search dataset ${missing.join(', ')}. Call list_datasets.`);
         let engine = str(a.engine) ?? b.spec.lakehouse?.engineId;
-        if (dests.includes('lakehouse') && !engine) engine = (await ctx.api.listEngines().catch(() => [])).find((e) => !e.deleting && e.status === 'ready')?.id;
+        if (dests.includes('lakehouse') && !engine) engine = (await ctx.api.listEngines().catch(quiet('agent/tools/bench', []))).find((e) => !e.deleting && e.status === 'ready')?.id;
         const others: BenchOther[] = [];
         for (const id of ids) {
           const d = all.find((x) => x.id === id)!;
-          const l = b.spec.source.array ? await inspectSource(ctx.api, id, b.spec.earliest, b.spec.latest).catch(() => undefined) : undefined;
+          const l = b.spec.source.array ? await inspectSource(ctx.api, id, b.spec.earliest, b.spec.latest).catch(quiet('agent/tools/bench')) : undefined;
           others.push({ key: '', datasetId: id, kind: datasetKind(d), type: d.type, ...(l?.array && l.array.field === b.spec.source.array?.field ? { hasArray: true } : {}) });
         }
         const next = structuredClone(b);

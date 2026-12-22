@@ -12,9 +12,9 @@
 //   Credentials: CRIBL_CLIENT_ID, CRIBL_CLIENT_SECRET, CRIBL_ORG, optional CRIBL_WORKSPACE (main), LIVE_GROUP.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../../shared/api.ts';
-import { biggerSizes, processesFor, slotsOf } from '../../shared/groupScale.ts';
+import { biggerSizes, processesFor, slotsOf } from '../../shared/stream/groupScale.ts';
 import { restoreScale, stepScale } from '../../shared/engine/scale.ts';
-import { createRun } from '../../shared/runs.ts';
+import { createRun } from '../../shared/run/runs.ts';
 import { config } from '../helpers.ts';
 
 const env: Record<string, string | undefined> = (globalThis as { process?: { env: Record<string, string> } }).process?.env ?? {};

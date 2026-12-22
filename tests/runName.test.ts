@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultRunBase, defaultRunName, runNameBase, runNameStamp } from '../shared/runName.ts';
+import { defaultRunBase, defaultRunName, runNameBase, runNameStamp } from '../shared/run/runName.ts';
 
 describe('default run name', () => {
   it('stamps YYYYMMDDHHmm in local time', () => {

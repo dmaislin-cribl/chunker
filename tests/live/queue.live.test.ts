@@ -1,11 +1,11 @@
 // Live: what Cribl Search reports while searches wait for a slot, and whether Search history shows
-// unfinished searches (shared/searchLoad.ts). Skipped unless LIVE=1. Read-only: starts a few tiny
+// unfinished searches (shared/plan/searchLoad.ts). Skipped unless LIVE=1. Read-only: starts a few tiny
 // searches (one past the concurrent-search limit when the app can read it), watches their status,
 // then cancels and deletes every one of them.
 import { describe, expect, it } from 'vitest';
 import { CriblApi, isTerminalJobStatus } from '../../shared/api.ts';
-import { otherSearches } from '../../shared/searchLoad.ts';
-import { capacityOf } from '../../shared/stagger.ts';
+import { otherSearches } from '../../shared/plan/searchLoad.ts';
+import { capacityOf } from '../../shared/plan/stagger.ts';
 
 const env: Record<string, string | undefined> = (globalThis as { process?: { env: Record<string, string> } }).process?.env ?? {};
 const live = env.LIVE === '1';

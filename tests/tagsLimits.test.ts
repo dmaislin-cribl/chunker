@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { chunkQuery } from '../shared/query.ts';
-import { createRun, validateConfig } from '../shared/runs.ts';
-import { resolveTag, suggestTags, tagsStage, validateTags } from '../shared/tags.ts';
+import { chunkQuery } from '../shared/plan/query.ts';
+import { createRun, validateConfig } from '../shared/run/runs.ts';
+import { resolveTag, suggestTags, tagsStage, validateTags } from '../shared/plan/tags.ts';
 import { DEFAULT_SETTINGS, type RunConfig } from '../shared/types.ts';
 import {
   checkChunksAgainstLimit,
@@ -10,7 +10,7 @@ import {
   suggestedLimit,
   withResultsLimit,
   type UsageGroup,
-} from '../shared/usageGroups.ts';
+} from '../shared/sources/usageGroups.ts';
 
 const at = Date.UTC(2026, 11, 5, 14, 41);
 const base: RunConfig = {

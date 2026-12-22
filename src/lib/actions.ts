@@ -2,10 +2,10 @@
 // For an active run it queues a command, which the owning engine applies on its next pass.
 
 import type { ToolContext } from '../../shared/agent/tools';
-import { issueCommand, saveNewPartRuns, saveNewRun, type CommandDeps, type CommandExtra, type StartExtras } from '../../shared/commands';
-import { newRunId } from '../../shared/runs';
+import { issueCommand, saveNewPartRuns, saveNewRun, type CommandDeps, type CommandExtra, type StartExtras } from '../../shared/app/commands';
+import { newRunId } from '../../shared/run/runs';
 import { needsEngine } from '../../shared/store';
-import { streamLeftovers } from '../../shared/streamRouting';
+import { streamLeftovers } from '../../shared/stream/streamRouting';
 import type { CommandType, EngineKind, Run, RunConfig } from '../../shared/types';
 import { applyCommand } from '../../shared/engine/commands';
 import { TERMINAL } from '../../shared/engine/chunks';
@@ -25,9 +25,10 @@ async function deps(): Promise<CommandDeps> {
   return { api, store, user: await currentUser(), wake };
 }
 
-import { SLIM_LOG, type SaveError } from '../../shared/driver';
+import { SLIM_LOG, type SaveError } from '../../shared/app/driver';
 import { SAVE_ERROR_PREFIX } from '../../shared/store';
 import { errMsg } from '../../shared/text';
+import { quiet, noteQuiet } from '../../shared/app/bestEffort';
 export type { StartExtras };
 
 /** Context for the AI tools (shared/agent/tools.ts) running in the browser, for Billy. */
@@ -113,15 +114,16 @@ export async function forceStop(run: Run): Promise<{ run: Run; notStopped: strin
     const msg = errMsg(e);
     try {
       await store.saveRun({ ...next, log: next.log.slice(-SLIM_LOG) }, { wasActive: true });
-    } catch {
-      await store.kv.delete(`active/backend/${run.id}`).catch(() => undefined);
-      await store.kv.delete(`active/browser/${run.id}`).catch(() => undefined);
-      await store.kv.put(`${SAVE_ERROR_PREFIX}${run.id}`, { count: 1, first: now, at: now, message: msg, halted: true }).catch(() => undefined);
+    } catch (quietErr) {
+      noteQuiet('actions', quietErr);
+      await store.kv.delete(`active/backend/${run.id}`).catch(quiet('actions'));
+      await store.kv.delete(`active/browser/${run.id}`).catch(quiet('actions'));
+      await store.kv.put(`${SAVE_ERROR_PREFIX}${run.id}`, { count: 1, first: now, at: now, message: msg, halted: true }).catch(quiet('actions'));
       throw new Error(`The searches are stopped, but the app store wouldn't save the run (${msg}). No engine drives it any more, so nothing more is searched or sent. Delete the run to remove it.`);
     }
   }
   // Only now: a Stop the engine never managed to save is no longer needed.
-  await store.takeCommands(run.id).catch(() => undefined);
+  await store.takeCommands(run.id).catch(quiet('actions'));
   return { run: next, notStopped };
 }
 
@@ -151,13 +153,13 @@ export function streamLeftoverText(left: string[]): string {
 export async function driveAgain(run: Run): Promise<void> {
   await store.saveRun(run, { wasActive: false });
   await store.kv.put(`active/${run.engine}/${run.id}`, run.updatedAt);
-  await store.kv.delete(`${SAVE_ERROR_PREFIX}${run.id}`).catch(() => undefined);
+  await store.kv.delete(`${SAVE_ERROR_PREFIX}${run.id}`).catch(quiet('actions'));
   if (run.engine === 'backend') kickBackend();
 }
 
-/** Why the engine couldn't save this run, when it couldn't (shared/driver.ts). */
+/** Why the engine couldn't save this run, when it couldn't (shared/app/driver.ts). */
 export async function runSaveError(id: string): Promise<SaveError | undefined> {
-  return store.kv.get<SaveError>(`${SAVE_ERROR_PREFIX}${id}`).catch(() => undefined);
+  return store.kv.get<SaveError>(`${SAVE_ERROR_PREFIX}${id}`).catch(quiet('actions'));
 }
 
 export async function deleteDatasets(lakeId: string, ids: string[]): Promise<{ deleted: string[]; failed: { id: string; error: string }[] }> {

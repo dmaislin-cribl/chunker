@@ -18,16 +18,16 @@
 //   LIVE_GROUP (default), CRIBL_WORKSPACE, CRIBL_ORG, CRIBL_CLIENT_ID, CRIBL_CLIENT_SECRET as for the other live tests.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../../shared/api.ts';
-import { appRulesetId } from '../../shared/breakers.ts';
-import { collectorId } from '../../shared/collect.ts';
-import { sourceFromProvider } from '../../shared/collectorCreate.ts';
-import { driveRun } from '../../shared/driver.ts';
+import { appRulesetId } from '../../shared/stream/breakers.ts';
+import { collectorId } from '../../shared/stream/collect.ts';
+import { sourceFromProvider } from '../../shared/stream/collectorCreate.ts';
+import { driveRun } from '../../shared/app/driver.ts';
 import { lakeOutputId } from '../../shared/ids.ts';
-import { detectDatatype } from '../../shared/landing.ts';
-import { createRun } from '../../shared/runs.ts';
+import { detectDatatype } from '../../shared/stream/landing.ts';
+import { createRun } from '../../shared/run/runs.ts';
 import { KvStore, RunStore } from '../../shared/store.ts';
-import { cleanupGroup, type ObjKind } from '../../shared/streamObjects.ts';
-import { statusPaths } from '../../shared/streamRouting.ts';
+import { cleanupGroup, type ObjKind } from '../../shared/stream/streamObjects.ts';
+import { statusPaths } from '../../shared/stream/streamRouting.ts';
 import type { CollectConfig, CollectSource, LandTarget, Run } from '../../shared/types.ts';
 import { FakeCribl } from '../fakeCribl.ts';
 import { config } from '../helpers.ts';

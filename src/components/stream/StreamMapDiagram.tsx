@@ -1,6 +1,6 @@
 import { Text } from '@capra/core';
 import type { KeyboardEvent } from 'react';
-import { MAP_COLUMNS, type GroupMap, type MapNode, type ObjItem } from '../../../shared/streamObjects';
+import { AWAITING_APPROVAL, MAP_COLUMNS, type GroupMap, type MapNode, type ObjItem } from '../../../shared/stream/streamObjects';
 
 const COL_W = 190;
 const GAP = 44;
@@ -21,7 +21,8 @@ interface Props {
 /** One badge for a node: what matters most first. */
 function badge(i: ObjItem | undefined): { text: string; tone: string } | undefined {
   if (!i) return undefined;
-  if (i.hold) return { text: 'On hold', tone: 'warning' };
+  if (i.due && !i.approved) return { text: 'Needs approval', tone: 'warning' };
+  if (i.hold && i.hold !== AWAITING_APPROVAL) return { text: 'On hold', tone: 'warning' };
   if (i.edited) return { text: 'Edited in Stream', tone: 'warning' };
   if (i.uncommitted) return { text: 'Uncommitted', tone: 'warning' };
   if (i.status === 'in_use') return { text: 'In use', tone: 'info' };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeStatus, computeText } from '../shared/compute.ts';
+import { computeStatus, computeText } from '../shared/plan/compute.ts';
 
 // Rows as `.show compute` returned them on a live workspace (2026-12-13), trimmed.
 const running = { cloudProviderId: 'aws', region: 'us-east-2', instanceId: 'c53b0b47b03a', status: 'healthy', currentAllocations: [], sessionLifecycle: { instanceState: 'running' }, budgetSlotState: { type: 'scheduledStop', scheduledStop: { stopScheduledAtMs: Date.UTC(2026, 11, 13, 23, 56) } } };

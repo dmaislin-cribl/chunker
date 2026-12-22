@@ -1,20 +1,20 @@
 // The run page's Chunks tab (1.3.108: moved out of src/pages/RunDetailPage.tsx, unchanged).
 import { useLiveCounts } from '../../lib/useLiveCounts';
 import CollectJobViewer, { CollectJobLink } from './CollectJobViewer';
-import { collectLiveShort, liveCountSource, type LiveCount } from '../../../shared/liveCounts';
-import { chunkPercent, percentText, typicalChunkMs } from '../../../shared/chunkProgress';
+import { collectLiveShort, liveCountSource, type LiveCount } from '../../../shared/run/liveCounts';
+import { chunkPercent, percentText, typicalChunkMs } from '../../../shared/run/chunkProgress';
 import { defaultChunkFilters, passesChunkFilters, toggleChunkFilter, type ChunkFilterId } from '../../lib/chunkFilters';
 import { Alert, BooleanPillter, Button, Card, EMPTY_CELL_PLACEHOLDER, FilterToolbar, Table, Text, Toast, defineColumns } from '@capra/core';
 import { useEffect, useMemo, useState } from 'react';
-import { inTableOrder, leafChunks } from '../../../shared/chunking';
-import { partLabel } from '../../../shared/resume';
+import { inTableOrder, leafChunks } from '../../../shared/run/chunking';
+import { partLabel } from '../../../shared/run/resume';
 import ChunkMascot, { poseOf } from '../ChunkMascot';
 import { ChunkAsleep, ChunkStopwatch } from '../ChunkCountdown';
-import { nextStartAt, waitingChunks } from '../../../shared/pickUp';
+import { nextStartAt, waitingChunks } from '../../../shared/plan/pickUp';
 import type { Chunk, ChunkStatus, Run } from '../../../shared/types';
-import { type Segment } from '../../../shared/stats';
+import { type Segment } from '../../../shared/run/stats';
 import RunQuery from '../RunQuery';
-import { collectText } from '../../../shared/collect';
+import { collectText } from '../../../shared/stream/collect';
 import { JobLink } from '../JobViewer';
 import { ChunkStatusPill, StepPill } from '../common';
 import { sendCommand } from '../../lib/actions';
@@ -22,7 +22,7 @@ import { fmtDuration, fmtNum, fmtStamp, fmtTime, tzLabel } from '../../lib/forma
 import { HelpHeading } from '../HelpTip';
 import { confirmWarning } from '../../lib/confirm';
 import { errMsg } from '../../../shared/text';
-import { deliveryProgress, describeDestination, destinationCleanQuery } from '../../../shared/deliver';
+import { deliveryProgress, describeDestination, destinationCleanQuery } from '../../../shared/plan/deliver';
 
 type DestRow = {
   id: string;
@@ -118,7 +118,7 @@ function StatusClock({ at, status }: { at: number; status: ChunkStatus }) {
   return <ChunkStopwatch at={at} />;
 }
 
-/** A chunk's time so far; running, with about how far it has got (shared/chunkProgress.ts). */
+/** A chunk's time so far; running, with about how far it has got (shared/run/chunkProgress.ts). */
 function runningDuration(c: Chunk, now: number, typicalMs: number | undefined): string {
   const took = (c.completedAt ?? now) - (c.startedAt ?? now);
   const p = c.status === 'running' && !c.completedAt ? chunkPercent(took, typicalMs) : undefined;

@@ -23,6 +23,7 @@ const ExplorePage = lazy(() => import('./pages/ExplorePage'));
 const DocsPage = lazy(() => import('./pages/DocsPage'));
 const NewRunPage = lazy(() => import('./pages/NewRunPage'));
 const RunDetailPage = lazy(() => import('./pages/RunDetailPage'));
+const CompareRunsPage = lazy(() => import('./pages/CompareRunsPage'));
 const HealthPage = lazy(() => import('./pages/HealthPage'));
 const LogsPage = lazy(() => import('./pages/LogsPage'));
 const JobsPage = lazy(() => import('./pages/JobsPage'));
@@ -155,6 +156,7 @@ export default function App() {
               {/* keyed by location: picking a template or "Run again" while on New run loads its settings */}
               <Route path="/runs/new" element={<NewRunPage key={location.key} />} />
               {/* keyed by run (1.3.108): moving to another run starts the page afresh, not with the last run's state */}
+              <Route path="/runs/compare" element={<CompareRunsPage />} />
               <Route path="/runs/:id/play" element={<ArcadePage />} />
               <Route path="/arcade" element={<ArcadeHomePage />} />
               <Route path="/runs/:id/*" element={<RunDetailPageKeyed />} />

@@ -5,15 +5,15 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { NewRunState } from '../lib/templates';
 import { newUuid } from '../../shared/api';
-import type { BenchmarkSpec } from '../../shared/benchmark';
-import { CHAT_AGENTS } from '../../shared/billy';
+import type { BenchmarkSpec } from '../../shared/bench/benchmark';
+import { CHAT_AGENTS } from '../../shared/app/billy';
 import { pageContext, toolLinks, type AppLink } from '../../shared/agent/context';
 import { AgentLoop, CriblCopilotTransport, FallbackTransport, MAX_AGENT_STEPS, TextProtocolTransport, type Approval, type LoopEnd, type LoopEvent } from '../../shared/agent/loop';
 import { nativeTools, type ToolRequest } from '../../shared/agent/native';
 import { Toolset, areaOf, areasForPage } from '../../shared/agent/toolsets';
 import { configFromSpec, type RunSpec } from '../../shared/agent/spec';
 import { callTool, findTool, type ToolOutcome } from '../../shared/agent/tools';
-import { newRunId } from '../../shared/runs';
+import { newRunId } from '../../shared/run/runs';
 import { toolContext } from '../lib/actions';
 import { api, store } from '../lib/clients';
 import { pageNote } from '../lib/pageNote';
@@ -21,6 +21,7 @@ import { savePref } from '../lib/collapse';
 import { currentUserKey } from '../lib/env';
 import { fmtAgo } from '../lib/format';
 import { friendlyError, ReplyText } from './BillyDrawer';
+import { quiet } from '../../shared/app/bestEffort';
 
 const APP_ID = window.CRIBL_APP_ID ?? 'chunker';
 /** The longest one message may keep Billy busy, tool steps included. */
@@ -115,10 +116,10 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
     if (!isOpen) return;
     let live = true;
     void (async () => {
-      const prefs = await store.userPrefs(await currentUserKey()).catch(() => undefined);
+      const prefs = await store.userPrefs(await currentUserKey()).catch(quiet('AssistantDrawer'));
       const seen = prefs?.billySeenAt;
       if (live && seen && Date.now() - seen >= AWAY_MS) setAwaySince((s) => s ?? seen);
-      await savePref((p) => ({ ...p, billySeenAt: Date.now() })).catch(() => undefined);
+      await savePref((p) => ({ ...p, billySeenAt: Date.now() })).catch(quiet('AssistantDrawer'));
     })();
     return () => {
       live = false;

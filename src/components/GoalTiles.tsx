@@ -2,7 +2,7 @@
 // the Welcome page's "How it works" show the same list (lib/templates.ts TEMPLATES).
 import { Alert, RadioGroup, RadioTile, Text } from '@capra/core';
 import { useEffect, useState } from 'react';
-import { DELIVERY_GUIDE } from '../../shared/deliveryGuide';
+import { DELIVERY_GUIDE } from '../../shared/plan/deliveryGuide';
 import { TEMPLATES, type Template, type TemplateId } from '../lib/templates';
 import { DELIVERY_ICON } from './DeliveryExplainer';
 import { WithHelp } from './HelpTip';

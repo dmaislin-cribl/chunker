@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createRun } from '../shared/runs.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { summarize } from '../shared/store.ts';
-import { waitingReason } from '../shared/health.ts';
-import { LAKE_STAGING_SECONDS, lakeDestinationsOf, lakeStagingText } from '../shared/streamRouting.ts';
+import { waitingReason } from '../shared/app/health.ts';
+import { LAKE_STAGING_SECONDS, lakeDestinationsOf, lakeStagingText } from '../shared/stream/streamRouting.ts';
 import type { Run, StreamRouting } from '../shared/types.ts';
 import { slowStep } from '../src/components/RunProgressDialog.tsx';
 import { config } from './helpers.ts';

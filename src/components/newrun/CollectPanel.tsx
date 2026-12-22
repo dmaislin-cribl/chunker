@@ -6,10 +6,10 @@ import { Plus, Reload } from '@capra/icons';
 import { useEffect, useRef, useState } from 'react';
 
 import { listedDataset } from '../../../shared/ids';
-import { collectorId } from '../../../shared/collect';
-import { appRulesetId } from '../../../shared/breakers';
-import { rulesetNote, s3SourceFrom, type SearchS3Source } from '../../../shared/collectSetup';
-import { PASSTHRU, pickableOutputs } from '../../../shared/streamRouting';
+import { collectorId } from '../../../shared/stream/collect';
+import { appRulesetId } from '../../../shared/stream/breakers';
+import { rulesetNote, s3SourceFrom, type SearchS3Source } from '../../../shared/stream/collectSetup';
+import { PASSTHRU, pickableOutputs } from '../../../shared/stream/streamRouting';
 import type { CollectConfig, CollectSource } from '../../../shared/types';
 import { api } from '../../lib/clients';
 import CollectorGuide from './CollectorGuide';
@@ -19,6 +19,8 @@ import TrialFields from './TrialFields';
 import SectionHead from './SectionHead';
 import LandTargetPanel, { type LandOutputs } from './LandTargetPanel';
 import { errMsg } from '../../../shared/text';
+import { quiet } from '../../../shared/app/bestEffort';
+import { reads } from '../../lib/criblData';
 
 /** Starts on Straight to a Destination, with none chosen yet (the replay is usually for one place). */
 export const DEFAULT_COLLECT: CollectConfig = { group: 'default', source: { kind: 'saved', id: '' }, output: '' };
@@ -44,7 +46,7 @@ function loadGroup(group: string, fresh = false): Promise<GroupInfo> {
   if (fresh) cache.delete(group);
   let p = cache.get(group);
   if (!p) {
-    p = Promise.all([api.savedCollectors(group), api.streamOutputs(group).catch(() => undefined), api.streamPipelines(group).catch(() => undefined)])
+    p = Promise.all([api.savedCollectors(group), api.streamOutputs(group).catch(quiet('CollectPanel')), api.streamPipelines(group).catch(quiet('CollectPanel'))])
       .then(([collectors, outputs, pipelines]) => ({ collectors, outputs: outputs ? pickableOutputs(outputs) : undefined, land: outputs ? landOutputs(outputs) : undefined, pipelines }))
       .catch((e: unknown) => ({ error: errMsg(e) }));
     cache.set(group, p);
@@ -106,7 +108,7 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
   }, [fromDataset, fromSearch, searchDs]);
   const rulesFor = async (group: string): Promise<string[] | undefined> => {
     if (groupRules?.group === group) return groupRules.ids;
-    const ids = await api.streamBreakerRulesets(group).catch(() => undefined);
+    const ids = await api.streamBreakerRulesets(group).catch(quiet('CollectPanel'));
     setGroupRules({ group, ids });
     return ids;
   };
@@ -147,7 +149,7 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
   }, [fromDataset, searchDs]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (s.kind !== 'lake' || lake) return;
-    api.listDatasets(lakeId).then((ds) => setLake(ds.filter((d) => listedDataset(d.id) && !d.deletionStartedAt))).catch((e: unknown) => setLakeError(errMsg(e)));
+    reads.lakeDatasets(lakeId).then((ds) => setLake(ds.filter((d) => listedDataset(d.id) && !d.deletionStartedAt))).catch((e: unknown) => setLakeError(errMsg(e)));
   }, [s.kind, lake, lakeId]);
   const pick = (kind: SourceChoice) => {
     if (kind === choice) return;

@@ -2,7 +2,7 @@
 // Chunker's plan_run): from the names (CloudTrail), from the rulesets in use (records cut below Stream's
 // highest), and from a sample (whole arrays, events cut at the size limit).
 import { describe, expect, it } from 'vitest';
-import { appRulesetId, applyAuto, autoRuleset, buildAppRuleset, declineAuto, type AutoChoice, guessTimeField, parseRulesets, rulesetSpecProblem, rulesetWhat, sameRuleset, sampleVerdict, splitPreview } from '../shared/breakers.ts';
+import { appRulesetId, applyAuto, autoRuleset, buildAppRuleset, declineAuto, type AutoChoice, guessTimeField, parseRulesets, rulesetSpecProblem, rulesetWhat, sameRuleset, sampleVerdict, splitPreview } from '../shared/stream/breakers.ts';
 
 const AWS = parseRulesets([{ id: 'AWS Ruleset', rules: [{ name: 'AWS CloudTrail', type: 'json_array', condition: '/CloudTrail/.test(source)', jsonArrayField: 'Records', maxEventBytes: 51200 }] }]);
 const BIG = parseRulesets([{ id: 'ct_big', rules: [{ name: 'ct', type: 'json_array', condition: 'true', jsonArrayField: 'Records', maxEventBytes: 134217728 }] }]);

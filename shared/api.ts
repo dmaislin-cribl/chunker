@@ -1,6 +1,6 @@
 
 
-import { agentRequest, cleanKql, kqlRequest, replyText, xContext, type ChatMessage } from './billy.js';
+import { agentRequest, cleanKql, kqlRequest, replyText, xContext, type ChatMessage } from './app/billy.js';
 import { type DatasetIntelligence, toError } from './api/core.js';
 import { newUuid } from './api/util.js';
 import { CriblData } from './api/data.js';
@@ -21,7 +21,7 @@ export { CriblStream } from './api/stream.js';
 export { CriblData } from './api/data.js';
 
 export class CriblApi extends CriblData {
-  // ---- Billy (Cribl AI Copilot); see shared/billy.ts ---------------------------------------------
+  // ---- Billy (Cribl AI Copilot); see shared/app/billy.ts ---------------------------------------------
 
   /** Plain English to KQL with Billy's KQL assistant. */
   async billyKql(prompt: string, datasets: string[], currentQuery: string, fields: string[], appId: string, signal?: AbortSignal): Promise<string> {

@@ -2,17 +2,16 @@ import { Alert, Breadcrumb, Breadcrumbs, Button, EmptyState, IconButton, Link, P
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
 import { Lakehouse, PartitionOutlined, Reload, Trash } from '@capra/icons';
-import { partitionAdvice, partitionLabel } from '../../shared/partitions';
-import { datasetKind, kindCounts } from '../../shared/datasetKinds';
+import { partitionAdvice, partitionLabel } from '../../shared/sources/partitions';
+import { datasetKind, kindCounts } from '../../shared/sources/datasetKinds';
 import { repartitionState } from '../lib/templates';
 import { useDatasetDelete } from '../components/DeleteDatasetModal';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { SearchDataset } from '../../shared/api';
-import { kqlString } from '../../shared/query';
+import { kqlString } from '../../shared/plan/query';
 
 import { listedDataset } from '../../shared/ids';
-import { api } from '../lib/clients';
 import { usePolled } from '../lib/hooks';
 import type { NewRunState } from './NewRunPage';
 import TableFilterBar from '../components/TableFilterBar';
@@ -20,6 +19,7 @@ import { useTableView } from '../lib/tableView';
 import HelpTip from '../components/HelpTip';
 import CreateEngineModal from '../components/CreateEngineModal';
 import { shownInPreview } from '../lib/preview';
+import { reads } from '../lib/criblData';
 
 type Row = {
   id: string;
@@ -32,7 +32,7 @@ type Row = {
   coarse: boolean;
 };
 
-/** Where a dataset lives or what it calls (shared/datasetKinds.ts). */
+/** Where a dataset lives or what it calls (shared/sources/datasetKinds.ts). */
 export const kindOf = (d: SearchDataset): string => datasetKind(d);
 
 /** Navigation state that opens New run as a migration of `datasetId` into a Lakehouse dataset. */
@@ -54,7 +54,7 @@ const columns = defineColumns<Row>([
 
 export default function ExplorePage() {
   const navigate = useNavigate();
-  const { data, error, loading, refresh } = usePolled(() => api.searchDatasets(), 60_000);
+  const { data, error, loading, refresh } = usePolled(() => reads.searchDatasets(true), 60_000);
   const del = useDatasetDelete(() => void refresh());
 
   const rows: Row[] = useMemo(

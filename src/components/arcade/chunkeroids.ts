@@ -1,18 +1,19 @@
 // Chunkeroids (1.3.133): a rock shooter in deep space, on the arcade kit. Chunk flies a little pipeline
 // pod; the rocks are the run's own chunks, each labelled with its id, in the colours Chunk Breaker uses:
 // gold (finished), glowing blue (running), grey (waiting), red (failed, armoured: two hits). A hit rock
-// splits in two the way the app halves a chunk (c4 → c4a, c4b), then breaks (shared/arcadeSpace.ts). A
+// splits in two the way the app halves a chunk (c4 → c4a, c4b), then breaks (shared/arcade/arcadeSpace.ts). A
 // throttle saucer crosses now and then and fires at Chunk; a storm in the run sends it more often. The
 // run plays along: a chunk that finishes turns its rock gold, a failed one armours it, a halved one
 // splits by itself. Clearing every rock brings Chunk's happy dance and a bigger wave.
-import type { ArcadeChange, ArcadeChunk, ArcadeStatus } from '../../../shared/arcade';
-import type { BrickKind } from '../../../shared/arcadeBricks';
-import { rockPlan, rockPoints, rockRadius, SAUCER_POINTS, splitRock, type RockSpec } from '../../../shared/arcadeSpace';
+import type { ArcadeChange, ArcadeChunk, ArcadeStatus } from '../../../shared/arcade/arcade';
+import type { BrickKind } from '../../../shared/arcade/arcadeBricks';
+import { rockPlan, rockPoints, rockRadius, SAUCER_POINTS, splitRock, type RockSpec } from '../../../shared/arcade/arcadeSpace';
 import { CONFETTI, drawLevelBanner, Effects, GOLD } from './kit/effects';
 import { drawChunk, ellipse, ORANGE, ORANGE_LIGHT, rrect } from './kit/figures';
 import { pathIcons, type GameIcon } from './kit/icons';
 import { chunkTag, drawLabel, drawWaiting, heldKeys, Session, type ArcadeHandle, type ArcadeOpts } from './kit/session';
 import { mountStage, pad4 } from './kit/stage';
+import { fmtNum } from '../../lib/format';
 
 interface Rock extends RockSpec { x: number; y: number; vx: number; vy: number; r: number; spin: number; a: number; shape: number[]; flash: number }
 interface Shot { x: number; y: number; vx: number; vy: number; life: number; enemy: boolean }
@@ -109,7 +110,7 @@ export function mountChunkeroids(root: HTMLElement, capraIcons: Record<string, G
   const session = new Session(stage, {
     title: 'CHUNKEROIDS', lives: SHIPS, maxLives: MAX_SHIPS, livesLabel: 'PODS', extraLifeEvery: 10000,
     startLevel,
-    intermission: (level, bonus) => ({ kicker: `★ WAVE ${level} CLEAR! ★`, title: "SPACE IS CLEAR! CHUNK'S HAPPY DANCE", dance: `+${bonus.toLocaleString('en-US')} WAVE BONUS & AN EXTRA POD!`, next: `GET READY FOR WAVE ${level + 1}!` }),
+    intermission: (level, bonus) => ({ kicker: `★ WAVE ${level} CLEAR! ★`, title: "SPACE IS CLEAR! CHUNK'S HAPPY DANCE", dance: `+${fmtNum(bonus)} WAVE BONUS & AN EXTRA POD!`, next: `GET READY FOR WAVE ${level + 1}!` }),
   }, opts);
 
   // ---------------------------------------------------------------- hits
@@ -279,7 +280,7 @@ export function mountChunkeroids(root: HTMLElement, capraIcons: Record<string, G
     if (!rocks.length && ship.dead <= 0) {
       const bonus = 300 * session.level + Math.max(0, Math.round(600 - waveFor * 8));
       session.clear(bonus);
-      stage.ticker(`Wave ${session.level} cleared! +${bonus.toLocaleString('en-US')} (faster clears earn more).`);
+      stage.ticker(`Wave ${session.level} cleared! +${fmtNum(bonus)} (faster clears earn more).`);
     }
     hud();
   };

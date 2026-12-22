@@ -1,9 +1,11 @@
+import { noteQuiet } from '../../shared/app/bestEffort';
 /** Copies text. The app runs in a sandboxed iframe where the Clipboard API can be blocked, so it falls back to a textarea. */
 export async function writeClipboard(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
     return;
-  } catch {
+  } catch (quietErr) {
+    noteQuiet('clipboard', quietErr);
     // fall through
   }
   const ta = document.createElement('textarea');

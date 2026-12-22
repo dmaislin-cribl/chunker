@@ -7,7 +7,7 @@ import {
 import { argsKey, nativeRequest, nativeTools, readTurn, resultContent, NATIVE_RESULT_CHARS, type NativeMessage } from '../shared/agent/native.ts';
 import { AGENT_TOOLS, callTool, findTool, type ToolContext } from '../shared/agent/tools.ts';
 import type { RunSpec } from '../shared/agent/spec.ts';
-import { createRun } from '../shared/runs.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';

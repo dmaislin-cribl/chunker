@@ -1,5 +1,5 @@
-import { collectText } from '../../../shared/collect';
-import { describeDestination, routedText, runDestinations } from '../../../shared/deliver';
+import { collectText } from '../../../shared/stream/collect';
+import { describeDestination, routedText, runDestinations } from '../../../shared/plan/deliver';
 import type { Key } from 'react-aria-components';
 import {
   Alert,
@@ -10,12 +10,12 @@ import {
   Text,
   defineColumns,
 } from '@capra/core';
-import { type ChunkUnit } from '../../../shared/chunking';
-import { CUSTOM_URL_GROUP } from '../../../shared/query';
-import { describeChunkSize, evaluateChunkSize, sizeAdjective, fmtBytes, fmtEstimate, type ChunkOption, type Estimate, type Suggestion, type SuggestInput } from '../../../shared/suggest';
-import { withDatasetSuffix } from '../../../shared/runs';
+import { type ChunkUnit } from '../../../shared/run/chunking';
+import { CUSTOM_URL_GROUP } from '../../../shared/plan/query';
+import { describeChunkSize, evaluateChunkSize, sizeAdjective, fmtBytes, fmtEstimate, type ChunkOption, type Estimate, type Suggestion, type SuggestInput } from '../../../shared/plan/suggest';
+import { withDatasetSuffix } from '../../../shared/run/runs';
 import { ENGINE_SIZE_INFO, type LakeSearchVersion, type RunConfig, type TimeZoneMode } from '../../../shared/types';
-import { type QueryTip } from '../../../shared/optimize';
+import { type QueryTip } from '../../../shared/plan/optimize';
 import { fmtNum, fmtTime } from '../../lib/format';
 import { WithHelp } from '../HelpTip';
 import { useWidth } from '../../lib/useWidth';
@@ -205,7 +205,7 @@ export function LakeVersionField({ value, onChange }: { value: LakeSearchVersion
   );
 }
 
-/** The app's own query tips (shared/optimize.ts), each with a one-click fix when one is safe. */
+/** The app's own query tips (shared/plan/optimize.ts), each with a one-click fix when one is safe. */
 export function QueryTips({ tips, more, onMore, onFix }: { tips: QueryTip[]; more: number; onMore: () => void; onFix: (query: string) => void }) {
   return (
     <div className="stack-sm">

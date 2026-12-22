@@ -2,16 +2,16 @@ import { latestActivity } from '../lib/activity';
 import ChunkMascot from './ChunkMascot';
 import RunSummaryStrip from './RunSummaryStrip';
 import { ChunkStopwatch } from './ChunkCountdown';
-import { nextStartAt } from '../../shared/pickUp';
+import { nextStartAt } from '../../shared/plan/pickUp';
 import { Alert, Button, Card, Pill, Progress, Text } from '@capra/core';
 import { useMemo, type ReactNode } from 'react';
-import { flowLabels, methodOf, modelFromRun, stepTitle, type FlowStepId, type FlowStepState } from '../../shared/flowModel';
-import { alertEvents } from '../../shared/notify';
-import { leafChunks } from '../../shared/chunking';
-import { waitProgress } from '../../shared/progress';
-import { runStats } from '../../shared/stats';
-import { runOutlook } from '../../shared/runOutlook';
-import { collectNow } from '../../shared/collectNow';
+import { flowLabels, methodOf, modelFromRun, stepTitle, type FlowStepId, type FlowStepState } from '../../shared/app/flowModel';
+import { alertEvents } from '../../shared/alerts/notify';
+import { leafChunks } from '../../shared/run/chunking';
+import { waitProgress } from '../../shared/run/progress';
+import { runStats } from '../../shared/run/stats';
+import { runOutlook } from '../../shared/run/runOutlook';
+import { collectNow } from '../../shared/stream/collectNow';
 import type { Run } from '../../shared/types';
 import { fmtAgo, fmtDuration, fmtNum, fmtStamp } from '../lib/format';
 import { STATE_WORD } from './flow/FlowDiagram';
@@ -88,7 +88,7 @@ function activityTile(run: Run): Tile {
     title: 'Latest activity',
     state: last.length ? worst : 'idle',
     word: last.length ? (worst === 'done' ? 'OK' : STATE_WORD[worst]) : '',
-    lines: last.length ? last.map((l) => `${fmtAgo(l.at)}${l.times > 1 ? ` (${l.times.toLocaleString('en-US')} times)` : ''}: ${clipped(l.message)}`) : ['Nothing logged yet'],
+    lines: last.length ? last.map((l) => `${fmtAgo(l.at)}${l.times > 1 ? ` (${fmtNum(l.times)} times)` : ''}: ${clipped(l.message)}`) : ['Nothing logged yet'],
     open: 'activity',
   };
 }
@@ -208,7 +208,7 @@ export default function RunOverview({ run, next, onOpen }: { run: Run; next: Nex
 /**
  * Under the status sentence: NEXT (what the run does next and whether that needs you), NEEDS YOU
  * when the sentence doesn't already ask, that the page can be closed when nothing needs anyone, and
- * what the run sorted out by itself. From shared/runOutlook.ts.
+ * what the run sorted out by itself. From shared/run/runOutlook.ts.
  */
 function RunOutlookLines({ next, need, unattended, alerts, handled }: { next?: string; need?: { title: string; text: string; tone: 'warning' | 'danger' }; unattended: boolean; alerts: boolean; handled: string[] }) {
   if (!next && !need && !unattended && !handled.length) return null;

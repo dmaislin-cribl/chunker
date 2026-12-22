@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { countQuery } from '../shared/query.ts';
-import { chunkPresets, describeChunkSize, evaluateChunkSize, suggestChunking } from '../shared/suggest.ts';
+import { countQuery } from '../shared/plan/query.ts';
+import { chunkPresets, describeChunkSize, evaluateChunkSize, suggestChunking } from '../shared/plan/suggest.ts';
 
 const DAY = 86_400;
 const base = { earliest: 0, rowLimit: 50_000, maxChunks: 1_000, maxConcurrency: 8 };
@@ -36,7 +36,7 @@ describe('chunk suggestion', () => {
   });
 });
 
-import { chunkOptions, estimateFromSamples, fmtBytes, sampleWindows, stepChunkSize } from '../shared/suggest.ts';
+import { chunkOptions, estimateFromSamples, fmtBytes, sampleWindows, stepChunkSize } from '../shared/plan/suggest.ts';
 
 const YEAR = 365 * DAY;
 
@@ -183,7 +183,7 @@ describe('retry cap and presets', () => {
   });
 });
 
-import { fromFullCount, sparseNote } from '../shared/suggest.ts';
+import { fromFullCount, sparseNote } from '../shared/plan/suggest.ts';
 
 describe('fromFullCount (empty samples, whole-range count, 1.3.62)', () => {
   const range = 400 * 86_400;
@@ -209,7 +209,7 @@ describe('fromFullCount (empty samples, whole-range count, 1.3.62)', () => {
   });
 });
 
-import { looksSparse } from '../shared/suggest.ts';
+import { looksSparse } from '../shared/plan/suggest.ts';
 
 describe('looksSparse (1.3.62)', () => {
   const s = (events: number) => ({ seconds: 600, events });

@@ -1,8 +1,8 @@
 // 1.3.82: a run bigger than Cribl's 100 KiB app-store value is gzipped, and split into parts when
 // still too big, so it always saves (live: a 731-chunk run failed every save with HTTP 413).
 import { describe, expect, it } from 'vitest';
-import { createRun } from '../shared/runs.ts';
-import { DOC_LIMIT_BYTES, isPacked, packDoc, partPrefix, unpackDoc } from '../shared/runDoc.ts';
+import { createRun } from '../shared/run/runs.ts';
+import { DOC_LIMIT_BYTES, isPacked, packDoc, partPrefix, unpackDoc } from '../shared/run/runDoc.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import type { Run } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

@@ -2,7 +2,7 @@
 // without Chunker, and what Chunker does about it. Plain data, tested in tests/pageIntros.test.ts.
 // Keep it honest: every claim here must match what the page and the engine really do.
 
-export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz' | 'arcade' | 'benchLibrary' | 'arcadeHome';
+export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz' | 'arcade' | 'benchLibrary' | 'arcadeHome' | 'compareRuns';
 
 export interface PageIntro {
   /** One line: the value of the page. */
@@ -18,6 +18,12 @@ export interface PageIntro {
 }
 
 export const PAGE_INTROS: Record<IntroId, PageIntro> = {
+  compareRuns: {
+    title: 'See what changed between runs, and what it did',
+    value: 'Compare runs puts two to four runs side by side: how they ended, how fast they went, and every setting that differs.',
+    without: 'Working out why one copy took two hours and the last one six means opening each run, writing down its chunk size, parallel searches and results, and hoping nothing was missed.',
+    with: 'Pick the runs on Runs and choose Compare. The fastest value in each speed row is marked, and Only settings that differ hides what they share. Nothing here changes a run.',
+  },
   runs: {
     title: 'Every long job in one place, with proof of what arrived',
     value: 'Runs lists every job Chunker carries out: a long search, a replay into Stream, a migration, an export, a copy. It shows what each is doing now and what needs you.',

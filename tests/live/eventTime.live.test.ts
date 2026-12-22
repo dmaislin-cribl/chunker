@@ -3,9 +3,9 @@
 // CloudTrail_Expanded) is a dataset whose _time is per file and whose eventTime is ISO 8601 text.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../../shared/api.ts';
-import { suggestEventTime, suggestionText } from '../../shared/eventTime.ts';
-import { eventTimeCheckQuery, explainEventTimeCheck } from '../../shared/partitions.ts';
-import { eventTimeStage } from '../../shared/query.ts';
+import { suggestEventTime, suggestionText } from '../../shared/sources/eventTime.ts';
+import { eventTimeCheckQuery, explainEventTimeCheck } from '../../shared/sources/partitions.ts';
+import { eventTimeStage } from '../../shared/plan/query.ts';
 
 const env: Record<string, string | undefined> = (globalThis as { process?: { env: Record<string, string> } }).process?.env ?? {};
 const live = env.LIVE === '1';

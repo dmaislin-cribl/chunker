@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createRun } from '../shared/runs';
+import { createRun } from '../shared/run/runs';
 import type { Run, RunConfig } from '../shared/types';
-import { lineageEntries, lineageKey, lineageSuggestion, mergeSpans } from '../shared/lineage';
+import { lineageEntries, lineageKey, lineageSuggestion, mergeSpans } from '../shared/run/lineage';
 import { KvStore, RunStore } from '../shared/store';
 import { FakeCribl } from './fakeCribl.ts';
 

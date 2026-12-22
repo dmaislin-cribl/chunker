@@ -1,7 +1,7 @@
 import { Alert, Button, Checkbox, Modal, NumberField, Radio, RadioGroup, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
 import { showInModal } from '../lib/stepFlow';
 import { useEffect, useMemo, useState } from 'react';
-import { ALERT_EVENT_ORDER, alertEventLabel, alertEvents, alertFor, describeTarget } from '../../shared/notify';
+import { ALERT_EVENT_ORDER, alertEventLabel, alertEvents, alertFor, describeTarget } from '../../shared/alerts/notify';
 import {
   BACKFILL_WINDOWS,
   COPY_WINDOWS,
@@ -18,17 +18,19 @@ import {
   windowLabel,
   type CopySpec,
   type CopyStart,
-} from '../../shared/copies';
-import { newScheduleId, type Schedule } from '../../shared/schedules';
-import { validateConfig } from '../../shared/runs';
-import { countChunks } from '../../shared/chunking';
-import { chunkLimitText, maxChunksOf } from '../../shared/chunkLimit';
+} from '../../shared/schedule/copies';
+import { newScheduleId, type Schedule } from '../../shared/schedule/schedules';
+import { validateConfig } from '../../shared/run/runs';
+import { countChunks } from '../../shared/run/chunking';
+import { chunkLimitText, maxChunksOf } from '../../shared/run/chunkLimit';
 import type { AlertEvent, RunConfig, Settings } from '../../shared/types';
 import { store } from '../lib/clients';
 import { currentUser } from '../lib/env';
 import { fmtNum, fmtTime, fromInputValue, nowSec, toInputValue, tzLabel } from '../lib/format';
 import HelpTip from './HelpTip';
 import { errMsg } from '../../shared/text';
+import { useSectionMode } from '../lib/mode';
+import { KeptFromExpert, ModeSwitch } from './newrun/SectionHead';
 
 const LATE = [
   { id: '0', label: 'Off' },
@@ -53,10 +55,13 @@ interface Props {
 
 /**
  * Keep a copy (1.3.88): saves New run's settings as a copy, a schedule that copies each window of
- * new data once it is complete (shared/copies.ts). The engine's schedule check starts the runs.
+ * new data once it is complete (shared/schedule/copies.ts). The engine's schedule check starts the runs.
  */
 export default function CopyModal({ isOpen, onClose, config: runConfig, settings, blockers, firstEvent, onSaved, existing }: Props) {
   const tz = runConfig.timeZone;
+  // 1.3.134: Easy shows the name, the window and where to start; Expert adds the tuning.
+  const [mode] = useSectionMode('copy');
+  const expert = mode === 'expert';
   const [name, setName] = useState(existing?.name ?? runConfig.name);
   const [windowSeconds, setWindowSeconds] = useState(existing?.copy.windowSeconds ?? DEFAULT_COPY_WINDOW);
   const [settleMin, setSettleMin] = useState((existing?.copy.settleSeconds ?? DEFAULT_SETTLE_SECONDS) / 60);
@@ -176,13 +181,14 @@ export default function CopyModal({ isOpen, onClose, config: runConfig, settings
       }
     >
       <div className="stack-md">
+        <div className="row-between"><span />{<ModeSwitch id="copy" label="Keep a copy: Easy or Expert" />}</div>
         <Text variant="body-sm-normal" color="subtle">{`Copies what the query finds into ${dest}, one window at a time, as each window of new data is complete. Cribl does the copying, so the browser can be closed.`}</Text>
         <TextField label="Copy name" value={name} onChange={setName} required />
         <div className="row">
           <SelectField label="Copy every" items={COPY_WINDOWS.map((w) => ({ id: String(w.seconds), label: w.label }))} value={String(windowSeconds)} disabled={!!existing}
             onChange={(k: Key | null) => k && setWindowSeconds(Number(k))} />
-          <NumberField label="Wait for late data (minutes)" min={0} value={settleMin} disabled={!!existing}
-            onChange={(v) => setSettleMin(Number.isFinite(v) ? Math.max(0, v) : 0)} />
+          {expert && <NumberField label="Wait for late data (minutes)" min={0} value={settleMin} disabled={!!existing}
+            onChange={(v) => setSettleMin(Number.isFinite(v) ? Math.max(0, v) : 0)} />}
           <HelpTip label="Copy every" text="Each window (an hour by default) is copied once it ended this long ago, so events that arrive a little late are already searchable. Each window is one search. The window can't be changed later: make a new copy instead." />
         </div>
         {!existing && (
@@ -207,6 +213,7 @@ export default function CopyModal({ isOpen, onClose, config: runConfig, settings
         {!existing && spec.backfill && (
           <Checkbox checked={ack} onChange={(e) => setAck(e.target.checked)}>{`I want the past copied first (more than ${BACKFILL_WINDOWS} windows)`}</Checkbox>
         )}
+        {expert ? <>
         <div className="row">
           <NumberField label="Catch up, windows per run" min={1} max={48} value={catchUp} onChange={(v) => setCatchUp(Number.isFinite(v) ? Math.min(48, Math.max(1, Math.round(v))) : DEFAULT_CATCH_UP)} />
           <NumberField label="Alert when more windows wait than" min={0} value={behind} onChange={(v) => setBehind(Number.isFinite(v) ? Math.max(0, Math.round(v)) : DEFAULT_BEHIND_ALERT)} />
@@ -222,6 +229,15 @@ export default function CopyModal({ isOpen, onClose, config: runConfig, settings
           </div>
           {!!config.alert?.notify?.length && <Text variant="body-sm-normal" color="subtle">{`Alerts also go to ${config.alert.notify.map(describeTarget).join(', ')}, as set in New run.`}</Text>}
         </div>
+        </> : <>
+          <Text variant="body-sm-normal">{`Waits ${settleMin} minutes after each window for late data, catches up to ${catchUp} windows a run, ${behind > 0 ? `says it is behind when more than ${behind} wait` : 'never says it is behind'}, and alerts on ${alertEvs.length ? alertEvs.map((e) => alertEventLabel(e, false).toLowerCase()).join(', ') : 'nothing'}.`}</Text>
+          <KeptFromExpert lines={[
+            settleMin !== DEFAULT_SETTLE_SECONDS / 60 ? `wait ${settleMin} minutes` : '',
+            catchUp !== DEFAULT_CATCH_UP ? `catch up ${catchUp} windows` : '',
+            behind !== DEFAULT_BEHIND_ALERT ? `behind alert at ${behind}` : '',
+            late !== '0' ? `late recount ${LATE.find((l) => l.id === late)?.label.toLowerCase() ?? `after ${late} minutes`}` : '',
+          ].filter(Boolean)} />
+        </>}
         <Text variant="body-sm-normal" color="subtle">A failed or stopped window is copied again by the next run, so nothing is skipped; Continuous Copy shows every window and lets you pause, resume or skip one. Deleting a copy never deletes what it copied.</Text>
         {submitted && problems.length > 0 && (
           <div data-step-problems><Alert appearance="danger" layout="inline" title="Fix these before saving">

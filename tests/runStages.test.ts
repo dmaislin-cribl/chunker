@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { modelFromRun } from '../shared/flowModel.ts';
-import { createRun } from '../shared/runs.ts';
-import { handledForYou, runStatusLine } from '../shared/runStages.ts';
-import { runOutlook } from '../shared/runOutlook.ts';
+import { modelFromRun } from '../shared/app/flowModel.ts';
+import { createRun } from '../shared/run/runs.ts';
+import { handledForYou, runStatusLine } from '../shared/run/runStages.ts';
+import { runOutlook } from '../shared/run/runOutlook.ts';
 import type { Run, RunConfig } from '../shared/types.ts';
 import { config } from './helpers.ts';
 
@@ -116,7 +116,7 @@ describe('NOW, NEXT and what it handled by itself', () => {
   });
 
   it('a preview (simulated run) gets the same stages from its settings', async () => {
-    const { simulatedRun } = await import('../shared/flowModel.ts');
+    const { simulatedRun } = await import('../shared/app/flowModel.ts');
     const sim = simulatedRun(config({ delivery: 'direct', send: route, lateRecountMinutes: 30 }), 0.5);
     expect(ids(sim)).toEqual(['route', 'search', 'deliver', 'late', 'cleanup']);
     expect(ids(simulatedRun(config({ delivery: 'direct', send: route, verifyCounts: true }), 0.5))).toContain('check');

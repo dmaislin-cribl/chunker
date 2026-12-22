@@ -1,9 +1,9 @@
 // Cribl Search v2 provisioning compute ("Provisioning instances...") and the cancels that can't succeed.
 import { describe, expect, it } from 'vitest';
 import { CriblApi, PROVISIONING_GRACE_MS, ProvisioningError, isProvisioningFailure, provisioningOf } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { CANCEL_GIVE_UP_MS, retryCancels } from '../shared/engine/chunks.ts';
-import { createRun } from '../shared/runs.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import type { Run, RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

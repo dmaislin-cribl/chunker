@@ -2,7 +2,7 @@
 // control instead (NewRunPage timeA/timeB). 1.3.117: the section's own header (SectionHead) holds the
 // heading and the switch; How it runs is a section of its own.
 import { Button, Pill, Text } from '@capra/core';
-import type { ChunkExplanation } from '../../../shared/chunkExplain';
+import type { ChunkExplanation } from '../../../shared/run/chunkExplain';
 import { WithHelp } from '../HelpTip';
 
 interface Props {

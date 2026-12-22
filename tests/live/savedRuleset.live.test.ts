@@ -17,13 +17,13 @@
 //   CRIBL_WORKSPACE, CRIBL_ORG, CRIBL_CLIENT_ID, CRIBL_CLIENT_SECRET as for the other live tests.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../../shared/api.ts';
-import { appRulesetId, applyAuto, autoRuleset, guessData, RECORD_MAX_EVENT_BYTES, sampleVerdict, savedRulesets } from '../../shared/breakers.ts';
-import { runBody } from '../../shared/collect.ts';
-import { savedS3 } from '../../shared/collectSetup.ts';
-import { driveRun } from '../../shared/driver.ts';
-import { createRun } from '../../shared/runs.ts';
+import { appRulesetId, applyAuto, autoRuleset, guessData, RECORD_MAX_EVENT_BYTES, sampleVerdict, savedRulesets } from '../../shared/stream/breakers.ts';
+import { runBody } from '../../shared/stream/collect.ts';
+import { savedS3 } from '../../shared/stream/collectSetup.ts';
+import { driveRun } from '../../shared/app/driver.ts';
+import { createRun } from '../../shared/run/runs.ts';
 import { KvStore, RunStore } from '../../shared/store.ts';
-import { cleanupGroup } from '../../shared/streamObjects.ts';
+import { cleanupGroup } from '../../shared/stream/streamObjects.ts';
 import type { Run } from '../../shared/types.ts';
 import { FakeCribl } from '../fakeCribl.ts';
 import { config } from '../helpers.ts';

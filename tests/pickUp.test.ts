@@ -4,10 +4,10 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand } from '../shared/engine.ts';
 import type { EngineDeps } from '../shared/engine/core.ts';
-import { clockText, nextStartAt, pausesNote, pickUpPoint, stopPickUp, stoppedChunks } from '../shared/pickUp.ts';
-import { createRun } from '../shared/runs.ts';
+import { clockText, nextStartAt, pausesNote, pickUpPoint, stopPickUp, stoppedChunks } from '../shared/plan/pickUp.ts';
+import { createRun } from '../shared/run/runs.ts';
 import type { Command, Run, RunConfig } from '../shared/types.ts';
-import { validateRun } from '../shared/validate.ts';
+import { validateRun } from '../shared/run/validate.ts';
 import { config } from './helpers.ts';
 
 const T0 = 1_700_000_000_000;
@@ -117,7 +117,7 @@ describe('dataset lists (1.3.80)', () => {
 
 describe('a dataset a run is sending to can\'t be deleted (1.3.80)', () => {
   it('lists every dataset a run writes to, and refuses the delete with the run named', async () => {
-    const { datasetsWrittenBy, deletability, WRITING_STATUSES } = await import('../shared/datasets.ts');
+    const { datasetsWrittenBy, deletability, WRITING_STATUSES } = await import('../shared/sources/datasets.ts');
     expect(datasetsWrittenBy({ export: { kind: 'lake', datasetId: 'a', lakeId: 'default', tag: false } })).toEqual(['a']);
     expect(datasetsWrittenBy({ lake: { datasetId: 'cache', destinations: [{ id: 'd1', kind: 'lake', export: { kind: 'lake', datasetId: 'b', lakeId: 'default' } }, { id: 'd2', kind: 'search', export: { kind: 'search', datasetId: 'c', lakeId: 'default' } }] } } as never)).toEqual(['cache', 'b', 'c']);
     expect([...WRITING_STATUSES].sort()).toEqual(['paused', 'running', 'waiting_to_send']);
@@ -128,7 +128,7 @@ describe('a dataset a run is sending to can\'t be deleted (1.3.80)', () => {
 
 describe('old Search Splitter datasets (1.3.81)', () => {
   it('a search_splitter_ Generic HTTP API dataset can be deleted (definition only); other HTTP datasets still can\'t', async () => {
-    const { deletability } = await import('../shared/datasets.ts');
+    const { deletability } = await import('../shared/sources/datasets.ts');
     expect(deletability({ id: 'search_splitter_splunk_job', type: 'api_http', provider: 'search_splitter_splunk' } as never, {})).toMatchObject({ ok: true, via: 'search', definitionOnly: true });
     expect(deletability({ id: 'my_api', type: 'api_http' } as never, {}).ok).toBe(false);
     expect(deletability({ id: 'search_splitter_x', type: 's3' } as never, {}).ok).toBe(false);

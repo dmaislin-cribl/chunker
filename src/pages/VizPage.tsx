@@ -5,9 +5,9 @@
 import { Breadcrumb, Breadcrumbs, Button, PageHeader, Pill, SelectField, Text, ToggleButtonGroup, type Key } from '@capra/core';
 import { Pause, Play, Reload } from '@capra/icons';
 import { useMemo, useRef, useState } from 'react';
-import { DEMO_DEFAULTS, demoConfig, demoModel, simulatedRun, simWall, type DemoChoices } from '../../shared/flowModel';
-import { vizScene } from '../../shared/runViz';
-import { VIZ_PANELS, VIZ_STYLES, type VizPanelId, type VizStyleId } from '../../shared/vizStyles';
+import { DEMO_DEFAULTS, demoConfig, demoModel, simulatedRun, simWall, type DemoChoices } from '../../shared/app/flowModel';
+import { vizScene } from '../../shared/run/runViz';
+import { VIZ_PANELS, VIZ_STYLES, type VizPanelId, type VizStyleId } from '../../shared/app/vizStyles';
 import { PageCrumbs } from '../components/ChunkMascot';
 import FlowDiagram from '../components/flow/FlowDiagram';
 import { useFlowClock } from '../components/flow/useFlowClock';

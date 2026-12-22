@@ -1,6 +1,6 @@
 import { Alert, Checkbox, Text } from '@capra/core';
-import type { Overlap } from '../../../shared/runs';
-import type { Finding } from '../../../shared/secrets';
+import type { Overlap } from '../../../shared/run/runs';
+import type { Finding } from '../../../shared/app/secrets';
 import type { TimeZoneMode } from '../../../shared/types';
 import { fmtTime } from '../../lib/format';
 

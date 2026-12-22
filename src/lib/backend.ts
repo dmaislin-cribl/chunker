@@ -2,6 +2,7 @@
 import { appFetch } from './appFetch';
 import { apiUrl } from './env';
 import { errMsg } from '../../shared/text';
+import { quiet } from '../../shared/app/bestEffort';
 
 export type BackendState = { available: true } | { available: false; reason: string };
 
@@ -14,7 +15,7 @@ export function probeBackend(force = false): Promise<BackendState> {
     try {
       const res = await appFetch(`${apiUrl()}/endpoints/engine`);
       if (!res.ok) return { available: false, reason: `The server-side engine answered HTTP ${res.status}.` };
-      const body = await res.json().catch(() => undefined);
+      const body = await res.json().catch(quiet('backend'));
       return body?.ok ? { available: true } : { available: false, reason: 'The server-side engine gave an unexpected answer.' };
     } catch (e) {
       return { available: false, reason: `The server-side engine is not reachable (${errMsg(e)}).` };
@@ -29,7 +30,7 @@ export function kickBackend(): void {
     method: 'POST',
     headers: { 'content-type': 'application/json', Prefer: 'respond-async' },
     body: JSON.stringify({ kick: true }),
-  }).catch(() => undefined);
+  }).catch(quiet('backend'));
 }
 
 export interface JobActionResult { id: string; done: boolean; status?: string; error?: string }
@@ -42,6 +43,6 @@ export async function backendJobAction(jobAction: 'cancel' | 'delete', jobIds: s
     body: JSON.stringify({ jobAction, jobIds }),
   });
   if (!res.ok) throw new Error(`The server-side engine answered HTTP ${res.status}.`);
-  const body = await res.json().catch(() => undefined);
+  const body = await res.json().catch(quiet('backend'));
   return Array.isArray(body?.results) ? body.results : [];
 }

@@ -1,15 +1,15 @@
-// Migrate from Splunk (shared/splunk.ts): SPL pass-through over Generic HTTP API datasets, either one
+// Migrate from Splunk (shared/sources/splunk.ts): SPL pass-through over Generic HTTP API datasets, either one
 // oneshot call per chunk (capped by Splunk's maxresultrows) or a Splunk search job read page by page.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { chunkCountQuery } from '../shared/countCheck.ts';
-import { driveRun } from '../shared/driver.ts';
-import { chunkQuery } from '../shared/query.ts';
-import { createRun, validateConfig } from '../shared/runs.ts';
+import { chunkCountQuery } from '../shared/run/countCheck.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { chunkQuery } from '../shared/plan/query.ts';
+import { createRun, validateConfig } from '../shared/run/runs.ts';
 import {
   cleanupStage, decodeSpl, encodeSpl, isSplunkUrl, jobQuery, oneshotQuery, pageQuery, pageRowCap, pageSize, readSid, readStatus,
   splForCount, splForSearch, splunkProblems, splunkRunQuery, splunkSizeQuery, statusQuery, testPaged, type SplunkConfig,
-} from '../shared/splunk.ts';
+} from '../shared/sources/splunk.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { DEFAULT_SETTINGS, type Run, type RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
-import { canDrive, docVersion, migrateRun, RUN_SCHEMA_VERSION } from '../shared/migrate.ts';
-import { createRun } from '../shared/runs.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { canDrive, docVersion, migrateRun, RUN_SCHEMA_VERSION } from '../shared/run/migrate.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';

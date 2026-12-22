@@ -2,7 +2,7 @@ import { Alert, Link, Text } from '@capra/core';
 import { useState } from 'react';
 import { streamGroupUrl } from '../lib/criblLinks';
 import { useRuns } from '../lib/hooks';
-import { streamActions } from '../../shared/streamActions';
+import { cleanupApprovals, streamActions } from '../../shared/stream/streamActions';
 
 const runs = (list: Array<{ id: string; name: string }>) => list.map((r, i) => (
   <span key={r.id}>{i ? ', ' : ''}<Link href={`/runs/${encodeURIComponent(r.id)}`}>{r.name}</Link></span>
@@ -16,11 +16,20 @@ export default function StreamActionBanner() {
   const { data } = useRuns(30_000);
   const [dismissed, setDismissed] = useState('');
   const actions = streamActions(data ?? []);
-  const sig = JSON.stringify(actions);
-  if (!actions.length || dismissed === sig) return null;
+  const asks = cleanupApprovals(data ?? []);
+  const sig = JSON.stringify([actions, asks.map((a) => a.id)]);
+  if ((!actions.length && !asks.length) || dismissed === sig) return null;
   return (
-    <div className="banner-wrap">
-      <Alert appearance="warning" title="Stream needs you: commit and deploy" action={{ label: 'Dismiss', onClick: () => setDismissed(sig) }}>
+    <div className="banner-wrap stack-sm">
+      {asks.length > 0 && (
+        <Alert appearance="info" title="Stream cleanup needs your approval" action={{ label: 'Dismiss', onClick: () => setDismissed(sig) }}>
+          <Text variant="body-sm-normal">
+            {runs(asks)}
+            {`: ${asks.reduce((n, a) => n + a.tasks.length, 0)} cleanup ${asks.reduce((n, a) => n + a.tasks.length, 0) === 1 ? 'task' : 'tasks'} in Stream. Nothing is removed or put back until you approve it on the run page.`}
+          </Text>
+        </Alert>
+      )}
+      {actions.length > 0 && <Alert appearance="warning" title="Stream needs you: commit and deploy" action={{ label: 'Dismiss', onClick: () => setDismissed(sig) }}>
         <div className="stack-xs">
           {actions.map((a) => (
             <Text key={a.group} variant="body-sm-normal">
@@ -31,7 +40,7 @@ export default function StreamActionBanner() {
             </Text>
           ))}
         </div>
-      </Alert>
+      </Alert>}
     </div>
   );
 }

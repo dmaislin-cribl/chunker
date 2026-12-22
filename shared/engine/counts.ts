@@ -1,13 +1,15 @@
 // Post-run count check: count the source again per chunk and compare with what landed.
 import { ApiError, isTerminalJobStatus } from '../api.js';
-import { leafChunks } from '../chunking.js';
-import { chunksToCount, compareCounts, deliveredCount, describeCheck, chunkCountQuery } from '../countCheck.js';
+import { leafChunks } from '../run/chunking.js';
+import { chunksToCount, compareCounts, deliveredCount, describeCheck, chunkCountQuery } from '../run/countCheck.js';
 import type { Run } from '../types.js';
 import { enterWaitingToSend } from './cache.js';
 import { isQueueFull } from './chunks.js';
 import { type EngineDeps, VERIFY_DEADLINE_MS, VERIFY_INTERVAL_MS, errMessage, log, noteCanceledOutside } from './core.js';
 import { verifyFailedOrWait } from './exports.js';
 import { setFinal } from './step.js';
+import { numText } from '../text.js';
+import { quiet } from '../app/bestEffort.js';
 
 export async function checkCounts(run: Run, deps: EngineDeps): Promise<void> {
   const cc = run.countCheck!;
@@ -33,7 +35,7 @@ export async function checkCounts(run: Run, deps: EngineDeps): Promise<void> {
     const jobId = k.jobId;
     delete k.jobId;
     if (status !== 'completed') {
-      const reason = (await deps.api.jobFailureReason(jobId).catch(() => undefined)) ?? `The count search ${status}.`;
+      const reason = (await deps.api.jobFailureReason(jobId).catch(quiet('engine/counts'))) ?? `The count search ${status}.`;
       if (status === 'canceled' && noteCanceledOutside(run, now, 'count search', jobId, reason)) return;
       if (isQueueFull(reason)) k.tries = Math.max(0, (k.tries ?? 1) - 1); // throttled: not a real try
       k.error = reason;
@@ -80,7 +82,7 @@ export async function checkCounts(run: Run, deps: EngineDeps): Promise<void> {
   for (const id of cc.mismatched ?? []) {
     const c = leaves.find((x) => x.id === id)!;
     const got = deliveredCount(run, c);
-    log(run, now, 'warn', `Source has ${c.check!.source!.toLocaleString()} events; ${got.n!.toLocaleString()} ${got.how}.`, c.id);
+    log(run, now, 'warn', `Source has ${numText(c.check!.source!)} events; ${numText(got.n!)} ${got.how}.`, c.id);
   }
   const then = cc.then === 'completed' && (cc.mismatched?.length || failedChecks) ? 'completed_with_errors' : cc.then;
   if (then === 'waiting_to_send') enterWaitingToSend(run, now);
@@ -154,7 +156,7 @@ export async function settleCount(
       verifyFailedOrWait(
         run,
         now,
-        `The number of events in ${what} was still changing after ${VERIFY_DEADLINE_MS / 60_000} minutes (${total.toLocaleString()} so far).`,
+        `The number of events in ${what} was still changing after ${VERIFY_DEADLINE_MS / 60_000} minutes (${numText(total)} so far).`,
         true,
       );
       return undefined;

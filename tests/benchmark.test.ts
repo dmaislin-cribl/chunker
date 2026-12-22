@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { BenchStore } from '../shared/benchStore.ts';
+import { BenchStore } from '../shared/bench/benchStore.ts';
 import {
   answersAgree, availableTests, benchCopies, benchCsv, benchHtml, benchMarkdown, benchQuery, benchTargets, cardinality, checkQuery, copyChunk, copyQuery,
   defaultTests, findRecordArray, gradeChecks, headline, kqlValue, pickFields, reportModel, sampleRecords, schedule, searchCount, specWarnings, speedWords, testRows,
   testWindow, timechartSpan, unrollStage, validateSpec, CSV_HEADER, type Benchmark, type BenchmarkSpec, type BenchExec,
   arraysKey, benchColors, runsOn, sameWindow, scorecard,
-} from '../shared/benchmark.ts';
-import { defaultSide, othersOf, picksFromRuns, runSides, sharedWindow } from '../shared/benchRuns.ts';
+} from '../shared/bench/benchmark.ts';
+import { defaultSide, othersOf, picksFromRuns, runSides, sharedWindow } from '../shared/bench/benchRuns.ts';
 import type { Run } from '../shared/types.ts';
-import { driveRun } from '../shared/driver.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { driveBenchmarks, copyConfig, rerun, stepBenchmark } from '../shared/engine/benchmark.ts';
-import { profileFields } from '../shared/schema.ts';
+import { profileFields } from '../shared/sources/schema.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { FakeCribl } from './fakeCribl.ts';
 

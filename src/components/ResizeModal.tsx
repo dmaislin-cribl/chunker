@@ -1,9 +1,9 @@
 import { Alert, Button, Checkbox, Modal, NumberField, Radio, RadioGroup, SelectField, Text, type Key } from '@capra/core';
-import { observedRate, sizeAdjective, sizeForEvents } from '../../shared/suggest';
+import { observedRate, sizeAdjective, sizeForEvents } from '../../shared/plan/suggest';
 import { useEffect, useMemo, useState } from 'react';
-import { chunkLabel, isUnstarted, leafChunks, replanUnstarted, toSeconds, type ChunkUnit } from '../../shared/chunking';
+import { chunkLabel, isUnstarted, leafChunks, replanUnstarted, toSeconds, type ChunkUnit } from '../../shared/run/chunking';
 import type { Run } from '../../shared/types';
-import { pauseAfterEach, waitsForEach } from '../../shared/pacing';
+import { pauseAfterEach, waitsForEach } from '../../shared/plan/pacing';
 import { fmtNum } from '../lib/format';
 
 const UNITS = [

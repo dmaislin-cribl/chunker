@@ -1,7 +1,7 @@
 // Run page: Restore from DDAA, then copy. Where the wait is, and Start copying now, Restore failed,
 // Clear restore (shared/engine/restore.ts runs it).
 import { Alert, Button, Card, Text } from '@capra/core';
-import { RESTORE_KEEP_DAYS, restoreExpiresAt } from '../../shared/ddaa';
+import { RESTORE_KEEP_DAYS, restoreExpiresAt } from '../../shared/sources/ddaa';
 import type { Run } from '../../shared/types';
 import { confirmWarning } from '../lib/confirm';
 import { fmtNum, fmtStamp } from '../lib/format';

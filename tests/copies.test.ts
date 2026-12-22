@@ -4,10 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
-import { fireDueSchedules } from '../shared/scheduler.ts';
-import { canSkip, copyConfig, copyStep, copyTarget, firstCopyAt, KEEP_COPY_RUNS, newCopySpec, nextWindowAt, skipWindow, validateCopy, type CopySpec } from '../shared/copies.ts';
-import { createRun as createRunSync } from '../shared/runs.ts';
-import type { Schedule } from '../shared/schedules.ts';
+import { fireDueSchedules } from '../shared/schedule/scheduler.ts';
+import { canSkip, copyConfig, copyStep, copyTarget, firstCopyAt, KEEP_COPY_RUNS, newCopySpec, nextWindowAt, skipWindow, validateCopy, type CopySpec } from '../shared/schedule/copies.ts';
+import { createRun as createRunSync } from '../shared/run/runs.ts';
+import type { Schedule } from '../shared/schedule/schedules.ts';
 import type { Run, RunConfig } from '../shared/types.ts';
 
 const H = 3600;
@@ -144,7 +144,7 @@ describe('copies on the engine\'s schedule check', () => {
     const old = Array.from({ length: KEEP_COPY_RUNS + 1 }, (_, i) => `old${i}`);
     const s = copy({ copiedUntil: T0 - H }, { nextAt: T0 + 11 * 60, runIds: old });
     await store.saveSchedule(s);
-    const { createRun } = await import('../shared/runs.ts');
+    const { createRun } = await import('../shared/run/runs.ts');
     for (const id of old.slice(-2)) { const r = createRun(exportCfg(), 'backend', id, 1); r.status = 'completed'; await store.saveRun(r); }
     await fireDueSchedules(store, { now: (T0 + 11 * 60) * 1000, holder: 'h', leaseMs: 60_000, canSpend: () => true });
     expect(await store.getRun(old.at(-1)!)).toBeUndefined();

@@ -1,11 +1,12 @@
 import { Button, Modal, Progress, Spinner, Text } from '@capra/core';
 import { useEffect, useState } from 'react';
-import { configFiles, lakeStagingText, routedTargets, lakeDestinationsOf, shortFiles, touchesOutputs } from '../../shared/streamRouting';
-import { waitProgress } from '../../shared/progress';
-import { ARRIVAL_SETTLE_MS, LAKE_ARRIVAL_MIN_SECONDS, waitText } from '../../shared/arrival';
+import { configFiles, lakeStagingText, routedTargets, lakeDestinationsOf, shortFiles, touchesOutputs } from '../../shared/stream/streamRouting';
+import { waitProgress } from '../../shared/run/progress';
+import { ARRIVAL_SETTLE_MS, LAKE_ARRIVAL_MIN_SECONDS, waitText } from '../../shared/run/arrival';
 import type { Run } from '../../shared/types';
 import StreamSteps from './StreamSteps';
 import { plural } from '../../shared/text';
+import { useEvery, useNow } from '../lib/useEvery';
 
 const FINISHED = new Set<Run['status']>(['completed', 'completed_with_errors', 'failed', 'canceled']);
 
@@ -147,7 +148,6 @@ export default function RunProgressDialog({ run }: { run: Run }) {
   const step = slowStep(run);
   const [open, setOpen] = useState<ProgressStep>();
   const [done, setDone] = useState(false);
-  const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
     if (step && !shown.has(step.key)) {
@@ -165,11 +165,7 @@ export default function RunProgressDialog({ run }: { run: Run }) {
   }, [step?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A one-second clock for the countdowns while the dialog is open.
-  useEffect(() => {
-    if (!open) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [open]);
+  const now = useNow(1000, !!open);
   const wait = open && !done && !open.action ? waitProgress(run, now) : undefined;
 
   // Waits (not steps you must act on) close themselves after AUTO_CLOSE_S; the run carries on.
@@ -178,9 +174,8 @@ export default function RunProgressDialog({ run }: { run: Run }) {
   useEffect(() => {
     if (!auto) return;
     setLeft(AUTO_CLOSE_S);
-    const t = setInterval(() => setLeft((n) => n - 1), 1000);
-    return () => clearInterval(t);
   }, [auto, open?.key, done]);
+  useEvery(() => setLeft((n) => n - 1), 1000, auto);
   useEffect(() => {
     if (auto && left <= 0) setOpen(undefined);
   }, [auto, left]);

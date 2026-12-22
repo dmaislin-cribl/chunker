@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand } from '../shared/engine';
-import { createRun } from '../shared/runs';
+import { createRun } from '../shared/run/runs';
 import type { Run, RunConfig } from '../shared/types';
-import { logText, rerunAdvice } from '../shared/validate';
-import { runStats, totals, fmtBytes } from '../shared/runStats';
+import { logText, rerunAdvice } from '../shared/run/validate';
+import { summaryStats, totals, fmtBytes } from '../shared/run/runStats';
 
 const cfg = (over: Partial<RunConfig> = {}): RunConfig => ({
   name: 'R', query: 'dataset="fw"', earliest: 0, latest: 7200, chunkSeconds: 3600, chunkLabel: '1 hour', order: 'oldest', concurrency: 1, rowLimit: 50000,
@@ -75,13 +75,13 @@ describe('rerunChunks command', () => {
 
 describe('run stats and totals', () => {
   it('adds up what runs read, found and delivered, by period', () => {
-    const a = runStats(finished('direct'));
+    const a = summaryStats(finished('direct'));
     expect(a).toMatchObject({ chunks: 2, done: 2, found: 20, delivered: 20, bytes: 2048, scanned: 100, measured: 2, searchMs: 6000, windowSec: 7200 });
     expect(a.verdict).toBeDefined();
     const now = 100 * 86_400_000;
     const sums = [
       { id: 'a', name: 'A', createdAt: now - 1000, delivery: 'direct' as const, stats: a },
-      { id: 'b', name: 'B', createdAt: now - 10 * 86_400_000, delivery: 'search' as const, stats: runStats(finished('search')) },
+      { id: 'b', name: 'B', createdAt: now - 10 * 86_400_000, delivery: 'search' as const, stats: summaryStats(finished('search')) },
       { id: 'c', name: 'C', createdAt: now - 2000, delivery: 'search' as const },
     ];
     const day = totals(sums, 'day', now);

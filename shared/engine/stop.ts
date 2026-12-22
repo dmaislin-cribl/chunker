@@ -1,6 +1,6 @@
 // Stopping a run: the user's Stop command, and a run whose search was canceled outside the app.
-import { leafChunks } from '../chunking.js';
-import { resumable } from '../resume.js';
+import { leafChunks } from '../run/chunking.js';
+import { resumable } from '../run/resume.js';
 import type { Run } from '../types.js';
 import { rememberCancel } from './chunks.js';
 import { type EngineDeps, isChunkTerminal, log } from './core.js';

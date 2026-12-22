@@ -6,12 +6,14 @@ import { Alert, Button, Modal, Radio, RadioGroup, SelectField, Text, TextField, 
 import { showInModal } from '../../lib/stepFlow';
 import { useEffect, useMemo, useState } from 'react';
 import { listedDataset } from '../../../shared/ids';
-import { createCollector, createProblems, describeCreate, namedCollectorId, providerAuthText, sourceFromProvider, type CreateCollectorSpec, type CreateResult, type S3Provider } from '../../../shared/collectorCreate';
-import type { SearchS3Source } from '../../../shared/collectSetup';
+import { createCollector, createProblems, describeCreate, namedCollectorId, providerAuthText, sourceFromProvider, type CreateCollectorSpec, type CreateResult, type S3Provider } from '../../../shared/stream/collectorCreate';
+import type { SearchS3Source } from '../../../shared/stream/collectSetup';
 import type { CollectSource } from '../../../shared/types';
 import { errMsg } from '../../../shared/text';
 import { api, store } from '../../lib/clients';
 import { currentUser } from '../../lib/env';
+import { quiet } from '../../../shared/app/bestEffort';
+import { reads } from '../../lib/criblData';
 
 type From = 'provider' | 's3' | 'lake';
 
@@ -62,7 +64,7 @@ export default function CreateCollectorModal({ isOpen, onClose, group: group0, g
 
   useEffect(() => {
     if (!isOpen || from !== 'lake' || lake) return;
-    api.listDatasets(lakeId).then((ds) => setLake(ds.filter((d) => listedDataset(d.id) && !d.deletionStartedAt)), () => setLake([]));
+    reads.lakeDatasets(lakeId).then((ds) => setLake(ds.filter((d) => listedDataset(d.id) && !d.deletionStartedAt)), () => setLake([]));
   }, [isOpen, from, lake, lakeId]);
 
   const provider = providers?.find((p) => p.id === providerId);
@@ -71,9 +73,9 @@ export default function CreateCollectorModal({ isOpen, onClose, group: group0, g
   // A dataset of the provider gives the bucket, path and region; the provider gives the role.
   const pickDataset = async (id: string) => {
     setDataset(id);
-    const raw = (await api.searchS3Datasets().catch(() => [])).find((d) => d.id === id);
+    const raw = (await api.searchS3Datasets().catch(quiet('CreateCollectorModal', []))).find((d) => d.id === id);
     if (!raw || !provider) return;
-    const src = await api.searchS3Source(raw).catch(() => undefined);
+    const src = await api.searchS3Source(raw).catch(quiet('CreateCollectorModal'));
     setDsSource(src);
     const loc = src?.locations[0];
     if (loc) setS3(sourceFromProvider(provider, loc.bucket, loc.path, loc.region));

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
-import { createRun } from '../shared/runs.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore, needsEngine } from '../shared/store.ts';
-import { JOB_LIMIT_DEFAULTS, SCALE_READY_MS, jobLimitsOf, mbpsOf, processesFor, restoreOwed, restorePlan, saturationOf, saturationText, sizeOptions, slotsOf, workersReady } from '../shared/groupScale.ts';
+import { JOB_LIMIT_DEFAULTS, SCALE_READY_MS, jobLimitsOf, mbpsOf, processesFor, restoreOwed, restorePlan, saturationOf, saturationText, sizeOptions, slotsOf, workersReady } from '../shared/stream/groupScale.ts';
 import type { CollectConfig, Run } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';

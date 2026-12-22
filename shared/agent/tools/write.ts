@@ -1,19 +1,19 @@
 // Part of Chunker's tool list (shared/agent/tools.ts; 1.3.109: split by area, same tools in the same order).
-import { controlMode, type ControlMode } from '../../runControl.js';
-import { describeTargetForm, TARGET_TYPE_INFO, targetBody, validateTargetForm, type TargetForm } from '../../notifyTargets.js';
-import { isUnstarted, leafChunks, chunkLabel } from '../../chunking.js';
-import { issueCommand } from '../../commands.js';
-import { newRunId, validateConfig } from '../../runs.js';
-import { newScheduleId, type Schedule } from '../../schedules.js';
-import { copyConfig, copyTarget, describeCopy, firstCopyAt, newCopySpec, validateCopy } from '../../copies.js';
-import { waitsForEach } from '../../pacing.js';
-import { capacityText, concurrencyMax, readCapacity } from '../../searchCapacity.js';
-import { DEFAULT_STAGGER_MINUTES } from '../../stagger.js';
-import { observedRate, sizeForEvents } from '../../suggest.js';
-import { engineSizingGuide, recommendEngineSize } from '../../engineSizing.js';
-import { ENGINE_ID, datasetsInQuery } from '../../query.js';
-import { lineageSuggestion } from '../../lineage.js';
-import { createCollector, describeCreate, providerAuthText, sourceFromProvider, type CreateCollectorSpec } from '../../collectorCreate.js';
+import { controlMode, type ControlMode } from '../../run/runControl.js';
+import { describeTargetForm, TARGET_TYPE_INFO, targetBody, validateTargetForm, type TargetForm } from '../../alerts/notifyTargets.js';
+import { isUnstarted, leafChunks, chunkLabel } from '../../run/chunking.js';
+import { issueCommand } from '../../app/commands.js';
+import { newRunId, validateConfig } from '../../run/runs.js';
+import { newScheduleId, type Schedule } from '../../schedule/schedules.js';
+import { copyConfig, copyTarget, describeCopy, firstCopyAt, newCopySpec, validateCopy } from '../../schedule/copies.js';
+import { waitsForEach } from '../../plan/pacing.js';
+import { capacityText, concurrencyMax, readCapacity } from '../../plan/searchCapacity.js';
+import { DEFAULT_STAGGER_MINUTES } from '../../plan/stagger.js';
+import { observedRate, sizeForEvents } from '../../plan/suggest.js';
+import { engineSizingGuide, recommendEngineSize } from '../../plan/engineSizing.js';
+import { ENGINE_ID, datasetsInQuery } from '../../plan/query.js';
+import { lineageSuggestion } from '../../run/lineage.js';
+import { createCollector, describeCreate, providerAuthText, sourceFromProvider, type CreateCollectorSpec } from '../../stream/collectorCreate.js';
 import { ENGINE_SIZES, ENGINE_SIZE_INFO, type EngineSize } from '../../types.js';
 import type { Settings } from '../../types.js';
 import { configFromSpec, parseChunk, parseTime, type RunSpec } from '../spec.js';
@@ -22,12 +22,13 @@ import { type Json, type AgentTool, type ToolContext, destination, configSummary
 import { SPEC_SCHEMA, PLAN_PROPS, PLAN_ID_PROP, withPlan, planRun, planTemplate, planRunAgain, startPlanned, planResult } from './plan.js';
 import { COMMAND_TOOLS, commandTool } from './commands.js';
 import { SETTINGS_RANGES, SETTINGS_TEXT, SCHEDULE_PROPS, nextHour, scheduleView, buildSchedule, scheduleLines } from './schedules.js';
+import { quiet } from '../../app/bestEffort.js';
 
-/** 1.3.110: what earlier runs wrote into a one-dataset query's dataset (shared/lineage.ts). */
+/** 1.3.110: what earlier runs wrote into a one-dataset query's dataset (shared/run/lineage.ts). */
 async function sourceLineage(ctx: ToolContext, query: string | undefined): Promise<Json | undefined> {
   const ids = query ? datasetsInQuery(query) : [];
   if (ids.length !== 1) return undefined;
-  const s = lineageSuggestion(ids[0]!, await ctx.store.lineage(ids[0]!).catch(() => []));
+  const s = lineageSuggestion(ids[0]!, await ctx.store.lineage(ids[0]!).catch(quiet('agent/tools/write', [])));
   if (!s) return undefined;
   return {
     datasetId: s.datasetId, earliest: iso(s.earliest), latest: iso(s.latest),
@@ -182,7 +183,7 @@ export const WRITE_TOOLS: AgentTool[] = [
       const size = str(args.size) as EngineSize | undefined;
       if (!ENGINE_ID.test(id) || id === 'main') return fail('The engine ID must start with a letter and use only letters, digits and underscores; main is reserved.');
       if (!size || !(ENGINE_SIZES as readonly string[]).includes(size)) return fail(`Size must be one of ${ENGINE_SIZES.join(', ')}.`);
-      const existing = await ctx.api.getEngine(id).catch(() => undefined);
+      const existing = await ctx.api.getEngine(id).catch(quiet('agent/tools/write'));
       if (existing) return fail(`An engine named ${id} already exists (${existing.tierSize ?? 'size unknown'}, ${existing.status ?? 'status unknown'}).`);
       const info = ENGINE_SIZE_INFO[size];
       if (!confirm) return confirmFirst([`Create the Lakehouse engine "${id}" at ${info.label} (up to ${info.perDay} of raw data a day).`, 'It is billed by size, plus storage, until you delete it in Cribl Search. Provisioning takes a few minutes. The app never deletes or resizes engines.']);
@@ -233,7 +234,7 @@ export const WRITE_TOOLS: AgentTool[] = [
       const form = { ...args, id: str(args.id) ?? '', type: str(args.type) } as TargetForm;
       if (!TARGET_TYPE_INFO[form.type]) return fail('type must be slack, webhook, pager_duty, sns or smtp.');
       if (typeof args.port === 'string') form.port = Number(args.port);
-      const existing = await ctx.api.notificationTargets().catch(() => []);
+      const existing = await ctx.api.notificationTargets().catch(quiet('agent/tools/write', []));
       const problems = validateTargetForm(form, existing.map((t) => t.id));
       if (problems.length) return fail(problems.join(' '));
       if (!confirm) return confirmFirst(describeTargetForm(form));
@@ -276,7 +277,7 @@ export const WRITE_TOOLS: AgentTool[] = [
       }
       if (typeof args.concurrency === 'number') {
         const n = Math.round(args.concurrency);
-        const cap = await readCapacity(ctx.api, ctx.user ? [ctx.user] : []).catch(() => undefined);
+        const cap = await readCapacity(ctx.api, ctx.user ? [ctx.user] : []).catch(quiet('agent/tools/write'));
         const most = concurrencyMax(settings.maxConcurrency, cap);
         if (!(n >= 1 && n <= most)) return fail(`Parallel searches at a time must be 1 to ${most}${cap ? ` (${capacityText(cap)})` : ''}.`);
         extra.concurrency = n;

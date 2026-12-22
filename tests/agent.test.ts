@@ -4,8 +4,8 @@ import { CriblApi } from '../shared/api.ts';
 import { configFromSpec, parseChunk, parseTime } from '../shared/agent/spec.ts';
 import { operatorBriefing, parseToolCall, proseWithoutTool, resultMessage } from '../shared/agent/protocol.ts';
 import { AGENT_TOOLS, callTool, toolCatalog, type ToolContext } from '../shared/agent/tools.ts';
-import { ENGINE_GB_PER_DAY, recommendEngineSize } from '../shared/engineSizing.ts';
-import { createRun } from '../shared/runs.ts';
+import { ENGINE_GB_PER_DAY, recommendEngineSize } from '../shared/plan/engineSizing.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { DEFAULT_SETTINGS, ENGINE_SIZES, ENGINE_SIZE_INFO } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
@@ -184,6 +184,10 @@ describe('plan_run and start_run', () => {
     expect(plan.result.problems ?? []).toEqual([]);
     expect(plan.result.warnings.join(' ')).toMatch(/saves Collector chunker_lake_windows_xml in Worker Group default.*commits only that change and deploys default/);
     expect(plan.result.estimate.note).toMatch(/Stream Replay runs no search/);
+    // 1.3.134: each size's time for the finish time (24 GB stored × 8 over a day in the fake's listing).
+    expect(plan.result.replaySizing).toMatchObject({ storedBytes: 24e9, finishSeconds: 4 * 3600, currentRate: 1024 });
+    expect(plan.result.replaySizing.sizes[0]).toMatchObject({ rate: 1024, pickable: true });
+    expect(plan.result.warnings.join(' ')).toMatch(/Worker Group size: .*collect\.scale/);
     const done: any = await callTool(ctx, 'start_run', { spec, events: 1000 }, true);
     expect(done.status, JSON.stringify(done)).toBe('ok');
     const run = await store.getRun(done.result.runId);

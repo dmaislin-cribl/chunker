@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
 import { configFromSpec } from '../shared/agent/spec.ts';
-import { driveRun } from '../shared/driver.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import {
   ALERTS_DATASET, PROGRESS_MIN_GAP_MS, alertFor, alertPreviews, alertText, alertWhenText, progressCadence, progressDigestEstimate, progressDue, progressMessage,
-} from '../shared/notify.ts';
-import { createRun } from '../shared/runs.ts';
+} from '../shared/alerts/notify.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { DEFAULT_SETTINGS, type Run, type RunConfig, type StreamRouting } from '../shared/types.ts';
-import { configFiles } from '../shared/streamRouting.ts';
+import { configFiles } from '../shared/stream/streamRouting.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
 

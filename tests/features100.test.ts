@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { replanUnstarted, planChunks, leafChunks } from '../shared/chunking.ts';
-import { driveRun } from '../shared/driver.ts';
+import { replanUnstarted, planChunks, leafChunks } from '../shared/run/chunking.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { adaptChunks, applyCommand, THROTTLE_RECOVER_MS } from '../shared/engine.ts';
-import { alertQuery } from '../shared/query.ts';
-import { createPartRuns, createRun, findOverlaps, splitIntoParts } from '../shared/runs.ts';
+import { alertQuery } from '../shared/plan/query.ts';
+import { createPartRuns, createRun, findOverlaps, splitIntoParts } from '../shared/run/runs.ts';
 import { KvStore, RunStore, deliveryTarget, summarize } from '../shared/store.ts';
-import { scanConfig, scanText } from '../shared/secrets.ts';
-import { approvalReasons, costPreview } from '../shared/cost.ts';
-import { undoCheck, undoGroup, usageGroupChange } from '../shared/audit.ts';
-import { chunkQueries, runReport, TAG_PLACEHOLDER } from '../shared/report.ts';
-import { runStats } from '../shared/stats.ts';
+import { scanConfig, scanText } from '../shared/app/secrets.ts';
+import { approvalReasons, costPreview } from '../shared/plan/cost.ts';
+import { undoCheck, undoGroup, usageGroupChange } from '../shared/run/audit.ts';
+import { chunkQueries, runReport, TAG_PLACEHOLDER } from '../shared/run/report.ts';
+import { runStats } from '../shared/run/stats.ts';
 import { DEFAULT_SETTINGS, type Run, type RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
@@ -280,8 +280,8 @@ describe('run report and chunk queries', () => {
   });
 });
 
-import { describeObjects, objectsQuery, parseObjects } from '../shared/objects.ts';
-import { fmtBytes } from '../shared/suggest.ts';
+import { describeObjects, objectsQuery, parseObjects } from '../shared/sources/objects.ts';
+import { fmtBytes } from '../shared/plan/suggest.ts';
 describe('.show objects sizing', () => {
   it('builds the query and reads the summary, leaving out Lakehouse datasets', () => {
     expect(objectsQuery(['fw', 'dns'])).toBe('.show objects("fw", "dns") | summarize objects=countif(success != false), bytes=sum(size), largest=max(size), failed=countif(success == false), first=min(lastModified), last=max(lastModified) by dataset, datasetType');
@@ -297,7 +297,7 @@ describe('.show objects sizing', () => {
   });
 });
 
-import { observedRate, sizeForEvents } from '../shared/suggest.ts';
+import { observedRate, sizeForEvents } from '../shared/plan/suggest.ts';
 describe('size chunks by events per search', () => {
   it('turns events per search into a chunk length and a number of searches', () => {
     // 1,000 events/s over a day: 100,000 per search -> 100 s -> 2 minutes, 720 searches.

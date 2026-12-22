@@ -5,7 +5,7 @@
 //  - Newest-first runs have a safety net: once the 3 oldest chunks finished so far (with every newer
 //    one finished too) found nothing, one `| limit 1` search over everything older checks whether any
 //    data is left. If none, the waiting chunks there are marked "no data before …". One probe per run.
-import { launchOrder, leafChunks } from '../chunking.js';
+import { launchOrder, leafChunks } from '../run/chunking.js';
 import type { Chunk, Run, RunConfig } from '../types.js';
 import { errMessage, log, type EngineDeps } from './core.js';
 

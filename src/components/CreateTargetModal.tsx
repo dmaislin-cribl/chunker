@@ -1,7 +1,7 @@
 import { Alert, Button, Modal, NumberField, PasswordField, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
 import { showInModal } from '../lib/stepFlow';
 import { useEffect, useState } from 'react';
-import { describeTargetForm, TARGET_TYPE_INFO, targetBody, validateTargetForm, type TargetForm, type TargetType } from '../../shared/notifyTargets';
+import { describeTargetForm, TARGET_TYPE_INFO, targetBody, validateTargetForm, type TargetForm, type TargetType } from '../../shared/alerts/notifyTargets';
 import { api } from '../lib/clients';
 import { errMsg } from '../../shared/text';
 

@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { callTool, type ToolContext } from '../shared/agent/tools.ts';
 import { toolLinks } from '../shared/agent/context.ts';
 import { CriblApi } from '../shared/api.ts';
-import { BenchStore } from '../shared/benchStore.ts';
-import { availableTests, type BenchmarkSpec } from '../shared/benchmark.ts';
+import { BenchStore } from '../shared/bench/benchStore.ts';
+import { availableTests, type BenchmarkSpec } from '../shared/bench/benchmark.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { FakeCribl } from './fakeCribl.ts';
 

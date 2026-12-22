@@ -1,4 +1,4 @@
-// Try a short window first (1.3.116): the engine side of shared/trial.ts. While the trial holds the run,
+// Try a short window first (1.3.116): the engine side of shared/stream/trial.ts. While the trial holds the run,
 // launchChunks starts only the trial chunk. Once it finishes, the app counts where its events landed
 // (one small search per pass, repeated until the count settles) and pauses the run for the user.
 // Every step tolerates running twice: a search in flight is kept in run.trial.jobId and polled.
@@ -6,9 +6,11 @@ import { isTerminalJobStatus } from '../api.js';
 import {
   TRIAL_CHECK_MS, TRIAL_LAKE_DEADLINE_MS, TRIAL_LAKE_WAIT_MS, TRIAL_LAKEHOUSE_DEADLINE_MS,
   minus, readCounts, trialQuery, trialSampleQuery, trialVerdict, type TrialState,
-} from '../trial.js';
+} from '../stream/trial.js';
 import type { Run } from '../types.js';
 import { type EngineDeps, errMessage, isChunkTerminal, log } from './core.js';
+import { numText } from '../text.js';
+import { quiet } from '../app/bestEffort.js';
 
 /** An existing dataset may already hold events in the window: count them first. */
 export function trialNeedsBaseline(run: Run): boolean {
@@ -46,7 +48,7 @@ async function search(t: TrialState, deps: EngineDeps, query: string, earliest: 
   if (!isTerminalJobStatus(status)) return undefined;
   const id = t.jobId;
   delete t.jobId;
-  if (status !== 'completed') return { error: (await deps.api.jobFailureReason(id).catch(() => undefined)) ?? `The search ${status}.` };
+  if (status !== 'completed') return { error: (await deps.api.jobFailureReason(id).catch(quiet('engine/trial'))) ?? `The search ${status}.` };
   const { rows } = await deps.api.results(id, 20);
   return { rows };
 }
@@ -96,13 +98,13 @@ export async function stepTrial(run: Run, deps: EngineDeps): Promise<void> {
     }
     if (!query || !land) {
       t.verdict = 'sent';
-      t.why = `The Collector sent ${t.sent.toLocaleString('en-US')} events to ${c.output || 'the group\'s Routes'}. Check them there.`;
+      t.why = `The Collector sent ${numText(t.sent)} events to ${c.output || 'the group\'s Routes'}. Check them there.`;
       return pauseForUser(run, t, now);
     }
     t.state = 'checking';
     t.checkFrom = now;
     t.checkAt = now + (land.kind === 'lake' ? TRIAL_LAKE_WAIT_MS : 10_000);
-    log(run, now, 'info', `The tried window sent ${t.sent.toLocaleString('en-US')} events; ${land.kind === 'lake' ? 'checking Lake once it has written its files (about 5 minutes)' : 'checking where they landed'}.`);
+    log(run, now, 'info', `The tried window sent ${numText(t.sent)} events; ${land.kind === 'lake' ? 'checking Lake once it has written its files (about 5 minutes)' : 'checking where they landed'}.`);
     return;
   }
 

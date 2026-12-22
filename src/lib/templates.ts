@@ -1,8 +1,8 @@
 // Starting points for New run: goal templates and "Run again" from an existing run.
 
-import { kqlString } from '../../shared/query';
-import { defaultRange, type RunTemplate } from '../../shared/templates';
-import { DEDICATED, GENERIC } from '../../shared/vendors';
+import { kqlString } from '../../shared/plan/query';
+import { defaultRange, type RunTemplate } from '../../shared/schedule/templates';
+import { DEDICATED, GENERIC } from '../../shared/sources/vendors';
 import type { ExportKind, HistorySource, Run, RunConfig } from '../../shared/types';
 
 export type TemplateId = 'replay' | 'backfill' | 'stage' | 'migrate' | 'splunk' | 'exabeam' | 'grafana' | 'elastic' | 'datadog' | 'databricks' | 'xsiam' | 'api' | 'repartition' | 'export-lake' | 'summarize' | 'search' | 'copy';
@@ -14,7 +14,7 @@ export interface Template {
   /** What the New run page pre-selects. */
   delivery: 'collect' | 'direct' | 'lake' | 'search' | 'export-lake' | 'export-search';
   query?: string;
-  /** Migrate from another tool: the tool (shared/vendors.ts), or 'api' for any API. */
+  /** Migrate from another tool: the tool (shared/sources/vendors.ts), or 'api' for any API. */
   vendor?: string;
   /** Shown under "Migrate from another tool" in New run. */
   migrate?: boolean;

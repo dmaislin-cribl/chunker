@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fieldMapErrors, fieldMapsFromQuery, fieldMeaning, losesDatasetField, suggestMappings, withFieldMaps, type FieldMap } from '../shared/schema.ts';
+import { fieldMapErrors, fieldMapsFromQuery, fieldMeaning, losesDatasetField, suggestMappings, withFieldMaps, type FieldMap } from '../shared/sources/schema.ts';
 
 const Q = '(dataset="fw" or dataset="proxy") action="deny"';
 const DS = ['fw', 'proxy'];

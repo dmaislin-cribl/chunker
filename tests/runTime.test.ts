@@ -1,10 +1,10 @@
 // Runs page "Run time" (1.3.57): the real start-to-finish time, not the searches' time added up.
 import { describe, expect, it } from 'vitest';
-import { totals, unionMs, type RunStats } from '../shared/runStats';
+import { totals, unionMs, type SummaryStats } from '../shared/run/runStats';
 
 const MIN = 60_000;
-const stats = (p: Partial<RunStats>): RunStats => ({ chunks: 60, done: 60, failed: 0, measured: 0, searchMs: 0, windowSec: 3600, reruns: 0, ...p });
-const sum = (id: string, createdAt: number, finishedAt: number | undefined, st: Partial<RunStats>, status = 'completed') =>
+const stats = (p: Partial<SummaryStats>): SummaryStats => ({ chunks: 60, done: 60, failed: 0, measured: 0, searchMs: 0, windowSec: 3600, reruns: 0, ...p });
+const sum = (id: string, createdAt: number, finishedAt: number | undefined, st: Partial<SummaryStats>, status = 'completed') =>
   ({ id, name: id, createdAt, finishedAt, status, delivery: 'search', stats: stats(st) }) as never;
 
 describe('run time', () => {

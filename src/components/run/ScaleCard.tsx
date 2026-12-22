@@ -1,8 +1,8 @@
 // 1.3.127 Stream Replay: the run page's card for Scale up for this run (shared/engine/scale.ts), and
 // the group's Collector task slots with an estimate per size from what the run moved so far.
 import { Alert, Text } from '@capra/core';
-import { leafChunks } from '../../../shared/chunking';
-import { mbpsOf, restoreOwed } from '../../../shared/groupScale';
+import { leafChunks } from '../../../shared/run/chunking';
+import { mbpsOf, restoreOwed } from '../../../shared/stream/groupScale';
 import type { Run } from '../../../shared/types';
 import { fmtStamp } from '../../lib/format';
 import GroupSlots from '../stream/GroupSlots';

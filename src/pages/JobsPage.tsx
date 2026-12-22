@@ -22,11 +22,11 @@ import JobsLogsTabs from '../components/JobsLogsTabs';
 import { Download, Reload, Trash } from '@capra/icons';
 import type { Key } from '@capra/core';
 import ExportResultsModal from '../components/ExportResultsModal';
-import { epochSeconds, type ExportCandidate } from '../../shared/resultsExport';
+import { epochSeconds, type ExportCandidate } from '../../shared/run/resultsExport';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, isTerminalJobStatus, type SearchJobInfo } from '../../shared/api';
 import { removeJob, stopJob } from '../lib/jobControl';
-import { APP_JOBS_SCAN, APP_JOBS_SCAN_PAGE, appIdsOf, appJobs, jobOwner, jobSource, writesData, type JobRunInfo } from '../../shared/jobs';
+import { APP_JOBS_SCAN, APP_JOBS_SCAN_PAGE, appIdsOf, appJobs, jobOwner, jobSource, writesData, type JobRunInfo } from '../../shared/app/jobs';
 import { runsForJobs } from '../lib/jobRuns';
 
 const APP_ID = appIdsOf(window.CRIBL_APP_ID);
@@ -34,12 +34,14 @@ import type { TrackedJob } from '../../shared/store';
 import { JobLink, useOpenJob } from '../components/JobViewer';
 import { api, store } from '../lib/clients';
 import { searchHistoryUrl } from '../lib/criblLinks';
-import { fmtDuration, fmtStamp } from '../lib/format';
+import { fmtDuration, fmtStamp, fmtNum } from '../lib/format';
 import HelpTip from '../components/HelpTip';
 import TableFilterBar from '../components/TableFilterBar';
 import { useTableView } from '../lib/tableView';
 import { confirmWarning, confirmDanger } from '../lib/confirm';
 import { errMsg } from '../../shared/text';
+import { useEvery } from '../lib/hooks';
+import { quiet } from '../../shared/app/bestEffort';
 
 const PAGE = 50;
 type Scope = 'app' | 'all';
@@ -95,7 +97,7 @@ function eventsText(c: Counts | undefined, running: boolean): string {
   if (!c) return '…';
   if (c.error || c.stored === undefined) return '—';
   const cut = c.limited || (c.matched !== undefined && c.matched > c.stored);
-  return cut && c.matched !== undefined ? `${c.stored.toLocaleString()} of ${c.matched.toLocaleString()} (limit)` : c.stored.toLocaleString();
+  return cut && c.matched !== undefined ? `${fmtNum(c.stored)} of ${fmtNum(c.matched)} (limit)` : fmtNum(c.stored);
 }
 
 function toRow(j: SearchJobInfo, tracked?: TrackedJob, run?: JobRunInfo): Row {
@@ -157,7 +159,7 @@ export default function JobsPage() {
     setLoading(true);
     setError(undefined);
     try {
-      const tracked = await store.trackedJobs().catch(() => [] as TrackedJob[]);
+      const tracked = await store.trackedJobs().catch(quiet('JobsPage', [] as TrackedJob[]));
       const byId = new Map(tracked.map((t) => [t.id, t]));
       if (scope === 'app') {
         // Every job Cribl tags with this app's id (run chunks and the searches the app runs as you),
@@ -174,12 +176,12 @@ export default function JobsPage() {
         for (let i = 0; i < older.length; i += 50) trackedFound.push(...(await api.listJobs({ ids: older.slice(i, i + 50), limit: 50 })).items);
         const all = appJobs(scanned, tracked, trackedFound, APP_ID);
         const shown = await confirmRunning(all.slice((page - 1) * PAGE, page * PAGE));
-        const runs = await runsForJobs(shown.map((j) => j.id)).catch(() => new Map<string, JobRunInfo>());
+        const runs = await runsForJobs(shown.map((j) => j.id)).catch(quiet('JobsPage', new Map<string, JobRunInfo>()));
         setRows(shown.map((j) => toRow(j, byId.get(j.id), runs.get(j.id))));
         setTotal(all.length);
       } else {
         const res = await api.listJobs({ limit: PAGE, offset: (page - 1) * PAGE });
-        const runs = await runsForJobs(res.items.filter((j) => j.appId).map((j) => j.id)).catch(() => new Map<string, JobRunInfo>());
+        const runs = await runsForJobs(res.items.filter((j) => j.appId).map((j) => j.id)).catch(quiet('JobsPage', new Map<string, JobRunInfo>()));
         setRows((await confirmRunning(res.items)).map((j) => toRow(j, byId.get(j.id), runs.get(j.id))));
         setTotal(res.total);
       }
@@ -232,11 +234,7 @@ export default function JobsPage() {
 
   // Refresh while something is running.
   const anyRunning = useMemo(() => rows?.some((r) => r.running), [rows]);
-  useEffect(() => {
-    if (!anyRunning) return;
-    const t = setInterval(() => void load(), 5000);
-    return () => clearInterval(t);
-  }, [anyRunning, load]);
+  useEvery(load, 5000, !!anyRunning);
 
   const pickedRows = shownRows.filter((r) => selected === 'all' ? view.items.includes(r) : selected.has(r.id));
   const exportPicked = () =>
@@ -265,7 +263,7 @@ export default function JobsPage() {
       onConfirm: async () => {
         try {
           if (r.status === 'expired') {
-            await store.untrackJob(r.id).catch(() => undefined);
+            await store.untrackJob(r.id).catch(quiet('JobsPage'));
             Toast.success(`Removed ${r.id} from this list.`);
           } else {
             const out = await removeJob(r.id);

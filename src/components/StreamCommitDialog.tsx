@@ -1,7 +1,7 @@
 import { Alert, Button, Checkbox, Modal, Text, TextField, Toast } from '@capra/core';
 import { useEffect, useState } from 'react';
-import { commitAndDeploy, reviewCommit, type CommitReview, type CommitStage } from '../../shared/streamCommit';
-import { shortFiles } from '../../shared/streamRouting';
+import { commitAndDeploy, reviewCommit, type CommitReview, type CommitStage } from '../../shared/stream/streamCommit';
+import { shortFiles } from '../../shared/stream/streamRouting';
 import type { Run, StreamSetup } from '../../shared/types';
 import { api } from '../lib/clients';
 import { errMsg } from '../../shared/text';

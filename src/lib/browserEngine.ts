@@ -5,11 +5,12 @@
 // Timers come from a dedicated worker where the sandbox allows it, because browsers throttle
 // main-thread timers in hidden tabs to about once a minute.
 
-import { driveRun } from '../../shared/driver';
+import { driveRun } from '../../shared/app/driver';
 import { isSearching } from '../../shared/engine/sharing';
-import { SHARING_JOBS, SharingPeers, sharingSettings, type SharingSettings } from '../../shared/sharing';
+import { SHARING_JOBS, SharingPeers, sharingSettings, type SharingSettings } from '../../shared/plan/sharing';
 import { appMemberIds } from './useSearchCapacity';
 import { api, store } from './clients';
+import { quiet } from '../../shared/app/bestEffort';
 
 const TAB_ID = `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -82,7 +83,7 @@ class BrowserEngine {
   private sharing?: { at: number; value: SharingSettings };
   private async sharingNow(): Promise<SharingSettings | undefined> {
     if (!this.sharing || Date.now() - this.sharing.at > 60_000) {
-      const s = await store.settings().catch(() => undefined);
+      const s = await store.settings().catch(quiet('browserEngine'));
       if (s) this.sharing = { at: Date.now(), value: sharingSettings(s) };
     }
     return this.sharing?.value;

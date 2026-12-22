@@ -1,10 +1,10 @@
 // 1.3.76: Test query reads a chosen number of events, tuning starts at 2, a run with Stream left-overs
 // isn't deleted quietly, and Commit and deploy refuses what it can't review.
 import { describe, expect, it } from 'vitest';
-import { flowStartLimit } from '../shared/flow.ts';
-import { streamLeftovers } from '../shared/streamRouting.ts';
-import { commitAndDeploy, type CommitReview } from '../shared/streamCommit.ts';
-import { ALL_TIME_LIMIT, TEST_MAX_EVENTS, allTimeQuery, testEventsOf } from '../shared/testWindow.ts';
+import { flowStartLimit } from '../shared/app/flow.ts';
+import { streamLeftovers } from '../shared/stream/streamRouting.ts';
+import { commitAndDeploy, type CommitReview } from '../shared/stream/streamCommit.ts';
+import { ALL_TIME_LIMIT, TEST_MAX_EVENTS, allTimeQuery, testEventsOf } from '../shared/plan/testWindow.ts';
 import type { StreamSetup } from '../shared/types.ts';
 
 describe('Test query: events to read', () => {
@@ -76,8 +76,8 @@ describe('Commit and deploy commits only what was reviewed', () => {
 describe('Stream Replay: an interrupted commit continues', () => {
   it('a Collector saved before the commit failed is committed and deployed on the next pass, once', async () => {
     const { CriblApi } = await import('../shared/api.ts');
-    const { driveRun } = await import('../shared/driver.ts');
-    const { createRun } = await import('../shared/runs.ts');
+    const { driveRun } = await import('../shared/app/driver.ts');
+    const { createRun } = await import('../shared/run/runs.ts');
     const { KvStore, RunStore } = await import('../shared/store.ts');
     const { FakeCribl } = await import('./fakeCribl.ts');
     const { config } = await import('./helpers.ts');
@@ -110,7 +110,7 @@ describe('Stream Replay: an interrupted commit continues', () => {
 
 describe('1.3.79: export dataset names', () => {
   it('quotes a dataset name that starts with a digit or holds a hyphen, and leaves plain names bare', async () => {
-    const { exportClause, datasetName } = await import('../shared/query');
+    const { exportClause, datasetName } = await import('../shared/plan/query');
     expect(exportClause({ kind: 'lake', datasetId: '1218A_2026121810' } as never)).toBe('export to lake "1218A_2026121810"');
     expect(exportClause({ kind: 'lake', datasetId: 'fw-replay', tee: true } as never)).toBe('export to lake "fw-replay" tee=true');
     expect(exportClause({ kind: 'search', datasetId: 'palo_alto' } as never)).toBe('export to search palo_alto');
@@ -120,7 +120,7 @@ describe('1.3.79: export dataset names', () => {
 
 describe('1.3.80: the dataset an export job wrote to', () => {
   it('reads the export target, quoted or bare, and builds a search of it', async () => {
-    const { exportedDataset, destinationQuery } = await import('../shared/jobs');
+    const { exportedDataset, destinationQuery } = await import('../shared/app/jobs');
     expect(exportedDataset('dataset="aws" | project _time | export to lake "1218_A_2026121811"')).toEqual({ kind: 'lake', dataset: '1218_A_2026121811' });
     expect(exportedDataset('dataset="aws" | export to search palo_alto tee=true')).toEqual({ kind: 'search', dataset: 'palo_alto' });
     expect(exportedDataset('dataset="aws" | send group="default"')).toBeUndefined();

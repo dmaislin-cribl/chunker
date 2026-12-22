@@ -1,10 +1,12 @@
 import { Alert, Button, Modal, Spinner, Text } from '@capra/core';
 import { useEffect, useRef, useState } from 'react';
-import { diagnose, diagnosisQuery, slowestChunk, type Diagnosis } from '../../shared/flow';
+import { diagnose, diagnosisQuery, slowestChunk, type Diagnosis } from '../../shared/app/flow';
 import type { Run } from '../../shared/types';
 import { api, store } from '../lib/clients';
 import { fmtDuration, fmtNum, fmtTime } from '../lib/format';
 import { errMsg } from '../../shared/text';
+import { useNow } from '../lib/useEvery';
+import { quiet } from '../../shared/app/bestEffort';
 
 interface Props {
   run: Run;
@@ -22,7 +24,6 @@ type State = { step: 'confirm' } | { step: 'running'; jobId?: string; startedAt:
  */
 export default function DiagnoseModal({ run, isOpen, onClose, onDone }: Props) {
   const [state, setState] = useState<State>({ step: 'confirm' });
-  const [now, setNow] = useState(Date.now());
   const live = useRef(true);
   const chunk = slowestChunk(run);
   const chunkMsObserved = chunk ? chunk.completedAt! - chunk.startedAt! : 0;
@@ -36,11 +37,7 @@ export default function DiagnoseModal({ run, isOpen, onClose, onDone }: Props) {
       live.current = false;
     };
   }, [isOpen]);
-  useEffect(() => {
-    if (state.step !== 'running') return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [state.step]);
+  const now = useNow(1000, state.step === 'running');
 
   async function start() {
     if (!chunk) return;
@@ -63,12 +60,12 @@ export default function DiagnoseModal({ run, isOpen, onClose, onDone }: Props) {
           return;
         }
       } catch (e) {
-        await api.cancelJob(jobId).catch(() => false); // a finished job counts as done
+        await api.cancelJob(jobId).catch(quiet('DiagnoseModal', false)); // a finished job counts as done
         throw e;
       }
       // Compare Cribl's own start and end times for both jobs when it reports them.
       const ids = [jobId, ...(chunk.jobId ? [chunk.jobId] : [])];
-      const jobs = await api.listJobs({ ids }).then((r) => r.items).catch(() => []);
+      const jobs = await api.listJobs({ ids }).then((r) => r.items).catch(quiet('DiagnoseModal', []));
       const span = (id?: string) => {
         const j = jobs.find((x) => x.id === id);
         return j?.started && j.completed ? j.completed - j.started : undefined;
@@ -78,7 +75,7 @@ export default function DiagnoseModal({ run, isOpen, onClose, onDone }: Props) {
       const res = await api.results(jobId, 1).catch(() => ({ rows: [] as Record<string, unknown>[] }));
       const events = Number(res.rows[0]?.events);
       const d = diagnose({ runId: run.id, chunkId: chunk.id, jobId, at: Date.now(), chunkMs, readMs, events: Number.isFinite(events) ? events : undefined, delivery: run.config.delivery, query: run.config.query });
-      await store.saveDiagnosis(d).catch(() => undefined);
+      await store.saveDiagnosis(d).catch(quiet('DiagnoseModal'));
       if (!live.current) return;
       setState({ step: 'done', d });
       onDone(d);
@@ -88,7 +85,7 @@ export default function DiagnoseModal({ run, isOpen, onClose, onDone }: Props) {
   }
 
   const cancel = async () => {
-    if (state.step === 'running' && state.jobId) await api.cancelJob(state.jobId).catch(() => undefined);
+    if (state.step === 'running' && state.jobId) await api.cancelJob(state.jobId).catch(quiet('DiagnoseModal'));
     live.current = false;
     onClose();
   };

@@ -5,6 +5,7 @@ import { isTerminalJobStatus } from '../../shared/api';
 import { api, store } from './clients';
 import { backendJobAction, type JobActionResult } from './backend';
 import { errMsg } from '../../shared/text';
+import { quiet } from '../../shared/app/bestEffort';
 
 export interface StopOutcome {
   stopped: boolean;
@@ -31,13 +32,13 @@ export async function removeJob(id: string): Promise<StopOutcome> {
     try {
       await api.deleteJob(id);
     } catch (e) {
-      const r = (await backendJobAction('delete', [id]).catch(() => []))[0];
+      const r = (await backendJobAction('delete', [id]).catch(quiet('jobControl', [])))[0];
       if (!r?.done) {
-        await store.untrackJob(id).catch(() => undefined);
+        await store.untrackJob(id).catch(quiet('jobControl'));
         return { stopped: stop.stopped, status: stop.status, error: r?.error ?? (errMsg(e)) };
       }
     }
   }
-  await store.untrackJob(id).catch(() => undefined);
+  await store.untrackJob(id).catch(quiet('jobControl'));
   return { stopped: true, status: 'deleted' };
 }

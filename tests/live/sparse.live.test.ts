@@ -4,8 +4,8 @@
 // bursts; LIVE_SPARSE_DAYS (default 410) is how far back the range starts.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../../shared/api.ts';
-import { estimateFromSamples, looksSparse, sampleWindows, type Sample } from '../../shared/suggest.ts';
-import { queryTips } from '../../shared/optimize.ts';
+import { estimateFromSamples, looksSparse, sampleWindows, type Sample } from '../../shared/plan/suggest.ts';
+import { queryTips } from '../../shared/plan/optimize.ts';
 import { measureWindow, recheckSparse } from '../../src/lib/measure.ts';
 
 const env: Record<string, string | undefined> = (globalThis as { process?: { env: Record<string, string> } }).process?.env ?? {};

@@ -6,30 +6,32 @@
 // saves the app's own ruleset, commits only breakers.yml and deploys, so the sample can use it.
 import { Alert, Button, Checkbox, Collapse, Link, Modal, Radio, RadioGroup, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { appRulesetId, applyAuto, autoRuleset, copyRuleset, declineAuto, isShippedRuleset, ownRuleset, rulesetWhat, isRestarting, ruleLimit, breakerAdvice, guessData, keepWholeText, RULESETS_PLACE, rulesetSpecProblem, rulesetSummary, sampleVerdict, sampleWindow, SAMPLE_WINDOWS, savedRulesets, splitPreview, type BreakerRuleset, type SampleVerdict, type SampleWindowKey } from '../../../shared/breakers';
+import { appRulesetId, applyAuto, autoRuleset, copyRuleset, declineAuto, isShippedRuleset, ownRuleset, rulesetWhat, isRestarting, ruleLimit, breakerAdvice, guessData, keepWholeText, RULESETS_PLACE, rulesetSpecProblem, rulesetSummary, sampleVerdict, sampleWindow, SAMPLE_WINDOWS, savedRulesets, splitPreview, type BreakerRuleset, type SampleVerdict, type SampleWindowKey } from '../../../shared/stream/breakers';
 import { SAMPLE_EVENTS, SAMPLE_SECONDS, type SampleLogLine } from '../../../shared/api';
 import { holdSample, sampleKey } from '../../lib/lastSample';
-import { collectErrorAdvice, savedS3 } from '../../../shared/collectSetup';
-import { buildCollector, LAKE_RULESET, needsLakeRuleset } from '../../../shared/collect';
-import type { SearchS3Source } from '../../../shared/collectSetup';
+import { collectErrorAdvice, savedS3 } from '../../../shared/stream/collectSetup';
+import { buildCollector, LAKE_RULESET, needsLakeRuleset } from '../../../shared/stream/collect';
+import type { SearchS3Source } from '../../../shared/stream/collectSetup';
 import type { AppRulesetSpec, CollectConfig, CollectSource } from '../../../shared/types';
 import { api, store } from '../../lib/clients';
 import { currentUser } from '../../lib/env';
-import { describeSampleRuleset, saveSampleRuleset, waitGroupLive } from '../../../shared/sampleRuleset';
-import { cleanupGroup, type CleanupCtx } from '../../../shared/streamObjects';
+import { describeSampleRuleset, saveSampleRuleset, waitGroupLive } from '../../../shared/stream/sampleRuleset';
+import { cleanupGroup, type CleanupCtx } from '../../../shared/stream/streamObjects';
 import { streamGroupUrl } from '../../lib/criblLinks';
 import { writeClipboard } from '../../lib/clipboard';
 import { errMsg } from '../../../shared/text';
 import { useSectionMode } from '../../lib/mode';
 import { EventList } from '../EventList';
 import SectionHead, { FixInExpert, KeptFromExpert } from './SectionHead';
+import { fmtNum } from '../../lib/format';
+import { quiet } from '../../../shared/app/bestEffort';
 
 const cache = new Map<string, Promise<BreakerRuleset[] | undefined>>();
 function rulesetsOf(group: string, fresh = false): Promise<BreakerRuleset[] | undefined> {
   if (fresh) cache.delete(group);
   let p = cache.get(group);
   if (!p) {
-    p = api.streamBreakers(group).catch(() => undefined);
+    p = api.streamBreakers(group).catch(quiet('EventBreakers'));
     cache.set(group, p);
   }
   return p;
@@ -338,7 +340,7 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
                 const open = !!making.copyOf!.opened?.includes(name);
                 return (
                   <div key={name} className="row-between">
-                    <Text variant="body-sm-normal">{`${name} (${String(r.type ?? 'rule')}${r.disabled === true ? ', off' : ''}): ${open ? 'every file' : `when ${String(r.condition ?? 'true')}`}; was ${(typeof r.maxEventBytes === 'number' ? r.maxEventBytes : 51_200).toLocaleString('en-US')} bytes`}</Text>
+                    <Text variant="body-sm-normal">{`${name} (${String(r.type ?? 'rule')}${r.disabled === true ? ', off' : ''}): ${open ? 'every file' : `when ${String(r.condition ?? 'true')}`}; was ${fmtNum(typeof r.maxEventBytes === 'number' ? r.maxEventBytes : 51_200)} bytes`}</Text>
                     <Checkbox checked={open} onChange={(e) => { const c = making.copyOf!; const opened = e.target.checked ? [...(c.opened ?? []), name] : (c.opened ?? []).filter((x) => x !== name); setMaking({ ...making, copyOf: { ...c, opened: opened.length ? opened : undefined } }); }}>Every file</Checkbox>
                   </div>
                 );
@@ -427,7 +429,7 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
           <div className="stack-xs">
             {sample.verdict.lines.map((l) => <span key={l}>{l}</span>)}
             {sample.withRuleset && <span>{`This sample used ${sample.withRuleset}, saved and deployed in ${g} for it.`}</span>}
-            {making && !sample.withRuleset && sample.split !== undefined && <span>{`The ruleset the app makes at Start isn't in Stream yet, so this sample ran without it. With it, these would be ${sample.split.toLocaleString('en-US')} events, one per ${making.arrayField ? `item of ${making.arrayField}` : 'record'}.`}</span>}
+            {making && !sample.withRuleset && sample.split !== undefined && <span>{`The ruleset the app makes at Start isn't in Stream yet, so this sample ran without it. With it, these would be ${fmtNum(sample.split)} events, one per ${making.arrayField ? `item of ${making.arrayField}` : 'record'}.`}</span>}
           </div>
         </Alert>
       )}

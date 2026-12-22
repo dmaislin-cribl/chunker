@@ -1,9 +1,9 @@
 // Try a short window first (1.3.116, Stream Replay's Destinations): send one short window, check where its
-// events landed, then pause until the user presses Continue. shared/trial.ts holds the rules.
+// events landed, then pause until the user presses Continue. shared/stream/trial.ts holds the rules.
 import { Checkbox, NumberField, Radio, RadioGroup, Text } from '@capra/core';
 import { useState } from 'react';
 
-import { TRIAL_CHOICES, TRIAL_MIN_SECONDS } from '../../../shared/trial';
+import { TRIAL_CHOICES, TRIAL_MIN_SECONDS } from '../../../shared/stream/trial';
 import type { CollectConfig } from '../../../shared/types';
 
 interface Props {

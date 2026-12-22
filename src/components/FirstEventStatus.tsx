@@ -2,8 +2,8 @@
 // event (with how and for how long), what it found, or why it couldn't, so Migrate to Lakehouse and
 // Re-partition by hour say they start at All time without the picker being opened.
 import { Alert, Button, Spinner, Text } from '@capra/core';
-import { useEffect, useState } from 'react';
-import { METHOD_TEXT, type DataExtent } from '../../shared/dataExtent';
+import { useNow } from '../lib/useEvery';
+import { METHOD_TEXT, type DataExtent } from '../../shared/sources/dataExtent';
 
 interface Props {
   running: boolean;
@@ -26,12 +26,7 @@ interface Props {
 }
 
 export default function FirstEventStatus(p: Props) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (!p.running) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [p.running]);
+  const now = useNow(1000, !!p.running);
   if (p.running) {
     const secs = p.since ? Math.max(0, Math.round((now - p.since) / 1000)) : 0;
     return (

@@ -1,17 +1,17 @@
 // Flow tab (1.3.112): the run as pictures. The River of time (3D) and every chart share one clock: live
 // for a run that is going, or a replay of a finished run (play, scrub, speed). Everything drawn comes from
-// the run document (shared/runViz.ts), and the numbers are given as text under the pictures too.
-import { collectDestination } from '../../../shared/landing';
+// the run document (shared/run/runViz.ts), and the numbers are given as text under the pictures too.
+import { collectDestination } from '../../../shared/stream/landing';
 import { Button, Card, Text, ToggleButtonGroup } from '@capra/core';
 import { Pause, Play, Reload } from '@capra/icons';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { architecture, density, destinationLabels, eventFlow, runClock, sourceLabel, stateAt, throughput, vizChunks, type VizScene } from '../../../shared/runViz';
-import { VIZ_STYLES, type VizStyleId } from '../../../shared/vizStyles';
+import { architecture, density, destinationLabels, eventFlow, runClock, sourceLabel, stateAt, throughput, vizChunks, type VizScene } from '../../../shared/run/runViz';
+import { VIZ_STYLES, type VizStyleId } from '../../../shared/app/vizStyles';
 import { useVizStyle } from '../../lib/vizStyle';
 import VizView from '../viz/VizStyles';
 import VizStyleMenu from '../viz/VizStyleMenu';
 import type { Run } from '../../../shared/types';
-import { describeDestination, runDestinations } from '../../../shared/deliver';
+import { describeDestination, runDestinations } from '../../../shared/plan/deliver';
 import { fmtDuration, fmtNum, fmtTime } from '../../lib/format';
 import { HelpHeading } from '../HelpTip';
 import { useReducedMotion, useVizColors } from '../viz/vizTheme';

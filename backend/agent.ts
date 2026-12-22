@@ -14,6 +14,7 @@ import { CallBudget, CriblApi } from '../shared/api.js';
 import { callTool, toolCatalog } from '../shared/agent/tools.js';
 import { KvStore, RunStore } from '../shared/store.js';
 import { API_BASE, APP_ID } from './env.js';
+import { noteQuiet } from '../shared/app/bestEffort.js';
 
 interface Context {
   appId: string;
@@ -47,7 +48,8 @@ export async function onRequest(request: Request, context: Context): Promise<Res
   let body: { tool?: unknown; args?: unknown; confirm?: unknown };
   try {
     body = (await request.json()) as typeof body;
-  } catch {
+  } catch (quietErr) {
+    noteQuiet('backend/agent', quietErr);
     return json({ status: 'error', error: 'The body must be JSON: { "tool": "...", "args": { ... }, "confirm": false }.' }, 400);
   }
   if (typeof body.tool !== 'string') return json({ status: 'error', error: 'Give "tool", e.g. { "tool": "describe_app" }. GET lists the tools.' }, 400);

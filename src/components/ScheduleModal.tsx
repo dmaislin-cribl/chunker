@@ -1,16 +1,18 @@
 import { Alert, Button, Checkbox, Modal, NumberField, Radio, RadioGroup, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
 import { showInModal } from '../lib/stepFlow';
-import { ALERT_EVENT_ORDER, alertEventLabel, alertEvents, alertFor, describeTarget } from '../../shared/notify';
+import { ALERT_EVENT_ORDER, alertEventLabel, alertEvents, alertFor, describeTarget } from '../../shared/alerts/notify';
 import { useEffect, useMemo, useState } from 'react';
-import { countChunks } from '../../shared/chunking';
-import { MAX_STAGGER_MINUTES, schedulesAtSameTime } from '../../shared/stagger';
-import { CONTINUE_MAX_PERIODS, describeSchedule, newScheduleId, validateSchedule, windowFor, type RepeatUnit, type Schedule } from '../../shared/schedules';
+import { countChunks } from '../../shared/run/chunking';
+import { MAX_STAGGER_MINUTES, schedulesAtSameTime } from '../../shared/plan/stagger';
+import { CONTINUE_MAX_PERIODS, describeSchedule, newScheduleId, validateSchedule, windowFor, type RepeatUnit, type Schedule } from '../../shared/schedule/schedules';
 import type { AlertEvent, RunConfig, Settings, TimeZoneMode } from '../../shared/types';
 import { store } from '../lib/clients';
 import { currentUser } from '../lib/env';
 import { fmtNum, fmtTime, fromInputValue, toInputValue, tzLabel } from '../lib/format';
 import HelpTip from './HelpTip';
 import { errMsg } from '../../shared/text';
+import { useSectionMode } from '../lib/mode';
+import { KeptFromExpert, ModeSwitch } from './newrun/SectionHead';
 
 const UNITS = [
   { id: 'hours', label: 'Hours' },
@@ -43,6 +45,9 @@ function nextHour(): number {
  */
 export default function ScheduleModal({ isOpen, onClose, config: runConfig, settings, blockers, onSaved, existing }: Props) {
   const tz: TimeZoneMode = runConfig.timeZone;
+  // 1.3.134: Easy is once or repeating, when and how often; Expert adds the spread, the wait and Continue.
+  const [uiMode] = useSectionMode('schedule');
+  const expert = uiMode === 'expert';
   const [name, setName] = useState(existing?.name ?? runConfig.name);
   const [mode, setMode] = useState<Schedule['mode']>(existing?.mode ?? 'repeat');
   const [startText, setStartText] = useState(toInputValue(existing?.nextAt ?? existing?.startAt ?? nextHour(), tz));
@@ -142,17 +147,23 @@ export default function ScheduleModal({ isOpen, onClose, config: runConfig, sett
       }
     >
       <div className="stack-md">
+        <div className="row-between"><span /><ModeSwitch id="schedule" label="Schedule: Easy or Expert" /></div>
+        {!expert && <KeptFromExpert lines={[
+          jitterMin ? `starts spread by up to ${jitterMin} minutes` : '',
+          mode === 'repeat' && lagMin !== 15 ? `waits ${lagMin} minutes for late data` : '',
+          mode === 'repeat' && continueGood ? 'continues from the last good chunk' : '',
+        ].filter(Boolean)} />}
         <TextField label="Schedule name" value={name} onChange={setName} required />
         <RadioGroup name="schedule-mode" aria-label="When" layout="vertical" value={mode} onChange={(e) => setMode(e.target.value as Schedule['mode'])}>
           <Radio value="once">{`Once: start this run (${fmtTime(config.earliest, tz).slice(0, 16)} to ${fmtTime(config.latest, tz).slice(0, 16)}) later`}</Radio>
           <Radio value="repeat">Repeat: keep sending new data on a cadence</Radio>
         </RadioGroup>
         <TextField label={`${mode === 'once' ? 'Start at' : existing ? 'Next start' : 'First start'} (${tzLabel(tz)})`} type="datetime-local" value={startText} onChange={setStartText} />
-        <div className="row">
+        {expert && <div className="row">
           <NumberField label="Spread start by up to (minutes)" min={0} max={MAX_STAGGER_MINUTES} value={jitterMin}
             onChange={(v) => setJitterMin(Number.isFinite(v) ? Math.min(MAX_STAGGER_MINUTES, Math.max(0, Math.round(v))) : 0)} />
           <HelpTip label="Spread start" text="Each start moves by a stable 0 to N minutes, so schedules due at the same time don't launch their searches together. The time range each run covers does not change. 0 starts on time." />
-        </div>
+        </div>}
         {sameTime.length > 0 && !jitterMin && (
           <Alert appearance="info" layout="inline" title={`${sameTime.length} other ${sameTime.length === 1 ? 'schedule starts' : 'schedules start'} at this time of day`}
             action={{ label: 'Spread by up to 10 minutes', onClick: () => setJitterMin(10) }}>
@@ -164,18 +175,18 @@ export default function ScheduleModal({ isOpen, onClose, config: runConfig, sett
             <div className="row">
               <NumberField label="Repeat every" min={1} value={amount} onChange={(v) => setAmount(Number.isFinite(v) ? Math.max(1, Math.round(v)) : 1)} />
               <SelectField label="Unit" items={UNITS} value={unit} onChange={(k: Key | null) => k && setUnit(String(k) as RepeatUnit)} />
-              <NumberField label="Wait for late data (minutes)" min={0} value={lagMin} onChange={(v) => setLagMin(Number.isFinite(v) ? Math.max(0, v) : 0)} />
-              <HelpTip label="Wait for late data" text="Each run ends this long before it starts, so events that arrive a little late are already searchable. The next run picks up exactly where this one ended." />
+              {expert && <NumberField label="Wait for late data (minutes)" min={0} value={lagMin} onChange={(v) => setLagMin(Number.isFinite(v) ? Math.max(0, v) : 0)} />}
+              <HelpTip label="Wait for late data" text="Each run ends this long before it starts (15 minutes unless Expert changes it), so events that arrive a little late are already searchable. The next run picks up exactly where this one ended." />
             </div>
             <Alert appearance="info" layout="inline" title={describeSchedule(draft)}>
               {first
                 ? `The first run starts ${fmtTime(startAt, tz).slice(0, 16)} and covers ${fmtTime(first.earliest, tz).slice(0, 16)} to ${fmtTime(first.latest, tz).slice(0, 16)} (${fmtNum(chunksEach)} ${chunksEach === 1 ? 'chunk' : 'chunks'} of ${config.chunkLabel}). Each later run covers the next ${amount} ${amount === 1 ? unit.slice(0, -1) : unit}, back to back, so nothing is missed or sent twice. If Cribl misses a start, it catches up one run a minute.`
                 : 'Choose the first start.'}
             </Alert>
-            <div className="row">
+            {expert && <div className="row">
               <Checkbox checked={continueGood} onChange={(e) => setContinueGood(e.target.checked)}>Continue from the last good chunk</Checkbox>
               <HelpTip label="Continue from the last good chunk" text={`When a run ends without completing every chunk, the next run starts where its completed chunks stop, so the period it missed is searched again (at most ${CONTINUE_MAX_PERIODS} periods back). Chunks of that run after the first gap are searched again too, so their events can arrive twice. A Lake-cache run that did not complete is searched again in full.`} />
-            </div>
+            </div>}
             {continueGood && existing?.lastGood && (
               <Text variant="body-sm-normal" color="subtle">{`The last finished run was complete up to ${fmtTime(existing.lastGood.until, tz).slice(0, 16)}.`}</Text>
             )}

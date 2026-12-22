@@ -2,12 +2,13 @@ import { Alert, Breadcrumb, Breadcrumbs, Button, Card, Drawer, EmptyState, IconB
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
 import { Reload } from '@capra/icons';
-import { useCallback, useEffect, useState } from 'react';
-import { explainApiError, HEALTH_KEY, type ApiError, type EndpointClass, type EndpointStats, type EngineHealth } from '../../shared/health';
+import { useCallback, useState } from 'react';
+import { explainApiError, HEALTH_KEY, type ApiError, type EndpointClass, type EndpointStats, type EngineHealth } from '../../shared/app/health';
 import HelpTip from '../components/HelpTip';
+import QuietFailuresCard from '../components/QuietFailuresCard';
 import { store } from '../lib/clients';
 import { fmtNum } from '../lib/format';
-import { useAppState } from '../lib/hooks';
+import { useAppState, useEvery } from '../lib/hooks';
 import { errMsg } from '../../shared/text';
 
 const CLASS_LABEL: Record<EndpointClass, string> = {
@@ -54,11 +55,7 @@ export default function HealthPage() {
     }
     setNow(Date.now());
   }, []);
-  useEffect(() => {
-    void load();
-    const t = setInterval(() => void load(), 30_000);
-    return () => clearInterval(t);
-  }, [load]);
+  useEvery(load, 30_000, true, true);
 
   const rows: Row[] = Object.entries(health?.api ?? {})
     .map(([id, s]) => ({ id: id as EndpointClass, area: CLASS_LABEL[id as EndpointClass] ?? id, calls: s.calls, errors: s.errors, throttled: s.throttled, last: s.last ? `HTTP ${s.last.status || 'network error'} on ${s.last.path}, ${ago(s.last.at, now)}${explainApiError({ ...s.last, method: s.recent?.[0]?.method ?? '' }).expected ? ' (expected)' : ''}` : '—', s }))
@@ -190,6 +187,7 @@ export default function HealthPage() {
             </div>
           </>
         ) : null}
+        <div className="span-12" id="quiet-failures"><QuietFailuresCard engine={health?.quiet} /></div>
         <Drawer isOpen={!!open} onClose={() => setOpen(undefined)} width={720} mode="overlay" title={open ? `${open.area}: errors` : ''}>
           {open && (
             <div className="stack-md">

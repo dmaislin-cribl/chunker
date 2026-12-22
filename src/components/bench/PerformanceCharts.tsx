@@ -1,11 +1,11 @@
-// 1.3.128: Performance at a glance: the benchmark's comparison charts (shared/benchCharts.ts chartData).
+// 1.3.128: Performance at a glance: the benchmark's comparison charts (shared/bench/benchCharts.ts chartData).
 // Search time per test with one bar per dataset, how many times faster than the baseline per test, and
 // the time every test took one after another. Each dataset keeps its benchmark colour (benchColors);
 // the legend on the chart names them (1.3.130; it was a line above) and every bar carries its value, so nothing is told by colour alone.
 import { Text, ToggleButtonGroup } from '@capra/core';
 import { useMemo, useState } from 'react';
-import { chartData } from '../../../shared/benchCharts';
-import { fmtMs, fmtTimes, type ReportModel } from '../../../shared/benchmark';
+import { chartData } from '../../../shared/bench/benchCharts';
+import { fmtMs, fmtTimes, type ReportModel } from '../../../shared/bench/benchmark';
 import { HelpHeading } from '../HelpTip';
 import EChart from '../viz/EChart';
 import type { VizColors } from '../viz/vizTheme';

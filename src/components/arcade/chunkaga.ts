@@ -4,16 +4,17 @@
 // head. Colours as in Chunk Breaker: gold (finished), glowing (running), grey (waiting), red (failed: two
 // hits). The run plays along: a chunk that finishes turns its flyer gold, and shooting a gold flyer drops
 // a PARALLEL power-up (two shots at once); a failed chunk armours its flyer; a storm in the run sends more
-// divers. Clearing the formation brings Chunk's happy dance and a bigger formation (shared/arcadeSpace.ts).
-import type { ArcadeChange, ArcadeChunk, ArcadeStatus } from '../../../shared/arcade';
-import type { BrickKind } from '../../../shared/arcadeBricks';
-import { diveGap, diversAtOnce, flyerPoints, formationPlan, formationSize, type FlyerSpec } from '../../../shared/arcadeSpace';
+// divers. Clearing the formation brings Chunk's happy dance and a bigger formation (shared/arcade/arcadeSpace.ts).
+import type { ArcadeChange, ArcadeChunk, ArcadeStatus } from '../../../shared/arcade/arcade';
+import type { BrickKind } from '../../../shared/arcade/arcadeBricks';
+import { diveGap, diversAtOnce, flyerPoints, formationPlan, formationSize, type FlyerSpec } from '../../../shared/arcade/arcadeSpace';
 import { CONFETTI, drawLevelBanner, Effects, GOLD } from './kit/effects';
 import { drawChunk, drawGoat, ellipse, ORANGE, ORANGE_LIGHT, rrect, type ChunkMood } from './kit/figures';
 import { pathIcons, type GameIcon } from './kit/icons';
 import { Scenery } from './kit/scenery';
 import { chunkTag, drawLabel, drawWaiting, heldKeys, Session, type ArcadeHandle, type ArcadeOpts } from './kit/session';
 import { mountStage, pad4 } from './kit/stage';
+import { fmtNum } from '../../lib/format';
 
 type FlyerState = 'entering' | 'formation' | 'diving' | 'returning';
 interface Flyer extends FlyerSpec {
@@ -124,7 +125,7 @@ export function mountChunkaga(root: HTMLElement, capraIcons: Record<string, Game
     title: 'CHUNKAGA', lives: LIVES, maxLives: MAX_LIVES, livesLabel: 'LIVES', extraLifeEvery: 15000,
     startLevel,
     newGame: () => { pos = 0.5; },
-    intermission: (level, bonus) => ({ kicker: `★ WAVE ${level} CLEAR! ★`, title: "FORMATION DOWN! CHUNK'S HAPPY DANCE", dance: `+${bonus.toLocaleString('en-US')} WAVE BONUS & AN EXTRA LIFE!`, next: `GET READY FOR WAVE ${level + 1}!` }),
+    intermission: (level, bonus) => ({ kicker: `★ WAVE ${level} CLEAR! ★`, title: "FORMATION DOWN! CHUNK'S HAPPY DANCE", dance: `+${fmtNum(bonus)} WAVE BONUS & AN EXTRA LIFE!`, next: `GET READY FOR WAVE ${level + 1}!` }),
     overLines: () => [`Hit rate: ${fired ? Math.round((hits / fired) * 100) : 0}%.`],
   }, opts);
 

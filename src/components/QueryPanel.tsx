@@ -4,17 +4,18 @@ import { aggregated, leadKeys } from '../lib/events';
 import { Copy, Play } from '@capra/icons';
 import { useBackgroundSearch } from '../lib/backgroundSearch';
 import { JobLink } from './JobViewer';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { SearchDataset } from '../../shared/api';
-import type { ExampleSearch } from '../../shared/examples';
+import type { ExampleSearch } from '../../shared/run/examples';
 import type { TimeZoneMode } from '../../shared/types';
-import { api } from '../lib/clients';
 import { fmtDuration, fmtNum, nowSec, quickRange } from '../lib/format';
 import { rangeText } from '../lib/timeRange';
 import { datasetsSource, settledQuickRange, TimeZoneToggle } from '../lib/useAllTime';
 import { useSourceRange } from '../lib/useSourceRange';
 import { TimeRangePicker } from './TimeRangePicker';
 import { writeClipboard } from '../lib/clipboard';
+import { noteQuiet } from '../../shared/app/bestEffort';
+import { useSearchDatasets } from '../lib/criblData';
 
 export interface QueryRange {
   id: string;
@@ -65,11 +66,9 @@ export default function QueryPanel({
   const first = ranges.find((r) => r.id === defaultRange) ?? ranges[0];
   const [tz, setTz] = useState<TimeZoneMode>(tzStart);
   const [presetId, setPresetId] = useState<string | undefined>(first?.id);
-  const [listed, setListed] = useState<SearchDataset[]>();
   const wantList = !!allTimeIds?.length && !datasets;
-  useEffect(() => {
-    if (wantList && !listed) api.searchDatasets().then(setListed, () => setListed([]));
-  }, [wantList]); // eslint-disable-line react-hooks/exhaustive-deps
+  const listedQ = useSearchDatasets(wantList);
+  const listed: SearchDataset[] | undefined = listedQ.data ?? (listedQ.error ? [] : undefined);
   // No page range: the last 24 hours, as a quick range.
   const { range: span, pick, allTime, picker } = useSourceRange(
     allTimeIds?.length ? datasetsSource(allTimeIds, datasets ?? listed) : { sets: [], why: 'No dataset to find the first event of.' },
@@ -112,7 +111,8 @@ export default function QueryPanel({
     try {
       await writeClipboard(query);
       Toast.success('Query copied.');
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('QueryPanel', quietErr);
       Toast.info('Select the query and copy it.');
     }
   };

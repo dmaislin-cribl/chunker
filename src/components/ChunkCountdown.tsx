@@ -2,23 +2,17 @@
 // while a run is paused (1.3.80). The countdown ticks on its own once a second, so the page around
 // it doesn't re-render; it hides itself at zero, when the engine starts the chunk.
 import { Pill, Text } from '@capra/core';
-import { useEffect, useState } from 'react';
-import { clockText } from '../../shared/pickUp';
+import { useNow } from '../lib/useEvery';
+import { clockText } from '../../shared/plan/pickUp';
 import ChunkMascot from './ChunkMascot';
 
-function useNow(until?: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (until === undefined || until <= Date.now()) return undefined;
-    const t = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(t);
-  }, [until]);
-  return now;
+function useUntil(until?: number): number {
+  return useNow(1000, until !== undefined && until > Date.now());
 }
 
 /** "Starts in 0:07" with Chunk holding the stopwatch. `text` picks the words: a pill (the chunk table) or a line. */
 export function ChunkStopwatch({ at, size = 26, text = 'pill' }: { at: number; size?: number; text?: 'pill' | 'line' | 'none' }) {
-  const now = useNow(at);
+  const now = useUntil(at);
   const left = at - now;
   if (left <= 0) return null;
   const clock = clockText(left);

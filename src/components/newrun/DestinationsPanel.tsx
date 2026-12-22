@@ -3,13 +3,16 @@ import { Plus, Trash } from '@capra/icons';
 import { useState } from 'react';
 import type { LakeDataset, LakehouseEngine, SearchDataset } from '../../../shared/api';
 import LakehouseTarget, { NEW_ENGINE } from '../LakehouseTarget';
-import { CUSTOM_URL_GROUP } from '../../../shared/query';
-import { BATCH_MAX_CHUNKS, BATCH_MAX_EVENTS, DEST_KIND_LABEL, MAX_DESTINATIONS } from '../../../shared/deliver';
+import { CUSTOM_URL_GROUP } from '../../../shared/plan/query';
+import { BATCH_MAX_CHUNKS, BATCH_MAX_EVENTS, DEST_KIND_LABEL, MAX_DESTINATIONS } from '../../../shared/plan/deliver';
 import { type CacheDestKind, type CacheDestination, type ExportCreate, type LakeSearchVersion } from '../../../shared/types';
 import { listedDataset } from '../../../shared/ids';
 import { LakeVersionField } from './parts';
 import LakeLayoutFields from './LakeLayoutFields';
 import StreamTargetPanel, { DEFAULT_ROUTING, loadedRouting } from './StreamTargetPanel';
+import { useSectionMode } from '../../lib/mode';
+import { datasetIdFromName } from '../../../shared/sources/datasets';
+import { fmtNum } from '../../lib/format';
 
 interface Props {
   value: CacheDestination[];
@@ -27,6 +30,8 @@ interface Props {
   /** The run's estimate, for the engine sizing guide. */
   sizing?: { runBytes?: number; runSeconds?: number; rangeSeconds?: number };
   showErr: (bad: boolean) => boolean;
+  /** 1.3.134: the run's name, for new datasets' default IDs. */
+  runName?: string;
 }
 
 /**
@@ -34,7 +39,7 @@ interface Props {
  * setters in a row (switching mode also clears the dataset and the engine), so each setter builds
  * on the previous one's result instead of on the destination as rendered.
  */
-function lakehouseProps(d: CacheDestination, set: (d: CacheDestination) => void, filter: string, setFilter: (v: string) => void) {
+function lakehouseProps(d: CacheDestination, set: (d: CacheDestination) => void, filter: string, setFilter: (v: string) => void, defaultName = '') {
   let cur = d;
   const put = (patch: (x: NonNullable<CacheDestination['export']>) => NonNullable<CacheDestination['export']>) => {
     cur = { ...cur, export: patch(cur.export!) };
@@ -44,7 +49,7 @@ function lakehouseProps(d: CacheDestination, set: (d: CacheDestination) => void,
   const c = d.export!.create;
   return {
     mode: (c ? 'new' : 'existing') as 'new' | 'existing',
-    setMode: (m: 'new' | 'existing') => put((x) => ({ ...x, datasetId: '', create: m === 'new' ? { retentionDays: x.create?.retentionDays ?? 30, engineId: '' } : undefined })),
+    setMode: (m: 'new' | 'existing') => put((x) => ({ ...x, datasetId: m === 'new' ? defaultName : '', create: m === 'new' ? { retentionDays: x.create?.retentionDays ?? 30, engineId: '' } : undefined })),
     // Existing dataset: the engine only narrows the dataset list (kept in the panel, not the run).
     engineChoice: c ? (c.newEngine ? NEW_ENGINE : c.engineId ?? '') : filter,
     setEngineChoice: (v: string) => {
@@ -73,7 +78,12 @@ export function newDestination(kind: CacheDestKind, taken: CacheDestination[], l
   return { id, kind, export: { kind, datasetId: '', lakeId: kind === 'lake' ? lakeId : undefined, tag: true } };
 }
 
-export default function DestinationsPanel({ value, onChange, groupItems, runId, lakeId, lakeDatasets, searchDatasets, datasetsError, engines, enginesError, onReloadLakehouse, sizing, showErr }: Props) {
+export default function DestinationsPanel({ value, onChange, groupItems, runId, lakeId, lakeDatasets, searchDatasets, datasetsError, engines, enginesError, onReloadLakehouse, sizing, showErr, runName }: Props) {
+  // 1.3.134: Easy keeps each destination to where it goes; retention, Lake version, layout and tags keep
+  // their defaults (30 days, v2, JSON, tagged) and are listed in one line. Expert shows every field.
+  const [mode] = useSectionMode('target');
+  const expert = mode === 'expert';
+  const newId = (i: number) => { const b = datasetIdFromName(runName ?? ''); return b ? (value.length > 1 ? `${b}_${i + 1}` : b) : ''; };
   const set = (i: number, d: CacheDestination) => onChange(value.map((x, j) => (j === i ? d : x)));
   const [engineFilter, setEngineFilter] = useState<Record<string, string>>({});
   const lakeItems = (lakeDatasets ?? []).filter((d) => listedDataset(d.id)).map((d) => ({ id: d.id, label: d.id }));
@@ -81,7 +91,7 @@ export default function DestinationsPanel({ value, onChange, groupItems, runId, 
   return (
     <div className="stack-md">
       <Text variant="body-sm-normal" color="subtle">
-        {`The source is read once into the cache. After the totals are checked, the cache is delivered to every destination below, in batches of up to ${BATCH_MAX_CHUNKS} chunks or about ${(BATCH_MAX_EVENTS / 1e6).toLocaleString()} million events, so no single search carries the whole cache. A failed batch is not retried on its own: Deliver again reruns only the failed batches, and the cache is kept until every destination has its data.`}
+        {!expert ? 'The source is read once into the cache, checked, then delivered to every destination below. A failed batch can be delivered again without reading the source again.' : `The source is read once into the cache. After the totals are checked, the cache is delivered to every destination below, in batches of up to ${BATCH_MAX_CHUNKS} chunks or about ${fmtNum(BATCH_MAX_EVENTS / 1e6)} million events, so no single search carries the whole cache. A failed batch is not retried on its own: Deliver again reruns only the failed batches, and the cache is kept until every destination has its data.`}
       </Text>
       {value.map((d, i) => (
         <div key={d.id} className="panel stack-sm">
@@ -134,7 +144,7 @@ export default function DestinationsPanel({ value, onChange, groupItems, runId, 
           </div>
           {d.kind === 'search' && d.export && (
             <LakehouseTarget
-              {...lakehouseProps(d, (x) => set(i, x), engineFilter[d.id] ?? '', (v) => setEngineFilter((f) => ({ ...f, [d.id]: v })))}
+              {...lakehouseProps(d, (x) => set(i, x), engineFilter[d.id] ?? '', (v) => setEngineFilter((f) => ({ ...f, [d.id]: v })), newId(i))}
               engines={engines}
               enginesError={enginesError}
               datasets={searchDatasets}
@@ -144,7 +154,7 @@ export default function DestinationsPanel({ value, onChange, groupItems, runId, 
               sizing={sizing}
             />
           )}
-          {d.kind === 'search' && d.export?.create && (
+          {d.kind === 'search' && d.export?.create && expert && (
             <Text variant="body-sm-normal" color="subtle">
               {d.export.create.newEngine
                 ? 'The run asks for the new engine as soon as it starts, so it provisions while the chunks fill the cache. Delivery to this destination waits until the engine is Ready (up to an hour); the dataset is created just before its first batch. Engines are billed by size until you delete them.'
@@ -176,11 +186,14 @@ export default function DestinationsPanel({ value, onChange, groupItems, runId, 
             <>
               <Checkbox
                 checked={!!d.export?.create}
-                onChange={(e) => set(i, { ...d, export: { ...d.export!, datasetId: '', create: e.target.checked ? { retentionDays: 30, searchVersion: 'v2' } : undefined } })}
+                onChange={(e) => set(i, { ...d, export: { ...d.export!, datasetId: e.target.checked ? newId(i) : '', create: e.target.checked ? { retentionDays: 30, searchVersion: 'v2' } : undefined } })}
               >
                 Create a new Lake dataset
               </Checkbox>
-              {d.export?.create && (
+              {d.export?.create && !expert && (
+                <Text variant="body-sm-normal" color="subtle">{`Kept ${d.export.create.retentionDays} days, Lake search ${d.export.create.searchVersion ?? 'v2'}, ${d.export.create.format === 'parquet' ? 'Parquet' : 'JSON'}. Expert changes these.`}</Text>
+              )}
+              {d.export?.create && expert && (
                 <div className="field-pair">
                   <NumberField
                     label="Retention (days)"
@@ -195,7 +208,7 @@ export default function DestinationsPanel({ value, onChange, groupItems, runId, 
                   />
                 </div>
               )}
-              {d.export?.create && (
+              {d.export?.create && expert && (
                 <LakeLayoutFields
                   name={`dest-format-${d.id}`}
                   format={d.export.create.format}
@@ -204,7 +217,7 @@ export default function DestinationsPanel({ value, onChange, groupItems, runId, 
               )}
             </>
           )}
-          {d.kind !== 'stream' && (
+          {d.kind !== 'stream' && expert && (
             <Checkbox checked={!!d.export?.tag} onChange={(e) => set(i, { ...d, export: { ...d.export!, tag: e.target.checked } })}>
               Tag events with sc_run and sc_try (<span className="rec-tag">recommended</span>: a batch that failed part-way can be found and excluded)
             </Checkbox>

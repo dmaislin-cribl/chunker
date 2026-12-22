@@ -5,8 +5,8 @@
 //   LIVE_SAVED_ID (chunker_cloudtrail_v2), LIVE_GROUP (default), LIVE_SAVED_DATASET (CloudTrail_V2)
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../../shared/api.ts';
-import { collectorFirstEvent } from '../../shared/collectExtent.ts';
-import { findExtent } from '../../shared/dataExtent.ts';
+import { collectorFirstEvent } from '../../shared/stream/collectExtent.ts';
+import { findExtent } from '../../shared/sources/dataExtent.ts';
 
 const env: Record<string, string | undefined> = (globalThis as { process?: { env: Record<string, string> } }).process?.env ?? {};
 const on = env.LIVE === '1' && env.LIVE_COLLECT_EXTENT === '1';

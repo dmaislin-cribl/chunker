@@ -2,13 +2,13 @@
 // styles draw (calendar, metro trains, Sankey, conveyor bins), the screen-reader sentence and the prefs.
 import { describe, expect, it } from 'vitest';
 import { FakeCribl } from '../shared/fakeCribl';
-import { DEMO_DEFAULTS, demoConfig, simulatedRun, simWall } from '../shared/flowModel';
-import { vizScene, type VizChunk } from '../shared/runViz';
+import { DEMO_DEFAULTS, demoConfig, simulatedRun, simWall } from '../shared/app/flowModel';
+import { vizScene, type VizChunk } from '../shared/run/runViz';
 import { KvStore, RunStore } from '../shared/store';
 import {
   binCounts, calendarColLabel, withPending, calendarLayout, clip, lookAt, lookColor, particlesFor, riders, sankeyLayout, shade, skeletonFlow, styleFor, tallyAt,
   VIZ_COLORS, VIZ_PANELS, VIZ_STYLES, vizSummary,
-} from '../shared/vizStyles';
+} from '../shared/app/vizStyles';
 
 const H = 3600;
 const T0 = Date.UTC(2026, 0, 1);

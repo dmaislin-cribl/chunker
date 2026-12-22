@@ -1,20 +1,21 @@
 // Stream Replay in New run: what a Collector needs before it can read, checked against Stream and the
-// workspace, with the AWS policies to paste and a list-only Check access (shared/collectSetup.ts).
+// workspace, with the AWS policies to paste and a list-only Check access (shared/stream/collectSetup.ts).
 // Read-only: nothing here saves, commits or deploys.
 import { Button, Link, Pill, Text, TextField, Toast } from '@capra/core';
 import { Copy, Reload } from '@capra/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { isBreakersFile } from '../../../shared/breakers';
-import { buildCollector, isJobsFile } from '../../../shared/collect';
-import { collectorGuide, ROLE_ARN, savedS3, workerRoleArn, type AccessCheck, type CloudIdentity, type GroupCloud, type GuideState, type SavedS3, type SearchS3Source } from '../../../shared/collectSetup';
-import { readPreflight } from '../../../shared/streamRouting';
+import { isBreakersFile } from '../../../shared/stream/breakers';
+import { buildCollector, isJobsFile } from '../../../shared/stream/collect';
+import { collectorGuide, ROLE_ARN, savedS3, workerRoleArn, type AccessCheck, type CloudIdentity, type GroupCloud, type GuideState, type SavedS3, type SearchS3Source } from '../../../shared/stream/collectSetup';
+import { readPreflight } from '../../../shared/stream/streamRouting';
 import type { CollectConfig } from '../../../shared/types';
-import { api } from '../../lib/clients';
+import { api, store } from '../../lib/clients';
 import { streamGroupUrl } from '../../lib/criblLinks';
 import { errMsg } from '../../../shared/text';
 import { useSectionMode } from '../../lib/mode';
 import SectionHead, { FixInExpert } from './SectionHead';
 import { writeClipboard } from '../../lib/clipboard';
+import { quiet } from '../../../shared/app/bestEffort';
 
 const STATE: Record<GuideState, { text: string; appearance: 'success' | 'info' | 'warning' | 'danger' }> = {
   done: { text: 'Ready', appearance: 'success' },
@@ -24,15 +25,11 @@ const STATE: Record<GuideState, { text: string; appearance: 'success' | 'info' |
   checking: { text: 'Checking…', appearance: 'info' },
 };
 
-/** The Worker ARN the user confirmed, per group. An AWS principal name, not a secret. */
-const ARN_KEY = (group: string) => `chunker-worker-arn:${group}`;
-function storedArn(group: string): string {
-  try {
-    return localStorage.getItem(ARN_KEY(group)) ?? '';
-  } catch {
-    return '';
-  }
-}
+/**
+ * The Worker ARN the user confirmed, per group: an AWS principal name, not a secret. 1.3.134: kept in the
+ * app's KV store (workerarn/<group>), shared by everyone, instead of the browser's storage.
+ */
+const ARN_KEY = (group: string) => `workerarn/${group.replace(/[^A-Za-z0-9_.-]/g, '_')}`;
 
 let identity: Promise<CloudIdentity> | undefined;
 
@@ -52,7 +49,13 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
   const [id, setId] = useState<CloudIdentity>();
   const [saved, setSaved] = useState<{ id: string; job?: Record<string, unknown>; s3?: SavedS3 }>();
   const [preflight, setPreflight] = useState<{ uncommittedJobs: string[]; undeployed: string[] }>();
-  const [workerArn, setWorkerArn] = useState(() => storedArn(g));
+  const [workerArn, setWorkerArn] = useState('');
+  useEffect(() => {
+    let live = true;
+    setWorkerArn('');
+    void store.kv.get<string>(ARN_KEY(g)).then((v) => { if (live && typeof v === 'string') setWorkerArn(v); }, () => undefined);
+    return () => { live = false; };
+  }, [g]);
   const [check, setCheck] = useState<AccessCheck>();
   const [gen, setGen] = useState(0);
   const appSaved = s.kind !== 'saved';
@@ -62,9 +65,8 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
   useEffect(() => {
     let live = true;
     setCloud(undefined);
-    setWorkerArn(storedArn(g));
     api.groupCloud(g).then((c) => live && setCloud(c), () => undefined);
-    identity ??= api.cloudIdentity().catch(() => ({}));
+    identity ??= api.cloudIdentity().catch(quiet('CollectorGuide', ({})));
     void identity.then((i) => live && setId(i));
     return () => {
       live = false;
@@ -106,12 +108,8 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
 
   const setArn = (v: string) => {
     setWorkerArn(v);
-    try {
-      if (v.trim()) localStorage.setItem(ARN_KEY(g), v.trim());
-      else localStorage.removeItem(ARN_KEY(g));
-    } catch {
-      /* private mode */
-    }
+    // Saved as typed (a later read wins); an empty box removes it.
+    void (v.trim() ? store.kv.put(ARN_KEY(g), v.trim()) : store.kv.delete(ARN_KEY(g))).catch(quiet('CollectorGuide'));
   };
   const copy = (t: string) => writeClipboard(t).then(() => Toast.success('Copied.'), () => Toast.error('Could not copy.'));
   const runCheck = async () => {
@@ -167,10 +165,10 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
                 onChange={setArn}
                 placeholder={derived ?? 'arn:aws:iam::123456789012:role/main-default'}
                 appearance={arnBad ? 'danger' : 'default'}
-                helperText={arnBad ? 'That isn\'t an IAM role ARN (arn:aws:iam::<account>:role/<name>).' : 'Optional. Paste it from Cribl.Cloud, Access > Trust, when it differs from the one shown. Kept in this browser only.'}
+                helperText={arnBad ? 'That isn\'t an IAM role ARN (arn:aws:iam::<account>:role/<name>).' : 'Optional. Paste it from Cribl.Cloud, Access > Trust, when it differs from the one shown. Kept in the app for this group.'}
               />
             )}
-            {st.code && mode === 'expert' && (
+            {st.code && (mode === 'expert' || st.state !== 'done') && (
               <div className="stack-xs">
                 <div className="row-tight">
                   <Text variant="body-sm-normal" color="subtle">{st.code.label}</Text>
@@ -179,7 +177,6 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
                 <div className="mono" tabIndex={0} role="region" aria-label={st.code.label}>{st.code.text}</div>
               </div>
             )}
-            {st.code && mode === 'easy' && st.state !== 'done' && <Text variant="body-sm-normal" color="subtle">{`Expert shows the ${st.code.label.toLowerCase()} to copy.`}</Text>}
             {st.id === 'check' && (
               <div className="row-tight">
                 {mode === 'expert' && <Button size="sm" variant="secondary" pending={check?.state === 'running'} disabled={!job || blocked} onClick={() => void runCheck()}>{check ? 'Check again' : 'Check access'}</Button>}

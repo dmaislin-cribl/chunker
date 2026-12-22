@@ -3,12 +3,12 @@ import { CriblApi } from '../shared/api.ts';
 import {
   countSaysReady, ddaaEndpoints, ddaaQuery, indexesInSpl, isSplunkCloudHost, normalizeRestoreStatus, overlappingRestores, readRestoreSize, readRestores,
   restoreCountQuery, restoreCountSpl, restoreProblems, splunkWebIndexesUrl, statusForRange, type RestoreConfig,
-} from '../shared/ddaa.ts';
-import { driveRun } from '../shared/driver.ts';
-import { flowSources } from '../shared/flowModel.ts';
-import { createRun } from '../shared/runs.ts';
-import { splunkEndpoints } from '../shared/splunk.ts';
-import { connectionRoles, describeConnect, providerHasDdaa, splunkProviderBody } from '../shared/splunkSetup.ts';
+} from '../shared/sources/ddaa.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { flowSources } from '../shared/app/flowModel.ts';
+import { createRun } from '../shared/run/runs.ts';
+import { splunkEndpoints } from '../shared/sources/splunk.ts';
+import { connectionRoles, describeConnect, providerHasDdaa, splunkProviderBody } from '../shared/sources/splunkSetup.ts';
 import { KvStore, RunStore, summarize } from '../shared/store.ts';
 import type { Command, Run, RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

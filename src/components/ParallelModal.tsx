@@ -1,7 +1,8 @@
 import { Alert, Button, Modal, NumberField, Text } from '@capra/core';
 import { useEffect, useState } from 'react';
 import type { Run } from '../../shared/types';
-import { capacityText, type SearchCapacity } from '../../shared/searchCapacity';
+import { capacityText, type SearchCapacity } from '../../shared/plan/searchCapacity';
+import { fmtNum } from '../lib/format';
 
 interface Props {
   run: Run;
@@ -69,7 +70,7 @@ export default function ParallelModal({ run, isOpen, onClose, maxConcurrency, ca
         </Text>
         <NumberField label="Parallel searches at a time" min={1} max={maxConcurrency} value={n}
           onChange={(v) => setN(Number.isFinite(v) ? Math.max(1, Math.min(maxConcurrency, Math.round(v))) : 1)}
-          helperText={`Up to ${maxConcurrency.toLocaleString('en-US')}.${capacity ? ` ${capacityText(capacity)}` : capacity === null ? " The app could not read Cribl Search's limits." : ''}`} />
+          helperText={`Up to ${fmtNum(maxConcurrency)}.${capacity ? ` ${capacityText(capacity)}` : capacity === null ? " The app could not read Cribl Search's limits." : ''}`} />
         {short && <Alert appearance="warning" layout="inline">{short}</Alert>}
         {run.config.tuneConcurrency && <Text variant="body-sm-normal" color="subtle">Throughput tuning is on: the run goes to your new number and measures again from there, and still steps down if Cribl Search is saturated.</Text>}
         {effect && <Alert appearance="info" layout="inline">{effect}</Alert>}

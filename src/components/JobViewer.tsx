@@ -17,13 +17,13 @@ import {
   type Key,
 } from '@capra/core';
 import { EventList } from './EventList';
-import { chunkPercent, percentText } from '../../shared/chunkProgress';
+import { chunkPercent, percentText } from '../../shared/run/chunkProgress';
 import { aggregated } from '../lib/events';
 import { ArrowLeft, Copy, Download, Play, Reload, Search, Trash } from '@capra/icons';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError, isTerminalJobStatus, type SearchJobInfo } from '../../shared/api';
-import { destinationQuery, exportedDataset, jobReadProblem, readOnlyQuery, vtResultsQuery, writesData } from '../../shared/jobs';
-import { profileFields } from '../../shared/schema';
+import { destinationQuery, exportedDataset, jobReadProblem, readOnlyQuery, vtResultsQuery, writesData } from '../../shared/app/jobs';
+import { profileFields } from '../../shared/sources/schema';
 import { api, store } from '../lib/clients';
 import { removeJob, stopJob } from '../lib/jobControl';
 import { searchHistoryUrl, searchJobUrl } from '../lib/criblLinks';
@@ -31,9 +31,11 @@ import { fmtDuration, fmtNum, fmtStamp } from '../lib/format';
 import { ResultsTable, cellText, resultKeys } from './QueryPanel';
 import { confirmWarning, confirmDanger } from '../lib/confirm';
 import ExportResultsModal from './ExportResultsModal';
-import { epochSeconds, type ExportCandidate } from '../../shared/resultsExport';
+import { epochSeconds, type ExportCandidate } from '../../shared/run/resultsExport';
 import { errMsg } from '../../shared/text';
 import { writeClipboard } from '../lib/clipboard';
+import { useEvery } from '../lib/hooks';
+import { quiet, noteQuiet } from '../../shared/app/bestEffort';
 
 const PAGE_SIZE = 50;
 const DEFAULT_COLUMNS = 12;
@@ -174,14 +176,10 @@ function JobViewer({ jobId, typicalMs, canGoBack, onBack, onOpen, onClose, onDel
   }, [loadInfo, loadRows]);
 
   // Poll while the job runs, then load its final results once.
-  useEffect(() => {
-    if (!running) return;
-    const t = setInterval(async () => {
-      const i = await loadInfo();
-      if (i && isTerminalJobStatus(i.status)) void loadRows(page);
-    }, 2000);
-    return () => clearInterval(t);
-  }, [running, loadInfo, loadRows, page]);
+  useEvery(async () => {
+    const i = await loadInfo();
+    if (i && isTerminalJobStatus(i.status)) void loadRows(page);
+  }, 2000, running);
 
   useEffect(() => {
     if (!info || viewChosen.current) return;
@@ -205,7 +203,7 @@ function JobViewer({ jobId, typicalMs, canGoBack, onBack, onOpen, onClose, onDel
     setStarting(true);
     try {
       const id = await api.createJob(query, info.earliest ?? '-1h', info.latest ?? 'now');
-      await store.trackJob({ id, query, source: `${title} of job ${jobId}`, at: Date.now(), earliest: info.earliest, latest: info.latest }).catch(() => undefined);
+      await store.trackJob({ id, query, source: `${title} of job ${jobId}`, at: Date.now(), earliest: info.earliest, latest: info.latest }).catch(quiet('JobViewer'));
       Toast.success(`${title} started. It runs in the background, so you can close this and find it under Search jobs.`);
       onOpen(id);
     } catch (e) {
@@ -279,7 +277,8 @@ function JobViewer({ jobId, typicalMs, canGoBack, onBack, onOpen, onClose, onDel
     try {
       await writeClipboard(text);
       Toast.success(`${what} copied.`);
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('JobViewer', quietErr);
       Toast.info(`Select the ${what.toLowerCase()} and copy it.`);
     }
   };

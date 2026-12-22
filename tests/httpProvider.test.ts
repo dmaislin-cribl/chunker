@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { endpointParams, providerAdvice, readProvider, setsParam, stampedWithWindowEnd, withTimeArgs } from '../shared/httpProvider';
-import { fillTimeTokens } from '../shared/query';
+import { endpointParams, providerAdvice, readProvider, setsParam, stampedWithWindowEnd, withTimeArgs } from '../shared/sources/httpProvider';
+import { fillTimeTokens } from '../shared/plan/query';
 
 // Shaped like the real providers (GET …/dataset-providers/:id, live 2026-12-09); Exabeam's like its Search API.
 const exabeam = readProvider({ id: 'exabeam', type: 'api_http', availableEndpoints: [{ name: 'events', method: 'POST_BODY', url: 'https://api.us-east.exabeam.cloud/search/v2/events', body: '{"filter": "${exaFilter}", "startTime": "${startTime}", "endTime": "${endTime}", "fields": ["*"], "limit": 3000}', dataField: 'rows' }] })!;

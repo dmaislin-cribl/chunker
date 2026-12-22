@@ -1,9 +1,10 @@
 import { Alert, Breadcrumb, Breadcrumbs, Button, ButtonLink, IconButton, Link, Menu, PageHeader, Pill, Spinner, Table, Text, Toast, defineColumns } from '@capra/core';
 import { Ellipsis, Plus, Reload, Trash } from '@capra/icons';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useEvery } from '../lib/hooks';
 import type { Selection } from 'react-aria-components';
 import { useNavigate } from 'react-router-dom';
-import { DEST_LABEL, PHASE_TEXT, SHAPE_LABEL, type BenchPhase, type BenchSummary } from '../../shared/benchmark';
+import { DEST_LABEL, PHASE_TEXT, SHAPE_LABEL, type BenchPhase, type BenchSummary } from '../../shared/bench/benchmark';
 import { errMsg } from '../../shared/text';
 import { ChunkEmpty, PageCrumbs } from '../components/ChunkMascot';
 import HelpTip from '../components/HelpTip';
@@ -12,6 +13,7 @@ import { benches, deleteBenchmark } from '../lib/benchmarks';
 import { confirmDanger } from '../lib/confirm';
 import { currentUser } from '../lib/env';
 import { fmtTime } from '../lib/format';
+import { quiet } from '../../shared/app/bestEffort';
 
 type Row = { id: string; name: string; source: string; datasets: Array<{ id: string; note?: string }>; window: string; copies: string; status: string; progress: string; result: string; s: BenchSummary };
 
@@ -65,11 +67,7 @@ export default function BenchmarksPage() {
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-    const t = setInterval(() => void load(), 15_000);
-    return () => clearInterval(t);
-  }, [load]);
+  useEvery(load, 15_000, true, true);
 
   /** 1.3.128: delete benchmarks (a running or waiting one is stopped first); copies and datasets stay. */
   const remove = (list: Row[]) => {
@@ -87,7 +85,7 @@ export default function BenchmarksPage() {
       ),
       confirmButtonText: one ? 'Delete benchmark' : `Delete ${list.length} benchmarks`,
       onConfirm: async () => {
-        const by = await currentUser().catch(() => undefined);
+        const by = await currentUser().catch(quiet('BenchmarksPage'));
         let ok = 0;
         for (const r of list) {
           try {

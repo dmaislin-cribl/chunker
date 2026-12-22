@@ -2,7 +2,7 @@
 // made-up tick). Every pass tolerates running twice: copy runs have deterministic ids, a job in flight is
 // kept in the document, and a finished search is never run again.
 //
-// copy    one Chunker export run per copy (shared/commands.ts saveNewRun, so it runs like any run)
+// copy    one Chunker export run per copy (shared/app/commands.ts saveNewRun, so it runs like any run)
 // wait    until every copy run ends; a failed copy holds the benchmark (fix or re-run it, or Search anyway)
 // verify  one count per dataset; the copies must hold what the source holds (settles up to VERIFY_SETTLE_MS)
 // search  one search at a time, in the schedule's order, timed with Cribl's own job timestamps. 1.3.127:
@@ -12,16 +12,17 @@
 // 1.3.127: with no copies (every dataset already where it should be) copy and wait pass straight through.
 import { configFromSpec, type RunSpec } from '../agent/spec.js';
 import { PROVISIONING_GRACE_MS, isTerminalJobStatus, type CriblApi } from '../api.js';
-import { benchActive, type BenchCommand, type BenchStore } from '../benchStore.js';
+import { benchActive, type BenchCommand, type BenchStore } from '../bench/benchStore.js';
 import {
   answerOf, benchCopies, benchQuery, otherKey, benchTargets, builtTargets, checkQuery, isLibTest, libTestId, testOf, BENCH_TESTS, copyChunk, copyLabel, copyQuery, gradeChecks, missingExecs, readCheck, schedule, targetWindow,
   COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, type BenchCopy, type BenchDest, type BenchExec, type BenchOther, type BenchmarkSpec, type BenchTestId, type Benchmark, type CountCheck, type LibSearch,
-} from '../benchmark.js';
-import { saveNewRun } from '../commands.js';
-import { objectsQuery, parseObjects } from '../objects.js';
-import type { OtherSearches } from '../sharing.js';
+} from '../bench/benchmark.js';
+import { saveNewRun } from '../app/commands.js';
+import { objectsQuery, parseObjects } from '../sources/objects.js';
+import type { OtherSearches } from '../plan/sharing.js';
 import { summarize, type RunStore } from '../store.js';
 import { errMsg } from '../text.js';
+import { quiet } from '../app/bestEffort.js';
 
 /** Counts that differ right after a copy may still be settling (Lake files closing): check again for this long. */
 export const VERIFY_SETTLE_MS = 10 * 60_000;
@@ -401,7 +402,7 @@ async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
     }
     // Stored sizes of the source and the Lake copies (Lakehouse doesn't list objects): best effort.
     const listable = [s.source.datasetId, ...b.copies.filter((c) => c.dest === 'lake' && !c.skipped).map((c) => c.datasetId)];
-    const objects = await d.api.createJob(objectsQuery(listable), s.earliest, s.latest).catch(() => undefined);
+    const objects = await d.api.createJob(objectsQuery(listable), s.earliest, s.latest).catch(quiet('engine/benchmark'));
     if (objects) checks.push({ key: OBJECTS_KEY, jobId: objects });
     b.checks = checks;
     return true;
@@ -412,18 +413,18 @@ async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
     const states = await d.api.jobStates(pending.map((c) => c.jobId!));
     let changed = false;
     for (const c of pending) {
-      const st = states.get(c.jobId!)?.status ?? (await d.api.jobStatus(c.jobId!).catch(() => 'unknown'));
+      const st = states.get(c.jobId!)?.status ?? (await d.api.jobStatus(c.jobId!).catch(quiet('engine/benchmark', 'unknown')));
       if (!isTerminalJobStatus(st)) {
         if (now - (b.verifyStartedAt ?? now) > checkTimeoutMs(b) + VERIFY_SETTLE_MS) {
           c.error = COUNT_UNFINISHED;
           changed = true;
-          await d.api.cancelJob(c.jobId!).catch(() => false);
+          await d.api.cancelJob(c.jobId!).catch(quiet('engine/benchmark', false));
         }
         continue;
       }
       changed = true;
       if (st !== 'completed') {
-        c.error = (await d.api.jobFailureReason(c.jobId!).catch(() => undefined)) ?? `The count search ${st}.`;
+        c.error = (await d.api.jobFailureReason(c.jobId!).catch(quiet('engine/benchmark'))) ?? `The count search ${st}.`;
         continue;
       }
       const { rows } = await d.api.results(c.jobId!, c.key === OBJECTS_KEY ? 100 : 5);
@@ -476,7 +477,7 @@ async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
 async function readEnv(b: Benchmark, d: BenchDeps): Promise<void> {
   const s = b.spec;
   if (s.dests.includes('lakehouse') && s.lakehouse?.engineId && spend(d, 1)) {
-    const e = await d.api.getEngine(s.lakehouse.engineId).catch(() => undefined);
+    const e = await d.api.getEngine(s.lakehouse.engineId).catch(quiet('engine/benchmark'));
     b.env.engine = { id: s.lakehouse.engineId, ...(e?.tierSize ? { size: e.tierSize } : {}) };
   }
   if (s.dests.includes('lake')) b.env.lake = { format: s.lake?.format ?? 'json', searchVersion: s.lake?.searchVersion ?? 'v2' };
@@ -488,25 +489,25 @@ async function search(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
   if (cur?.jobId) {
     if (!spend(d, 4)) return false;
     const st = (await d.api.jobStates([cur.jobId])).get(cur.jobId);
-    const status = st?.status ?? (await d.api.jobStatus(cur.jobId).catch(() => 'unknown'));
+    const status = st?.status ?? (await d.api.jobStatus(cur.jobId).catch(quiet('engine/benchmark', 'unknown')));
     if (!isTerminalJobStatus(status)) {
       if (st?.provisioning) {
         if (!cur.spinning) { cur.spinning = true; log(b, now, 'info', `${cur.test} on ${cur.target}: compute is spinning up. The search is started again once it has, so spin-up isn't timed.`); return true; }
         if (now - (cur.submittedAt ?? now) <= timeoutMs + PROVISIONING_GRACE_MS) return false;
       } else if (cur.spinning && (cur.restarts ?? 0) < MAX_RESTARTS) {
         // Compute is up: stop this search and start it again on warm compute.
-        await d.api.cancelJob(cur.jobId).catch(() => false);
+        await d.api.cancelJob(cur.jobId).catch(quiet('engine/benchmark', false));
         restart(b, cur, now, 'compute spun up');
         return true;
       }
       if (now - (cur.submittedAt ?? now) <= timeoutMs) return false;
-      await d.api.cancelJob(cur.jobId).catch(() => false);
+      await d.api.cancelJob(cur.jobId).catch(quiet('engine/benchmark', false));
       cur.status = 'timeout';
       cur.error = `Did not finish in ${b.spec.timeoutMinutes} minutes (canceled).`;
       log(b, now, 'warn', `${cur.test} on ${cur.target}: timed out.`);
       return true;
     }
-    const job = await d.api.getJob(cur.jobId).catch(() => undefined);
+    const job = await d.api.getJob(cur.jobId).catch(quiet('engine/benchmark'));
     if (job?.created) cur.createdAt = job.created;
     if (job?.started) cur.startedAt = job.started;
     if (job?.completed) cur.completedAt = job.completed;
@@ -521,7 +522,7 @@ async function search(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
     }
     if (status !== 'completed') {
       cur.status = 'failed';
-      cur.error = (await d.api.jobFailureReason(cur.jobId).catch(() => undefined)) ?? `The search ${status}.`;
+      cur.error = (await d.api.jobFailureReason(cur.jobId).catch(quiet('engine/benchmark'))) ?? `The search ${status}.`;
       cur.runMs = undefined;
       log(b, now, 'warn', `${cur.test} on ${cur.target}: ${cur.error}`);
       return true;
@@ -552,7 +553,7 @@ async function search(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
     next.error = errMsg(e);
     return true;
   }
-  const others = await d.otherSearches?.().catch(() => undefined);
+  const others = await d.otherSearches?.().catch(quiet('engine/benchmark'));
   try {
     next.jobId = await d.api.createJob(query, next.earliest, next.latest);
     next.status = 'running';
@@ -589,7 +590,7 @@ export async function driveBenchmarks(d: BenchDeps, opts: { ids?: string[]; cach
     try {
       // Only the engine writes an active benchmark, so within one tick its last save is still current.
       const cur = opts.cache?.get(id) ?? (await d.bench.get(id));
-      if (!cur) { await d.bench.kv.delete(`bench/active/${id}`).catch(() => undefined); continue; }
+      if (!cur) { await d.bench.kv.delete(`bench/active/${id}`).catch(quiet('engine/benchmark')); continue; }
       const { commands, keys } = await d.bench.peekCommands(id);
       let b = cur;
       let changed = false;

@@ -1,11 +1,11 @@
 // Benchmarks in the browser (1.3.117): the store, start, commands, exports and deleting the copies.
 // The backend engine does the work (shared/engine/benchmark.ts); the page queues commands while a
 // benchmark is active and writes a finished one directly.
-import { BENCH_PREFIX, benchCsv, benchHtml, benchMarkdown, reportModel, type BenchTestId, type Benchmark, type LibSearch } from '../../shared/benchmark';
-import { BenchLibrary } from '../../shared/benchLibrary';
-import { BenchStore, benchActive, type BenchCommand } from '../../shared/benchStore';
+import { BENCH_PREFIX, benchCsv, benchHtml, benchMarkdown, reportModel, type BenchTestId, type Benchmark, type LibSearch } from '../../shared/bench/benchmark';
+import { BenchLibrary } from '../../shared/bench/benchLibrary';
+import { BenchStore, benchActive, type BenchCommand } from '../../shared/bench/benchStore';
 import { addDatasets, addTests, renameBench, type AddDatasets, rerun, retryFailed, runMissing } from '../../shared/engine/benchmark';
-import { fileStamp, safeFileName } from '../../shared/resultsExport';
+import { fileStamp, safeFileName } from '../../shared/run/resultsExport';
 import { kickBackend } from './backend';
 import { api, store } from './clients';
 import { fmtTime } from './format';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SearchJobInfo } from '../shared/api';
-import { appIdsOf, appJobs, jobOwner, jobRuns, jobSource } from '../shared/jobs';
+import { appIdsOf, appJobs, jobOwner, jobRuns, jobSource } from '../shared/app/jobs';
 
 const job = (id: string, created: number, over: Partial<SearchJobInfo> = {}): SearchJobInfo => ({ id, query: 'dataset="x"', status: 'completed', appOwned: false, created, raw: {}, ...over });
 

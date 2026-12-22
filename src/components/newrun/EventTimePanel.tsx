@@ -3,14 +3,16 @@ import { useState } from 'react';
 import {
   dayPath, eventTimeCheckQuery, exampleEventQuery, exampleFields, explainEventTimeCheck, hourPath,
   type EventTimeCheck, type ExampleField, type PartitionAdvice,
-} from '../../../shared/partitions';
-import { eventTimeStage, validateEventTime } from '../../../shared/query';
-import { suggestionText, type TimeSuggestion } from '../../../shared/eventTime';
+} from '../../../shared/sources/partitions';
+import { eventTimeStage, validateEventTime } from '../../../shared/plan/query';
+import { suggestionText, type TimeSuggestion } from '../../../shared/sources/eventTime';
 import type { EventTimeUnit } from '../../../shared/types';
 import { api } from '../../lib/clients';
 import { useSectionMode } from '../../lib/mode';
 import SectionHead, { FixInExpert, KeptFromExpert } from './SectionHead';
 import { errMsg } from '../../../shared/text';
+import { fmtNum } from '../../lib/format';
+import { quiet } from '../../../shared/app/bestEffort';
 
 const EVENT_TIME_HELP = 'Every destination gets each event\'s _time, and Cribl Lake files every event under the hour of it: <dataset>/%Y/%m/%d/%H, for example 2023/04/28/14. A source often gives _time per file or per day (CloudTrail: the file\'s time; Amazon Security Lake: the day), so events can land in the wrong hour, or all in one. Choose a field from the event and the written copy gets that time instead: an epoch number in any unit, or a date and time as text in any common format (ISO 8601, RFC 2822, Apache, US, syslog). The source is never changed, and chunks still select events by the source\'s _time, so each is read once.';
 
@@ -38,9 +40,9 @@ interface Props {
   /** Keep the source's _time in _time_source. */
   keepSource: boolean;
   setKeepSource: (v: boolean) => void;
-  /** The field Test query's events suggest (shared/eventTime.ts suggestEventTime). */
+  /** The field Test query's events suggest (shared/sources/eventTime.ts suggestEventTime). */
   suggestion?: TimeSuggestion;
-  /** How the query's dataset is partitioned (shared/partitions.ts), when known. */
+  /** How the query's dataset is partitioned (shared/sources/partitions.ts), when known. */
   advice?: PartitionAdvice;
   /** Whether this run writes its events somewhere (not Search only). */
   writes: boolean;
@@ -111,7 +113,7 @@ export default function EventTimePanel({ on, setOn, field, setField, unit, setUn
         const row = res.rows[0];
         setExample({ key: exampleKey, row, time: typeof row?._time === 'number' ? row._time : undefined, error: row ? undefined : `No events in ${where}. Run Test query over a window that has data (All time finds the first events there are).` });
       } catch (e) {
-        await api.cancelJob(id).catch(() => undefined);
+        await api.cancelJob(id).catch(quiet('EventTimePanel'));
         throw e;
       }
     } catch (e) {
@@ -131,7 +133,7 @@ export default function EventTimePanel({ on, setOn, field, setField, unit, setUn
         const res = await api.results(id, 1);
         setCheck({ ...explainEventTimeCheck(res.rows[0], et, earliest!, latest!, where), key });
       } catch (e) {
-        await api.cancelJob(id).catch(() => undefined);
+        await api.cancelJob(id).catch(quiet('EventTimePanel'));
         throw e;
       }
     } catch (e) {
@@ -229,7 +231,7 @@ export default function EventTimePanel({ on, setOn, field, setField, unit, setUn
       {rows ? (
         <div className="row-tight">
           <Button size="sm" variant="secondary" disabled={rows.length < 2} onClick={() => { setExample(undefined); setPick((n) => n + 1); }}>Use another event</Button>
-          <Text variant="body-sm-normal" color="subtle">{`The example is event ${(pick % rows.length) + 1} of Test query's ${rows.length.toLocaleString()}.`}</Text>
+          <Text variant="body-sm-normal" color="subtle">{`The example is event ${(pick % rows.length) + 1} of Test query's ${fmtNum(rows.length)}.`}</Text>
         </div>
       ) : (
         <div className="row-tight">

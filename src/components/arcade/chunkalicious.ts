@@ -7,19 +7,20 @@
 // Two ways to play it:
 // - The Welcome page's Easter egg (no `run`): endless, the food is each Cribl Search dataset kind, and
 //   nothing is stored, not even the best score.
-// - The Run Arcade (`run`): the Goat tosses the run's own chunks (shared/arcadeChunkalicious.ts). A chunk
+// - The Run Arcade (`run`): the Goat tosses the run's own chunks (shared/arcade/arcadeChunkalicious.ts). A chunk
 //   that has just finished jumps the queue and comes golden, a failed one comes red, a storm in the run
 //   blows the drift harder. Five lives: a bonk or a miss costs one, and at 0 the game is over and the
 //   score can go on the shared high-score table (onOver).
-import type { ArcadeChange, ArcadeChunk, ArcadeStatus } from '../../../shared/arcade';
-import { rng } from '../../../shared/arcade';
-import { catchPoints, CHUNKALICIOUS_LIVES, nextToss, POINTS_PER_LEVEL, queueChanges, windAmplitude, type Toss } from '../../../shared/arcadeChunkalicious';
+import type { ArcadeChange, ArcadeChunk, ArcadeStatus } from '../../../shared/arcade/arcade';
+import { rng } from '../../../shared/arcade/arcade';
+import { catchPoints, CHUNKALICIOUS_LIVES, nextToss, POINTS_PER_LEVEL, queueChanges, windAmplitude, type Toss } from '../../../shared/arcade/arcadeChunkalicious';
 import { CONFETTI, drawLevelBanner, Effects, GOLD } from './kit/effects';
 import { drawChunk, drawFoodTile, drawGoat, ellipse, rrect, type ChunkMood } from './kit/figures';
 import { foodFor, FOODS, pathIcons, type Food, type GameIcon } from './kit/icons';
 import { drawIntermission, INTERMISSION_SECONDS, SKIP_AFTER } from './kit/intermission';
 import { Scenery } from './kit/scenery';
 import { mountStage, pad4 } from './kit/stage';
+import { fmtNum } from '../../lib/format';
 
 const GRAVITY = 920;
 const FLIGHT_TIME = 0.66;
@@ -180,7 +181,7 @@ export function mountChunkalicious(root: HTMLElement, capraIcons: Record<string,
     stage.card({
       kicker: 'GAME OVER',
       title: 'CHUNKALICIOUS',
-      subtitle: `${state.score.toLocaleString('en-US')} POINTS · LEVEL ${state.level}`,
+      subtitle: `${fmtNum(state.score)} POINTS · LEVEL ${state.level}`,
       lines: [state.score > 0 ? 'Out of lives, and Chunk is full.' : 'Out of lives.', state.score > 0 && state.score >= state.best ? 'A new best! Put your initials on the table below.' : 'A high score goes on the table below.'],
       button: 'PLAY AGAIN',
     });
@@ -402,7 +403,7 @@ export function mountChunkalicious(root: HTMLElement, capraIcons: Record<string,
         stage.ticker('CHUNK-TASTIC!! 3 in a row! Golden datasets are on the way!');
         state.streak = 0;
       } else {
-        stage.ticker(`Chunk ate ${c.toss ? `chunk ${name}` : `the ${name}`}${c.toss?.events !== undefined ? ` (${c.toss.events.toLocaleString('en-US')} events)` : ''}! +${pts} (${state.streak}/3 streak • Next level at ${state.level * POINTS_PER_LEVEL})`);
+        stage.ticker(`Chunk ate ${c.toss ? `chunk ${name}` : `the ${name}`}${c.toss?.events !== undefined ? ` (${fmtNum(c.toss.events)} events)` : ''}! +${pts} (${state.streak}/3 streak • Next level at ${state.level * POINTS_PER_LEVEL})`);
       }
       syncHUD();
       resetFood();

@@ -1,6 +1,6 @@
 // 1.3.129: the pretend run behind the Arcade (menu item and a run's Simulated data feed).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { newSim, simCommand, simLive, simSnapshot, stepSim, type SimCommand, type SimState } from '../../shared/arcadeSim';
+import { newSim, simCommand, simLive, simSnapshot, stepSim, type SimCommand, type SimState } from '../../shared/arcade/arcadeSim';
 import type { Run, RunConfig } from '../../shared/types';
 import { appInterval, appVisible } from './popout';
 
@@ -10,7 +10,7 @@ export const TICK_MS = 500;
 const kept = new Map<string, { sim: SimState; speed: number }>();
 
 /**
- * A pretend run that plays by itself (shared/arcadeSim.ts), ticking while the app (or a pop-out) shows.
+ * A pretend run that plays by itself (shared/arcade/arcadeSim.ts), ticking while the app (or a pop-out) shows.
  * `like`: a real run's config to copy the shape of (Simulated data on a run's arcade).
  */
 export function usePretendRun(key = 'arcade', like?: RunConfig) {

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { appDatasets, classifyGroup, deleteStreamItem, filesForDelete, lakeDestinationFor, ownerRun, runIndex } from '../shared/appInventory.ts';
-import { createRun } from '../shared/runs.ts';
+import { appDatasets, classifyGroup, deleteStreamItem, filesForDelete, lakeDestinationFor, ownerRun, runIndex } from '../shared/stream/appInventory.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { summarize } from '../shared/store.ts';
-import type { RoutesTable } from '../shared/streamRouting.ts';
-import { streamActions } from '../shared/streamActions.ts';
+import type { RoutesTable } from '../shared/stream/streamRouting.ts';
+import { streamActions } from '../shared/stream/streamActions.ts';
 import { streamStepTexts } from '../src/components/StreamSteps.tsx';
 import { FakeCribl, GUARD_VIOLATIONS } from './fakeCribl.ts';
 import { config } from './helpers.ts';

@@ -1,5 +1,5 @@
 import { Alert, Button, Text } from '@capra/core';
-import type { Advice, AdviceAction } from '../../../shared/advice';
+import type { Advice, AdviceAction } from '../../../shared/plan/advice';
 
 interface Props {
   advice: Advice[];

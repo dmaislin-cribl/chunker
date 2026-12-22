@@ -3,7 +3,7 @@
 // a Dataset view over an S3 dataset) holds CloudTrail objects from about April 2026.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../../shared/api.ts';
-import { objectsExtentQuery, parseExtent, rangeAdvice, rangeAdviceText } from '../../shared/objectsRange.ts';
+import { objectsExtentQuery, parseExtent, rangeAdvice, rangeAdviceText } from '../../shared/sources/objectsRange.ts';
 
 const env: Record<string, string | undefined> = (globalThis as { process?: { env: Record<string, string> } }).process?.env ?? {};
 const live = env.LIVE === '1';

@@ -1,6 +1,6 @@
 import { Alert, Button, NumberField, Pill, Table, Text, defineColumns } from '@capra/core';
 import { useMemo, useState } from 'react';
-import { engineSizingGuide, recommendEngineSize, type GuideRow } from '../../shared/engineSizing';
+import { engineSizingGuide, recommendEngineSize, type GuideRow } from '../../shared/plan/engineSizing';
 import { ENGINE_SIZE_INFO, type EngineSize } from '../../shared/types';
 
 type Row = GuideRow & { id: string; pick: string; [key: string]: unknown };
@@ -14,7 +14,7 @@ const columns = defineColumns<Row>([
 
 /**
  * Lakehouse engine sizing guide: every size with what it takes in a day, and a recommendation from
- * the run's estimate plus the data that keeps arriving (shared/engineSizing.ts).
+ * the run's estimate plus the data that keeps arriving (shared/plan/engineSizing.ts).
  */
 export default function EngineSizingGuide(p: {
   value: EngineSize;

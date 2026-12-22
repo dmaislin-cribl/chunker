@@ -4,9 +4,9 @@
 // execution" (seen live 2026-12-15), which the app must not count as a finished chunk.
 import { describe, expect, it } from 'vitest';
 import { CriblApi, isCanceledInfo } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { ALERT_SEARCH_PREFIX } from '../shared/ids.ts';
-import { createRun } from '../shared/runs.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import type { RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

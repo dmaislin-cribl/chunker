@@ -2,7 +2,7 @@
 // an export with tee=true runs; sendMetrics.eventsOut stays 0 until it ends). 1.3.105: without tee,
 // totalMetrics.eventsOut, which grows while the job runs.
 import { describe, expect, it } from 'vitest';
-import { LIVE_COUNT_MAX, liveCountApplies, liveCountJobs, liveCountSource } from '../shared/liveCounts.ts';
+import { LIVE_COUNT_MAX, liveCountApplies, liveCountJobs, liveCountSource } from '../shared/run/liveCounts.ts';
 import { CriblApi } from '../shared/api.ts';
 
 describe('live event counts', () => {

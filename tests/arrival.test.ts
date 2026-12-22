@@ -2,16 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
 import {
   ARRIVAL_SETTLE_MS, LAKE_ARRIVAL_MIN_SECONDS, arrivalApplies, arrivalCountQuery, arrivalDelayText, arrivalState, arrivalTargets, arrivalWaitSeconds, describeArrival,
-} from '../shared/arrival.ts';
+} from '../shared/run/arrival.ts';
 import { configFromSpec } from '../shared/agent/spec.ts';
-import { driveRun } from '../shared/driver.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { applyCommand } from '../shared/engine.ts';
-import { lakeArrival, waitProgress } from '../shared/progress.ts';
-import { createRun } from '../shared/runs.ts';
+import { lakeArrival, waitProgress } from '../shared/run/progress.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, needsEngine, RunStore } from '../shared/store.ts';
-import { configFiles, sharedRouteKey } from '../shared/streamRouting.ts';
+import { configFiles, sharedRouteKey } from '../shared/stream/streamRouting.ts';
 import { DEFAULT_SETTINGS, type ArrivalCheck, type Run, type RunConfig, type StreamRouting } from '../shared/types.ts';
-import { runVerdict, validateRun } from '../shared/validate.ts';
+import { runVerdict, validateRun } from '../shared/run/validate.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
 
@@ -91,7 +91,7 @@ describe('Lake arrival check: pure', () => {
   });
 
   it('Lake cache runs: the expected count and the last send come from that destination\'s delivery batches', async () => {
-    const { lastSentAt, sentTo } = await import('../shared/arrival.ts');
+    const { lastSentAt, sentTo } = await import('../shared/run/arrival.ts');
     const run = createRun(config({ delivery: 'lake', lake: { datasetId: 'cache1', retentionDays: 1, destinations: [{ id: 'd1', kind: 'stream', send: { group: 'default', tee: false, routing: lakeRoute() } }] } as never }), 'backend', 'r9', 0);
     run.cache = { ...run.cache, send: 'completed', deliveries: [
       { dest: 'd1', n: 1, tags: [], earliest: 0, latest: 1, status: 'completed', tries: 1, events: 40, completedAt: 5_000 },

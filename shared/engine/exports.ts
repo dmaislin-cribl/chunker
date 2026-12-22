@@ -1,14 +1,15 @@
 // Export to Lake / Lakehouse: create the destination dataset and verify the export.
-import { leafChunks } from '../chunking.js';
-import { lakeNameConflict } from '../datasets.js';
-import { rowLimitApplies, sourceCapped } from '../limits.js';
-import { exportCountQuery } from '../query.js';
-import { chunkTags } from '../resume.js';
+import { leafChunks } from '../run/chunking.js';
+import { lakeNameConflict } from '../sources/datasets.js';
+import { rowLimitApplies, sourceCapped } from '../plan/limits.js';
+import { exportCountQuery } from '../plan/query.js';
+import { chunkTags } from '../run/resume.js';
 import type { Run } from '../types.js';
 import { finalize } from './cache.js';
 import { type EngineDeps, VERIFY_DEADLINE_MS, VERIFY_INTERVAL_MS, clip, createDone, createLakeDatasetLogged, layoutText, createDue, errMessage, log, permissionHint, waitOnTransient } from './core.js';
 import { settleCount } from './counts.js';
 import { setFinal } from './step.js';
+import { numText } from '../text.js';
 
 export const ENGINE_READY_TIMEOUT_MS = 60 * 60_000;
 export const ENGINE_DEAD = new Set(['failed', 'terminated']);
@@ -110,8 +111,8 @@ export async function verifyExport(run: Run, deps: EngineDeps): Promise<void> {
   const finalTags = new Set(leaves.flatMap(chunkTags));
   cache.supersededTags = [...counts.byTag.keys()].filter((tag) => !finalTags.has(tag)).slice(0, 200);
   cache.note = cache.superseded
-    ? `${kept.toLocaleString()} events written to ${t.datasetId}. Another ${cache.superseded.toLocaleString()} come from attempts that were retried; the Validation tab has a query that excludes them.`
-    : `${kept.toLocaleString()} events written to ${t.datasetId}.`;
+    ? `${numText(kept)} events written to ${t.datasetId}. Another ${numText(cache.superseded)} come from attempts that were retried; the Validation tab has a query that excludes them.`
+    : `${numText(kept)} events written to ${t.datasetId}.`;
   log(run, now, cache.superseded ? 'warn' : 'info', cache.note);
   finalize(run, cache.superseded || leaves.some((c) => c.maybeTruncated) ? 'completed_with_errors' : 'completed', now);
 }

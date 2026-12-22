@@ -3,13 +3,13 @@
 // that many was cut off by the API, whatever the delivery.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
-import { retrySafe, sourceCapped } from '../shared/limits.ts';
-import { createRun } from '../shared/runs.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { retrySafe, sourceCapped } from '../shared/plan/limits.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
-import { evaluateChunkSize, suggestChunking, describeChunkSize } from '../shared/suggest.ts';
+import { evaluateChunkSize, suggestChunking, describeChunkSize } from '../shared/plan/suggest.ts';
 import type { Run, RunConfig } from '../shared/types.ts';
-import { validateRun, chunkVerdicts } from '../shared/validate.ts';
+import { validateRun, chunkVerdicts } from '../shared/run/validate.ts';
 import { configFromSpec } from '../shared/agent/spec.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';

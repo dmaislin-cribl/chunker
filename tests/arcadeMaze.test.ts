@@ -1,6 +1,6 @@
-// 1.3.133 Chunkman's mazes and bugs (shared/arcadeMaze.ts).
+// 1.3.133 Chunkman's mazes and bugs (shared/arcade/arcadeMaze.ts).
 import { describe, expect, it } from 'vitest';
-import { bugTarget, canGo, chooseDir, exits, fixPoints, fixSeconds, MAZES, mazeFor, parseMaze, reachable, speeds, stepCell } from '../shared/arcadeMaze.ts';
+import { bugTarget, canGo, chooseDir, exits, fixPoints, fixSeconds, MAZES, mazeFor, parseMaze, reachable, speeds, stepCell } from '../shared/arcade/arcadeMaze.ts';
 
 describe('Chunkman mazes', () => {
   for (const def of MAZES) {

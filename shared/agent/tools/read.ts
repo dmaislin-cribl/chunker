@@ -1,21 +1,22 @@
 // Part of Chunker's tool list (shared/agent/tools.ts; 1.3.109: split by area, same tools in the same order).
-import { JOB_LIMIT_DEFAULTS, saturationOf, saturationText, sizeOptions } from '../../groupScale.js';
-import { controlMode, runSpeed } from '../../runControl.js';
-import { sharingText } from '../../sharing.js';
-import { chunkLimit, maxChunksOf } from '../../chunkLimit.js';
-import { fitText, fmtRate, ingestOf, sizeText, streamFit } from '../../streamLoad.js';
-import { loadText } from '../../searchLoad.js';
-import { partitionAdvice } from '../../partitions.js';
-import { checkCriblHttp, CRIBL_HTTP_ID, pickableOutputs, readPreflight } from '../../streamRouting.js';
-import { NOTIFY_TYPES, pickableTargets } from '../../notify.js';
+import { cleanupAsks, cleanupTasks } from '../../stream/cleanupPlan.js';
+import { JOB_LIMIT_DEFAULTS, saturationOf, saturationText, sizeOptions } from '../../stream/groupScale.js';
+import { controlMode, runSpeed } from '../../run/runControl.js';
+import { sharingText } from '../../plan/sharing.js';
+import { chunkLimit, maxChunksOf } from '../../run/chunkLimit.js';
+import { fitText, fmtRate, ingestOf, sizeText, streamFit } from '../../stream/streamLoad.js';
+import { loadText } from '../../plan/searchLoad.js';
+import { partitionAdvice } from '../../sources/partitions.js';
+import { checkCriblHttp, CRIBL_HTTP_ID, pickableOutputs, readPreflight } from '../../stream/streamRouting.js';
+import { NOTIFY_TYPES, pickableTargets } from '../../alerts/notify.js';
 import { UNLISTED_DATASETS } from '../../ids.js';
-import { leafChunks } from '../../chunking.js';
-import { HTTP_DATASET_TYPE } from '../../query.js';
-import { chunkQueries, runReport } from '../../report.js';
-import { chunkVerdicts, refreshableChunks, runVerdict, validateRun } from '../../validate.js';
-import { failureGroups, runStats } from '../../stats.js';
-import { runOutlook } from '../../runOutlook.js';
-import { datasetKind } from '../../datasetKinds.js';
+import { leafChunks } from '../../run/chunking.js';
+import { HTTP_DATASET_TYPE } from '../../plan/query.js';
+import { chunkQueries, runReport } from '../../run/report.js';
+import { chunkVerdicts, refreshableChunks, runVerdict, validateRun } from '../../run/validate.js';
+import { failureGroups, runStats } from '../../run/stats.js';
+import { runOutlook } from '../../run/runOutlook.js';
+import { datasetKind } from '../../sources/datasetKinds.js';
 import { httpDatasetCheck } from '../httpCheck.js';
 import { fail, isOutcome, iso, loadRun, nowMs, ok, str } from '../kit.js';
 import { errMsg } from '../../text.js';
@@ -23,6 +24,7 @@ import { type AgentTool, configSummary } from './types.js';
 import { scheduleView } from './schedules.js';
 // describe_app lists the whole catalog when it runs (read at call time, so the circular import is safe).
 import { AGENT_TOOLS } from '../tools.js';
+import { quiet } from '../../app/bestEffort.js';
 
 /** The read-only tools, first in the catalog (the order is what Chunker sees). */
 export const READ_TOOLS: AgentTool[] = [
@@ -71,7 +73,7 @@ export const READ_TOOLS: AgentTool[] = [
       const all = args.archived === true ? await ctx.store.archived() : (await ctx.store.summaries()).sort((a, b) => b.updatedAt - a.updatedAt);
       const want = str(args.status);
       const rows = all.filter((s) => !want || s.status === want).slice(0, typeof args.limit === 'number' ? args.limit : 25);
-      return ok(rows.map((s) => ({ runId: s.id, name: s.name, status: s.status, delivery: s.delivery, target: s.target, from: iso(s.earliest), to: iso(s.latest), chunks: `${s.done}/${s.total} done${s.failed ? `, ${s.failed} failed` : ''}`, events: s.events, part: s.part ? `${s.part.n} of ${s.part.of}` : undefined, updated: new Date(s.updatedAt).toISOString(), ...('archivedAt' in s ? { archived: new Date(s.archivedAt as number).toISOString() } : {}) })));
+      return ok(rows.map((s) => ({ runId: s.id, name: s.name, status: s.status, startedBy: s.createdBy, delivery: s.delivery, target: s.target, from: iso(s.earliest), to: iso(s.latest), chunks: `${s.done}/${s.total} done${s.failed ? `, ${s.failed} failed` : ''}`, events: s.events, part: s.part ? `${s.part.n} of ${s.part.of}` : undefined, updated: new Date(s.updatedAt).toISOString(), ...('archivedAt' in s ? { archived: new Date(s.archivedAt as number).toISOString() } : {}) })));
     },
   },
   {
@@ -90,6 +92,8 @@ export const READ_TOOLS: AgentTool[] = [
       return ok({
         runId: run.id,
         status: run.status,
+        startedBy: run.createdBy,
+        cleanupTasks: cleanupAsks(run) && cleanupTasks(run).length ? cleanupTasks(run).map((t) => ({ id: t.id, title: t.title, state: t.state, what: t.lines })) : undefined,
         now: o.now,
         next: o.next,
         needsYou: o.needsYou ? `${o.needsYou.title}: ${o.needsYou.text}` : undefined,
@@ -224,7 +228,7 @@ export const READ_TOOLS: AgentTool[] = [
     },
     async run(ctx, args) {
       const group = str(args.group) ?? 'default';
-      const [size, load, limits, busy] = await Promise.all([ctx.api.groupSize(group), ctx.api.streamGroupLoad(group, 900).catch(() => undefined), ctx.api.jobLimits(group).catch(() => JOB_LIMIT_DEFAULTS), ctx.api.groupTasksInFlight(group).catch(() => undefined)]);
+      const [size, load, limits, busy] = await Promise.all([ctx.api.groupSize(group), ctx.api.streamGroupLoad(group, 900).catch(quiet('agent/tools/read')), ctx.api.jobLimits(group).catch(quiet('agent/tools/read', JOB_LIMIT_DEFAULTS)), ctx.api.groupTasksInFlight(group).catch(quiet('agent/tools/read'))]);
       const concurrency = typeof args.concurrency === 'number' && args.concurrency >= 1 ? Math.floor(args.concurrency) : 1;
       const f = streamFit(size, load, typeof args.bytes === 'number' ? args.bytes : undefined, typeof args.seconds === 'number' ? args.seconds : undefined, typeof args.destinations === 'number' ? args.destinations : 1, concurrency);
       return ok({
@@ -251,8 +255,8 @@ export const READ_TOOLS: AgentTool[] = [
       const [input, outputs, pipelines, collectors, preflight] = await Promise.all([
         ctx.api.streamInput(group, CRIBL_HTTP_ID),
         ctx.api.streamOutputs(group),
-        ctx.api.streamPipelines(group).catch(() => undefined),
-        ctx.api.savedCollectors(group).catch(() => undefined),
+        ctx.api.streamPipelines(group).catch(quiet('agent/tools/read')),
+        ctx.api.savedCollectors(group).catch(quiet('agent/tools/read')),
         readPreflight(ctx.api, group).catch((e: unknown) => ({ error: errMsg(e) })),
       ]);
       return ok({

@@ -1,14 +1,14 @@
 // Restore from DDAA, then copy (Migrate from Splunk, Splunk Cloud only). Walks Splunk Web's seven
 // restore steps (sign in, Settings › Indexes, the index, Restore › date range, Check size, email,
 // Restore) through the app's Splunk connection, or lets the user restore in Splunk Web. The run then
-// waits for the data (shared/engine/restore.ts). The Splunk calls are unverified: shared/ddaa.ts.
+// waits for the data (shared/engine/restore.ts). The Splunk calls are unverified: shared/sources/ddaa.ts.
 import { Alert, Button, Checkbox, NumberField, Radio, RadioGroup, Text, TextField } from '@capra/core';
 import { useEffect, useState } from 'react';
 import {
   RESTORE_KEEP_DAYS, RESTORE_TYPICAL_HOURS, ddaaQuery, formatBytes, isSplunkCloudHost, overlappingRestores, readRestoreSize, readRestores, restoreCountQuery,
   splunkWebIndexesUrl, type RestoreOverlap, type RestoreSize, type RestoreStatus,
-} from '../../shared/ddaa';
-import { splunkDatasetId } from '../../shared/splunkSetup';
+} from '../../shared/sources/ddaa';
+import { splunkDatasetId } from '../../shared/sources/splunkSetup';
 import { api, store } from '../lib/clients';
 import { confirmWarning } from '../lib/confirm';
 import { errMsg } from '../../shared/text';

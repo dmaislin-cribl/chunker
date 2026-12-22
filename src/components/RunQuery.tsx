@@ -3,7 +3,7 @@
 import { Text, ToggleButtonGroup } from '@capra/core';
 import { useState } from 'react';
 import type { RunConfig } from '../../shared/types';
-import { sourceQueryOf } from '../../shared/vendors';
+import { sourceQueryOf } from '../../shared/sources/vendors';
 
 export default function RunQuery({ config }: { config: RunConfig }) {
   const source = sourceQueryOf(config);

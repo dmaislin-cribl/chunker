@@ -2,9 +2,9 @@
 // (search_splitter_*) left in Stream and Search must still be recognised, listed and deletable.
 import { describe, expect, it } from 'vitest';
 import { APP_PREFIX, assertAppId, isAlertSearchId, isAppId, isAppLakeOutput, isSharedRouteId, lakeOutputId, stripAppPrefix } from '../shared/ids';
-import { classifyGroup, ownerRun } from '../shared/appInventory';
-import { idleAlertSearches } from '../shared/alertCleanup';
-import { exportTemplates, parseTemplateFile, templateFromConfig } from '../shared/templates';
+import { classifyGroup, ownerRun } from '../shared/stream/appInventory';
+import { idleAlertSearches } from '../shared/alerts/alertCleanup';
+import { exportTemplates, parseTemplateFile, templateFromConfig } from '../shared/schedule/templates';
 import { config } from './helpers';
 import { KV_KEY, kvSafe, prefsKey } from '../shared/store';
 import pkg from '../package.json';

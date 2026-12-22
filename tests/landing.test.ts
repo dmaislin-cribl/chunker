@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { runBody, validateCollectTarget } from '../shared/collect.ts';
-import { driveRun } from '../shared/driver.ts';
-import { checkTimeRange, detectDatatype, landAdvice, landChecks, landFields, relSeconds, sniffEvent, validateLand, widenEarliest, withLandFields } from '../shared/landing.ts';
-import { createRun } from '../shared/runs.ts';
+import { runBody, validateCollectTarget } from '../shared/stream/collect.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { checkTimeRange, detectDatatype, landAdvice, landChecks, landFields, relSeconds, sniffEvent, validateLand, widenEarliest, withLandFields } from '../shared/stream/landing.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import type { CollectConfig, Run } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

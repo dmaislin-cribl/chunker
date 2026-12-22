@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
 import { callTool, type ToolContext } from '../shared/agent/tools.ts';
-import { driveRun } from '../shared/driver.ts';
-import { createPartRuns, createRun, splitIntoParts } from '../shared/runs.ts';
-import { runFor, validateSchedule, type Schedule } from '../shared/schedules.ts';
-import { activeLoad, applyStart, capacityOf, jitterOffsetMs, linkRuns, schedulesAtSameTime, searchLimitOf, startAdvice } from '../shared/stagger.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { createPartRuns, createRun, splitIntoParts } from '../shared/run/runs.ts';
+import { runFor, validateSchedule, type Schedule } from '../shared/schedule/schedules.ts';
+import { activeLoad, applyStart, capacityOf, jitterOffsetMs, linkRuns, schedulesAtSameTime, searchLimitOf, startAdvice } from '../shared/plan/stagger.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { DEFAULT_SETTINGS } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

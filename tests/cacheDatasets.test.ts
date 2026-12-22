@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cacheDatasetRow, cacheRunId, isCacheDataset, timeFromRunId } from '../shared/cacheDatasets.ts';
-import { cacheDatasetId, createRun, newRunId } from '../shared/runs.ts';
+import { cacheDatasetRow, cacheRunId, isCacheDataset, timeFromRunId } from '../shared/sources/cacheDatasets.ts';
+import { cacheDatasetId, createRun, newRunId } from '../shared/run/runs.ts';
 import type { Run, RunStatus } from '../shared/types.ts';
 import { config } from './helpers.ts';
 

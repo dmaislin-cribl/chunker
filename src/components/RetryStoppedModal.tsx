@@ -5,7 +5,7 @@
 import { Button, Modal, Radio, RadioGroup, Text } from '@capra/core';
 import { useState } from 'react';
 import type { Run } from '../../shared/types';
-import { stoppedChunks } from '../../shared/pickUp';
+import { stoppedChunks } from '../../shared/plan/pickUp';
 
 const WHERE: Record<string, string> = {
   direct: 'sent to Stream',

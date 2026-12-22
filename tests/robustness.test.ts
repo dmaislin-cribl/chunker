@@ -1,13 +1,13 @@
 // Retry, cancel, command and marker robustness, and result accuracy (1.0.2 audit fixes).
 import { describe, expect, it } from 'vitest';
 import { ApiError, CallBudget, CriblApi, retryAfterMs } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { CREATE_RETRY_MS, VERIFY_INTERVAL_MS, isQueueFull, isTransient, retrySafe } from '../shared/engine.ts';
-import { finalSendQuery } from '../shared/query.ts';
-import { createPartRuns, createRun, splitIntoParts } from '../shared/runs.ts';
+import { finalSendQuery } from '../shared/plan/query.ts';
+import { createPartRuns, createRun, splitIntoParts } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import type { EngineKind, Run, RunConfig } from '../shared/types.ts';
-import { validateRun } from '../shared/validate.ts';
+import { validateRun } from '../shared/run/validate.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
 

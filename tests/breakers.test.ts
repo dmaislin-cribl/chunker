@@ -3,8 +3,8 @@
 // 1.3.94: Stream starts a Preview job paused, so the check resumes it after the capture starts (live).
 import { describe, expect, it } from 'vitest';
 import { CriblApi, maskSecrets } from '../shared/api.ts';
-import { breakerAdvice, guessData, parseRulesets, rulesetsFor, rulesetSummary, sampleVerdict, sampleWindow, savedRulesets, unrollExample } from '../shared/breakers.ts';
-import { buildCollector, LAKE_RULESET, readCollectStats, runBody } from '../shared/collect.ts';
+import { breakerAdvice, guessData, parseRulesets, rulesetsFor, rulesetSummary, sampleVerdict, sampleWindow, savedRulesets, unrollExample } from '../shared/stream/breakers.ts';
+import { buildCollector, LAKE_RULESET, readCollectStats, runBody } from '../shared/stream/collect.ts';
 import { jobLine } from '../shared/api.ts';
 import { FakeCribl } from './fakeCribl.ts';
 
@@ -231,7 +231,7 @@ describe('breakers: sample check', () => {
 
 describe('record limits (1.3.110)', () => {
   it('uses the picked rule\'s limit to tell cut records from whole ones', async () => {
-    const { ruleLimit, sampleVerdict, parseRulesets: parse } = await import('../shared/breakers');
+    const { ruleLimit, sampleVerdict, parseRulesets: parse } = await import('../shared/stream/breakers');
     const rs = parse([{ id: 'AWS Ruleset', rules: [{ name: 'AWS CloudTrail', type: 'json_array', jsonArrayField: 'Records', maxEventBytes: 51200 }] }]);
     expect(ruleLimit(['AWS Ruleset'], rs)).toBe(51200);
     expect(ruleLimit([], rs, true)).toBe(134217728);

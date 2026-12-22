@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
-import { fireDueSchedules } from '../shared/scheduler.ts';
-import { CONTINUE_MAX_PERIODS, describeSchedule, lastGoodEnd, scheduledRunId, validateSchedule, windowFor, type Schedule } from '../shared/schedules.ts';
+import { fireDueSchedules } from '../shared/schedule/scheduler.ts';
+import { CONTINUE_MAX_PERIODS, describeSchedule, lastGoodEnd, scheduledRunId, validateSchedule, windowFor, type Schedule } from '../shared/schedule/schedules.ts';
 import { DEFAULT_SETTINGS } from '../shared/types.ts';
 
 const T0 = Date.UTC(2026, 11, 1) / 1000; // 2026-12-01 00:00 UTC

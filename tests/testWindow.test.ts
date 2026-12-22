@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TEST_OVER_ITEMS, testWindow } from '../shared/testWindow';
+import { TEST_OVER_ITEMS, testWindow } from '../shared/plan/testWindow';
 
 describe('testWindow', () => {
   const first = { earliest: 100, latest: 160 };
@@ -38,7 +38,7 @@ describe('End field', () => {
   });
 });
 
-import { allTimeAllowed, allTimeQuery, effectiveTestOver, eventSpan, rangeForSpan, testOverItems } from '../shared/testWindow.ts';
+import { allTimeAllowed, allTimeQuery, effectiveTestOver, eventSpan, rangeForSpan, testOverItems } from '../shared/plan/testWindow.ts';
 
 describe('All time Test query (1.3.61)', () => {
   it('is all time, 0 to now', () => {

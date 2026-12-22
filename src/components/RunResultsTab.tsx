@@ -1,10 +1,11 @@
 import { Alert, Card, Spinner, Text } from '@capra/core';
 import { useEffect, useMemo, useState } from 'react';
-import { exampleSearches, runDestination, runExamples } from '../../shared/examples';
-import { profileFields, projectedFields, sampleQuery, type FieldProfile } from '../../shared/schema';
+import { exampleSearches, runDestination, runExamples } from '../../shared/run/examples';
+import { profileFields, projectedFields, sampleQuery, type FieldProfile } from '../../shared/sources/schema';
 import type { Run } from '../../shared/types';
 import { api } from '../lib/clients';
 import QueryPanel, { type QueryRange } from './QueryPanel';
+import { quiet } from '../../shared/app/bestEffort';
 
 const profiles = new Map<string, FieldProfile[]>();
 
@@ -41,7 +42,7 @@ export default function RunResultsTab({ run }: { run: Run }) {
         profiles.set(run.id, p);
         if (live) setProfile(p);
       })
-      .catch(() => undefined)
+      .catch(quiet('RunResultsTab'))
       .finally(() => live && setSampling(false));
     return () => {
       live = false;

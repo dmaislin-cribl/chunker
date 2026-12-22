@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi, filePaths, gitDate, sameCommit } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { applyCommand } from '../shared/engine.ts';
-import { chunkQuery, sharedRouteKey } from '../shared/query.ts';
-import { deliveryQuery } from '../shared/deliver.ts';
-import { createRun } from '../shared/runs.ts';
+import { chunkQuery, sharedRouteKey } from '../shared/plan/query.ts';
+import { deliveryQuery } from '../shared/plan/deliver.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, needsEngine, RunStore } from '../shared/store.ts';
 import {
   DEFAULT_ROUTING, loadedRouting, buildRoute, buildRouter, checkCriblHttp, planStreamChanges, preflightAdvice, routeInPlace, routerInPlace, undeployedChanges, configFiles, pendingConflicts, pickableOutputs, plannedSetups, routeFilter, routingSummary, validateRouting, withoutRoute, withRoute,
-} from '../shared/streamRouting.ts';
+} from '../shared/stream/streamRouting.ts';
 import type { Run, RunConfig, SendTarget, StreamRouting } from '../shared/types.ts';
 import { FakeCribl, GUARD_VIOLATIONS, newStreamGroup } from './fakeCribl.ts';
 import { config } from './helpers.ts';
@@ -209,7 +209,7 @@ describe('stream routing: engine', () => {
   });
 
   it('the engine never commits or deploys by itself; only a person, after review, through shared/streamCommit', async () => {
-    const files = import.meta.glob(['../shared/engine/*.ts', '../shared/driver.ts', '../shared/engine.ts', '../backend/*.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const files = import.meta.glob(['../shared/engine/*.ts', '../shared/app/driver.ts', '../shared/engine.ts', '../backend/*.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
     expect(Object.keys(files).length).toBeGreaterThan(5);
     // The one exception: Stream Replay commits and deploys only the Collector the app saved, after the
     // user confirms Start in New run (shared/engine/collect.ts; tests/collect.test.ts checks it commits
@@ -766,7 +766,7 @@ describe('stream routing: undeployed changes, as Cribl reports them', () => {
 
 describe('Commit and deploy from the run page (after review)', () => {
   it('reviews the exact files, diff and Route, commits only those files with a message naming the run, deploys, and the run starts', async () => {
-    const { reviewCommit, commitAndDeploy } = await import('../shared/streamCommit.ts');
+    const { reviewCommit, commitAndDeploy } = await import('../shared/stream/streamCommit.ts');
     const t = setup(direct(routing()));
     await t.store.saveRun(t.run);
     let r = (await t.drive())!;
@@ -791,7 +791,7 @@ describe('Commit and deploy from the run page (after review)', () => {
   });
 
   it('refuses a file that also holds someone else\'s uncommitted edits, and an unconfirmed deploy of others\' undeployed commits', async () => {
-    const { reviewCommit, commitAndDeploy } = await import('../shared/streamCommit.ts');
+    const { reviewCommit, commitAndDeploy } = await import('../shared/stream/streamCommit.ts');
     const t = setup(direct(routing()));
     t.g.pending.add('groups/default/local/cribl/pipelines/route.yml');
     await t.store.saveRun(t.run);

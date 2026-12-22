@@ -1,15 +1,18 @@
-// 1.3.127: Scale up for this run (shared/groupScale.ts). Before the first chunk the engine sends the
+// 1.3.127: Scale up for this run (shared/stream/groupScale.ts). Before the first chunk the engine sends the
 // Cribl-managed group back with a bigger estimatedIngestRate and waits until the new Workers are
 // healthy, on the group's config version and steady; the Collector setup runs meanwhile. When the run
 // ends (finished, failed or stopped), or at its safety deadline, it puts the original size back, unless
 // someone changed the size since (their change wins). Live (demo, 2026-12-21): 1024 → 2048 added a
 // third Worker (9 processes) about 260 seconds after the PATCH.
-import { SCALE_MAX_HOURS, SCALE_POLL_MS, SCALE_READY_MS, SCALE_RESTORE_TRIES, SCALE_STEADY_MS, jobLimitsOf, mbpsOf, processesFor, restoreOwed, restorePlan, slotsOf, workersReady } from '../groupScale.js';
+import { SCALE_MAX_HOURS, SCALE_POLL_MS, SCALE_READY_MS, SCALE_RESTORE_TRIES, SCALE_STEADY_MS, jobLimitsOf, mbpsOf, processesFor, restoreOwed, restorePlan, slotsOf, workersReady } from '../stream/groupScale.js';
 import type { Run } from '../types.js';
-import { CONCURRENCY_LIMIT } from '../searchCapacity.js';
+import { CONCURRENCY_LIMIT } from '../plan/searchCapacity.js';
 import { type EngineDeps, errMessage, log } from './core.js';
+import { numText } from '../text.js';
+import { quiet } from '../app/bestEffort.js';
+import { scaleTaskId, taskApproved } from '../stream/cleanupPlan.js';
 
-const size = (rate: number) => `${mbpsOf(rate)} MB/s (${rate.toLocaleString('en-US')} GB a day)`;
+const size = (rate: number) => `${mbpsOf(rate)} MB/s (${numText(rate)} GB a day)`;
 
 /** The run asked to scale up and the engine hasn't finished that yet. */
 export function scalePending(run: Run): boolean {
@@ -66,7 +69,7 @@ export async function stepScale(run: Run, deps: EngineDeps): Promise<boolean> {
     }
     const s = run.scale;
     s.checkedAt = now;
-    const [ws, version] = await Promise.all([deps.api.groupWorkers(group), deps.api.groupConfigVersion(group).catch(() => undefined)]);
+    const [ws, version] = await Promise.all([deps.api.groupWorkers(group), deps.api.groupConfigVersion(group).catch(quiet('engine/scale'))]);
     const r = workersReady(ws, s.target ?? 0, s.before ?? 0, version);
     const grew = r.processes !== s.processes || r.healthy !== s.workers;
     s.processes = r.processes;
@@ -133,7 +136,8 @@ export function scaleRestoreDue(run: Run, now: number, terminal: boolean): boole
   const s = run.scale;
   if (!restoreOwed(s)) return false;
   if ((s!.retryAt ?? 0) > now) return false;
-  return terminal || (s!.restoreBy !== undefined && now >= s!.restoreBy);
+  // 1.3.134: at the run's end only once approved; the safety limit chosen at Start applies regardless.
+  return (terminal && taskApproved(run, scaleTaskId(s!.group))) || (s!.restoreBy !== undefined && now >= s!.restoreBy);
 }
 
 /** Puts the original size back (never over someone else's change). Retries; then leaves it for the user. */

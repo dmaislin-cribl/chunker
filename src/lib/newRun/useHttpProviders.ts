@@ -1,7 +1,7 @@
-// New run: the Generic HTTP providers behind the query's datasets (shared/httpProvider.ts).
+// New run: the Generic HTTP providers behind the query's datasets (shared/sources/httpProvider.ts).
 import { useEffect, useState } from 'react';
 import type { SearchDataset } from '../../../shared/api';
-import type { HttpProvider } from '../../../shared/httpProvider';
+import type { HttpProvider } from '../../../shared/sources/httpProvider';
 import { api } from '../clients';
 
 /** Provider by id; null while it is being read (or when it couldn't be). */

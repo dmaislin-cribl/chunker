@@ -1,4 +1,4 @@
-// Lake arrival check (shared/arrival.ts): after a run that routes to a Cribl Lake Destination through
+// Lake arrival check (shared/run/arrival.ts): after a run that routes to a Cribl Lake Destination through
 // Stream finishes, wait at least LAKE_ARRIVAL_MIN_SECONDS after its last send (longer when a
 // Destination keeps its files open longer), then count the run's events in each Lake dataset once a
 // minute until they are all there or ARRIVAL_SETTLE_MS passes. Reports only: nothing is resent.
@@ -7,11 +7,12 @@ import { ApiError, isTerminalJobStatus } from '../api.js';
 import {
   ARRIVAL_RECOUNT_MS, ARRIVAL_SETTLE_MS, ARRIVAL_TRIES, LAKE_ARRIVAL_MAX_SECONDS, arrivalApplies, arrivalCountQuery, arrivalRange,
   arrivalTargets, arrivalWaitSeconds, describeArrival, lastSentAt, targetDone, waitText,
-} from '../arrival.js';
-import { alertEvents } from '../notify.js';
+} from '../run/arrival.js';
+import { alertEvents } from '../alerts/notify.js';
 import type { Run } from '../types.js';
 import { isQueueFull } from './chunks.js';
 import { type EngineDeps, errMessage, log } from './core.js';
+import { quiet } from '../app/bestEffort.js';
 
 const CHECKED = new Set<Run['status']>(['completed', 'completed_with_errors', 'canceled', 'failed']);
 
@@ -110,7 +111,7 @@ export async function runArrival(run: Run, deps: EngineDeps): Promise<void> {
     const jobId = t.jobId;
     delete t.jobId;
     if (status !== 'completed') {
-      const reason = (await deps.api.jobFailureReason(jobId).catch(() => undefined)) ?? `The count search ${status}.`;
+      const reason = (await deps.api.jobFailureReason(jobId).catch(quiet('engine/arrival'))) ?? `The count search ${status}.`;
       if (isQueueFull(reason)) t.tries = Math.max(0, (t.tries ?? 1) - 1);
       t.error = reason;
       continue;

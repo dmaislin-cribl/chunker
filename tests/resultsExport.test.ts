@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { resultsHeader } from '../shared/api';
 import {
   CsvStream, archiveName, crc32, crc32Blob, crc32Update, csvCell, epochSeconds, fetchJobRows, isoTime, partFileName, partNote, tarBlob, tarHeader, zipBlob, zipTooLarge, pickedByDefault, runExportCandidates,
-} from '../shared/resultsExport';
+} from '../shared/run/resultsExport';
 import type { Chunk } from '../shared/types';
 
 const chunk = (id: string, e: number, over: Partial<Chunk> = {}): Chunk => ({ id, earliest: e, latest: e + 3600, status: 'completed', attempts: 1, ...over });
@@ -214,7 +214,7 @@ describe('archives', () => {
 
 describe('NDJSON export', () => {
   it('one JSON object per line, nested fields kept, the same source and time columns as CSV', async () => {
-    const { NdjsonStream, archiveName, partFileName, rowStream } = await import('../shared/resultsExport');
+    const { NdjsonStream, archiveName, partFileName, rowStream } = await import('../shared/run/resultsExport');
     const s = new NdjsonStream({ sourceColumns: true, readableTime: true });
     s.add({ jobId: 'j1', earliest: 60, latest: 120 }, [{ host: 'a', _time: 1_767_225_600, tags: { k: [1, 2] } }]);
     s.add({ jobId: 'j1', earliest: 0, latest: 60 }, [{ msg: 'line "two"\nwrapped' }]);

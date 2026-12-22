@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flowSources } from '../shared/flowModel';
+import { flowSources } from '../shared/app/flowModel';
 
 describe('flowSources (Pick the data box)', () => {
   it('names the Splunk indexes from the SPL', () => {

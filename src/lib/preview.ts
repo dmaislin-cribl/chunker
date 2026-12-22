@@ -5,15 +5,15 @@
 // would. The simulator's state lives in this tab's sessionStorage, so a reload keeps the preview runs
 // and closing the tab forgets them; nothing is written to Cribl's KV store. The on/off flag is kept in
 // localStorage (else the tab's window.name) because it has to be read before the app starts.
-import { driveRun } from '../../shared/driver';
+import { driveRun } from '../../shared/app/driver';
 import { isSearching } from '../../shared/engine/sharing';
-import { SHARING_JOBS, SharingPeers, sharingSettings } from '../../shared/sharing';
+import { SHARING_JOBS, SharingPeers, sharingSettings } from '../../shared/plan/sharing';
 import { FakeCribl } from '../../shared/fakeCribl';
 import { newMemory, previewRouter, restore, seedPreview, snapshot, type PreviewSnapshot, type Providers } from '../../shared/preview';
-import { fireDueSchedules } from '../../shared/scheduler';
+import { fireDueSchedules } from '../../shared/schedule/scheduler';
 import { CriblApi } from '../../shared/api';
 import { KvStore, RunStore } from '../../shared/store';
-import { BenchStore } from '../../shared/benchStore';
+import { BenchStore } from '../../shared/bench/benchStore';
 import { driveBenchmarks } from '../../shared/engine/benchmark';
 
 const FLAG = 'chunker-preview';

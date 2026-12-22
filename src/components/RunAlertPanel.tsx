@@ -1,10 +1,11 @@
 import { Checkbox, NumberField, SelectField, Text, type Key } from '@capra/core';
 import AlertTargetsPicker from './AlertTargetsPicker';
-import { ALERT_LIMIT_COUNT_RANGE, ALERT_LIMIT_WINDOWS, alertLimit, alertLimitText, anyWindow, windowText, PROGRESS_JOBS_RANGE, PROGRESS_MINUTES_RANGE, PROGRESS_MIN_GAP_MS, progressCadence, progressDigestEstimate, ALERT_DELAY_TEXT, ALERT_EVENT_ORDER, alertEventLabel, alertPreviews, alertFor, SYSTEM_EMAIL_TARGET, SYSTEM_MESSAGES_TARGET } from '../../shared/notify';
+import { ALERT_LIMIT_COUNT_RANGE, ALERT_LIMIT_WINDOWS, alertLimit, alertLimitText, anyWindow, windowText, PROGRESS_JOBS_RANGE, PROGRESS_MINUTES_RANGE, PROGRESS_MIN_GAP_MS, progressCadence, progressDigestEstimate, ALERT_DELAY_TEXT, ALERT_EVENT_ORDER, alertEventLabel, alertPreviews, alertFor, SYSTEM_EMAIL_TARGET, SYSTEM_MESSAGES_TARGET } from '../../shared/alerts/notify';
 import type { AlertEvent, NotifyTarget, RunAlert, RunConfig } from '../../shared/types';
 import { useSectionMode } from '../lib/mode';
 import { HelpHeading } from './HelpTip';
 import SectionHead, { KeptFromExpert } from './newrun/SectionHead';
+import { fmtNum } from '../lib/format';
 
 interface Props {
   /** What the run alerts on; none ticked = no alert. */
@@ -103,7 +104,7 @@ export default function RunAlertPanel({ events, setEvents, lakeCache, stageMessa
               />
             </div>
             <Text variant="body-sm-normal" color="subtle">
-              {`One notification lists the jobs finished since the last one: every ${cad.jobs.toLocaleString('en-US')} ${cad.jobs === 1 ? 'job' : 'jobs'}, or every ${cad.minutes} minutes if at least one finished, whichever comes first, and never closer than ${PROGRESS_MIN_GAP_MS / 60_000} minutes apart. The finish alert covers the last jobs.${sample ? ` For this run's ${sample.chunks.toLocaleString('en-US')} chunks that is about ${progressDigestEstimate(sample.chunks, cadence).toLocaleString('en-US')} digests, more on a slow run.` : ''} Each digest is one saved search that the app deletes later.`}
+              {`One notification lists the jobs finished since the last one: every ${fmtNum(cad.jobs)} ${cad.jobs === 1 ? 'job' : 'jobs'}, or every ${cad.minutes} minutes if at least one finished, whichever comes first, and never closer than ${PROGRESS_MIN_GAP_MS / 60_000} minutes apart. The finish alert covers the last jobs.${sample ? ` For this run's ${fmtNum(sample.chunks)} chunks that is about ${fmtNum(progressDigestEstimate(sample.chunks, cadence))} digests, more on a slow run.` : ''} Each digest is one saved search that the app deletes later.`}
             </Text>
           </div>
         )}
@@ -131,7 +132,7 @@ export default function RunAlertPanel({ events, setEvents, lakeCache, stageMessa
 
 /**
  * The alert limit: at most this many alerts in any time frame. Used by New run's Alerts panel and the
- * run page's Alert limit dialog. Missing = the default (shared/notify.ts ALERT_LIMIT_DEFAULT).
+ * run page's Alert limit dialog. Missing = the default (shared/alerts/notify.ts ALERT_LIMIT_DEFAULT).
  */
 export function AlertLimitFields({ limit, setLimit, digests }: { limit: RunAlert['limit']; setLimit: (v: RunAlert['limit']) => void; digests?: boolean }) {
   const l = alertLimit({ limit });
@@ -180,7 +181,7 @@ function AlertPreviewBox({ sample, events, lakeCache, notify, cadence }: { sampl
   return (
     <div className="stack-sm">
       <Text variant="body-sm-semibold">What the alerts say</Text>
-      <Text variant="body-xs-normal" color="subtle">{`With this run's name and its ${sample.chunks.toLocaleString('en-US')} chunks. Sent ${ALERT_DELAY_TEXT} after the run finishes${email ? '; email can take a few minutes more' : ''}.`}</Text>
+      <Text variant="body-xs-normal" color="subtle">{`With this run's name and its ${fmtNum(sample.chunks)} chunks. Sent ${ALERT_DELAY_TEXT} after the run finishes${email ? '; email can take a few minutes more' : ''}.`}</Text>
       {previews.map((p) => (
         <div key={p.event} className="panel stack-xs">
           <Text variant="body-sm-semibold">{alertEventLabel(p.event, lakeCache)}</Text>

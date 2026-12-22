@@ -1,11 +1,13 @@
 // The run's Controls panel (1.3.98): room in Cribl Search and the other searches by kind, from one
-// Search history read every REFRESH_MS while the panel is open (shared/searchKinds.ts, shared/searchCapacity.ts).
+// Search history read every REFRESH_MS while the panel is open (shared/plan/searchKinds.ts, shared/plan/searchCapacity.ts).
 import { useEffect, useMemo, useState } from 'react';
-import { readCapacity, RUNNING_CHECK_JOBS, type SearchCapacity } from '../../shared/searchCapacity';
-import { searchMix, type SearchMix } from '../../shared/searchKinds';
+import { readCapacity, RUNNING_CHECK_JOBS, type SearchCapacity } from '../../shared/plan/searchCapacity';
+import { searchMix, type SearchMix } from '../../shared/plan/searchKinds';
 import type { SearchJobInfo } from '../../shared/api';
 import { api } from './clients';
 import { appMemberIds } from './useSearchCapacity';
+import { appInterval, appVisible } from './popout';
+import { quiet } from '../../shared/app/bestEffort';
 
 const REFRESH_MS = 30_000;
 
@@ -35,16 +37,16 @@ export function useRunRoom(enabled: boolean, mine: string[]): RunRoom {
         listJobs: () => jobs,
       };
       const [cap, list] = await Promise.all([
-        readCapacity(capApi, appMemberIds()).catch(() => undefined),
-        jobs.then((j) => j.items).catch(() => undefined),
+        readCapacity(capApi, appMemberIds()).catch(quiet('useRunRoom')),
+        jobs.then((j) => j.items).catch(quiet('useRunRoom')),
       ]);
       if (live) setState({ cap: cap ?? null, jobs: list ?? null, at: Date.now() });
     };
     void read();
-    const t = setInterval(() => void read(), REFRESH_MS);
+    const stop = appInterval(() => appVisible() && void read(), REFRESH_MS);
     return () => {
       live = false;
-      clearInterval(t);
+      stop();
     };
   }, [enabled, nonce]);
   // Classified at render, with the run's job ids as they are now: a search the run launched after the

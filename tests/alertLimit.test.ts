@@ -3,11 +3,11 @@
 // the limit changed on a running run.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { ALERT_SEARCH_PREFIX } from '../shared/ids.ts';
-import { ALERT_LIMIT_DEFAULT, alertCap, alertFor, alertLimit, alertLimitText, alertText, heldText, validateAlertLimit, windowText } from '../shared/notify.ts';
+import { ALERT_LIMIT_DEFAULT, alertCap, alertFor, alertLimit, alertLimitText, alertText, heldText, validateAlertLimit, windowText } from '../shared/alerts/notify.ts';
 import { configFromSpec } from '../shared/agent/spec.ts';
-import { createRun, validateConfig } from '../shared/runs.ts';
+import { createRun, validateConfig } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { DEFAULT_SETTINGS, type RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

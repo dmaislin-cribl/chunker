@@ -17,12 +17,12 @@ import {
 } from '@capra/core';
 import { Plus, Reload, Trash } from '@capra/icons';
 import PageIntro from '../components/PageIntro';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { canSkip, copyTarget, describeCopy, isCopy, skipWindow, windowLabel, type CopySpec, type CopyWindowRecord } from '../../shared/copies';
-import { lastGoodEnd, type Schedule } from '../../shared/schedules';
+import { canSkip, copyTarget, describeCopy, isCopy, skipWindow, windowLabel, type CopySpec, type CopyWindowRecord } from '../../shared/schedule/copies';
+import { lastGoodEnd, type Schedule } from '../../shared/schedule/schedules';
 import type { Run } from '../../shared/types';
-import { leafChunks } from '../../shared/chunking';
+import { leafChunks } from '../../shared/run/chunking';
 import { ChunkEmpty, PageCrumbs } from '../components/ChunkMascot';
 import CopyModal from '../components/CopyModal';
 import HelpTip from '../components/HelpTip';
@@ -30,8 +30,9 @@ import { store } from '../lib/clients';
 import { confirmDanger, confirmWarning } from '../lib/confirm';
 import { currentUser } from '../lib/env';
 import { fmtNum, fmtTime } from '../lib/format';
-import { useAppState } from '../lib/hooks';
+import { useAppState, useEvery } from '../lib/hooks';
 import { errMsg } from '../../shared/text';
+import { quiet } from '../../shared/app/bestEffort';
 
 type Copy = Schedule & { copy: CopySpec };
 type State = 'Copying' | 'Copying the past' | 'Starting' | 'Up to date' | 'Behind' | 'Paused' | 'Paused after an error';
@@ -126,7 +127,7 @@ export default function CopiesPage() {
     setError(undefined);
     try {
       const copies = (await store.schedules()).filter(isCopy);
-      const runs = await Promise.all(copies.map((c) => (c.copy.runId ? store.getRun(c.copy.runId).catch(() => undefined) : Promise.resolve(undefined))));
+      const runs = await Promise.all(copies.map((c) => (c.copy.runId ? store.getRun(c.copy.runId).catch(quiet('CopiesPage')) : Promise.resolve(undefined))));
       const now = Date.now() / 1000;
       setRows(copies.map((c, i) => {
         const r = runs[i];
@@ -140,11 +141,7 @@ export default function CopiesPage() {
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-    const t = setInterval(() => void load(), 30_000);
-    return () => clearInterval(t);
-  }, [load]);
+  useEvery(load, 30_000, true, true);
 
   async function save(next: Copy, prev: Copy, message: string) {
     try {
@@ -169,7 +166,7 @@ export default function CopiesPage() {
       onConfirm: async () => {
         const fresh = (await store.getSchedule(c.id)) as Copy | undefined;
         if (!fresh || !isCopy(fresh)) return;
-        const last = fresh.copy.runId ? await store.getRun(fresh.copy.runId).catch(() => undefined) : undefined;
+        const last = fresh.copy.runId ? await store.getRun(fresh.copy.runId).catch(quiet('CopiesPage')) : undefined;
         if (!canSkip(fresh, last)) return void Toast.error('A window is being copied right now. Skip once it has finished.');
         await save(skipWindow(fresh, Date.now(), await currentUser()), fresh, `Skipped one window of "${c.name}".`);
       },

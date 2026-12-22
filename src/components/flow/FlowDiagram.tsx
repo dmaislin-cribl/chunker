@@ -2,7 +2,7 @@ import { Button, Progress, Text, ToggleButtonGroup } from '@capra/core';
 import { PANEL_SIZES, PANEL_WIDTH, isPreset, sizeToWidth, widthToSize, type PanelSize } from '../../lib/collapse';
 import { ArrowUpRightFromSquare, ChevronDown, ChevronUp } from '@capra/icons';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { METHOD_LABEL, notifyLines, stepTitle, type FlowModel, type FlowStepId, type FlowStepState } from '../../../shared/flowModel';
+import { METHOD_LABEL, notifyLines, stepTitle, type FlowModel, type FlowStepId, type FlowStepState } from '../../../shared/app/flowModel';
 import { fmtNum } from '../../lib/format';
 import ChunkMascot, { poseOf, type ChunkPose } from '../ChunkMascot';
 
@@ -11,7 +11,7 @@ export const ROW_MASCOT_MIN_WIDTH = 800;
 
 /**
  * The flow diagram: data → plan → run → check → deliver, with the notification underneath, drawn
- * from a FlowModel (shared/flowModel.ts). Each step has its own colour, and animates while it is
+ * from a FlowModel (shared/app/flowModel.ts). Each step has its own colour, and animates while it is
  * active: data moves along the arrows, running chunks pulse, counts and deliveries fill. Every colour
  * comes from Capra tokens in App.css (.flow-*), so both themes work; animations stop with
  * prefers-reduced-motion. With `onSelect`, every step is a button (click, Enter or Space).
@@ -210,7 +210,7 @@ export default function FlowDiagram({ model, selected, onSelect, showSteps, badg
                   <input type="range" className="flow-width-range" aria-label="Diagram width" min={PANEL_WIDTH.min} max={PANEL_WIDTH.max} step={PANEL_WIDTH.step}
                     value={sizeToWidth(size)} aria-valuetext={size === 'full' ? 'Full width' : `${sizeToWidth(size)} pixels`}
                     onChange={(e) => onSizeChange(widthToSize(Number(e.target.value)))} />
-                  <Text variant="body-sm-normal" color="subtle" FORCE__className="flow-width-text">{size === 'full' ? 'Full' : `${sizeToWidth(size).toLocaleString('en-US')} px`}</Text>
+                  <Text variant="body-sm-normal" color="subtle" FORCE__className="flow-width-text">{size === 'full' ? 'Full' : `${fmtNum(sizeToWidth(size))} px`}</Text>
                 </label>
               </>
             )}
@@ -406,7 +406,7 @@ export function StepBars({ model, selected, onSelect }: { model: FlowModel; sele
 const STAGE_MARK: Record<FlowStepState, string> = { idle: '○', active: '●', waiting: '‖', done: '✓', warning: '!', error: '×', skipped: '–' };
 
 /**
- * Every stage this run really goes through, in order (FlowModel.stages, shared/runStages.ts): the six
+ * Every stage this run really goes through, in order (FlowModel.stages, shared/run/runStages.ts): the six
  * boxes above fold some of them together, so this track is the exact list, with only the stages the
  * run uses. Each chip says its state in words for screen readers; with onSelect it opens the stage's tab.
  */

@@ -1,7 +1,7 @@
 import { Alert, Button, Modal, Text, Toast } from '@capra/core';
 import { useState } from 'react';
 import AlertTargetsPicker from './AlertTargetsPicker';
-import { ALERT_DELAY_TEXT, validateNotify } from '../../shared/notify';
+import { ALERT_DELAY_TEXT, validateNotify } from '../../shared/alerts/notify';
 import type { NotifyTarget, Run } from '../../shared/types';
 import { sendCommand } from '../lib/actions';
 import { errMsg } from '../../shared/text';

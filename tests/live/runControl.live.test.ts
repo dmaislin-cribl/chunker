@@ -2,8 +2,8 @@
 // Skipped unless LIVE=1. Read-only: one Search history listing and the capacity reads; nothing is started.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../../shared/api.ts';
-import { readCapacity, RUNNING_CHECK_JOBS } from '../../shared/searchCapacity.ts';
-import { kindOf, mixWords, searchMix } from '../../shared/searchKinds.ts';
+import { readCapacity, RUNNING_CHECK_JOBS } from '../../shared/plan/searchCapacity.ts';
+import { kindOf, mixWords, searchMix } from '../../shared/plan/searchKinds.ts';
 
 const env: Record<string, string | undefined> = (globalThis as { process?: { env: Record<string, string> } }).process?.env ?? {};
 const live = env.LIVE === '1';

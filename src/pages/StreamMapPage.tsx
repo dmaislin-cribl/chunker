@@ -4,8 +4,7 @@ import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   HISTORY_PREFIX, KIND_FILE, type RunLink, KIND_LABEL, UNDO_DAYS, UNDO_PREFIX, activeUses, cleanupSettings, groupMap, inventoryCsv, inventoryOf, newRecords, objLabel,
-  readGroup, readRecords, recordKey, restoreObject, ruleClass, ruleText, runUses, type GroupSnapshot, type ObjItem, type ObjRecord, type UndoEntry,
-} from '../../shared/streamObjects';
+  readGroup, readRecords, recordKey, restoreObject, ruleClass, ruleText, runUses, type GroupSnapshot, type ObjItem, type ObjRecord, type UndoEntry, markApprovals, AWAITING_APPROVAL } from '../../shared/stream/streamObjects';
 import HelpTip from '../components/HelpTip';
 import PageIntro from '../components/PageIntro';
 import { PageCrumbs } from '../components/ChunkMascot';
@@ -20,6 +19,8 @@ import { fmtAgo } from '../lib/format';
 import { usePolled } from '../lib/hooks';
 import { errMsg } from '../../shared/text';
 import { saveFile } from '../lib/download';
+import { quiet } from '../../shared/app/bestEffort';
+import { reads } from '../lib/criblData';
 
 const TABS = [
   { key: 'map', name: 'Map' },
@@ -46,7 +47,7 @@ interface Loaded {
 
 async function load(): Promise<Loaded> {
   const now = Date.now();
-  const [groupList, summaries, records, settings] = await Promise.all([api.workerGroups(), store.summaries(), readRecords(store.kv), store.settings()]);
+  const [groupList, summaries, records, settings] = await Promise.all([reads.workerGroups(), store.summaries(), readRecords(store.kv), store.settings()]);
   const cleanup = cleanupSettings(settings);
   const links: RunLink[] = [];
   const activeUse = await activeUses(store, summaries, links);
@@ -59,18 +60,18 @@ async function load(): Promise<Loaded> {
       errors.set(g.id, errMsg(e));
     }
   }));
-  const items = [...snaps.values()].flatMap((s) => inventoryOf(s, records, runUses(summaries), activeUse, cleanup, now));
+  const items = markApprovals([...snaps.values()].flatMap((s) => inventoryOf(s, records, runUses(summaries), activeUse, cleanup, now)), records, summaries);
   // First sight of an object (made before 1.3.93, or by a run elsewhere): start its record.
   for (const r of newRecords(items, records, now)) {
-    await store.kv.put(recordKey(r.group, r.kind, r.id), r).catch(() => undefined);
+    await store.kv.put(recordKey(r.group, r.kind, r.id), r).catch(quiet('StreamMapPage'));
     records.set(recordKey(r.group, r.kind, r.id), r);
     const i = items.find((x) => x.group === r.group && x.kind === r.kind && x.id === r.id);
     if (i && i.firstSeen === undefined) i.firstSeen = r.firstSeen;
   }
-  const undoKeys = await store.kv.keys(UNDO_PREFIX).catch(() => [] as string[]);
-  const undo = (await Promise.all(undoKeys.slice(0, 60).map((k) => store.kv.get<UndoEntry>(k).catch(() => undefined)))).filter((u): u is UndoEntry => !!u && now - u.at < UNDO_DAYS * 86_400_000);
-  const histKeys = (await store.kv.keys(HISTORY_PREFIX).catch(() => [] as string[])).sort().reverse().slice(0, 30);
-  const history = (await Promise.all(histKeys.map((k) => store.kv.get<HistoryEntry>(k).catch(() => undefined)))).filter((h): h is HistoryEntry => !!h);
+  const undoKeys = await store.kv.keys(UNDO_PREFIX).catch(quiet('StreamMapPage', [] as string[]));
+  const undo = (await Promise.all(undoKeys.slice(0, 60).map((k) => store.kv.get<UndoEntry>(k).catch(quiet('StreamMapPage'))))).filter((u): u is UndoEntry => !!u && now - u.at < UNDO_DAYS * 86_400_000);
+  const histKeys = (await store.kv.keys(HISTORY_PREFIX).catch(quiet('StreamMapPage', [] as string[]))).sort().reverse().slice(0, 30);
+  const history = (await Promise.all(histKeys.map((k) => store.kv.get<HistoryEntry>(k).catch(quiet('StreamMapPage'))))).filter((h): h is HistoryEntry => !!h);
   return { groups: groupList.map((g) => g.id), snaps, errors, items, activeUse, links, records, undo: undo.sort((a, b) => b.at - a.at), history, cleanup };
 }
 
@@ -151,6 +152,26 @@ export default function StreamMapPage() {
     }
   };
 
+  // 1.3.134: the automatic cleanup removes only what someone approved here (or on the run that made it).
+  const approve = async (list: ObjItem[], on: boolean) => {
+    try {
+      const me = (await currentUser()) ?? 'user';
+      for (const i of list) {
+        const key = recordKey(i.group, i.kind, i.id);
+        const rec = data?.records.get(key) ?? { group: i.group, kind: i.kind, id: i.id, firstSeen: Date.now() };
+        const next = { ...rec };
+        if (on) { next.approvedAt = Date.now(); next.approvedBy = me; } else { delete next.approvedAt; delete next.approvedBy; }
+        if (next.hold === AWAITING_APPROVAL) { delete next.hold; delete next.holdSince; }
+        await store.kv.put(key, next);
+      }
+      Toast.success(on ? `Approved: the automatic cleanup removes ${list.length === 1 ? objLabel(list[0]!) : `${list.length} objects`} ${data?.cleanup.mode === 'press' ? 'when you press Clean up' : data?.cleanup.mode === 'quiet' ? 'in the quiet hours' : 'at its next pass'}, once nothing uses ${list.length === 1 ? 'it' : 'them'}.` : 'Approval taken back: nothing is removed without it.');
+      await refresh();
+    } catch (e) {
+      Toast.error(`Could not save: ${errMsg(e)}`);
+    }
+  };
+  const awaiting = (data?.items ?? []).filter((i) => i.due && !i.approved && !i.blocked);
+
   const putBack = (u: UndoEntry) => confirmDanger({
     title: `Put back ${objLabel(u)}?`,
     content: `The app saves ${objLabel(u)} in Worker Group ${u.group} again as it was when removed, commits only ${KIND_FILE[u.kind]} and deploys ${u.group}. It waits instead when someone else's change is in that file or the group has commits not yet deployed. It is then marked Keep.`,
@@ -196,6 +217,7 @@ export default function StreamMapPage() {
             <div className="row">
               {selected.size > 0 && <Button variant="tertiary" onClick={() => setSelected(new Set())}>{`Clear selection (${selected.size})`}</Button>}
               {selected.size > 0 && <Button variant="primary" appearance="danger" onClick={() => setReview(pickedItems)}>{`Remove selected (${selected.size})`}</Button>}
+              {selected.size === 0 && awaiting.length > 0 && <Button variant="secondary" onClick={() => void approve(awaiting, true)}>{`Approve automatic cleanup (${awaiting.length})`}</Button>}
               {selected.size === 0 && <Button variant="secondary" disabled={!due.length} onClick={() => setReview(due)}>{due.length ? `Clean up what is due (${due.length})` : 'Nothing is due'}</Button>}
             </div>
           </div>
@@ -289,6 +311,7 @@ export default function StreamMapPage() {
             <div className="row">
               <Pill variant="muted" appearance={STATUS[openItem.status][0]}>{STATUS[openItem.status][1]}</Pill>
               {openItem.due && <Pill variant="muted" appearance="danger">Due for cleanup</Pill>}
+              {openItem.due && !openItem.approved && <Pill variant="muted" appearance="warning">Needs approval</Pill>}
               {openItem.edited && <Pill variant="muted" appearance="warning">Edited in Stream</Pill>}
               {openItem.uncommitted && <Pill variant="muted" appearance="warning">Uncommitted</Pill>}
             </div>
@@ -308,6 +331,7 @@ export default function StreamMapPage() {
               <Button variant="primary" appearance="danger" disabled={!!openItem.blocked} onClick={() => { setReview([openItem]); setOpen(undefined); }}>Remove…</Button>
               <Checkbox checked={selected.has(itemKey(openItem))} disabled={!!openItem.blocked} onChange={(e) => toggle(itemKey(openItem), e.target.checked)}>Select for cleanup</Checkbox>
               <Checkbox checked={!!openItem.keep} onChange={(e) => void setKeep(openItem, e.target.checked)}>Keep (no rule removes it)</Checkbox>
+              <Checkbox checked={!!openItem.approved} disabled={!!openItem.keep} onChange={(e) => void approve([openItem], e.target.checked)}>Approve automatic cleanup</Checkbox>
             </div>
             {openItem.blocked && <Text variant="body-sm-normal" color="subtle">{`Can't be removed now: ${openItem.blocked}`}</Text>}
           </div>

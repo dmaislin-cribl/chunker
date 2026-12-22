@@ -7,10 +7,10 @@
 // the search jobs it created at the end. The app KV store is in memory.
 import { describe, expect, it } from 'vitest';
 import { CriblApi, isTerminalJobStatus } from '../../shared/api.ts';
-import { driveRun } from '../../shared/driver.ts';
-import { readOnlyQuery, vtResultsQuery } from '../../shared/jobs.ts';
-import { createRun } from '../../shared/runs.ts';
-import { runOutlook, type RunOutlook } from '../../shared/runOutlook.ts';
+import { driveRun } from '../../shared/app/driver.ts';
+import { readOnlyQuery, vtResultsQuery } from '../../shared/app/jobs.ts';
+import { createRun } from '../../shared/run/runs.ts';
+import { runOutlook, type RunOutlook } from '../../shared/run/runOutlook.ts';
 import { KvStore, RunStore, type TrackedJob } from '../../shared/store.ts';
 import { FakeCribl } from '../fakeCribl.ts';
 import { config } from '../helpers.ts';
@@ -66,7 +66,7 @@ describe.skipIf(!live)(`live Cribl.Cloud: ${DATASET}`, () => {
       log('events counted', events);
       expect(events).toBeGreaterThan(0);
 
-      // 1b. The run page's stages, NOW and NEXT (shared/runOutlook.ts) from the real run document.
+      // 1b. The run page's stages, NOW and NEXT (shared/run/runOutlook.ts) from the real run document.
       if (mid) {
         log('outlook while running', JSON.stringify({ now: mid.now, next: mid.next, needsYou: mid.needsYou, stages: mid.stages.map((s) => `${s.id}:${s.state}`) }));
         expect(mid.stages.map((s) => s.id)).toEqual(['search']); // no Verify counts: no Validate stage or box

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateConfig, validateSetup } from '../shared/runs.ts';
+import { validateConfig, validateSetup } from '../shared/run/runs.ts';
 import { DEFAULT_SETTINGS } from '../shared/types.ts';
 import { config } from './helpers.ts';
 

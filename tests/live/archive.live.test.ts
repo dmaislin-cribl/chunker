@@ -2,7 +2,7 @@
 // 100 KiB, so a big run is gzipped and split). Skipped unless LIVE=1. Writes only test runs with ids
 // starting "livearch" (ended, so no engine picks them up) and removes every key it wrote.
 import { afterAll, describe, expect, it } from 'vitest';
-import { createRun } from '../../shared/runs.ts';
+import { createRun } from '../../shared/run/runs.ts';
 import { KvStore, RunStore, needsEngine } from '../../shared/store.ts';
 import type { Run } from '../../shared/types.ts';
 import { config } from '../helpers.ts';

@@ -1,20 +1,20 @@
-// Migrate from another tool (shared/vendors.ts): the catalog, the provider the app writes, the run's
+// Migrate from another tool (shared/sources/vendors.ts): the catalog, the provider the app writes, the run's
 // query, and (the part that breaks silently) that a query's text reaches the API unchanged.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
-import { createRun } from '../shared/runs.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import type { Run } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
-import { fillTimeTokens } from '../shared/query.ts';
-import { jobQuery, pageQuery, pagedQuery, readSid, readStatus } from '../shared/splunk.ts';
+import { fillTimeTokens } from '../shared/plan/query.ts';
+import { jobQuery, pageQuery, pagedQuery, readSid, readStatus } from '../shared/sources/splunk.ts';
 import {
   CUSTOM_ID, DEDICATED, GENERIC, VENDORS, backendEndpoints, catalogBySignal, customStream, datasetIdFor, describeVendorConnect, encodeValue, jsString, kqlArg,
   providerId, resolve, vendorById, vendorDatasetBodies, vendorProblems, vendorProviderBody, vendorRunParts, vendorRunQuery, xsiamJobConfig,
   type Connection, type CustomEndpoint, type VendorConfig,
-} from '../shared/vendors.ts';
+} from '../shared/sources/vendors.ts';
 
 /** The KQL arguments of a query, as Cribl reads them ('…' turns \\ into \ and \' into '). */
 function kqlArgs(q: string): Record<string, string> {
@@ -270,7 +270,7 @@ describe('engine: XSIAM XQL', () => {
 
 describe('sourceQueryOf', () => {
   it('gives the tool query for migration runs and nothing for plain KQL', async () => {
-    const { sourceQueryOf } = await import('../shared/vendors');
+    const { sourceQueryOf } = await import('../shared/sources/vendors');
     expect(sourceQueryOf({ splunk: { spl: 'index=_internal' } })).toEqual({ label: 'Splunk search (SPL)', text: 'index=_internal' });
     expect(sourceQueryOf({ splunk: { spl: 'dataset = xdr_data', api: 'xsiam' } })?.label).toContain('XQL');
     expect(sourceQueryOf({ vendor: { vendor: 'datadog', backend: 'api', stream: 'logs', query: 'service:web', provider: '' } })).toEqual({ label: 'Datadog: Datadog search query', text: 'service:web' });

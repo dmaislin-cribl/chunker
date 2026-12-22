@@ -1,3 +1,4 @@
+import { quiet } from '../../shared/app/bestEffort';
 // Platform globals set by Cribl when the app runs (read-only; never assign them).
 declare global {
   interface Window {
@@ -15,7 +16,7 @@ let userName: Promise<string | undefined> | undefined;
 export function currentUser(): Promise<string | undefined> {
   userName ??= (window.getCriblUser?.() ?? Promise.resolve(undefined))
     .then((u) => u?.username ?? u?.email)
-    .catch(() => undefined);
+    .catch(quiet('env'));
   return userName;
 }
 

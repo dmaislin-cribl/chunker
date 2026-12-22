@@ -1,15 +1,16 @@
 // New run's estimate of the data (counts or samples, and the storage listing beside them); pure of
 // React: the page passes its state setters and its staleness check (sizeGen) in as callbacks.
-import { objectsQuery, parseObjects, type ObjectsSummary } from '../../../shared/objects';
-import { extentOf, objectsWindow } from '../../../shared/objectsRange';
-import { datasetsInQuery } from '../../../shared/query';
-import type { SplunkConfig } from '../../../shared/splunk';
-import { FULL_COUNT_MAX_SECONDS, NO_OBJECTS_NOTE, estimateFromSamples, fromWindowSamples, looksSparse, objectsWindowNote, sampleWindows, type Estimate, type Sample } from '../../../shared/suggest';
+import { objectsQuery, parseObjects, type ObjectsSummary } from '../../../shared/sources/objects';
+import { extentOf, objectsWindow } from '../../../shared/sources/objectsRange';
+import { datasetsInQuery } from '../../../shared/plan/query';
+import type { SplunkConfig } from '../../../shared/sources/splunk';
+import { FULL_COUNT_MAX_SECONDS, NO_OBJECTS_NOTE, estimateFromSamples, fromWindowSamples, looksSparse, objectsWindowNote, sampleWindows, type Estimate, type Sample } from '../../../shared/plan/suggest';
 import { errMsg } from '../../../shared/text';
 import type { TimeZoneMode } from '../../../shared/types';
 import { api } from '../clients';
 import { fmtTime } from '../format';
 import { recheckSparse } from '../measure';
+import { noteQuiet } from '../../../shared/app/bestEffort';
 
 /** The storage listing for one query and range (`key`). */
 export interface StorageListing { key: string; s?: ObjectsSummary; error?: string }
@@ -111,7 +112,8 @@ export async function estimateRange(i: EstimateInputs): Promise<void> {
       const q2 = sampleWindows(w.earliest, w.latest);
       await Promise.all(Array.from({ length: 3 }, async () => {
         for (let s2 = q2.shift(); s2; s2 = q2.shift()) {
-          try { again.push(await measure(s2.earliest, s2.latest)); } catch { /* a failed sample is left out */ }
+          try { again.push(await measure(s2.earliest, s2.latest)); } catch (quietErr) {
+            noteQuiet('estimate', quietErr); /* a failed sample is left out */ }
         }
       }));
       if (!isCurrent()) return;

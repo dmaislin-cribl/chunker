@@ -1,9 +1,9 @@
 // Shared domain types: run (1.3.109: split out of shared/types.ts, which re-exports every part).
-import type { AlertConfirm } from '../alertConfirm.js';
-import type { RunSharing, SharingAnswer } from '../sharing.js';
-import type { StreamWatch } from '../streamLoad.js';
-import type { RestoreState } from '../ddaa.js';
-import type { TrialState } from '../trial.js';
+import type { AlertConfirm } from '../alerts/alertConfirm.js';
+import type { RunSharing, SharingAnswer } from '../plan/sharing.js';
+import type { StreamWatch } from '../stream/streamLoad.js';
+import type { RestoreState } from '../sources/ddaa.js';
+import type { TrialState } from '../stream/trial.js';
 import type { EngineKind, DeliveryMode, TimeZoneMode, RunStatus, StepStatus } from './basics.js';
 import type { CollectScale, CollectSetup, StreamSetup } from './stream.js';
 import type { Chunk, FlowState, LateCheck, ArrivalCheck, CountCheck } from './chunk.js';
@@ -79,17 +79,17 @@ export interface Run {
   /** Newest-first runs (1.3.83): the one probe for older data after empty chunks (shared/engine/dataStart.ts). */
   dataProbe?: { at: number; before: number; found: boolean };
   id: string;
-  /** Schema version of this document (shared/migrate.ts RUN_SCHEMA_VERSION). */
+  /** Schema version of this document (shared/run/migrate.ts RUN_SCHEMA_VERSION). */
   v: number;
   config: RunConfig;
   engine: EngineKind;
   status: RunStatus;
   /** When the run was paused (status 'paused'). */
   pausedAt?: number;
-  /** Pause and Resume (1.3.80, shared/pickUp.ts): each pause, the chunk it picks up at and the
+  /** Pause and Resume (1.3.80, shared/plan/pickUp.ts): each pause, the chunk it picks up at and the
    * finished chunks before it, so the run page and Validation show it carried on where it stopped. */
   pauses?: PauseMark[];
-  /** 1.3.116: why the run is paused, when the app paused it (the tried window, shared/trial.ts). */
+  /** 1.3.116: why the run is paused, when the app paused it (the tried window, shared/stream/trial.ts). */
   pauseWhy?: 'trial';
   /** 1.3.116: Try a short window first (Stream Replay). */
   trial?: TrialState;
@@ -125,11 +125,11 @@ export interface Run {
   refusals?: { streak: number; since: number };
   /** 1.3.74: Cribl Search's current limit on the app's searches at once (shared/engine/searchCap.ts), read every few minutes. */
   searchCap?: { at: number; limit?: number; setBy?: string };
-  /** Stream pressure check for runs that send to Stream (shared/streamLoad.ts). */
+  /** Stream pressure check for runs that send to Stream (shared/stream/streamLoad.ts). */
   stream?: StreamWatch;
-  /** Set while some of the run's searches wait in the Cribl Search queue (shared/searchLoad.ts). */
+  /** Set while some of the run's searches wait in the Cribl Search queue (shared/plan/searchLoad.ts). */
   load?: SearchLoad;
-  /** Search sharing (1.3.90, shared/sharing.ts): slowed or paused for searches outside the app. */
+  /** Search sharing (1.3.90, shared/plan/sharing.ts): slowed or paused for searches outside the app. */
   sharing?: RunSharing;
   /** Throughput tuning (RunConfig.tuneConcurrency): the current limit and what each limit delivered. */
   flow?: FlowState;
@@ -173,6 +173,8 @@ export interface Run {
   cacheAlerted?: { at: number; error?: string; notified?: string[] };
   /** progress alerts: the last digest (when, how many jobs were done then, how many digests so far). */
   progressAlerted?: { at: number; done: number; count: number; error?: string; notified?: string[] };
+  /** 1.3.134: why the run isn't moving now, since when, and when it alerted (shared/alerts/stuck.ts). */
+  stuck?: import('../alerts/stuck.js').StuckState;
   /** Stages whose System Message was posted (RunConfig.stageMessages). */
   stageMessages?: string[];
   /** Set when the server-side engine hit a permission error and moved the run to the browser. */
@@ -183,7 +185,18 @@ export interface Run {
   collect?: CollectSetup;
   /** 1.3.127: Scale up for this run (RunConfig.collect.scale). */
   scale?: CollectScale;
+  /** 1.3.134: approvals of the run's Stream cleanup tasks, by task id (shared/stream/cleanupPlan.ts computes the tasks). */
+  cleanupDecisions?: Record<string, CleanupDecision>;
   log: LogEntry[];
+}
+
+/** 1.3.134 Someone approved (or kept) one Stream cleanup task of a run. */
+export interface CleanupDecision {
+  approved: boolean;
+  by?: string;
+  at: number;
+  /** Approved at Start, before the run ran. */
+  atStart?: boolean;
 }
 
 /** Lightweight row kept in the runs index so the list page loads without reading every run. */
@@ -191,8 +204,10 @@ export interface RunSummary {
   id: string;
   /** Started by a copy (RunConfig.copyId). */
   copyId?: string;
-  /** Totals for the Runs page (shared/runStats.ts); missing on summaries saved before 1.3.19. */
-  stats?: import('../runStats.js').RunStats;
+  /** 1.3.134: who started it (Run.createdBy: a username, or `schedule "X"` / `copy "X"`). */
+  createdBy?: string;
+  /** Totals for the Runs page (shared/run/runStats.ts); missing on summaries saved before 1.3.19. */
+  stats?: import('../run/runStats.js').SummaryStats;
   name: string;
   status: RunStatus;
   engine: EngineKind;
@@ -208,7 +223,7 @@ export interface RunSummary {
   createdAt: number;
   updatedAt: number;
   datasetId?: string;
-  /** 1.3.80: every Lake or Lakehouse dataset the run writes to (shared/datasets.ts datasetsWrittenBy). */
+  /** 1.3.80: every Lake or Lakehouse dataset the run writes to (shared/sources/datasets.ts datasetsWrittenBy). */
   writesTo?: string[];
   /** shared/store.ts deliveryTarget. */
   target?: string;
@@ -234,12 +249,16 @@ export interface RunSummary {
   streamHold?: Array<{ group: string; awaiting: 'commit' | 'deploy' }>;
   /** Finished, but its Stream cleanup isn't live: the Worker Groups to commit and deploy. */
   streamCleanup?: string[];
+  /** 1.3.134: Stream cleanup tasks waiting for approval (their titles). */
+  cleanupAsk?: string[];
+  /** 1.3.134: Collectors whose removal someone approved on this run (the sweep may remove them once unused). */
+  cleanupApproved?: Array<{ group: string; id: string }>;
   /** 1.3.116: Try a short window first: where it is, and the verdict once paused. */
   trial?: { state: 'sending' | 'checking' | 'paused'; verdict?: string };
 }
 
 /** `retryFailed` only resets chunks that already failed, so it is safe while a run is going. */
-export type CommandType = 'stop' | 'skipChunks' | 'retry' | 'retryFailed' | 'rerunChunks' | 'send' | 'deleteCache' | 'pause' | 'resume' | 'resize' | 'cleanupStream' | 'checkCleanup' | 'refreshCounts' | 'restoreReady' | 'restoreFailed' | 'clearRestore' | 'resendAlert' | 'alertLimit' | 'sharing' | 'trialCheck' | 'scaleRestore' | 'scaleSkip';
+export type CommandType = 'stop' | 'skipChunks' | 'retry' | 'retryFailed' | 'rerunChunks' | 'send' | 'deleteCache' | 'pause' | 'resume' | 'resize' | 'cleanupStream' | 'checkCleanup' | 'refreshCounts' | 'restoreReady' | 'restoreFailed' | 'clearRestore' | 'resendAlert' | 'alertLimit' | 'sharing' | 'trialCheck' | 'scaleRestore' | 'scaleSkip' | 'approveCleanup' | 'keepCleanup';
 
 export interface PauseMark {
   at: number;
@@ -266,7 +285,7 @@ export interface Command {
   /** resize (1.3.73): one chunk at a time, and the pause after each (RunConfig.waitForEach). */
   waitForEach?: boolean;
   pauseSeconds?: number;
-  /** resize (1.3.98): Auto or Manual (shared/runControl.ts). */
+  /** resize (1.3.98): Auto or Manual (shared/run/runControl.ts). */
   control?: 'auto' | 'manual';
   /** cleanupStream: remove or disable the run's Routes now, overriding the run's choice (Keep). */
   cleanupMode?: 'remove' | 'disable';
@@ -280,4 +299,6 @@ export interface Command {
   alertLimit?: RunAlert['limit'] | null;
   /** sharing (1.3.90): Apply now, Not now, or Keep full speed. */
   sharing?: SharingAnswer;
+  /** approveCleanup / keepCleanup (1.3.134): the cleanup tasks decided (missing = every open one). */
+  taskIds?: string[];
 }

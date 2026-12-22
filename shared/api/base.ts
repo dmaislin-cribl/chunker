@@ -2,9 +2,10 @@
 // extends these in turn, so every method is still on CriblApi). Every path used here must be declared
 // in config/policies.yml (policiesOnly / Strict mode).
 
-import { fillTimeTokens } from '../query.js';
+import { fillTimeTokens } from '../plan/query.js';
 import { type FetchFn, ApiError, SEARCH_GROUP, isTerminalJobStatus, type SendMetrics, type WorkerGroup, CallBudget, toError, parseResults, type ResultsPage, resultsHeader, type SearchJobInfo, type Provisioning, type JobStateItem, PROVISIONING_GRACE_MS, provisioningOf, isProvisioningFailure, PROVISIONING_FAILED, ProvisioningError, isCanceledInfo, jobError, toJobInfo } from './core.js';
 import { parseExportStats } from './util.js';
+import { quiet, noteQuiet } from '../app/bestEffort.js';
 
 export class CriblBase {
   protected readonly fetchFn: FetchFn;
@@ -90,7 +91,7 @@ export class CriblBase {
     if (status === 'completed') {
       // Cribl reports a canceled search as completed: only the job's completionInfo says so ("User
       // canceled execution", seen live 2026-12-15). One more read, once, when the job ends.
-      const info = await this.call(this.job(id)).then(async (r) => (r.ok ? jobError((await r.json())?.items?.[0]) : undefined)).catch(() => undefined);
+      const info = await this.call(this.job(id)).then(async (r) => (r.ok ? jobError((await r.json())?.items?.[0]) : undefined)).catch(quiet('api/base'));
       if (info && isCanceledInfo(info)) return { status: 'canceled' };
     }
     const provisioning = isTerminalJobStatus(status) ? undefined : provisioningOf(body);
@@ -111,7 +112,8 @@ export class CriblBase {
       const info = jobError(item)?.slice(0, 400);
       if (isProvisioningFailure(item)) return { reason: info ? `${PROVISIONING_FAILED} Cribl said: ${info}` : PROVISIONING_FAILED, provisioning: true };
       return { reason: info, provisioning: false };
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('api/base', quietErr);
       return { provisioning: false };
     }
   }
@@ -125,7 +127,8 @@ export class CriblBase {
       const res = await this.call(this.job(id, '/results?limit=1'));
       if (!res.ok) return undefined;
       return parseResults(await res.text()).total;
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('api/base', quietErr);
       return undefined;
     }
   }
@@ -148,7 +151,8 @@ export class CriblBase {
       const t = m?.totalMetrics ?? {};
       const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
       return { sent, dropped: m?.sendMetrics?.droppedEvents, ...(num(t.bytesIn) !== undefined ? { bytesIn: num(t.bytesIn) } : {}), ...(num(t.eventsIn) !== undefined ? { eventsIn: num(t.eventsIn) } : {}) };
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('api/base', quietErr);
       return undefined;
     }
   }
@@ -162,13 +166,14 @@ export class CriblBase {
       const t = (body?.metrics ?? body?.items?.[0]?.metrics ?? body)?.totalMetrics ?? {};
       const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
       return { bytes: num(t.bytesIn), events: num(t.eventsIn) };
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('api/base', quietErr);
       return {};
     }
   }
 
   /** Events a job has passed on so far (totalMetrics.eventsOut), for a running export without tee
-   * (shared/liveCounts.ts). Undefined when Cribl reports none. */
+   * (shared/run/liveCounts.ts). Undefined when Cribl reports none. */
   async jobEventsOut(id: string): Promise<number | undefined> {
     const res = await this.call(this.job(id, '/metrics'));
     if (!res.ok) return toError(res);
@@ -191,7 +196,8 @@ export class CriblBase {
       const nums = [t.bytesIn, t.eventsIn, t.objectsSearched, m?.sendMetrics?.eventsOut].filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
       if (!nums.length) return undefined;
       return { value: nums.reduce((a, b) => a + b, 0), out: typeof m?.sendMetrics?.eventsOut === 'number' ? m.sendMetrics.eventsOut : 0 };
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('api/base', quietErr);
       return undefined;
     }
   }
@@ -209,7 +215,8 @@ export class CriblBase {
         const stats = parseExportStats(parseResults(await res.text()).rows);
         if (stats) return stats;
       }
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('api/base', quietErr);
       /* fall through */
     }
     const m = await this.sendMetrics(id);
@@ -297,7 +304,7 @@ export class CriblBase {
     // Cribl answers a deleted job's details with HTTP 500 ("Cannot read properties of null"), while its
     // status says 404 (seen live, tests/live/jobs.live.test.ts). Ask the status so a gone job reads as 404.
     if (res.status === 500) {
-      const st = await this.call(this.job(id, '/status')).catch(() => undefined);
+      const st = await this.call(this.job(id, '/status')).catch(quiet('api/base'));
       if (st?.status === 404) throw new ApiError(404, `Search job ${id} was not found. Cribl Search keeps jobs for a limited time; it may have expired or been deleted.`);
     }
     if (!res.ok) return toError(res);
@@ -365,7 +372,8 @@ export class CriblBase {
       } catch (e) {
         return e instanceof ApiError && e.status === 404;
       }
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('api/base', quietErr);
       return false;
     }
   }

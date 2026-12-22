@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api';
 import { config } from './helpers';
-import { checkQuery, fillTimeTokens, hasTimeTokens, searchTimeSeconds, withTimeTokens, httpTimeAdvice, chunkQuery, withDatasets } from '../shared/query';
+import { checkQuery, fillTimeTokens, hasTimeTokens, searchTimeSeconds, withTimeTokens, httpTimeAdvice, chunkQuery, withDatasets } from '../shared/plan/query';
 
 // The Generic HTTP API case: the dataset takes the range as query arguments (SEARCH-15283).
 const HTTP = `dataset="exabeam_newscale_events_us_east" startTime='{{earliest}}' endTime='{{latest}}' exaFilter='m_collector_type=="Webhook"' | limit 10`;

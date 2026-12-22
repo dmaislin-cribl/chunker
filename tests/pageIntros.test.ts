@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { PAGE_INTROS, type IntroId } from '../src/lib/pageIntros.ts';
 
 import Runs from '../src/pages/RunsPage.tsx?raw';
-import NewRun from '../src/pages/NewRunPage.tsx?raw';
 import Schedules from '../src/pages/SchedulesPage.tsx?raw';
 import Copies from '../src/pages/CopiesPage.tsx?raw';
 import Benchmarks from '../src/pages/BenchmarksPage.tsx?raw';
@@ -21,10 +20,13 @@ import Viz from '../src/pages/VizPage.tsx?raw';
 import Arcade from '../src/pages/ArcadePage.tsx?raw';
 import BenchLibrary from '../src/pages/BenchLibraryPage.tsx?raw';
 import ArcadeHome from '../src/pages/ArcadeHomePage.tsx?raw';
+import CompareRuns from '../src/pages/CompareRunsPage.tsx?raw';
+// 1.3.134: New run's markup is split; its intro is in the wizard shell.
+const NewRun = Object.values(import.meta.glob('../src/pages/newRun/wizard.tsx', { query: '?raw', import: 'default', eager: true }))[0] as string;
 
 const PAGES: Record<IntroId, string> = {
   runs: Runs, newrun: NewRun, schedules: Schedules, copies: Copies, benchmarks: Benchmarks, datasets: Explore, jobs: Jobs,
-  logs: Logs, cleanup: Cleanup, stream: StreamMap, health: Health, settings: Settings, templates: Templates, archive: Archive, help: Docs, viz: Viz, arcade: Arcade, benchLibrary: BenchLibrary, arcadeHome: ArcadeHome,
+  logs: Logs, cleanup: Cleanup, stream: StreamMap, health: Health, settings: Settings, templates: Templates, archive: Archive, help: Docs, viz: Viz, arcade: Arcade, benchLibrary: BenchLibrary, arcadeHome: ArcadeHome, compareRuns: CompareRuns,
 };
 
 describe('page intros', () => {

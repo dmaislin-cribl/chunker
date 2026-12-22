@@ -2,13 +2,13 @@
 // routing while a run sends. Uses the fake Cribl's notifications log (shared/fakeCribl.ts).
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { CONFIRM_GIVE_UP_MS, confirmQuery, confirmText, newConfirm, readConfirm } from '../shared/alertConfirm.ts';
-import { driveRun } from '../shared/driver.ts';
+import { CONFIRM_GIVE_UP_MS, confirmQuery, confirmText, newConfirm, readConfirm } from '../shared/alerts/alertConfirm.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { ROUTE_WATCH_MS } from '../shared/engine/stream.ts';
-import { alertNotificationId } from '../shared/notify.ts';
-import { createRun } from '../shared/runs.ts';
+import { alertNotificationId } from '../shared/alerts/notify.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore, needsEngine } from '../shared/store.ts';
-import { configFiles } from '../shared/streamRouting.ts';
+import { configFiles } from '../shared/stream/streamRouting.ts';
 import type { Run, RunConfig, StreamRouting } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
@@ -176,7 +176,7 @@ describe('Stream routing while a run sends', () => {
 
 describe('send the alert again', () => {
   it('queues the finish alert again from the run as it is now, through the engine, and confirms it', async () => {
-    const { issueCommand } = await import('../shared/commands.ts');
+    const { issueCommand } = await import('../shared/app/commands.ts');
     const t = setup({ alert: { events: ['failure'], notify: [email] } });
     await t.store.saveRun(t.run);
     // A run that finished fine and alerts on failure only: no alert was sent.
@@ -211,7 +211,7 @@ describe('send the alert again', () => {
   });
 
   it('sends to the targets picked in the dialog and keeps them as the run\'s targets', async () => {
-    const { issueCommand } = await import('../shared/commands.ts');
+    const { issueCommand } = await import('../shared/app/commands.ts');
     const t = setup({ alert: { events: ['failure'], notify: [email] } });
     await t.store.saveRun(t.run);
     const done = await t.until((r) => r.status === 'completed' && !!r.alerted);
@@ -247,7 +247,7 @@ describe('send the alert again', () => {
 
 describe('Logs: known Cribl notes', () => {
   it("shows Cribl's func:clone warning as a harmless note", async () => {
-    const { parseLogRow } = await import('../shared/appLogs.ts');
+    const { parseLogRow } = await import('../shared/app/appLogs.ts');
     const r = parseLogRow({ _time: 1, area: 'notification', level: 'warn', channel: 'func:clone', message: 'Parsing of value expression failed. Interpreting as a string literal.' });
     expect(r.level).toBe('info');
     expect(r.message).toMatch(/harmless/);

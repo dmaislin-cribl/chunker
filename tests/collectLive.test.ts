@@ -2,9 +2,9 @@
 // (tests/fixtures/collect-live.json; names and ids changed).
 import { describe, expect, it } from 'vitest';
 import { CriblApi, taskErrorText } from '../shared/api.ts';
-import { buildCollector, readCollectStats, sameCollector } from '../shared/collect.ts';
+import { buildCollector, readCollectStats, sameCollector } from '../shared/stream/collect.ts';
 import RAW from './fixtures/collect-live.json?raw';
-import { collectErrorAdvice, collectorGuide, identityFromEnv, principalFromError, providerAuth, rulesetNote, s3SourceFrom, searchS3Source, workerRoleArn } from '../shared/collectSetup.ts';
+import { collectErrorAdvice, collectorGuide, identityFromEnv, principalFromError, providerAuth, rulesetNote, s3SourceFrom, searchS3Source, workerRoleArn } from '../shared/stream/collectSetup.ts';
 
 const fx = JSON.parse(RAW);
 const ds = (id: string) => fx.datasets.find((d: { id: string }) => d.id === id);

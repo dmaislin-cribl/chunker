@@ -1,10 +1,10 @@
 // Shared engine plumbing: EngineDeps, the run log, error helpers, transient-error waits.
 import { ApiError, type CriblApi } from '../api.js';
-import type { OtherSearches, SharingSettings } from '../sharing.js';
+import type { OtherSearches, SharingSettings } from '../plan/sharing.js';
 import type { Chunk, EngineKind, LakeLayout, LakeSearchVersion, LogEntry, Run } from '../types.js';
-import { retrySafe } from '../limits.js';
-import { resumable } from '../resume.js';
-import { splitChunk } from '../chunking.js';
+import { retrySafe } from '../plan/limits.js';
+import { resumable } from '../run/resume.js';
+import { splitChunk } from '../run/chunking.js';
 import { errMsg } from '../text.js';
 
 export interface EngineDeps {
@@ -27,17 +27,21 @@ export interface EngineDeps {
   /** Names of other active runs whose Stream setup uses this Route (a reusable one), so cleanup
    * never disables or removes it under them. Without it, a reusable Route is only kept. */
   routeInUse?: (routeId: string, exceptRunId: string) => Promise<string[]>;
-  /** Records that the run uses these Stream objects (1.3.93, shared/streamObjects.ts), `saved` when the app just wrote one. Best effort. */
+  /** Records that the run uses these Stream objects (1.3.93, shared/stream/streamObjects.ts), `saved` when the app just wrote one. Best effort. */
   noteObjects?: (objs: Array<{ group: string; kind: 'collector' | 'ruleset' | 'route' | 'router' | 'lake'; id: string; saved?: boolean }>, run: Run) => Promise<unknown>;
   /** Records that an alert was queued for these saved searches, so idle ones can be deleted later. */
   markAlertSearches?: (savedIds: string[], at: number) => Promise<void>;
   /**
    * Claims one alert of a run before it is sent (shared/store.ts claimAlert): 'new' the first time,
    * 'seen' when it was already sent (a step repeated after the run couldn't be saved), 'cap' past
-   * the run's alert limit (shared/notify.ts alertLimit). Throws when the claim can't be recorded; then nothing is sent.
+   * the run's alert limit (shared/alerts/notify.ts alertLimit). Throws when the claim can't be recorded; then nothing is sent.
+   * 1.3.134: 'flood' when the workspace's alert flood gate is full (shared/alerts/flood.ts); `group` makes a copy's
+   * or a schedule's runs share the limit.
    */
-  claimAlert?: (runId: string, key: string, at: number, limit: { max: number; windowMs: number }) => Promise<'new' | 'seen' | 'cap'>;
-  /** Search sharing (1.3.90, shared/sharing.ts): the settings, absent or mode off = none. */
+  claimAlert?: (runId: string, key: string, at: number, limit: { max: number; windowMs: number; group?: string }) => Promise<'new' | 'seen' | 'cap' | 'flood'>;
+  /** 1.3.134: one slot of the workspace's alert flood gate for a System Message about to be posted; false = hold it back. */
+  floodGate?: (at: number) => Promise<boolean>;
+  /** Search sharing (1.3.90, shared/plan/sharing.ts): the settings, absent or mode off = none. */
   sharing?: SharingSettings;
   /** One Search history read shared by the runs of a tick; without it each run reads its own. */
   otherSearches?: () => Promise<OtherSearches | undefined>;
@@ -97,7 +101,7 @@ export function resetChunk(c: Chunk): void {
 
 /**
  * An export (or direct send) attempt failed or was cut off after it may have written events. A tagged
- * export with an event ID field resumes (shared/resume.ts): its tag joins the ones to skip and to
+ * export with an event ID field resumes (shared/run/resume.ts): its tag joins the ones to skip and to
  * keep, Chunker counts what they wrote, and the next attempt writes only the rest. Otherwise it is
  * retried in full only when that can't duplicate data (retrySafe), else it fails and waits for you.
  */

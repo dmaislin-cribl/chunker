@@ -2,10 +2,10 @@
 // Collector: only the app's own files (jobs.yml, breakers.yml), never anyone else's changes.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { appRulesetId, buildAppRuleset, collectorRulesets, rulesetSpecProblem, sameRuleset, splitPreview } from '../shared/breakers.ts';
-import { buildCollector, collectorId } from '../shared/collect.ts';
-import { driveRun } from '../shared/driver.ts';
-import { createRun } from '../shared/runs.ts';
+import { appRulesetId, buildAppRuleset, collectorRulesets, rulesetSpecProblem, sameRuleset, splitPreview } from '../shared/stream/breakers.ts';
+import { buildCollector, collectorId } from '../shared/stream/collect.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import type { CollectConfig, Run } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

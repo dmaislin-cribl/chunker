@@ -2,7 +2,7 @@
 // range exactly once. Each window is [earliest, latest) in whole seconds.
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { countChunks, leafChunks, planChunks, replanUnstarted, splitChunk } from '../shared/chunking.ts';
+import { countChunks, leafChunks, planChunks, replanUnstarted, splitChunk } from '../shared/run/chunking.ts';
 import type { Chunk } from '../shared/types.ts';
 
 const RUNS = 300;

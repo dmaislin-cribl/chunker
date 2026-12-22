@@ -4,16 +4,16 @@ import {
 import { Ellipsis, Reload } from '@capra/icons';
 import { useCallback, useEffect, useMemo, useState, type Key } from 'react';
 import type { LakehouseEngine, SearchDataset } from '../../shared/api';
-import { inspectSource } from '../../shared/benchInspect';
-import { datasetKind } from '../../shared/datasetKinds';
+import { inspectSource } from '../../shared/bench/benchInspect';
+import { datasetKind } from '../../shared/sources/datasetKinds';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   BENCH_PREFIX, COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, PHASE_TEXT, availableTests, benchColors, benchQuery, benchTargets, builtTargets, isLibTest, libNeeds, libTestId, failedCount, fmtMs, missingCount, reportModel, speedWords, testOf,
   type BenchExec, type BenchTestId, type Benchmark, type LibSearch, type ReportModel, type ScoreCell, type Scorecard,
-} from '../../shared/benchmark';
-import { SAMPLE_BENCH_ID, sampleBenchmark } from '../../shared/benchSample';
+} from '../../shared/bench/benchmark';
+import { SAMPLE_BENCH_ID, sampleBenchmark } from '../../shared/bench/benchSample';
 import PerformanceCharts from '../components/bench/PerformanceCharts';
-import { benchActive } from '../../shared/benchStore';
+import { benchActive } from '../../shared/bench/benchStore';
 import { errMsg, fmtBytes } from '../../shared/text';
 import { PageCrumbs } from '../components/ChunkMascot';
 import { HelpHeading } from '../components/HelpTip';
@@ -25,7 +25,10 @@ import { confirmDanger, confirmWarning } from '../lib/confirm';
 import { api } from '../lib/clients';
 import { currentUser } from '../lib/env';
 import { fmtNum, fmtTime } from '../lib/format';
-import { useAppState } from '../lib/hooks';
+import { useAppState, useEvery } from '../lib/hooks';
+import TypedDeleteModal from '../components/TypedDeleteModal';
+import { quiet } from '../../shared/app/bestEffort';
+import { reads } from '../lib/criblData';
 
 type Level = 'executive' | 'intermediate' | 'expert';
 const LEVELS: Array<{ key: Level; text: string }> = [
@@ -75,12 +78,7 @@ export default function BenchmarkPage() {
   }, [id, isSample]);
 
   const active = b ? benchActive(b) : false;
-  useEffect(() => {
-    void load();
-    if (isSample) return undefined;
-    const t = setInterval(() => void load(), active ? 5000 : 30_000);
-    return () => clearInterval(t);
-  }, [load, active, isSample]);
+  useEvery(load, active ? 5000 : 30_000, !isSample, true);
 
   const tz = b?.spec.timeZone ?? 'utc';
   const model = useMemo(() => (b ? reportModel(b, (s) => fmtTime(s, tz).slice(0, 16)) : undefined), [b, tz]);
@@ -106,7 +104,7 @@ export default function BenchmarkPage() {
 
   const command = async (kind: 'stop' | 'searchAnyway') => {
     try {
-      await benchCommand(b, { kind, at: Date.now(), by: await currentUser().catch(() => undefined) });
+      await benchCommand(b, { kind, at: Date.now(), by: await currentUser().catch(quiet('BenchmarkPage')) });
       Toast.success(kind === 'stop' ? 'Stopping. The searches that finished stay in the report.' : 'Searching anyway. The report will say so.');
       setTimeout(() => void load(), 1500);
     } catch (e) {
@@ -117,7 +115,7 @@ export default function BenchmarkPage() {
   /** 1.3.128: a longer timeout per search and count; a count that didn't finish counts again. */
   const changeTimeout = async (minutes: number) => {
     try {
-      await benchCommand(b, { kind: 'timeout', minutes, at: Date.now(), by: await currentUser().catch(() => undefined) });
+      await benchCommand(b, { kind: 'timeout', minutes, at: Date.now(), by: await currentUser().catch(quiet('BenchmarkPage')) });
       Toast.success(countUnfinished ? `Counting again, with up to ${minutes} minutes per count and search.` : `Searches can now run up to ${minutes} minutes each.`);
       setTimeout(() => void load(), 1500);
     } catch (e) {
@@ -140,7 +138,7 @@ export default function BenchmarkPage() {
       confirmButtonText: only ? 'Run it' : 'Run them',
       onConfirm: async () => {
         try {
-          const ran = await fillIn(b, kind, await currentUser().catch(() => undefined), only);
+          const ran = await fillIn(b, kind, await currentUser().catch(quiet('BenchmarkPage')), only);
           Toast.success(ran === 0 ? 'Nothing to run: every cell already has a search.' : 'Running. The report fills in as each search finishes.');
           setTimeout(() => void load(), 1500);
         } catch (e) {
@@ -165,7 +163,7 @@ export default function BenchmarkPage() {
     confirmButtonText: 'Delete benchmark',
     onConfirm: async () => {
       try {
-        await deleteBenchmark(b.id, await currentUser().catch(() => undefined));
+        await deleteBenchmark(b.id, await currentUser().catch(quiet('BenchmarkPage')));
         Toast.success('Benchmark deleted.');
         navigate('/benchmarks');
       } catch (e) {
@@ -528,7 +526,7 @@ function AgainModal({ b, onClose, onDone }: { b: Benchmark; onClose: () => void;
   const go = async () => {
     setBusy(true);
     try {
-      await runAgain(b, rounds, await currentUser().catch(() => undefined));
+      await runAgain(b, rounds, await currentUser().catch(quiet('BenchmarkPage')));
       Toast.success('The searches will run again on the same copies.');
       onDone();
       onClose();
@@ -564,7 +562,7 @@ function RenameModal({ b, onClose, onDone }: { b: Benchmark; onClose: () => void
     try {
       const all: Record<string, string> = {};
       for (const t of defaults) all[t.key] = labels[t.key] ?? '';
-      await renameBenchmark(b, { name, labels: all }, await currentUser().catch(() => undefined));
+      await renameBenchmark(b, { name, labels: all }, await currentUser().catch(quiet('BenchmarkPage')));
       Toast.success(benchActive(b) ? 'The new names apply within a minute.' : 'Renamed.');
       onDone();
       onClose();
@@ -606,8 +604,8 @@ function AddDatasetsModal({ b, lakeId, onClose, onDone }: { b: Benchmark; lakeId
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
   useEffect(() => {
-    api.searchDatasets().then(setDatasets, (e: unknown) => setDatasets(errMsg(e)));
-    api.listEngines().then((l) => {
+    reads.searchDatasets().then(setDatasets, (e: unknown) => setDatasets(errMsg(e)));
+    reads.engines().then((l) => {
       const ok = l.filter((e) => !e.deleting);
       setEngines(ok);
       setEngine((cur) => cur ?? (ok.find((e) => e.status === 'ready') ?? ok[0])?.id);
@@ -632,7 +630,7 @@ function AddDatasetsModal({ b, lakeId, onClose, onDone }: { b: Benchmark; lakeId
         if (s.source.array) {
           // Only whether each event holds the baseline's array of records (its fields come from the baseline).
           setBusy(`Looking at ${id}…`);
-          const l = await inspectSource(api, id, s.earliest, s.latest).catch(() => undefined);
+          const l = await inspectSource(api, id, s.earliest, s.latest).catch(quiet('BenchmarkPage'));
           hasArray = !!l?.array && l.array.field === s.source.array.field;
         }
         others.push({ datasetId: id, ...(d ? { kind: datasetKind(d), type: d.type } : {}), ...(hasArray ? { hasArray: true } : {}) });
@@ -643,7 +641,7 @@ function AddDatasetsModal({ b, lakeId, onClose, onDone }: { b: Benchmark; lakeId
         others, dests,
         ...(dests.includes('lake') ? { lake: s.lake ?? { lakeId, format: 'json', searchVersion: 'v2' } } : {}),
         ...(dests.includes('lakehouse') && engine ? { lakehouse: { engineId: engine } } : {}),
-      }, await currentUser().catch(() => undefined));
+      }, await currentUser().catch(quiet('BenchmarkPage')));
       Toast.success(n ? (dests.length ? 'Added. The copies run first, then every test runs on the new datasets.' : 'Added. Counting the new datasets, then every test runs on them.') : 'Nothing new to add.');
       onDone();
       onClose();
@@ -701,7 +699,7 @@ function AddSearchesModal({ b, onClose, onDone }: { b: Benchmark; onClose: () =>
     setBusy(true);
     try {
       const searches = lib.filter((l) => picked.includes(libTestId(l.id)));
-      const queued = await addSearches(b, picked, searches, await currentUser().catch(() => undefined));
+      const queued = await addSearches(b, picked, searches, await currentUser().catch(quiet('BenchmarkPage')));
       Toast.success(queued === undefined ? 'The searches are added within a minute.' : queued ? `${fmtNum(queued)} searches will run on the same copies.` : 'Added: they run with the rest of the plan.');
       onDone();
       onClose();
@@ -742,37 +740,17 @@ function AddSearchesModal({ b, onClose, onDone }: { b: Benchmark; onClose: () =>
 }
 
 function DeleteCopiesModal({ b, lakeId, onClose, onDone }: { b: Benchmark; lakeId: string; onClose: () => void; onDone: () => void }) {
-  const [typed, setTyped] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
   const own = b.copies.filter((c) => c.datasetId.startsWith(BENCH_PREFIX));
-  const match = typed.trim() === 'DELETE';
-  const go = async () => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      const r = await deleteCopies(b, lakeId);
-      if (r.failed.length) setError(r.failed.map((f) => `${f.id}: ${f.error}`).join('; '));
-      else {
+  return (
+    <TypedDeleteModal title="Delete this benchmark's copies?" words={['DELETE']} button="Delete copies" errorTitle="Some copies were not deleted" onClose={onClose}
+      onConfirm={async () => {
+        const r = await deleteCopies(b, lakeId);
+        if (r.failed.length) return r.failed.map((f) => `${f.id}: ${f.error}`).join('; ');
         Toast.success(`Deleted ${r.deleted.length} ${r.deleted.length === 1 ? 'copy' : 'copies'}. The report stays.`);
         onDone();
-        onClose();
-      }
-    } catch (e) {
-      setError(errMsg(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal isOpen size="md" title="Delete this benchmark's copies?" onClose={onClose} onIsOpenChange={(o) => !o && !busy && onClose()}
-      footer={<Modal.FooterActions><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button appearance="danger" onClick={() => void go()} disabled={!match} pending={busy}>Delete copies</Button></Modal.FooterActions>}>
-      <div className="stack-md">
-        <Text>These datasets and every event in them are deleted. The source, the report and the copy runs stay. This can&apos;t be undone.</Text>
-        <ul className="plain-list">{own.map((c) => <li key={c.key} className="mono">{`${c.datasetId} (${c.dest === 'lake' ? 'Cribl Lake' : 'Lakehouse'})`}</li>)}</ul>
-        <TextField label="Type DELETE to confirm" value={typed} onChange={setTyped} autoFocus onKeyDown={(e) => { if (e.key === 'Enter' && match && !busy) void go(); }} />
-        {error && <Alert appearance="danger" layout="inline" title="Some copies were not deleted">{error}</Alert>}
-      </div>
-    </Modal>
+      }}>
+      <Text>These datasets and every event in them are deleted. The source, the report and the copy runs stay. This can&apos;t be undone.</Text>
+      <ul className="plain-list">{own.map((c) => <li key={c.key} className="mono">{`${c.datasetId} (${c.dest === 'lake' ? 'Cribl Lake' : 'Lakehouse'})`}</li>)}</ul>
+    </TypedDeleteModal>
   );
 }

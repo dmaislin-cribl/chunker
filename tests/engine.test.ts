@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { LAUNCH_GRACE_MS, VERIFY_INTERVAL_MS } from '../shared/engine.ts';
-import { createRun } from '../shared/runs.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import type { EngineKind, ExportCreate, Run, RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
-import { validateRun } from '../shared/validate.ts';
+import { validateRun } from '../shared/run/validate.ts';
 
 function setup(cfg: Partial<RunConfig> = {}, engine: EngineKind = 'browser') {
   const cribl = new FakeCribl();

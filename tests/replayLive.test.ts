@@ -2,13 +2,13 @@
 // now, and new landing datasets named with _YYYYmmddHH.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { collectNow } from '../shared/collectNow.ts';
-import { runDestination } from '../shared/examples.ts';
+import { collectNow } from '../shared/stream/collectNow.ts';
+import { runDestination } from '../shared/run/examples.ts';
 import { lakeOutputId } from '../shared/ids.ts';
-import { CAPTURE_EVENTS, captureFilter, capturedEvent, collectSearchDataset } from '../shared/liveCapture.ts';
-import { collectLive, collectLiveShort, collectLiveText } from '../shared/liveCounts.ts';
-import { landText } from '../shared/landing.ts';
-import { createRun, withDatasetSuffix } from '../shared/runs.ts';
+import { CAPTURE_EVENTS, captureFilter, capturedEvent, collectSearchDataset } from '../shared/stream/liveCapture.ts';
+import { collectLive, collectLiveShort, collectLiveText } from '../shared/run/liveCounts.ts';
+import { landText } from '../shared/stream/landing.ts';
+import { createRun, withDatasetSuffix } from '../shared/run/runs.ts';
 import type { Run } from '../shared/types.ts';
 import { config } from './helpers.ts';
 

@@ -6,15 +6,15 @@
 // the DDAA restore calls, searches return believable events, and counts always add up, because a
 // window's count is floor(rate x end) - floor(rate x start), so chunks sum to the whole range.
 
-import { ARCHIVE_DOC, ARCHIVE_SUM, archiveRow } from './archive.js';
-import { BENCH_DOC, BENCH_SUM } from './benchStore.js';
-import { benchCopies, benchSummary, benchTargets, schedule, testOf, type BenchExec, type Benchmark, type BenchmarkSpec } from './benchmark.js';
-import { lineageKey, type LineageEntry } from './lineage.js';
-import { createRun } from './runs.js';
+import { ARCHIVE_DOC, ARCHIVE_SUM, archiveRow } from './run/archive.js';
+import { BENCH_DOC, BENCH_SUM } from './bench/benchStore.js';
+import { benchCopies, benchSummary, benchTargets, schedule, testOf, type BenchExec, type Benchmark, type BenchmarkSpec } from './bench/benchmark.js';
+import { lineageKey, type LineageEntry } from './run/lineage.js';
+import { createRun } from './run/runs.js';
 import { summarize } from './store.js';
 import { FakeCribl, newStreamGroup, type FakeJob, type JobPlan } from './fakeCribl.js';
-import { SPLUNK_PROVIDER_ID, connectionRoles, splunkDatasetBody, splunkDatasetId, splunkProviderBody } from './splunkSetup.js';
-import { VENDORS, providerId, vendorDatasetBodies, vendorProviderBody } from './vendors.js';
+import { SPLUNK_PROVIDER_ID, connectionRoles, splunkDatasetBody, splunkDatasetId, splunkProviderBody } from './sources/splunkSetup.js';
+import { VENDORS, providerId, vendorDatasetBodies, vendorProviderBody } from './sources/vendors.js';
 
 export const PREVIEW_SPLUNK_HOST = 'https://preview-acme.splunkcloud.com:8089';
 export const PREVIEW_TEXT = 'Preview: nothing runs in Cribl or Splunk; results are made up.';
@@ -285,7 +285,7 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
     chunkSeconds: 6 * 3600, chunkLabel: '6 hours', order: 'oldest', concurrency: 4, delivery: 'export', rowLimit: 50_000, autoSplit: true,
     minChunkSeconds: 60, retries: 3, jobTimeoutMinutes: 60, timeZone: 'utc', extraFields: [],
     export: { kind: 'lake', datasetId: 'firewall_archive', lakeId: 'default', tag: true, tee: false },
-  }, 'backend', 'preview_flow_run', showStart);
+  }, 'backend', 'preview_flow_run', showStart, 'alice'); // 1.3.134: a colleague's run (Started by, the owner note)
   const lanes = [showStart, showStart, showStart, showStart];
   const showChunks = show.chunks.map((c, i) => {
     const lane = lanes.indexOf(Math.min(...lanes));
@@ -342,7 +342,7 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
     chunkSeconds: 3600, chunkLabel: '1 hour', order: 'newest', concurrency: 2, delivery: 'collect', rowLimit: 50_000, autoSplit: true,
     minChunkSeconds: 60, retries: 3, jobTimeoutMinutes: 600, timeZone: 'utc', extraFields: [],
     collect: { group: 'default', source: { kind: 'saved', id: 'chunker_cloudtrail_v2' }, output: 'chunker_lake_cloudtrail_lake', land: { kind: 'lake', dataset: 'cloudtrail_lake', datatype: 'cloudtrail_event' } },
-  }, 'backend', 'preview_replay_live', liveAt);
+  }, 'backend', 'preview_replay_live', liveAt, 'alice');
   const liveJobs = ['1797856051.5597.adhoc.chunker_cloudtrail_v2', '1797856031.5596.adhoc.chunker_cloudtrail_v2'];
   const ct = dg.savedJobs.get('chunker_cloudtrail_v2')!;
   for (const id of liveJobs) dg.collectRuns.set(id, { id, body: { ...ct, input: { ...(ct.input as object), breakerRulesets: ['AWS Ruleset'] }, run: { mode: 'run' } }, polls: 30, state: 'running', plan: { polls: 100_000, final: 'finished', events: 300_000_000, bytes: 60_000_000_000 } });
@@ -357,6 +357,24 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
   };
   cribl.kv.set(`runs/doc/${liveRun.id}`, JSON.stringify(liveRun));
   cribl.kv.set(`runs/sum/${liveRun.id}`, JSON.stringify(summarize(liveRun as never)));
+  // 1.3.134: a finished Stream Replay whose cleanup waits for approval (size back, the saved Collector).
+  const caAt = Date.now() - 50 * 60_000;
+  const ca = createRun({
+    name: 'CloudTrail replay, cleanup to approve', query: '', earliest: end - 4 * 3600, latest: end,
+    chunkSeconds: 3600, chunkLabel: '1 hour', order: 'oldest', concurrency: 4, delivery: 'collect', rowLimit: 50_000, autoSplit: true,
+    minChunkSeconds: 60, retries: 3, jobTimeoutMinutes: 600, timeZone: 'utc', extraFields: [], cleanupApproval: 'ask',
+    collect: { group: 'default', source: { kind: 'lake', dataset: 'cloudtrail_lake' }, output: 'devnull', scale: { to: 4096, fill: true, maxHours: 12 } },
+  }, 'backend', 'preview_cleanup_ask', caAt, 'alice');
+  const caRun = {
+    ...ca, status: 'completed' as const, startedAt: caAt, finishedAt: caAt + 30 * 60_000, updatedAt: caAt + 30 * 60_000,
+    collect: { state: 'ready' as const, jobId: 'chunker_lake_cloudtrail_lake', saved: true, deployedAt: caAt + 60_000 },
+    scale: { group: 'default', from: 1024, to: 4096, state: 'ready' as const, applied: true, requestedAt: caAt, readyAt: caAt + 300_000, restoreBy: caAt + 12 * 3_600_000 },
+    chunks: ca.chunks.map((c, i) => ({ ...c, status: 'completed' as const, attempts: 1, tries: 1, launchedAt: caAt + 400_000 + i * 60_000, startedAt: caAt + 401_000 + i * 60_000, completedAt: caAt + 900_000 + i * 60_000, eventCount: 140_000 + i * 9_000, sentCount: 140_000 + i * 9_000 })),
+  };
+  cribl.kv.set(`runs/doc/${caRun.id}`, JSON.stringify(caRun));
+  cribl.kv.set(`runs/sum/${caRun.id}`, JSON.stringify(summarize(caRun as never)));
+  // Its safety limit keeps it with the engine (needsEngine), as saveRun would mark it.
+  cribl.kv.set(`active/backend/${caRun.id}`, JSON.stringify(caRun.updatedAt));
   cribl.engines.set('preview_engine', { id: 'preview_engine', tierSize: 'small', status: 'ready', polls: 0 });
   cribl.notificationTargetList = [
     { id: 'system_email', type: 'smtp' },

@@ -1,11 +1,13 @@
-// Resume a tagged export that failed part-way (1.3.73, shared/resume.ts): before the chunk's next
+// Resume a tagged export that failed part-way (1.3.73, shared/run/resume.ts): before the chunk's next
 // attempt, count what its earlier attempts wrote until two counts RESUME_SETTLE_MS apart agree. Then
 // the next attempt skips those events (an anti-join), or, when they are more than one join can read,
 // the chunk is split into partitions that each skip their share.
 import { ApiError, isTerminalJobStatus } from '../api.js';
-import { RESUME_COUNT_TRIES, RESUME_SETTLE_MS, RIGHT_SLACK_SECONDS, partitionChunk, partsFor, resumable, resumeCountQuery, resumeSampleQuery, suggestKeyField } from '../resume.js';
+import { RESUME_COUNT_TRIES, RESUME_SETTLE_MS, RIGHT_SLACK_SECONDS, partitionChunk, partsFor, resumable, resumeCountQuery, resumeSampleQuery, suggestKeyField } from '../run/resume.js';
 import type { Chunk, Run } from '../types.js';
 import { type EngineDeps, clip, errMessage, halveHeavy, log } from './core.js';
+import { numText } from '../text.js';
+import { quiet } from '../app/bestEffort.js';
 
 function settled(run: Run, c: Chunk, n: number, now: number): void {
   delete c.resume;
@@ -25,14 +27,14 @@ function settled(run: Run, c: Chunk, n: number, now: number): void {
   if (halveHeavy(run, c, now)) return;
   const k = partsFor(n);
   if (k === 1) {
-    log(run, now, 'info', `Earlier attempts wrote ${n.toLocaleString()} of this chunk's events. The next attempt writes only the rest.`, c.id);
+    log(run, now, 'info', `Earlier attempts wrote ${numText(n)} of this chunk's events. The next attempt writes only the rest.`, c.id);
     return;
   }
   const parts = partitionChunk(c, k);
   c.status = 'split';
   c.completedAt = now;
   run.chunks.splice(run.chunks.indexOf(c) + 1, 0, ...parts);
-  log(run, now, 'info', `Earlier attempts wrote ${n.toLocaleString()} of this chunk's events, more than one search can skip at once (Cribl joins read at most 50,000). Split into ${k} parts by event ID (${parts[0].id} to ${parts[k - 1].id}); each writes only its missing events.`, c.id);
+  log(run, now, 'info', `Earlier attempts wrote ${numText(n)} of this chunk's events, more than one search can skip at once (Cribl joins read at most 50,000). Split into ${k} parts by event ID (${parts[0].id} to ${parts[k - 1].id}); each writes only its missing events.`, c.id);
 }
 
 /** No event ID field could be found: write the chunk again in full, and report the earlier attempt's
@@ -125,7 +127,7 @@ export async function countResumes(run: Run, deps: EngineDeps): Promise<void> {
       const jobId = r.jobId;
       delete r.jobId;
       if (status !== 'completed') {
-        r.error = (await deps.api.jobFailureReason(jobId).catch(() => undefined)) ?? `The count search ${status}.`;
+        r.error = (await deps.api.jobFailureReason(jobId).catch(quiet('engine/resume'))) ?? `The count search ${status}.`;
         if ((r.tries ?? 0) >= RESUME_COUNT_TRIES) giveUp(run, c, now);
         continue;
       }

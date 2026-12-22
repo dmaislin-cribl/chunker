@@ -1,12 +1,14 @@
-import { Alert, Button, Card, Link, Modal, Pill, Text } from '@capra/core';
+import { Alert, Button, Card, Link, Pill, Text } from '@capra/core';
 import { useState } from 'react';
 import type { Run, StreamSetup } from '../../shared/types';
-import { configFiles, lakeDestinationsOf, lakeStagingText, MARKER_FIELD, PASSTHRU, pipelineOf, routedTargets, routeFilter, touchesOutputs } from '../../shared/streamRouting';
-import { CUSTOM_URL_GROUP } from '../../shared/query';
+import { configFiles, lakeDestinationsOf, lakeStagingText, MARKER_FIELD, PASSTHRU, pipelineOf, routedTargets, routeFilter, touchesOutputs } from '../../shared/stream/streamRouting';
+import { CUSTOM_URL_GROUP } from '../../shared/plan/query';
 import { HelpHeading } from './HelpTip';
 import StreamSteps from './StreamSteps';
 import StreamCommitDialog from './StreamCommitDialog';
-import type { CommitStage } from '../../shared/streamCommit';
+import { confirmWarning, type Owner } from '../lib/confirm';
+import { useCurrentUser } from '../lib/hooks';
+import type { CommitStage } from '../../shared/stream/streamCommit';
 
 const SETUP: Record<StreamSetup['state'], { text: string; appearance: 'info' | 'success' | 'danger' | 'warning' }> = {
   pending: { text: 'Adding to Stream', appearance: 'info' },
@@ -30,16 +32,19 @@ const FINISHED = new Set<Run['status']>(['completed', 'completed_with_errors', '
  * run's events.
  */
 export default function StreamRoutingCard({ run, busy, onCleanup, onCheckCleanup }: { run: Run; busy?: boolean; onCleanup: (mode?: 'remove' | 'disable') => void; onCheckCleanup?: () => void }) {
+  const me = useCurrentUser();
   const setups = run.streamSetup ?? [];
   const [review, setReview] = useState<{ key: string; stage: CommitStage }>();
   const reviewing = review && setups.find((x) => x.key === review.key);
   const manual = routedTargets(run.config).filter((t) => t.send.routing?.mode === 'manual' || t.send.group === CUSTOM_URL_GROUP);
   if (!setups.length && !manual.length) return null;
   const finished = FINISHED.has(run.status);
+  const own = (verb: string): Owner => ({ createdBy: run.createdBy, me, verb });
 
   /** A reusable Route, on request: remove or disable it (kept while another active run uses it). */
   const confirmShared = (s: StreamSetup, mode: 'remove' | 'disable') => {
-    Modal.confirm({
+    confirmWarning({
+      owner: own('Changing its Route'),
       title: mode === 'remove' ? 'Remove the reusable Route?' : 'Disable the reusable Route?',
       content: `In Worker Group ${s.group}, the app ${mode === 'remove' ? `removes Route ${s.routeId}${s.routerId ? ` and Output Router ${s.routerId}` : ''}` : `disables Route ${s.routeId}`}, unless another active run still uses it (then it stays). Later runs to these Destinations add it again (one more commit and deploy). Afterwards, commit and deploy ${s.group} to make the change live: here with Commit and deploy, or in Stream.`,
       confirmButtonText: mode === 'remove' ? 'Remove Route' : 'Disable Route',
@@ -51,7 +56,8 @@ export default function StreamRoutingCard({ run, busy, onCleanup, onCheckCleanup
   const confirm = (s: StreamSetup, mode?: 'remove') => {
     const chosen = routedTargets(run.config).find((t) => t.key === s.key)?.send.routing?.cleanup;
     const removes = mode === 'remove' || chosen !== 'disable';
-    Modal.confirm({
+    confirmWarning({
+      owner: own('Cleaning it up'),
       title: removes ? 'Remove the Stream Route now?' : 'Disable the Stream Route now?',
       content: `In Worker Group ${s.group}, the app ${removes ? `removes Route ${s.routeId}${s.routerId ? `, Output Router ${s.routerId}` : ''}${s.createdOutputs?.length ? ` and the Cribl Lake Destinations it created that nothing else uses (${s.createdOutputs.join(', ')})` : ''}` : `disables Route ${s.routeId}`}. Nothing else changes. Afterwards, commit and deploy ${s.group} to make the cleanup live: here with Commit and deploy (you review the diff first), or in Stream.`,
       confirmButtonText: removes ? 'Remove Route' : 'Disable Route',

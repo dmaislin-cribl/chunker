@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DELIVERY_GUIDE, DELIVERY_ORDER } from '../shared/deliveryGuide.ts';
-import { METHOD_LABEL } from '../shared/flowModel.ts';
+import { DELIVERY_GUIDE, DELIVERY_ORDER } from '../shared/plan/deliveryGuide.ts';
+import { METHOD_LABEL } from '../shared/app/flowModel.ts';
 import { TEMPLATES } from '../src/lib/templates.ts';
 
 describe('delivery guide', () => {

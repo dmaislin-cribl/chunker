@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { queryTips, splitPipes } from '../shared/optimize.ts';
+import { queryTips, splitPipes } from '../shared/plan/optimize.ts';
 
 const ids = (q: string, more: Partial<Parameters<typeof queryTips>[0]> = {}) => queryTips({ query: q, delivery: 'direct', ...more }).map((t) => t.id);
 const tip = (q: string, id: string, more: Partial<Parameters<typeof queryTips>[0]> = {}) => queryTips({ query: q, delivery: 'direct', ...more }).find((t) => t.id === id);

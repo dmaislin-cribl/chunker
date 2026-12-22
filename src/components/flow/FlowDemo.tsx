@@ -6,14 +6,14 @@ import GoalTiles from '../GoalTiles';
 import { TEMPLATES, type Template } from '../../lib/templates';
 import {
   DEMO_DATASETS, DEMO_DEFAULTS, demoConfig, demoModel, METHOD_LABEL, simulatedRun, simWall, stepExplanation, stepTitle, type DemoChoices, type FlowMethod, type FlowStepId,
-} from '../../../shared/flowModel';
+} from '../../../shared/app/flowModel';
 import FlowDiagram from './FlowDiagram';
 import DeliveryExplainer, { DeliveryTiles } from '../DeliveryExplainer';
 import { usePanelView } from '../../lib/collapse';
 import { usePopout } from '../../lib/popout';
 import PopoutHost from './Popout';
 import { useFlowClock } from './useFlowClock';
-import { vizScene } from '../../../shared/runViz';
+import { vizScene } from '../../../shared/run/runViz';
 import { useVizStyle } from '../../lib/vizStyle';
 import VizView from '../viz/VizStyles';
 import VizStyleMenu from '../viz/VizStyleMenu';

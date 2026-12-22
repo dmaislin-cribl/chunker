@@ -4,6 +4,7 @@ import { isTerminalJobStatus } from '../../shared/api';
 import { api, store } from './clients';
 import { noteProvisioning } from './provisioning';
 import { errMsg } from '../../shared/text';
+import { quiet } from '../../shared/app/bestEffort';
 
 /** Stop waiting in the page after this long; the job keeps running in Cribl Search. */
 const WAIT_MS = 120_000;
@@ -40,7 +41,7 @@ export function useBackgroundSearch(source: string, rowLimit = 200) {
       let jobId: string | undefined;
       try {
         jobId = await api.createJob(query, earliest, latest);
-        await store.trackJob({ id: jobId, query, source, at: Date.now(), earliest, latest }).catch(() => undefined);
+        await store.trackJob({ id: jobId, query, source, at: Date.now(), earliest, latest }).catch(quiet('backgroundSearch'));
         if (my !== gen.current) return;
         setState((s) => ({ ...s, jobId, status: 'running' }));
         for (;;) {

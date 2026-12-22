@@ -1,7 +1,7 @@
-// New run: the data's first event, for All time (1.3.83, shared/dataExtent.ts).
+// New run: the data's first event, for All time (1.3.83, shared/sources/dataExtent.ts).
 import { useEffect, useRef, useState } from 'react';
 import type { SearchDataset } from '../../../shared/api';
-import { findExtent, type DataExtent } from '../../../shared/dataExtent';
+import { findExtent, type DataExtent } from '../../../shared/sources/dataExtent';
 import { errMsg } from '../../../shared/text';
 import { api } from '../clients';
 
@@ -40,7 +40,7 @@ export function useDataExtent(extentKey: string | undefined, extentSets: SearchD
     findCtl.current = ctl;
     setExtent({ key, running: true, since: Date.now() });
     try {
-      // 1.3.120: Stream Replay from a Collector whose path holds the date finds it by listing (shared/collectExtent.ts).
+      // 1.3.120: Stream Replay from a Collector whose path holds the date finds it by listing (shared/stream/collectExtent.ts).
       const x = finder ? await finder(ctl.signal) : await findExtent(api, extentSets, { allowSearch, timeoutMs: 300_000, signal: ctl.signal });
       if (my !== findGen.current) return { current: false };
       setExtent({ key, x });

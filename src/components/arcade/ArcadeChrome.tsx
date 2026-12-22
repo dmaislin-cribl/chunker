@@ -3,11 +3,11 @@
 // makes the table. Tables live in the app's KV store (src/lib/arcadeScores.ts), shared by everyone.
 import { Alert, Button, Modal, Spinner, Text, TextField } from '@capra/core';
 import { useCallback, useEffect, useState } from 'react';
-import type { GameInfo } from '../../../shared/arcade';
-import { cleanInitials, INITIALS_LEN, qualifies, type HighScore, type ScoreGame } from '../../../shared/arcadeScores';
+import type { GameInfo } from '../../../shared/arcade/arcade';
+import { cleanInitials, INITIALS_LEN, qualifies, type HighScore, type ScoreGame } from '../../../shared/arcade/arcadeScores';
 import { errMsg } from '../../../shared/text';
 import { myInitials, readScores, saveScore } from '../../lib/arcadeScores';
-import { fmtTime } from '../../lib/format';
+import { fmtTime, fmtNum } from '../../lib/format';
 
 export function HowToPlay({ info }: { info: GameInfo }) {
   return (
@@ -53,7 +53,7 @@ export function HighScores({ game, title, version, highlight }: { game: ScoreGam
                   <li key={`${s.at}-${i}`} className={highlight === s.at ? 'is-new' : undefined}>
                     <span className="arcade-score-rank">{i + 1}</span>
                     <span className="arcade-score-initials">{s.initials}</span>
-                    <span className="arcade-score-points">{s.score.toLocaleString('en-US')}</span>
+                    <span className="arcade-score-points">{fmtNum(s.score)}</span>
                     <Text as="span" variant="body-xs-normal" color="subtle">{`level ${s.level}${s.pretend ? ' · pretend run' : ''} · ${fmtTime(Math.floor(s.at / 1000), 'utc').slice(0, 10)}`}</Text>
                   </li>
                 ))}
@@ -100,7 +100,7 @@ export function ScoreEntry({ pending, onDone }: { pending: PendingScore; onDone:
     <Modal isOpen size="sm" title="A new high score" onClose={skip} onIsOpenChange={(o) => !o && !busy && skip()}
       footer={<Modal.FooterActions><Button variant="secondary" onClick={skip} disabled={busy}>Skip</Button><Button variant="primary" onClick={() => void save()} pending={busy} disabled={!clean}>Save my score</Button></Modal.FooterActions>}>
       <form className="stack-md" onSubmit={(e) => { e.preventDefault(); if (clean) void save(); }}>
-        <Text>{`${pending.score.toLocaleString('en-US')} points on ${pending.title}, level ${pending.level}. Enter your initials for the table everyone who uses Chunker sees.`}</Text>
+        <Text>{`${fmtNum(pending.score)} points on ${pending.title}, level ${pending.level}. Enter your initials for the table everyone who uses Chunker sees.`}</Text>
         <div className="arcade-initials">
           <TextField label={`Your initials (${INITIALS_LEN} letters or digits)`} value={initials} autoFocus maxLength={INITIALS_LEN} onChange={(v) => setInitials(cleanInitials(v))} />
         </div>

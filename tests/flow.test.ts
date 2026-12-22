@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
-import { diagnose, diagnosisQuery, FLOW_HOLD_MS, isStalled, recordProgress, slowestChunk, tuneFlow } from '../shared/flow.ts';
-import { createRun } from '../shared/runs.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { diagnose, diagnosisQuery, FLOW_HOLD_MS, isStalled, recordProgress, slowestChunk, tuneFlow } from '../shared/app/flow.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import type { Chunk, Run, RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

@@ -2,7 +2,7 @@
 // search-limits and keeps runs 10% under it. Read-only. Skipped unless LIVE=1.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../../shared/api.ts';
-import { chunkLimit } from '../../shared/chunkLimit.ts';
+import { chunkLimit } from '../../shared/run/chunkLimit.ts';
 import { DEFAULT_SETTINGS } from '../../shared/types.ts';
 
 const env: Record<string, string | undefined> = (globalThis as { process?: { env: Record<string, string> } }).process?.env ?? {};

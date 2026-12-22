@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
-import { createRun } from '../shared/runs.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore, needsEngine } from '../shared/store.ts';
-import { trialQuery, trialVerdict, withTrialChunk } from '../shared/trial.ts';
+import { trialQuery, trialVerdict, withTrialChunk } from '../shared/stream/trial.ts';
 import type { CollectConfig, Run } from '../shared/types.ts';
-import { planChunks } from '../shared/chunking.ts';
+import { planChunks } from '../shared/run/chunking.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
 

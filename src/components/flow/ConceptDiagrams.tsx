@@ -160,7 +160,7 @@ export function TuningDiagram() {
 
 /**
  * Stream to Lake, Lakehouse and a SIEM, and slowing down when a Destination backs up
- * (shared/streamLoad.ts). `collector`: Stream Replay, where the app starts Collector runs in the
+ * (shared/stream/streamLoad.ts). `collector`: Stream Replay, where the app starts Collector runs in the
  * group and the Collector reads the archive; otherwise Send to Stream, where searches send to the
  * group's Cribl HTTP Source and a Route.
  */

@@ -1,7 +1,7 @@
 // 1.3.125: Run Arcade model: status strip, what changed between reads, waits, storms and the quiz.
 import { describe, expect, it } from 'vitest';
-import { arcadeChunks, arcadeStatus, chunkChanges, GAMES, replayQuiz, rng, stormOf, waitKind } from '../shared/arcade.ts';
-import { createRun } from '../shared/runs.ts';
+import { arcadeChunks, arcadeStatus, chunkChanges, GAMES, replayQuiz, rng, stormOf, waitKind } from '../shared/arcade/arcade.ts';
+import { createRun } from '../shared/run/runs.ts';
 import type { Run } from '../shared/types.ts';
 import { config } from './helpers.ts';
 

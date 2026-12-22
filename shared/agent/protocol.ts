@@ -4,7 +4,7 @@
 // runs read-only tools itself and feeds the result back; anything that changes something is shown
 // to the user as a card first (AgentLoop, src/components/AssistantDrawer.tsx).
 
-import type { ChatMessage } from '../billy.js';
+import type { ChatMessage } from '../app/billy.js';
 import { AGENT_TOOLS, type ToolOutcome } from './tools.js';
 
 export interface ToolCall {

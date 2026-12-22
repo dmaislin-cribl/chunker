@@ -1,17 +1,17 @@
 import type { Toolset } from '../toolsets.js';
 // Part of Chunker's tool list (shared/agent/tools.ts; 1.3.109: split by area, same tools in the same order).
 
-import { collectText } from '../../collect.js';
-import { arrivalApplies, arrivalDelayText, arrivalWaitSeconds, stagedLakeOutputs } from '../../arrival.js';
-import { describeDestination } from '../../deliver.js';
-import { alertEvents, alertLimit, alertLimitText } from '../../notify.js';
+import { collectText } from '../../stream/collect.js';
+import { arrivalApplies, arrivalDelayText, arrivalWaitSeconds, stagedLakeOutputs } from '../../run/arrival.js';
+import { describeDestination } from '../../plan/deliver.js';
+import { alertEvents, alertLimit, alertLimitText } from '../../alerts/notify.js';
 import type { CriblApi } from '../../api.js';
-import { countChunks } from '../../chunking.js';
+import { countChunks } from '../../run/chunking.js';
 import { type RunStore } from '../../store.js';
 import type { EngineKind, RunConfig } from '../../types.js';
 import { type RunSpec } from '../spec.js';
 import { iso } from '../kit.js';
-import type { BenchmarkSpec } from '../../benchmark.js';
+import type { BenchmarkSpec } from '../../bench/benchmark.js';
 
 export interface ToolContext {
   api: CriblApi;

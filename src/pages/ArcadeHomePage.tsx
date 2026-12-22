@@ -1,5 +1,5 @@
 // 1.3.129: the Arcade menu item (/arcade). Every game of the Run Arcade, played on a pretend run made up
-// by shared/arcadeSim.ts (no Cribl calls, clearly marked), or on one of your real runs (each opens the
+// by shared/arcade/arcadeSim.ts (no Cribl calls, clearly marked), or on one of your real runs (each opens the
 // run's own arcade at /runs/:id/play). The pretend run is kept for this app visit, so leaving the page
 // and coming back carries on where it was.
 import { Alert, Breadcrumb, Breadcrumbs, Button, Card, PageHeader, Pill, Spinner, Text, ToggleButtonGroup } from '@capra/core';

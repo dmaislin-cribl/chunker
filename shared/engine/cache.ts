@@ -1,14 +1,15 @@
 // Lake cache: create the temporary dataset, verify its counts, then wait to send.
-import { leafChunks } from '../chunking.js';
-import { lakeNameConflict } from '../datasets.js';
-import { rowLimitApplies, sourceCapped } from '../limits.js';
-import { verifyQuery } from '../query.js';
+import { leafChunks } from '../run/chunking.js';
+import { lakeNameConflict } from '../sources/datasets.js';
+import { rowLimitApplies, sourceCapped } from '../plan/limits.js';
+import { verifyQuery } from '../plan/query.js';
 import type { Run, RunStatus } from '../types.js';
 import { trySplit } from './chunks.js';
 import { type EngineDeps, VERIFY_DEADLINE_MS, VERIFY_INTERVAL_MS, createDone, createDue, errMessage, log, waitOnTransient } from './core.js';
 import { settleCount } from './counts.js';
 import { verifyFailedOrWait } from './exports.js';
 import { setFinal } from './step.js';
+import { numText } from '../text.js';
 
 export async function createCache(run: Run, deps: EngineDeps): Promise<boolean> {
   const lake = run.config.lake!;
@@ -68,7 +69,7 @@ export async function verifyCache(run: Run, deps: EngineDeps): Promise<void> {
   const short = leaves.filter((c) => c.cacheTag && c.writtenCount !== undefined && (byTag.get(c.cacheTag) ?? 0) < c.writtenCount);
   if (short.length) {
     const missing = short.reduce((n, c) => n + c.writtenCount! - (byTag.get(c.cacheTag!) ?? 0), 0);
-    const msg = `The cache shows ${missing.toLocaleString()} fewer events than ${short.length === 1 ? `chunk ${short[0].id}` : `${short.length} chunks`} reported writing.`;
+    const msg = `The cache shows ${numText(missing)} fewer events than ${short.length === 1 ? `chunk ${short[0].id}` : `${short.length} chunks`} reported writing.`;
     if (now - (cache.verifyStartedAt ?? now) > VERIFY_DEADLINE_MS) {
       verifyFailedOrWait(run, now, `${msg} Check the cache dataset before sending.`, true);
       return;
@@ -107,7 +108,7 @@ export async function verifyCache(run: Run, deps: EngineDeps): Promise<void> {
   cache.note =
     total === 0
       ? 'The cache is empty. If your search should have matched events, check the query and time range before sending.'
-      : `The cache holds ${total.toLocaleString()} events across ${leaves.length} ${leaves.length === 1 ? 'chunk' : 'chunks'}.`;
+      : `The cache holds ${numText(total)} events across ${leaves.length} ${leaves.length === 1 ? 'chunk' : 'chunks'}.`;
   log(run, now, 'info', cache.note);
   finalize(run, 'waiting_to_send', now);
 }

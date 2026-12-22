@@ -1,10 +1,10 @@
 import { Button, Modal, Text, TextArea, TextField, Toast } from '@capra/core';
 import { useEffect, useState } from 'react';
-import { templateFromConfig } from '../../shared/templates';
+import { templateFromConfig } from '../../shared/schedule/templates';
 import type { RunConfig } from '../../shared/types';
 import { store } from '../lib/clients';
 import { currentUser } from '../lib/env';
-import { fmtEstimate } from '../../shared/suggest';
+import { fmtEstimate } from '../../shared/plan/suggest';
 import { errMsg } from '../../shared/text';
 
 /** Save as template: a run's settings under a name, listed on the Templates page and in New run. */

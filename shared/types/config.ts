@@ -1,6 +1,6 @@
 // Shared domain types: config (1.3.109: split out of shared/types.ts, which re-exports every part).
-import type { SplunkConfig } from '../splunk.js';
-import type { VendorConfig } from '../vendors.js';
+import type { SplunkConfig } from '../sources/splunk.js';
+import type { VendorConfig } from '../sources/vendors.js';
 import type { DeliveryMode, TimeZoneMode, ChunkOrder } from './basics.js';
 import type { CollectConfig, SendTarget } from './stream.js';
 import type { LakeCacheConfig, ExportTarget, ExtraField, EventTime, HistorySource } from './lake.js';
@@ -9,9 +9,11 @@ import type { RunAlert, EventTags } from './alert.js';
 export interface RunConfig {
   /** The copy (Keep a copy, 1.3.88) that started this run: its schedule id. */
   copyId?: string;
-  /** The benchmark (1.3.117, shared/benchmark.ts) this run copies data for. */
+  /** 1.3.134: started by this repeating or one-off schedule (its runs share one alert limit). */
+  scheduleId?: string;
+  /** The benchmark (1.3.117, shared/bench/benchmark.ts) this run copies data for. */
   benchId?: string;
-  /** Epoch seconds of the data's first event, when New run found it (1.3.83, shared/dataExtent.ts):
+  /** Epoch seconds of the data's first event, when New run found it (1.3.83, shared/sources/dataExtent.ts):
    * chunks that end before it are marked "no data" without a search. */
   dataFirst?: number;
   /** Missing = search the data (query over earliest..latest). history = deliver searches already in Search history. */
@@ -28,24 +30,28 @@ export interface RunConfig {
   concurrency: number;
   /** Search sharing (1.3.90): never slow or pause this run for other searches (fair share neither). */
   noSharing?: boolean;
+  /** 1.3.134: this run's own search sharing mode (Expert), over Settings' (absent = Settings). */
+  sharingMode?: 'advise' | 'ask' | 'auto';
   delivery: DeliveryMode;
   send?: SendTarget;
   lake?: LakeCacheConfig;
   export?: ExportTarget;
   rowLimit: number;
-  /** Runs that send to Stream: lower parallel searches while the Worker Group backs up (shared/streamLoad.ts).
+  /** Runs that send to Stream: lower parallel searches while the Worker Group backs up (shared/stream/streamLoad.ts).
    * Missing = on. */
   streamPressure?: boolean;
   /** Most events the data source returns per request, for APIs that cap a call and can't page (a
    * Generic HTTP API such as Exabeam's Search API, 3,000 by default). A chunk that returns this many
-   * was probably cut off by the API, whatever the delivery (shared/limits.ts `sourceCapped`). */
+   * was probably cut off by the API, whatever the delivery (shared/plan/limits.ts `sourceCapped`). */
   sourceLimit?: number;
-  /** Migrate from Splunk (shared/splunk.ts): the SPL and the Generic HTTP datasets that read Splunk.
+  /** Migrate from Splunk (shared/sources/splunk.ts): the SPL and the Generic HTTP datasets that read Splunk.
    * oneshot runs use `query` as built from it; paged runs read each chunk's Splunk job a page at a time. */
   splunk?: SplunkConfig;
   /** delivery 'collect' (Stream Replay): the Collector and where its events go. */
   collect?: CollectConfig;
-  /** Migrate from another tool (shared/vendors.ts): the tool, the kind of data and its query. `query`
+  /** 1.3.134: Stream cleanup after the run waits for approval ('ask'), or was approved at Start ('approved'). Missing = older runs, which clean up as before. */
+  cleanupApproval?: 'ask' | 'approved';
+  /** Migrate from another tool (shared/sources/vendors.ts): the tool, the kind of data and its query. `query`
    * (and sourceLimit, or splunk for XSIAM XQL) are built from it; kept to show and re-open the run. */
   vendor?: VendorConfig;
   autoSplit: boolean;
@@ -75,7 +81,7 @@ export interface RunConfig {
    * at a time while events per minute rise, and step back when they stop. Never above concurrency.
    * Missing on older runs = off. */
   tuneConcurrency?: boolean;
-  /** 1.3.98 (shared/runControl.ts): Auto lets the app set parallel searches and pacing; Manual keeps the user's.
+  /** 1.3.98 (shared/run/runControl.ts): Auto lets the app set parallel searches and pacing; Manual keeps the user's.
    * Missing (older runs): Auto when tuneConcurrency is on. */
   control?: 'auto' | 'manual';
   /** Start chunks at least this many seconds apart, so their searches (and their delivery through
@@ -89,12 +95,12 @@ export interface RunConfig {
   /** Alert when the run finishes. */
   alert?: RunAlert;
   /** After the run's own counts settle, count what the query matches in each chunk's window and
-   * compare it with what the chunk delivered (shared/countCheck.ts). One extra count search per chunk. */
+   * compare it with what the chunk delivered (shared/run/countCheck.ts). One extra count search per chunk. */
   verifyCounts?: boolean;
   /** Minutes after the run finishes to count each chunk's window again and report chunks that
    * gained events (data that arrived late). 0 or missing = off. Reports only; nothing is resent. */
   lateRecountMinutes?: number;
-  /** Lake arrival check (shared/arrival.ts), for runs that route to a Cribl Lake Destination through
+  /** Lake arrival check (shared/run/arrival.ts), for runs that route to a Cribl Lake Destination through
    * Stream: after the last send, wait for Stream to close its staged files, then count the run's
    * events (by sc_route) in each Lake dataset and compare with what was sent. Missing = on. */
   lakeArrivalCheck?: boolean;
@@ -102,6 +108,6 @@ export interface RunConfig {
    * (300, Stream's default Max file open time); longer when a Destination keeps files open longer. */
   lakeArrivalWaitSeconds?: number;
   /** Post a short Cribl System Message (the notification bell) at each stage: started, on hold in
-   * Stream, ready to deliver, delivering, finished or failed (shared/stageMessages.ts). */
+   * Stream, ready to deliver, delivering, finished or failed (shared/alerts/stageMessages.ts). */
   stageMessages?: boolean;
 }

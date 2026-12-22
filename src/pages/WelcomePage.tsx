@@ -14,6 +14,7 @@ import { store } from '../lib/clients';
 import { WELCOME_LEAD, WELCOME_STEPS, WELCOME_TITLE, WELCOME_WHY } from '../lib/welcome';
 import { currentUserKey } from '../lib/env';
 import { startRedirect, type UserPrefs } from '../../shared/store';
+import { quiet, noteQuiet } from '../../shared/app/bestEffort';
 
 /** The user's preferences. Throws if they can't be read, so nothing overwrites prefs it never saw. */
 async function readPrefs(): Promise<{ user: string; prefs: UserPrefs }> {
@@ -64,7 +65,7 @@ export default function WelcomePage({ onAsk }: { onAsk: () => void }) {
         if (live) setAtStart(prefs.welcomeAtStart !== false);
         if (!prefs.welcomeSeen) await store.saveUserPrefs(user, { ...prefs, welcomeSeen: true });
       })
-      .catch(() => undefined); // unreadable: leave the choice disabled rather than guess
+      .catch(quiet('WelcomePage')); // unreadable: leave the choice disabled rather than guess
     return () => {
       live = false;
     };
@@ -77,7 +78,8 @@ export default function WelcomePage({ onAsk }: { onAsk: () => void }) {
       const { user, prefs } = await readPrefs();
       await store.saveUserPrefs(user, { ...prefs, welcomeSeen: true, welcomeAtStart: v });
       return true;
-    } catch {
+    } catch (quietErr) {
+      noteQuiet('WelcomePage', quietErr);
       return false;
     }
   };

@@ -35,8 +35,9 @@ describe('table action cells always render', () => {
 describe('Easy is the default mode', () => {
   it('starts in Easy and New run never saves the mode', async () => {
     const mode = (await import('../src/lib/mode.ts?raw')).default as string;
-    const newRun = (await import('../src/pages/NewRunPage.tsx?raw')).default as string;
-    const sections = (await import('../shared/sectionModes.ts?raw')).default as string;
+    // 1.3.134: New run is split into the page, its hook and section files; read them all.
+    const newRun = Object.values(import.meta.glob(['../src/pages/NewRunPage.tsx', '../src/pages/newRun/*.tsx'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>).join('\n');
+    const sections = (await import('../shared/app/sectionModes.ts?raw')).default as string;
     expect(mode).toMatch(/state\.mode \?\? 'easy'/);
     expect(sections).toMatch(/prefs\?\.sectionModes\?\.\[id\] \?\? prefs\?\.mode \?\? 'easy'/);
     expect(newRun).toMatch(/useSectionMode\('chunks'\)/);

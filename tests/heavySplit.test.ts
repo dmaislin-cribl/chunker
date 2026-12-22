@@ -3,13 +3,13 @@
 // timeouts and dropped searches after two. Retry, Retry failed and Re-run halve such chunks too.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
-import { driveRun } from '../shared/driver.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import { applyCommand } from '../shared/engine.ts';
 import { isHeavyFailure, isOutOfMemory, noteHeavy } from '../shared/engine/core.ts';
-import { leafChunks } from '../shared/chunking.ts';
-import { rerunAdvice } from '../shared/validate.ts';
-import { jobReadProblem } from '../shared/jobs.ts';
-import { createRun } from '../shared/runs.ts';
+import { leafChunks } from '../shared/run/chunking.ts';
+import { rerunAdvice } from '../shared/run/validate.ts';
+import { jobReadProblem } from '../shared/app/jobs.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import type { Chunk, Run, RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';

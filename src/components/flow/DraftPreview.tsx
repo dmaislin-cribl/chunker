@@ -1,9 +1,9 @@
 import { Button, Pill } from '@capra/core';
 import { Pause, Play, Reload } from '@capra/icons';
 import { memo, useMemo, useRef } from 'react';
-import { countChunks } from '../../../shared/chunking';
-import { flowLabels, modelFromRun, simulatedRun, simWall, type FlowStepId } from '../../../shared/flowModel';
-import { vizScene } from '../../../shared/runViz';
+import { countChunks } from '../../../shared/run/chunking';
+import { flowLabels, modelFromRun, simulatedRun, simWall, type FlowStepId } from '../../../shared/app/flowModel';
+import { vizScene } from '../../../shared/run/runViz';
 import { useVizStyle } from '../../lib/vizStyle';
 import VizView from '../viz/VizStyles';
 import VizStyleMenu from '../viz/VizStyleMenu';

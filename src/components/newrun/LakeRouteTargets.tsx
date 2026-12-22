@@ -2,7 +2,7 @@ import { Alert, Button, Checkbox, IconButton, NumberField, SelectField, Text, Te
 import { Plus, Trash } from '@capra/icons';
 import { useEffect, useState } from 'react';
 
-import { DATASET_ID, lakeOutputId, MAX_ROUTED_OUTPUTS } from '../../../shared/query';
+import { DATASET_ID, lakeOutputId, MAX_ROUTED_OUTPUTS } from '../../../shared/plan/query';
 import { type LakeFormat, type LakeOutputPlan, type StreamRouting } from '../../../shared/types';
 import { listedDataset } from '../../../shared/ids';
 import LakeLayoutFields from './LakeLayoutFields';

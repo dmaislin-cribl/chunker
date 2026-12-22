@@ -1,8 +1,8 @@
-// The Flow tab's data layer (shared/runViz.ts, 1.3.112), on the finished showcase run preview seeds.
+// The Flow tab's data layer (shared/run/runViz.ts, 1.3.112), on the finished showcase run preview seeds.
 import { describe, expect, it } from 'vitest';
 import { FakeCribl } from '../shared/fakeCribl';
 import { newMemory, seedPreview, type Providers } from '../shared/preview';
-import { architecture, assignLanes, density, eventFlow, runClock, stateAt, throughput, vizChunks, type VizChunk } from '../shared/runViz';
+import { architecture, assignLanes, density, eventFlow, runClock, stateAt, throughput, vizChunks, type VizChunk } from '../shared/run/runViz';
 import type { Run } from '../shared/types';
 
 function showcase(): Run {

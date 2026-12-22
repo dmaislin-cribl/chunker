@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { deletability, lakeNameConflict } from '../shared/datasets.ts';
-import { readOnlyQuery, vtResultsQuery, writesData } from '../shared/jobs.ts';
+import { deletability, lakeNameConflict } from '../shared/sources/datasets.ts';
+import { readOnlyQuery, vtResultsQuery, writesData } from '../shared/app/jobs.ts';
 
 describe('job viewer helpers', () => {
   it('strips export and send stages, keeping pipes inside strings', () => {

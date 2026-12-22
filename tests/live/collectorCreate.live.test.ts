@@ -6,12 +6,12 @@
 // deploys again. Leaves the group as it found it, apart from two commits and the app's history entries.
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../../shared/api.ts';
-import { appRulesetId } from '../../shared/breakers.ts';
-import { workersSettled } from '../../shared/collect.ts';
-import { createCollector, sourceFromProvider } from '../../shared/collectorCreate.ts';
+import { appRulesetId } from '../../shared/stream/breakers.ts';
+import { workersSettled } from '../../shared/stream/collect.ts';
+import { createCollector, sourceFromProvider } from '../../shared/stream/collectorCreate.ts';
 import { KvStore } from '../../shared/store.ts';
-import { UNDO_PREFIX, cleanupGroup, recordKey, type ObjRecord } from '../../shared/streamObjects.ts';
-import { statusPaths, undeployedChanges } from '../../shared/streamRouting.ts';
+import { UNDO_PREFIX, cleanupGroup, recordKey, type ObjRecord } from '../../shared/stream/streamObjects.ts';
+import { statusPaths, undeployedChanges } from '../../shared/stream/streamRouting.ts';
 
 const env: Record<string, string | undefined> = (globalThis as { process?: { env: Record<string, string> } }).process?.env ?? {};
 const writes = env.LIVE === '1' && env.LIVE_STREAM === '1';

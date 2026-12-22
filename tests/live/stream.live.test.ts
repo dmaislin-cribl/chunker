@@ -20,11 +20,11 @@
 //   optional CRIBL_WORKSPACE (main), LIVE_DATASET (cribl_search_sample), LIVE_GROUP (default).
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CriblApi } from '../../shared/api.ts';
-import { driveRun } from '../../shared/driver.ts';
-import { createRun } from '../../shared/runs.ts';
+import { driveRun } from '../../shared/app/driver.ts';
+import { createRun } from '../../shared/run/runs.ts';
 import { KvStore, RunStore } from '../../shared/store.ts';
-import { capacityOf } from '../../shared/stagger.ts';
-import { configFiles, readPreflight, uncommittedPaths, withoutRoute } from '../../shared/streamRouting.ts';
+import { capacityOf } from '../../shared/plan/stagger.ts';
+import { configFiles, readPreflight, uncommittedPaths, withoutRoute } from '../../shared/stream/streamRouting.ts';
 import { lakeOutputId } from '../../shared/ids.ts';
 import type { Run, StreamRouting } from '../../shared/types.ts';
 import { FakeCribl } from '../fakeCribl.ts';

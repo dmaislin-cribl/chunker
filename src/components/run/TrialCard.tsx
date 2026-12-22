@@ -2,10 +2,10 @@
 // and once the run paused for the user: what was sent, where it landed, a few events, Continue.
 import { Alert, Button, Text } from '@capra/core';
 
-import { landChecks } from '../../../shared/landing';
-import { trialText } from '../../../shared/trial';
+import { landChecks } from '../../../shared/stream/landing';
+import { trialText } from '../../../shared/stream/trial';
 import type { Run } from '../../../shared/types';
-import { fmtTime } from '../../lib/format';
+import { fmtTime, fmtNum } from '../../lib/format';
 import { EventList } from '../EventList';
 
 interface Props {
@@ -15,7 +15,7 @@ interface Props {
   onStop: () => void;
 }
 
-const num = (n: number | undefined) => (n ?? 0).toLocaleString('en-US');
+const num = (n: number | undefined) => fmtNum(n ?? 0);
 
 export default function TrialCard({ run, onContinue, onCheck, onStop }: Props) {
   const t = run.trial;

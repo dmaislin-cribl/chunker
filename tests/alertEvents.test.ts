@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
 import { configFromSpec } from '../shared/agent/spec.ts';
-import { driveRun } from '../shared/driver.ts';
-import { ALERTS_DATASET, alertEventLabel, alertEvents, alertFor, alertsOnStatus, alertWhenText } from '../shared/notify.ts';
-import { createRun } from '../shared/runs.ts';
+import { driveRun } from '../shared/app/driver.ts';
+import { ALERTS_DATASET, alertEventLabel, alertEvents, alertFor, alertsOnStatus, alertWhenText } from '../shared/alerts/notify.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { DEFAULT_SETTINGS, type Run, type RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
@@ -97,7 +97,7 @@ describe('Lake cache: two notifications', () => {
 
 describe('Lake datasets in route summaries', () => {
   it('shows the app Lake Destination as its dataset', async () => {
-    const { routedText } = await import('../shared/deliver.ts');
+    const { routedText } = await import('../shared/plan/deliver.ts');
     expect(routedText(['devnull', 'chunker_lake_fw_replay'], [{ datasetId: 'fw_replay' }])).toBe('devnull, Lake dataset fw_replay');
     expect(routedText(['chunker_lake_web_1'], [{ datasetId: 'web-1' }])).toBe('Lake dataset web-1');
   });
@@ -129,7 +129,7 @@ describe('System Messages at each stage', () => {
 
 describe('Health: dig into API errors', () => {
   it('keeps the recent errors with Cribl’s message and explains them', async () => {
-    const { ApiStats, explainApiError, errorText } = await import('../shared/health.ts');
+    const { ApiStats, explainApiError, errorText } = await import('../shared/app/health.ts');
     const stats = new ApiStats();
     const f = stats.wrap(async (u: string) => (u.includes('kvstore') ? new Response('', { status: 404 }) : new Response(JSON.stringify({ message: 'Dataset already exists' }), { status: 409 })), () => 5);
     await f('/api/v1/kvstore/settings');

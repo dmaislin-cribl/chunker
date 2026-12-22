@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand } from '../shared/engine.ts';
 import { refreshCounts } from '../shared/engine/refresh.ts';
-import { createRun } from '../shared/runs.ts';
+import { createRun } from '../shared/run/runs.ts';
 import type { Run, RunConfig } from '../shared/types.ts';
-import { chunkVerdicts, edgeQueries, edgeVerdict, refreshableChunks, rowTime, runVerdict, validateRun } from '../shared/validate.ts';
+import { chunkVerdicts, edgeQueries, edgeVerdict, refreshableChunks, rowTime, runVerdict, validateRun } from '../shared/run/validate.ts';
 import { config } from './helpers.ts';
 
 /** A finished run whose three chunks all completed and sent cleanly. */

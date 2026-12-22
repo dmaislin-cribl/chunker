@@ -4,7 +4,7 @@
 import { Button, Menu } from '@capra/core';
 import { Palette } from '@capra/icons';
 import { memo } from 'react';
-import { VIZ_PANELS, VIZ_STYLES, type VizPanelId, type VizStyleId } from '../../../shared/vizStyles';
+import { VIZ_PANELS, VIZ_STYLES, type VizPanelId, type VizStyleId } from '../../../shared/app/vizStyles';
 
 function VizStyleMenu({ panel, style, onChange }: { panel: VizPanelId; style: VizStyleId; onChange: (s: VizStyleId) => void }) {
   return (

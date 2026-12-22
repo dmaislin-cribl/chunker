@@ -1,4 +1,4 @@
-// Run archive (1.3.111, shared/archive.ts): a copy of every run deleted in the app. Run it again, put it
+// Run archive (1.3.111, shared/run/archive.ts): a copy of every run deleted in the app. Run it again, put it
 // back on the Runs page, download its report, save it as a template, or export and import the archive.
 import {
   Alert,
@@ -22,8 +22,8 @@ import { Copy, Download, Ellipsis, Reload, Upload } from '@capra/icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Selection } from 'react-aria-components';
 import { useNavigate } from 'react-router-dom';
-import { archiveSettings, exportArchive, parseArchiveFile, type ArchivedRun } from '../../shared/archive';
-import { runReport } from '../../shared/report';
+import { archiveSettings, exportArchive, parseArchiveFile, type ArchivedRun } from '../../shared/run/archive';
+import { runReport } from '../../shared/run/report';
 import { errMsg } from '../../shared/text';
 import type { Run, RunConfig } from '../../shared/types';
 import { PageCrumbs } from '../components/ChunkMascot';
@@ -37,6 +37,7 @@ import { currentUser } from '../lib/env';
 import { fmtNum, fmtTime } from '../lib/format';
 import { runAgainState } from '../lib/templates';
 import { saveFile } from '../lib/download';
+import { quiet } from '../../shared/app/bestEffort';
 
 type Row = { id: string; name: string; status: string; range: string; events: string; chunks: string; deleted: string; r: ArchivedRun };
 
@@ -164,7 +165,7 @@ export default function ArchivePage() {
     try {
       const runs: Run[] = [];
       for (const id of ids) {
-        const run = await store.getArchived(id).catch(() => undefined);
+        const run = await store.getArchived(id).catch(quiet('ArchivePage'));
         if (run) runs.push(run);
       }
       if (!runs.length) {
@@ -206,7 +207,7 @@ export default function ArchivePage() {
         failed.push(`"${run.config.name}": ${errMsg(e)}`);
       }
     }
-    await store.pruneArchive().catch(() => 0);
+    await store.pruneArchive().catch(quiet('ArchivePage', 0));
     setBusy(undefined);
     setImporting(undefined);
     if (n) Toast.success(`Imported ${n} ${n === 1 ? 'run' : 'runs'} into the archive.`);

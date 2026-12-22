@@ -1,13 +1,14 @@
 // Easy or Expert mode, per user (UserPrefs.mode in KV, prefs/<user>). Easy is the default: New run
 // picks the recommended chunks and run settings and shows only what was chosen and why; Expert shows
 // every control. 1.3.117: each New run section has its own switch, remembered per section
-// (UserPrefs.sectionModes; rules in shared/sectionModes.ts). Read once per app load; every component
+// (UserPrefs.sectionModes; rules in shared/app/sectionModes.ts). Read once per app load; every component
 // that asks shares the answer.
 import { useSyncExternalStore } from 'react';
-import { sectionMode, withAllSections, withSectionMode, type SectionId } from '../../shared/sectionModes';
+import { sectionMode, withAllSections, withSectionMode, type SectionId } from '../../shared/app/sectionModes';
 import type { UserPrefs } from '../../shared/store';
 import { store } from './clients';
 import { currentUserKey } from './env';
+import { quiet } from '../../shared/app/bestEffort';
 
 export type Mode = 'easy' | 'expert';
 
@@ -36,7 +37,7 @@ function save(change: (p: UserPrefs) => UserPrefs): void {
   void currentUserKey().then(async (u) => {
     const p: UserPrefs = await store.userPrefs(u);
     await store.saveUserPrefs(u, change(p));
-  }).catch(() => undefined);
+  }).catch(quiet('mode'));
 }
 
 /** The user's default mode (every section that wasn't switched), and a setter that saves it. */

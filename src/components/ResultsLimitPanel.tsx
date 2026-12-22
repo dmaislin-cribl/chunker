@@ -8,15 +8,17 @@ import {
   groupFor,
   withResultsLimit,
   type UsageGroup,
-} from '../../shared/usageGroups';
+} from '../../shared/sources/usageGroups';
 import { api, store } from '../lib/clients';
 import { currentUser } from '../lib/env';
 import { undoUsageGroupChange } from '../lib/audit';
-import { usageGroupChange, type AuditEntry } from '../../shared/audit';
+import { usageGroupChange, type AuditEntry } from '../../shared/run/audit';
 import { fmtNum } from '../lib/format';
 import HelpTip from './HelpTip';
 import { confirmDanger } from '../lib/confirm';
 import { errMsg } from '../../shared/text';
+import { quiet, noteQuiet } from '../../shared/app/bestEffort';
+import { reads } from '../lib/criblData';
 
 const APP_ID = window.CRIBL_APP_ID ?? 'chunker';
 
@@ -52,8 +54,9 @@ export default function ResultsLimitPanel({ groups, error, onGroups, perChunk, p
 
   async function reload() {
     try {
-      onGroups(await api.listUsageGroups());
-    } catch {
+      onGroups(await reads.usageGroups());
+    } catch (quietErr) {
+      noteQuiet('ResultsLimitPanel', quietErr);
       /* keep the old view */
     }
   }
@@ -72,7 +75,7 @@ export default function ResultsLimitPanel({ groups, error, onGroups, perChunk, p
           const after = withResultsLimit(g, n);
           await api.updateUsageGroup(after);
           const entry = usageGroupChange(g, after, await currentUser(), Date.now());
-          await store.saveAudit(entry).catch(() => undefined);
+          await store.saveAudit(entry).catch(quiet('ResultsLimitPanel'));
           setLast(entry);
           Toast.success(`Usage Group "${g.id}" now allows ${fmtNum(n)} results per search. Undo it here or in Settings > Change log.`);
           await reload();

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
 import { configFromSpec } from '../shared/agent/spec.ts';
 import { callTool } from '../shared/agent/tools.ts';
-import { driveRun } from '../shared/driver.ts';
+import { driveRun } from '../shared/app/driver.ts';
 import {
   ALERTS_DATASET,
   alertFireAt,
@@ -20,11 +20,11 @@ import {
   systemTestMessage,
   targetOfChannel,
   validateNotify,
-} from '../shared/notify.ts';
-import { ALERT_FOREIGN_PREFIX, ALERT_IDLE_MS, ALERT_MARK_PREFIX, alertSearches, cleanupAlertSearches, deleteAlertSearch, idleAlertSearches, markAlertSearches } from '../shared/alertCleanup.ts';
+} from '../shared/alerts/notify.ts';
+import { ALERT_FOREIGN_PREFIX, ALERT_IDLE_MS, ALERT_MARK_PREFIX, alertSearches, cleanupAlertSearches, deleteAlertSearch, idleAlertSearches, markAlertSearches } from '../shared/alerts/alertCleanup.ts';
 import { queueAlert, sendTestAlert } from '../shared/engine.ts';
-import { createRun, validateConfig } from '../shared/runs.ts';
-import { describeTargetForm, targetBody, validateTargetForm } from '../shared/notifyTargets.ts';
+import { createRun, validateConfig } from '../shared/run/runs.ts';
+import { describeTargetForm, targetBody, validateTargetForm } from '../shared/alerts/notifyTargets.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { DEFAULT_SETTINGS, type Run, type RunConfig } from '../shared/types.ts';
 import { FakeCribl } from './fakeCribl.ts';
@@ -380,7 +380,7 @@ describe('alert tests and alert search cleanup', () => {
 
 describe('alert previews (New run)', () => {
   it('shows what each ticked alert says, from the same text the engine sends', async () => {
-    const { alertPreviews } = await import('../shared/notify.ts');
+    const { alertPreviews } = await import('../shared/alerts/notify.ts');
     const p = alertPreviews({ runId: 'r9', name: 'Nightly', config: { delivery: 'direct' }, chunks: 24 }, ['success', 'failure', 'cache_ready'], false);
     expect(p.map((x) => x.event)).toEqual(['failure', 'success']);
     expect(p[0].text.message).toMatch(/"Nightly" failed: 22 of 24 chunks done, 2 failed/);

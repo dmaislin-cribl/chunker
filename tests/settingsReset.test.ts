@@ -1,6 +1,6 @@
 // 1.3.86: Reset to defaults per Settings panel, and Factory defaults.
 import { describe, expect, it } from 'vitest';
-import { factoryPrefs, factorySettings, panelIsDefault, prefsAreFactory, resetPanel, settingsAreFactory, SETTINGS_PANELS } from '../shared/settingsReset.ts';
+import { factoryPrefs, factorySettings, panelIsDefault, prefsAreFactory, resetPanel, settingsAreFactory, SETTINGS_PANELS } from '../shared/app/settingsReset.ts';
 import { DEFAULT_SETTINGS, type Settings } from '../shared/types.ts';
 
 const custom: Settings = { ...DEFAULT_SETTINGS, retries: 7, maxConcurrency: 9, lakeId: 'other', approvalSearchHours: 2, engine: 'browser', keepRuns: 5, criblHistoryMaxJobs: 2000, criblHistoryTtl: '14d' };

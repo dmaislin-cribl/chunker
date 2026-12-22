@@ -8,12 +8,12 @@ import type { LakehouseEngine, SearchDataset } from '../../shared/api';
 import {
   BENCH_MAX_DATASETS, BENCH_TESTS, MAX_TIMEOUT_MINUTES, availableTests, benchQuery, benchTargets, builtinTemplate, cardinality, copyLabel, copyQuery, isLibTest, libNeeds, libTestId, newBenchId, runsOn, typeOf, searchCount, specWarnings, validateSpec,
   type ArrayMode, type BenchDest, type BenchFields, type BenchShape, type BenchTestId, type Benchmark, type BenchmarkSpec, type BuiltinTestId, type LibSearch,
-} from '../../shared/benchmark';
-import { editsOf } from '../../shared/benchLibrary';
+} from '../../shared/bench/benchmark';
+import { editsOf } from '../../shared/bench/benchLibrary';
 import LibSearchModal, { type LibDraft } from '../components/bench/LibSearchModal';
-import { defaultSide, othersOf, picksFromRuns, runSides, sharedWindow, type BenchPick, type RunSide, type RunSides } from '../../shared/benchRuns';
+import { defaultSide, othersOf, picksFromRuns, runSides, sharedWindow, type BenchPick, type RunSide, type RunSides } from '../../shared/bench/benchRuns';
 import CopyRangeButton from '../components/CopyRangeButton';
-import { datasetKind } from '../../shared/datasetKinds';
+import { datasetKind } from '../../shared/sources/datasetKinds';
 import { errMsg } from '../../shared/text';
 import type { TimeZoneMode } from '../../shared/types';
 import { PageCrumbs } from '../components/ChunkMascot';
@@ -21,13 +21,17 @@ import { HelpHeading } from '../components/HelpTip';
 import { TimeRangePicker } from '../components/TimeRangePicker';
 import { ALL_TIME_KEY, datasetsSource, TimeZoneToggle } from '../lib/useAllTime';
 import { benchLibrary, startBenchmark } from '../lib/benchmarks';
-import { inspectSource, newBenchmark, type SourceLook } from '../../shared/benchInspect';
+import { inspectSource, newBenchmark, type SourceLook } from '../../shared/bench/benchInspect';
 import { api, store } from '../lib/clients';
 import { confirmWarning } from '../lib/confirm';
 import { currentUser } from '../lib/env';
 import { fmtNum, fmtTime, floorToHour, nowSec } from '../lib/format';
 import { useSourceRange } from '../lib/useSourceRange';
 import { useAppState } from '../lib/hooks';
+import { useSectionMode } from '../lib/mode';
+import { ModeSwitch } from '../components/newrun/SectionHead';
+import { quiet } from '../../shared/app/bestEffort';
+import { reads } from '../lib/criblData';
 
 // 1.3.127: the datasets are usually already where they should be: pick them all, then the searches.
 // Copies are an optional extra (of the baseline, into new Lake or Lakehouse datasets).
@@ -50,6 +54,9 @@ export default function NewBenchmarkPage() {
   const runIds = useMemo(() => (params.get('runs') ?? '').split(',').map((x) => x.trim()).filter(Boolean), [params]);
   const { settings } = useAppState();
   const [step, setStep] = useState(0);
+  // 1.3.134: Easy keeps the picks and the recommended searches; Expert adds the fields, N, rounds, timeout and format.
+  const [benchMode] = useSectionMode('benchmark');
+  const expert = benchMode === 'expert';
   const [tried, setTried] = useState<number>();
   const [tz, setTz] = useState<TimeZoneMode>(settings.defaultTimeZone ?? 'utc');
   const [datasets, setDatasets] = useState<SearchDataset[]>();
@@ -97,8 +104,8 @@ export default function NewBenchmarkPage() {
   const id = useMemo(() => newBenchId(), []);
 
   useEffect(() => {
-    api.searchDatasets().then(setDatasets, (e: unknown) => setListError(errMsg(e)));
-    api.listEngines().then((l) => {
+    reads.searchDatasets().then(setDatasets, (e: unknown) => setListError(errMsg(e)));
+    reads.engines().then((l) => {
       const ok = l.filter((e) => !e.deleting);
       setEngines(ok);
       const ready = ok.find((e) => e.status === 'ready') ?? ok[0];
@@ -111,7 +118,7 @@ export default function NewBenchmarkPage() {
   useEffect(() => {
     if (!runIds.length) return;
     let live = true;
-    void Promise.all(runIds.map((id) => store.getRun(id).catch(() => undefined))).then((runs) => {
+    void Promise.all(runIds.map((id) => store.getRun(id).catch(quiet('NewBenchmarkPage')))).then((runs) => {
       if (!live) return;
       const found = runs.filter((r): r is NonNullable<typeof r> => !!r).map(runSides);
       if (found.length < runIds.length) setRunsError(`${runIds.length - found.length} of the runs could not be read.`);
@@ -265,7 +272,7 @@ export default function NewBenchmarkPage() {
         setStarting(true);
         try {
           const now = Date.now();
-          const b: Benchmark = { ...draft, createdAt: now, updatedAt: now, createdBy: await currentUser().catch(() => undefined) };
+          const b: Benchmark = { ...draft, createdAt: now, updatedAt: now, createdBy: await currentUser().catch(quiet('NewBenchmarkPage')) };
           await startBenchmark(b);
           navigate(`/benchmarks/${b.id}`);
         } finally {
@@ -292,7 +299,7 @@ export default function NewBenchmarkPage() {
         setStarting(true);
         try {
           const now = Date.now();
-          const b: Benchmark = { ...draft, createdAt: now, updatedAt: now, createdBy: await currentUser().catch(() => undefined) };
+          const b: Benchmark = { ...draft, createdAt: now, updatedAt: now, createdBy: await currentUser().catch(quiet('NewBenchmarkPage')) };
           await startBenchmark(b);
           navigate(`/benchmarks/${b.id}`);
         } finally {
@@ -434,6 +441,7 @@ export default function NewBenchmarkPage() {
           <Text variant="body-sm-normal" color="subtle">{`With both, each such dataset is searched twice for the record questions: ${draftTargets.filter((t) => t.arrays).map((t) => t.datasetId).join(', ') || 'none picked yet'}.`}</Text>
         </div>
       )}
+      {expert ? (
       <div className="panel stack-sm">
         <HelpHeading as="h3" help="Suggested from the baseline's sample: group by a field with few values, look for one value of a field with many. Change them to fields your team searches.">Fields the searches use</HelpHeading>
         <div className="grid-2">
@@ -446,6 +454,9 @@ export default function NewBenchmarkPage() {
         </div>
         <SelectField label="Few columns" selectionMode="multiple" canSearch showSelectAllButton={false} items={profileItems} value={fields.project ?? []} onChange={(keys: Set<Key>) => setFields((f) => ({ ...f, project: [...keys].map(String).slice(0, 5) }))} />
       </div>
+      ) : (
+        <Text variant="body-sm-normal">{`Fields, picked from the baseline's sample: count by ${fields.groupBy ?? 'none yet'}, over time split by ${fields.timeBy ?? 'none'}, look for ${fields.needle ? `${fields.needle.field} = ${fields.needle.value}` : 'none'}${fields.filter ? `, filter ${fields.filter.field} = ${fields.filter.value}` : ''}. Expert changes them.`}</Text>
+      )}
       <div className="stack-sm">
         {BENCH_TESTS.filter((t) => (!t.arrayOnly || look?.array) && (t.id !== 'custom' || tests.includes('custom'))).map((t) => {
           const can = available.some((a) => a.id === t.id) || t.id === 'custom';
@@ -456,17 +467,17 @@ export default function NewBenchmarkPage() {
                 <Checkbox checked={tests.includes(t.id)} disabled={!can} onChange={(e) => toggleTest(t.id, e.target.checked)}>
                   {`${t.title}${t.records && look?.array ? ' (records)' : ''}`}
                 </Checkbox>
-                {can && t.id !== 'custom' && source && <Button variant="tertiary" size="sm" onClick={() => setLibOpen({ title: `${t.title} (edited)`, what: t.what, query: builtinTemplate(t.id as BuiltinTestId, spec), compare: t.compare !== 'none', basedOn: t.id as BuiltinTestId })}>Edit a copy</Button>}
+                {expert && can && t.id !== 'custom' && source && <Button variant="tertiary" size="sm" onClick={() => setLibOpen({ title: `${t.title} (edited)`, what: t.what, query: builtinTemplate(t.id as BuiltinTestId, spec), compare: t.compare !== 'none', basedOn: t.id as BuiltinTestId })}>Edit a copy</Button>}
               </div>
               <Text variant="body-sm-normal" color="subtle">{can ? `${t.what}${t.records && look?.array && arrayModes.includes('arrays') ? ` ${t.arrayQuery ? t.arrayWhat ?? '' : 'Asked only with mv-expand: it needs each record as a row.'}` : ''}` : `${t.what} Needs a field chosen above.`}</Text>
               {t.id === 'custom' && tests.includes('custom') && <TextArea label="Stages after the dataset" autoSize={{ minRows: 1, maxRows: 4 }} value={custom} onChange={setCustom} placeholder="| summarize count() by eventSource" />}
-              {queriesOf(t.id)}
-              {edits.map((l) => libRow(l, true))}
+              {expert && queriesOf(t.id)}
+              {expert && edits.map((l) => libRow(l, true))}
             </div>
           );
         })}
       </div>
-      <div className="panel stack-sm" data-bench-library>
+      {expert && <div className="panel stack-sm" data-bench-library>
         <div className="row-between">
           <HelpHeading as="h3" help="Your own searches, kept in the Search library for every benchmark. Each runs as written on every dataset, with {{dataset}} filled in. The benchmark keeps its own copy of the ones it runs.">From your Search library</HelpHeading>
           <div className="row-tight">
@@ -478,12 +489,12 @@ export default function NewBenchmarkPage() {
         {library.filter((l) => !l.basedOn).length === 0
           ? <Text variant="body-sm-normal" color="subtle">No searches of your own yet. New search adds one; Edit a copy beside a search above starts from it.</Text>
           : library.filter((l) => !l.basedOn).map((l) => libRow(l, false))}
-      </div>
-      <div className="grid-3">
+      </div>}
+      {expert ? <div className="grid-3">
         <NumberField label="N (rows to show)" min={1} max={10_000} value={n} onChange={(v) => setN(Number.isFinite(v) ? Math.round(v) : 100)} />
         <NumberField label="Rounds" min={1} max={10} value={repeats} onChange={(v) => setRepeats(Number.isFinite(v) ? Math.round(v) : 1)} helperText="1 to start. More rounds show warm versus cold, and you can add them later." />
         <NumberField label="Timeout per search (minutes)" min={1} max={MAX_TIMEOUT_MINUTES} value={timeout} onChange={(v) => setTimeoutMin(Number.isFinite(v) ? Math.round(v) : 10)} />
-      </div>
+      </div> : <Text variant="body-sm-normal">{`${repeats} ${repeats === 1 ? 'round' : 'rounds'}, ${n} rows where a search shows events, each search stopped after ${timeout} minutes.${library.some((l) => !l.basedOn) ? ` Your own library searches are picked in Expert.` : ''}`}</Text>}
     </div>,
 
     // 3. Copies (optional)
@@ -506,7 +517,7 @@ export default function NewBenchmarkPage() {
           <div className="stack-xs">
             <HelpHeading as="h3" help="Cribl Lake keeps the data as files in object storage, searched by Cribl Search. Lakehouse keeps it on an engine that stays running, for fast repeated searches.">Copy into</HelpHeading>
             <Checkbox checked={destsChosen.includes('lake')} onChange={(e) => setDests((d) => (e.target.checked ? [...new Set([...d, 'lake' as const])] : d.filter((x) => x !== 'lake')))}>Cribl Lake</Checkbox>
-            {destsChosen.includes('lake') && (
+            {expert && destsChosen.includes('lake') && (
               <RadioGroup name="bench-format" aria-label="Lake format" layout="horizontal" value={format} onChange={(e) => setFormat(e.target.value as 'json' | 'parquet')}>
                 <Radio value="json">JSON</Radio>
                 <Radio value="parquet">Parquet (columns: reads only the fields a search needs)</Radio>
@@ -524,7 +535,7 @@ export default function NewBenchmarkPage() {
             {draft.copies.map((c) => (
               <div key={c.key} className="stack-xs">
                 <Text variant="body-sm-normal">{`${copyLabel(c, !!look?.array)} into ${c.datasetId}: a Search export, in chunks${c.shape === 'split' ? `, one event per ${look?.array?.field} record. Each record keeps its file's time, so every dataset answers over the same records` : ''}.`}</Text>
-                <pre className="mono trial-query">{copyQuery(spec.source, c.shape)}</pre>
+                {expert && <pre className="mono trial-query">{copyQuery(spec.source, c.shape)}</pre>}
               </div>
             ))}
             {!draft.copies.length && <Text color="subtle">Choose at least one place to copy into.</Text>}
@@ -558,7 +569,10 @@ export default function NewBenchmarkPage() {
             {STEPS.map((t, i) => <Step key={t} title={t} variant={tried === i && i === step ? 'blocked' : stepVariant(i)} />)}
           </Stepper>
           <div className="panel stack-md">
-            <Text as="h2" variant="heading-sm">{`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}</Text>
+            <div className="row-between">
+              <Text as="h2" variant="heading-sm">{`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}</Text>
+              <ModeSwitch id="benchmark" label="New benchmark: Easy or Expert" />
+            </div>
             {tried0.length > 0 && step < 3 && (
               <div data-step-problems><Alert appearance="danger" layout="inline" title={tried0.length === 1 ? tried0[0]! : 'Before you go on'}>{tried0.length > 1 && <ul className="plain-list">{tried0.map((p) => <li key={p}>{p}</li>)}</ul>}</Alert></div>
             )}

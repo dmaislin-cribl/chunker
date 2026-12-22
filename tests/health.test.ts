@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { onRequest } from '../backend/engine.ts';
-import { ApiStats, classifyPath, HEALTH_ERRORS_KEPT, HEALTH_KEY, nextHealth, waitingReason, type EngineHealth } from '../shared/health.ts';
-import { createRun } from '../shared/runs.ts';
+import { ApiStats, classifyPath, HEALTH_ERRORS_KEPT, HEALTH_KEY, nextHealth, waitingReason, type EngineHealth } from '../shared/app/health.ts';
+import { createRun } from '../shared/run/runs.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { FakeCribl } from './fakeCribl.ts';
 import { config } from './helpers.ts';
