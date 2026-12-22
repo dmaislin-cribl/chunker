@@ -1,5 +1,5 @@
 import {
-  Alert, Breadcrumb, Breadcrumbs, Button, Card, Checkbox, IconButton, Link, Menu, Modal, NumberField, PageHeader, Pill, SelectField, Spinner, Step, Stepper, Table, Text, TextField, Toast, ToggleButtonGroup, defineColumns,
+  Alert, Breadcrumb, Breadcrumbs, Button, Card, Checkbox, IconButton, Link, Menu, Modal, NumberField, PageHeader, Pill, SelectField, Spinner, Step, Stepper, Table, Text, TextArea, TextField, Toast, ToggleButtonGroup, defineColumns,
 } from '@capra/core';
 import DatasetPicker from '../components/DatasetPicker';
 import HeaderActions from '../components/HeaderActions';
@@ -10,8 +10,8 @@ import { inspectSource } from '../../shared/bench/benchInspect';
 import { datasetKind } from '../../shared/sources/datasetKinds';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  BENCH_PREFIX, COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, PHASE_TEXT, availableTests, benchColors, benchQuery, benchTargets, builtTargets, isLibTest, libNeeds, libTestId, failedCount, fmtMs, missingCount, reportModel, speedWords, testOf,
-  type BenchExec, type BenchTestId, type Benchmark, type LibSearch, type ReportModel, type ScoreCell, type Scorecard,
+  BENCH_PREFIX, COUNT_UNFINISHED, MAX_BENCH_NOTE, MAX_TIMEOUT_MINUTES, canUseSameSearch, missingList, PHASE_TEXT, availableTests, benchColors, benchQuery, benchTargets, builtTargets, isLibTest, libNeeds, libTestId, failedCount, fmtMs, missingCount, reportModel, speedWords, testOf,
+  type BenchExec, type BenchTestId, type Benchmark, type DatasetFact, type LibSearch, type ReportModel, type ScoreCell, type Scorecard,
 } from '../../shared/bench/benchmark';
 import { SAMPLE_BENCH_ID, sampleBenchmark } from '../../shared/bench/benchSample';
 import PerformanceCharts from '../components/bench/PerformanceCharts';
@@ -26,7 +26,7 @@ import { draftFromSpec } from '../../shared/bench/benchTemplates';
 import { JobLink } from '../components/JobViewer';
 import EChart from '../components/viz/EChart';
 import { useVizColors, type VizColors } from '../components/viz/vizTheme';
-import { addBenchDatasets, addSearches, benchCommand, benchLibrary, benches, deleteBenchmark, deleteCopies, exportBenchmark, fillIn, renameBenchmark, resumeBenchmark, runAgain, type ExportKind } from '../lib/benchmarks';
+import { addBenchDatasets, addSearches, benchCommand, benchLibrary, benches, deleteBenchmark, deleteCopies, editBenchSearches, exportBenchmark, fillIn, renameBenchmark, resumeBenchmark, runAgain, saveBenchNote, type ExportKind } from '../lib/benchmarks';
 import { confirmDanger, confirmWarning } from '../lib/confirm';
 import { api } from '../lib/clients';
 import { currentUser } from '../lib/env';
@@ -151,6 +151,23 @@ export default function BenchmarkPage() {
   };
 
   const missing = isSample ? 0 : missingCount(b);
+  const missingItems = isSample ? [] : missingList(b);
+  const convertible = !isSample && !active && canUseSameSearch(b);
+  /** 1.3.139: switch an older benchmark to the same search on every dataset. */
+  const toSameSearch = () => confirmWarning({
+    title: 'Use the same search on every dataset?',
+    content: <Text>{'From now on every dataset runs exactly the same query, with only the dataset changed. The searches whose query changes on a dataset lose their times there and run again now; the others keep theirs. Nothing is copied or deleted.'}</Text>,
+    confirmButtonText: 'Use the same search',
+    onConfirm: async () => {
+      try {
+        const r = await editBenchSearches(b, { sameSearch: true }, true, await currentUser().catch(quiet('BenchmarkPage')));
+        Toast.success(`${r.dropped ? `${fmtNum(r.dropped)} times dropped. ` : ''}${r.queued ? 'Running the searches again on every dataset.' : 'Every search already had the same query.'}`);
+        setTimeout(() => void load(), 1500);
+      } catch (e) {
+        Toast.error(errMsg(e));
+      }
+    },
+  });
   const failedN = isSample ? 0 : failedCount(b);
   const searchable = b.execs.length > 0 && !b.hold && (b.phase === 'search' || b.phase === 'done' || b.phase === 'stopped');
   /** 1.3.128: Run what wasn't run (every empty cell, or one), or Re-run the failed. */
@@ -173,6 +190,19 @@ export default function BenchmarkPage() {
         }
       },
     });
+  };
+
+  /** 1.3.139: the executive summary someone writes; it leads every level and export. */
+  const saveNote = async (text: string): Promise<boolean> => {
+    try {
+      await saveBenchNote(b, text, await currentUser().catch(quiet('BenchmarkPage')));
+      Toast.success(text.trim() ? 'Executive summary saved: it leads the report and every export.' : 'Executive summary removed.');
+      setTimeout(() => void load(), active ? 1500 : 0);
+      return true;
+    } catch (e) {
+      Toast.error(errMsg(e));
+      return false;
+    }
   };
 
   const doExport = (kind: ExportKind) => {
@@ -326,8 +356,13 @@ export default function BenchmarkPage() {
             <Alert appearance="info" title={missing > 0 ? `${fmtNum(missing)} ${missing === 1 ? 'search hasn\'t' : 'searches haven\'t'} run yet` : `${fmtNum(failedN)} ${failedN === 1 ? 'search' : 'searches'} failed or timed out`}>
               <div className="stack-sm">
                 <Text>{missing > 0
-                  ? `Cells reading "not run yet" have no time: the plan left them out (Records as arrays repeats a dataset's own search there, so it was skipped), the search was added later, or the benchmark was stopped. Run them to fill every cell; the report updates as each one finishes.${failedN ? ` ${fmtNum(failedN)} failed or timed out: run those again too.` : ''}`
+                  ? `These cells have no time yet: the search was added or edited after the others ran, or the benchmark was stopped before it got to them. Run them to fill every cell; the report updates as each one finishes.${failedN ? ` ${fmtNum(failedN)} failed or timed out: run those again too.` : ''}`
                   : 'Run them again on a fresh job: their cells fill in if they finish this time. A search that fails again keeps its new reason.'}</Text>
+                {missingItems.length > 0 && (
+                  <ul className="plain-list" data-bench-missing>
+                    {missingItems.map((m) => <li key={m.test}><Text variant="body-sm-normal"><b>{m.title}</b>{`: ${m.targets.map((t) => t.label).join(', ')}${m.searches > m.targets.length ? ` (${fmtNum(m.searches)} searches over the rounds)` : ''}`}</Text></li>)}
+                  </ul>
+                )}
                 <div className="row-tight">
                   {missing > 0 && <Button variant="primary" onClick={() => fill('runMissing')}>{`Run the ${fmtNum(missing)} not run yet`}</Button>}
                   {failedN > 0 && <Button variant={missing > 0 ? 'secondary' : 'primary'} onClick={() => fill('retryFailed')}>{`Re-run the ${fmtNum(failedN)} failed`}</Button>}
@@ -335,6 +370,23 @@ export default function BenchmarkPage() {
               </div>
             </Alert>
           )}
+          {convertible && (
+            <Alert appearance="info" title="Some datasets run another search" data-bench-same-search-offer>
+              <div className="stack-sm">
+                <Text>{`Datasets holding whole events answer some searches another way than the others (records unrolled, or read as arrays), and some cells were left out of the plan. Use the same search on every dataset: each query is then identical everywhere, only the dataset changes.`}</Text>
+                <div className="row-tight"><Button variant="primary" onClick={toSameSearch}>Use the same search on every dataset</Button></div>
+              </div>
+            </Alert>
+          )}
+          <div className="panel stack-md">
+            <div className="row-between">
+              <HelpHeading as="h2" help="Executive: the summary, the datasets compared and what it means. Intermediate: each search, what it measures and why one dataset is faster. Expert: method, environment, every query and every execution.">Report</HelpHeading>
+              <ToggleButtonGroup aria-label="Report level" size="sm" disallowEmptySelection selectedKeys={new Set([level])} onSelectionChange={(k) => setLevel(([...k][0] as Level) ?? level)} items={LEVELS} />
+            </div>
+            {level === 'executive' && <Executive m={model} colors={colors} cmap={cmap} {...(isSample ? {} : { onNote: (text: string) => saveNote(text) })} />}
+            {level === 'intermediate' && <Intermediate m={model} cmap={cmap} labelOf={labelOf} />}
+            {level === 'expert' && <Expert b={b} m={model} labelOf={labelOf} />}
+          </div>
           {b.execs.some((e) => e.status === 'done') && <Comparison sc={model.scorecard} cmap={cmap} {...(isSample ? {} : { onRename: () => setRenameOpen(true) })} {...(searchable && !isSample ? { onRun: (test: BenchTestId, target: string) => fill('runMissing', { test, target }) } : {})} />}
           {b.execs.some((e) => e.status === 'done') && <PerformanceCharts m={model} colors={colors} colorOf={(k) => colorOf(k, cmap)} />}
 
@@ -343,15 +395,6 @@ export default function BenchmarkPage() {
             <Text variant="body-sm-normal" color="subtle">The report fills in as searches finish. To see what a finished one looks like, open the <Link href="/benchmarks/sample">sample report</Link>.</Text>
           )}
 
-          <div className="panel stack-md">
-            <div className="row-between">
-              <HelpHeading as="h2" help="Executive: the headline and what it means. Intermediate: each search, what it measures and why one dataset is faster. Expert: method, environment, every query and every execution.">Report</HelpHeading>
-              <ToggleButtonGroup aria-label="Report level" size="sm" disallowEmptySelection selectedKeys={new Set([level])} onSelectionChange={(k) => setLevel(([...k][0] as Level) ?? level)} items={LEVELS} />
-            </div>
-            {level === 'executive' && <Executive m={model} colors={colors} cmap={cmap} />}
-            {level === 'intermediate' && <Intermediate m={model} cmap={cmap} labelOf={labelOf} />}
-            {level === 'expert' && <Expert b={b} m={model} labelOf={labelOf} />}
-          </div>
 
           {b.execs.length > 0 && (
             <div className="panel stack-sm">
@@ -444,7 +487,89 @@ function Comparison({ sc, cmap, onRun, onRename }: { sc: Scorecard; cmap: ColorM
   );
 }
 
-function Executive({ m, colors, cmap }: { m: ReportModel; colors: VizColors; cmap: ColorMap }) {
+/** 1.3.139: the summary someone wrote, and Write or Edit it. */
+function NoteEditor({ m, onNote }: { m: ReportModel; onNote?: (text: string) => Promise<boolean> }) {
+  const [draft, setDraft] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const save = async (text: string) => {
+    if (!onNote) return;
+    setBusy(true);
+    if (await onNote(text)) setDraft(undefined);
+    setBusy(false);
+  };
+  if (draft !== undefined) {
+    return (
+      <div className="stack-xs" data-bench-note-edit>
+        <TextArea label="Executive summary" helperText="Your own words for the readers: what was compared, what it showed and what you recommend. It comes first in the report and every export." autoSize={{ minRows: 4, maxRows: 16 }} maxLength={MAX_BENCH_NOTE} value={draft} onChange={setDraft} />
+        <div className="row-tight">
+          <Button variant="primary" size="sm" pending={busy} onClick={() => void save(draft)}>Save summary</Button>
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => setDraft(undefined)}>Cancel</Button>
+          {m.note && <Button variant="tertiary" size="sm" disabled={busy} onClick={() => void save('')}>Remove it</Button>}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="stack-xs" data-bench-note>
+      <div className="row-between">
+        <Text variant="body-md-semibold">Executive summary</Text>
+        {onNote && <Button variant="tertiary" size="sm" onClick={() => setDraft(m.note?.text ?? '')}>{m.note ? 'Edit summary' : 'Write a summary'}</Button>}
+      </div>
+      {m.note
+        ? <>{m.note.text.split(/\n+/).map((x, i) => <Text key={i}>{x}</Text>)}<Text variant="body-sm-normal" color="subtle">{`Written${m.note.by ? ` by ${m.note.by}` : ''}, ${new Date(m.note.at).toISOString().slice(0, 10)}.`}</Text></>
+        : <Text variant="body-sm-normal" color="subtle">{onNote ? 'Write a few lines for the people who will read this report: they come first, above the numbers, in the report and in every export.' : 'No summary written.'}</Text>}
+    </div>
+  );
+}
+
+type FactRow = { id: string; label: string; kind: string; shape: string; events: string; stored: string; size: string };
+
+/** 1.3.139: the datasets compared, with their events, size and the size of one event, and two bar charts. */
+function DatasetsCompared({ m, cmap }: { m: ReportModel; cmap: ColorMap }) {
+  const rows: FactRow[] = m.datasets.map((f) => ({ id: f.key, label: f.label, kind: f.kind ?? '—', shape: f.shape, events: f.events !== undefined ? fmtNum(f.events) : '—', stored: f.storedBytes ? fmtBytes(f.storedBytes) : '—', size: f.bytesPerEvent ? `${f.bytesFrom === 'read' ? 'about ' : ''}${fmtBytes(Math.round(f.bytesPerEvent))}` : '—' }));
+  const columns = defineColumns<FactRow>([
+    { id: 'label', label: 'Dataset', render: (v, r) => <span className="row-tight"><span className="bench-swatch" style={{ background: colorOf(r.id, cmap) }} /><Text variant="body-sm-normal">{String(v)}</Text></span> },
+    { id: 'kind', label: 'Kind' },
+    { id: 'shape', label: 'Holds' },
+    { id: 'events', label: 'Events in the window' },
+    { id: 'stored', label: 'Stored' },
+    { id: 'size', label: 'One event' },
+  ]);
+  const bars = (title: string, value: (f: DatasetFact) => number | undefined, text: (f: DatasetFact) => string) => {
+    const max = Math.max(1, ...m.datasets.map((f) => value(f) ?? 0));
+    return (
+      <div className="stack-xs">
+        <Text variant="body-sm-semibold">{title}</Text>
+        <div className="bench-bars" role="table" aria-label={title}>
+          {m.datasets.map((f) => (
+            <div key={f.key} className="bench-bar-row" role="row">
+              <span className="bench-bar-label" role="rowheader">{f.label}</span>
+              <span className="bench-bar-track" role="cell">{value(f) ? <span className="bench-bar" style={{ inlineSize: `${Math.max(2, (value(f)! / max) * 100)}%`, background: colorOf(f.key, cmap) }} /> : <span className="bench-bar-none">not known</span>}</span>
+              <span className="bench-bar-value" role="cell">{text(f)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+  return (
+    <div className="stack-sm" data-bench-datasets>
+      <Text variant="body-md-semibold">Datasets compared</Text>
+      <Text>{m.datasetsText}</Text>
+      <div className="table-scroll"><Table aria-label="Datasets compared" columns={columns} items={rows} visibleColumns={['label', 'kind', 'shape', 'events', 'stored', 'size']} density="compact" /></div>
+      {m.datasets.some((f) => f.events !== undefined) && bars('Events in the window', (f) => f.events, (f) => (f.events !== undefined ? fmtNum(f.events) : '—'))}
+      {m.datasets.filter((f) => f.bytesPerEvent).length > 1 && bars('Size of one event (about: from what the searches read)', (f) => f.bytesPerEvent, (f) => (f.bytesPerEvent ? `${f.bytesFrom === 'read' ? 'about ' : ''}${fmtBytes(Math.round(f.bytesPerEvent))}` : '—'))}
+      {m.sizes.length > 0 && (
+        <div className="stack-xs" data-bench-sizes>
+          <Text variant="body-sm-semibold">One event with an array against unrolled events</Text>
+          {m.sizes.map((x) => <Text key={x} variant="body-sm-normal">{x}</Text>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Executive({ m, colors, cmap, onNote }: { m: ReportModel; colors: VizColors; cmap: ColorMap; onNote?: (text: string) => Promise<boolean> }) {
   const bars = m.targets.filter((t) => t.speedup !== undefined);
   const option = {
     grid: { left: 8, right: 56, top: 8, bottom: 8, containLabel: true },
@@ -459,6 +584,7 @@ function Executive({ m, colors, cmap }: { m: ReportModel; colors: VizColors; cma
   };
   return (
     <div className="stack-md" data-level="executive">
+      <NoteEditor m={m} {...(onNote ? { onNote } : {})} />
       {m.headline && <Text variant="heading-sm">{m.headline}</Text>}
       <div className="bench-heroes">
         {m.heroes.map((h) => (
@@ -476,6 +602,7 @@ function Executive({ m, colors, cmap }: { m: ReportModel; colors: VizColors; cma
         <Text variant="body-md-semibold">What it means</Text>
         {m.executive.map((p) => <Text key={p}>{p}</Text>)}
       </div>
+      <DatasetsCompared m={m} cmap={cmap} />
       <Alert appearance="info" layout="inline" title="Keep in mind">{m.caveats[0]}</Alert>
     </div>
   );
@@ -498,7 +625,7 @@ function Intermediate({ m, cmap, labelOf }: { m: ReportModel; cmap: ColorMap; la
                     <span className="bench-bar-track" role="cell">
                       {c.runMs !== undefined
                         ? <span className="bench-bar" style={{ inlineSize: `${Math.max(2, (c.runMs / max) * 100)}%`, background: colorOf(c.target, cmap) }} />
-                        : <span className="bench-bar-none">{c.na ? (c.missing ? 'not run yet' : 'not asked') : c.error ?? (c.done ? '' : 'not run yet')}</span>}
+                        : <span className="bench-bar-none">{c.na ? (c.missing ? 'not run yet' : 'left out') : c.error ?? (c.done ? '' : 'not run yet')}</span>}
                     </span>
                     <span className="bench-bar-value" role="cell">{c.runMs !== undefined ? `${fmtMs(c.runMs)}${c.target !== 'source' && c.speedup ? ` · ${speedWords(c.speedup)}` : ''}` : '—'}</span>
                   </div>

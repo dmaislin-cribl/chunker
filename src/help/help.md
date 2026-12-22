@@ -347,11 +347,23 @@ copy's runs are one row (see Runs).
 - The time range has *All time* (from the first event, found without reading the data), quick ranges ending 5
   minutes ago, the Local/UTC switch and Copy and Paste, as in New run.
 
+**The same search everywhere, and the executive summary (1.3.139).**
+
+- New benchmarks run exactly the same query on every dataset; only the dataset changes. Datasets holding
+  whole events read each event with its `Records` array, and unrolled datasets read records, so their counts
+  differ by design and answers are compared only among datasets stored alike. *Count the records* isn't on by
+  default; add it under *Add searches*.
+- The report opens with the *Executive summary*: *Write a summary* puts your own words first, in the report and
+  every export. Under it, *Datasets compared* gives each dataset's kind, what it holds, events in the window,
+  size stored and size of one event (*about* when worked out from what the searches read), with bar charts,
+  and compares one event holding a `Records` array with the unrolled events.
+
 **Filling in, charts, a sample and your own searches (1.3.128).**
 
-- A cell reading *not run yet* has no time: the plan left it out (Records as arrays repeats the dataset's own
-  search where it can't ask a question its own way, marked *same search as …*), it was added later, or the
-  benchmark stopped.*Run the N not run yet* fills every one, *Run it* in a cell fills one, and *Re-run the N
+- A cell reading *not run yet* has no time: the search was added or edited later, or the benchmark stopped.
+  The alert above the report lists each search and the datasets missing it. A cell reading *left out* was
+  never in an older benchmark's plan; *Use the same search on every dataset* (1.3.139) puts it in.
+  *Run the N not run yet* fills every one, *Run it* in a cell fills one, and *Re-run the N
   failed* runs failed and timed-out searches again. They run one at a time and only read.
 - *Performance at a glance*, under the Comparison table: *Search time* (a bar per dataset for every test),
   *Times faster* (against the baseline, with the 1× line) and *All tests in a row*. Every bar carries its

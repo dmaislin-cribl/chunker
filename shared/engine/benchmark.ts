@@ -15,7 +15,7 @@ import { PROVISIONING_GRACE_MS, isTerminalJobStatus, type CriblApi } from '../ap
 import { benchActive, type BenchCommand, type BenchStore } from '../bench/benchStore.js';
 import {
   autoWindows, countsRecords, recordJob, recordTotal, type BenchJob, answerOf, benchCopies, benchQuery, otherKey, benchTargets, builtTargets, checkQuery, isLibTest, libTestId, testOf, BENCH_TESTS, copyChunk, copyLabel, copyQuery, gradeChecks, missingExecs, readCheck, schedule, targetWindow,
-  COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, type BenchCopy, type BenchDest, type BenchExec, type BenchOther, type BenchmarkSpec, type BenchTestId, type Benchmark, type CountCheck, type LibSearch,
+  COUNT_UNFINISHED, MAX_BENCH_NOTE, MAX_TIMEOUT_MINUTES, type BenchCopy, type BenchDest, type BenchExec, type BenchOther, type BenchmarkSpec, type BenchTestId, type Benchmark, type CountCheck, type LibSearch,
 } from '../bench/benchmark.js';
 import { saveNewRun } from '../app/commands.js';
 import { objectsQuery, parseObjects } from '../sources/objects.js';
@@ -108,7 +108,20 @@ function applyCommand(b: Benchmark, cmd: BenchCommand, now: number): void {
     resumeBench(b, now, cmd.by);
   } else if (cmd.kind === 'addTests') {
     addTests(b, now, cmd.tests, cmd.searches ?? [], cmd.by);
+  } else if (cmd.kind === 'note') {
+    setNote(b, now, cmd.text, cmd.by);
   }
+}
+
+/** 1.3.139: the executive summary someone writes for the report; empty text removes it. Same text twice changes nothing. */
+export function setNote(b: Benchmark, now: number, text: string, by?: string): boolean {
+  const t = text.trim().slice(0, MAX_BENCH_NOTE);
+  if ((b.note?.text ?? '') === t) return false;
+  if (!t) delete b.note;
+  else b.note = { text: t, at: now, ...(by ? { by } : {}) };
+  log(b, now, 'info', `${t ? 'Executive summary written' : 'Executive summary removed'}${by ? ` by ${by}` : ''}.`);
+  b.updatedAt = now;
+  return true;
 }
 
 /** The count check's limit: at least CHECK_TIMEOUT_MS, longer when the benchmark's timeout is. */
@@ -144,6 +157,11 @@ export interface TestEdits {
   /** How much of the window a search reads (seconds back from the end; 0 = the whole window). Its times are dropped. */
   windows?: Record<string, number>;
   timeoutMinutes?: number;
+  /**
+   * 1.3.139: the same search on every dataset from now on (BenchmarkSpec.sameSearch): the times of every
+   * search whose query changes (record questions on whole events, Records-as-arrays variants) are dropped.
+   */
+  sameSearch?: true;
 }
 
 /**
@@ -157,6 +175,17 @@ export function editTests(b: Benchmark, now: number, e: TestEdits, by?: string):
   const changed = new Set<BenchTestId>();
   const drop = (t: BenchTestId) => { changed.add(t); b.execs = b.execs.filter((x) => x.test !== t); };
   const before = b.execs.length;
+  if (e.sameSearch && !s.sameSearch) {
+    const q = (test: BenchTestId, key: string) => { try { return benchQuery(b, test, key); } catch { return undefined; } };
+    const was = new Map(b.execs.map((x) => [`${x.test}\u0000${x.target}`, q(x.test, x.target)]));
+    s.sameSearch = true;
+    const keys = new Set(benchTargets(b).map((t) => t.key));
+    const kept = b.execs.filter((x) => keys.has(x.target) && q(x.test, x.target) === was.get(`${x.test}\u0000${x.target}`));
+    for (const x of b.execs) if (!kept.includes(x)) changed.add(x.test);
+    b.execs = kept;
+    log(b, now, 'info', `Same search on every dataset from now on${by ? ` (${by})` : ''}.`);
+    b.updatedAt = now;
+  }
   for (const t of e.remove ?? []) {
     if (!s.tests.includes(t)) continue;
     if (s.tests.length <= 1) throw new Error('A benchmark needs at least one search: add another before removing this one.');

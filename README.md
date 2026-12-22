@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.138/chunker-1.3.138.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.139/chunker-1.3.139.tgz
 ```
 
-That link installs version 1.3.138. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.139. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.138.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.139.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.138.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.139.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -569,6 +569,8 @@ What history can give you:
 - **Longer timeouts (1.3.128).** Long windows over federated data can take a while to count. When a count runs out of time, the benchmark waits for you with **Count again**: pick a longer timeout (up to 240 minutes) and it counts again, and every search gets the same limit.
 - **Searches step (1.3.137).** Step 2 lists every search in the order it runs, with its KQL on each dataset and the window it reads; move, edit a copy of, remove or add searches there (built-in, from your library, or new). Datasets holding CloudTrail's `Records` arrays are searched with the arrays as they are (`array_length`, a term match), never `mv-expand` unless you pick it, since `mv-expand` runs Cribl Search out of memory over long windows. Record searches read only the last hour of the window by themselves (less when the baseline holds many records), the same on every dataset, so the other searches can use a longer window.
 - **Search library (1.3.128).** **Search library** on Benchmarks keeps your own performance searches. Each is KQL with `{{dataset}}` where the dataset goes (or start it with `|`). Tokens fill in the benchmark's fields: `{{groupBy}}`, `{{timeBy}}`, `{{needle.field}}`, `{{needle.value}}`, `{{filter.field}}`, `{{filter.value}}`, `{{n}}`, `{{span}}`, plus `{{earliest}}` and `{{latest}}`. New benchmark lists them under **Add searches**. **Edit a copy** (the pencil beside a picked search) starts from its query; your copy takes its place in the list, and the original can be added back. Library searches only read: `export` and `send` are refused. A benchmark keeps its own copy of each search it ran, so editing or deleting one in the library never changes a report.
+- **Same search on every dataset (1.3.139).** A new benchmark runs exactly the same query on every dataset, with only the dataset changed, so every cell is filled and the times compare like for like. *Count the records* isn't on by default (add it under *Add searches* if you need it). The *not run yet* alert lists each search and dataset still missing; cells the plan left out read *left out*. An older benchmark offers **Use the same search on every dataset**, which runs again only the searches whose query changes.
+- **Executive summary first (1.3.139).** The report and every export (PDF, HTML, Markdown) open with the executive summary. **Write a summary** puts your own words at the top. It is followed by the datasets compared: kind, how each holds the data, events in the window, size stored, the size of one event, with bar charts. One whole event with a `Records` array is compared with the unrolled events in Lake and Lakehouse (how much bigger it is, and how many more events the unrolled datasets hold). The verdict, comparison and detail follow.
 - **Count without parsing (1.3.138).** Checking each dataset is a plain event count. The records inside CloudTrail's `Records` arrays are counted (with `parse_json`, which runs Cribl Search out of memory over long windows) only when a copy holds one event per record and has to match them. Step 1 shows the records worked out from its sample, marked *about*.
 - **Stop, edit, Resume (1.3.138).** **Edit searches…** on a stopped or finished benchmark changes a search's query (your edited copy takes its place), how much of the window it reads, removes a search, or sets the timeout. Only what you change loses its times. **Save and run** runs it again on the same datasets and copies. While it runs, **Stop and edit…** stops it first. **Resume** continues a stopped benchmark where it stopped; one stopped while counting counts every dataset again.
 - **Templates (1.3.138).** **Save as template…** is on every step of New benchmark and in a benchmark's menu. A template keeps every choice: datasets, window, searches, copies and settings. A quick range like Last 24 hours opens as the newest 24 hours; any other window is kept as it was. **Start from a template** on step 1 checks the datasets again and opens at the step it was saved at. **Previous** is always there, **Back to:** jumps to any earlier step, and **Edit as new benchmark…** opens New benchmark with a benchmark's choices. Templates are shared by everyone who uses the app.
@@ -1091,7 +1093,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.138 |
+| Version | 1.3.139 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

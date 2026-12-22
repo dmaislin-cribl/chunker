@@ -12,14 +12,18 @@ test('Searches step: KQL shown, no mv-expand, record searches on a short window,
   await expect(page.locator('[data-bench-look]')).toContainText('Records', { timeout: 15_000 });
   await page.getByRole('button', { name: /^Next/ }).first().click();
 
-  await expect(page.getByRole('radio', { name: /as arrays, no mv-expand/ })).toBeChecked();
+  // 1.3.139: the same search on every dataset, and no count of the records by default.
+  await expect(page.locator('[data-bench-same-search]')).toContainText('Same search on every dataset');
   const searches = page.locator('[data-bench-searches]');
   await expect(searches.locator('[data-bench-queries]').first()).toBeVisible();
-  expect(await searches.locator('pre').allInnerTexts()).not.toContainEqual(expect.stringContaining('mv-expand'));
-  const records = page.locator('[data-bench-picked="records"]');
-  await expect(records).toContainText('array_length');
-  await expect(records.getByLabel('Reads')).toContainText('Last hour');
+  const texts = await searches.locator('pre').allInnerTexts();
+  for (const bad of ['mv-expand', 'array_length', 'parse_json']) expect(texts).not.toContainEqual(expect.stringContaining(bad));
+  await expect(page.locator('[data-bench-picked="records"]')).toHaveCount(0);
+  await expect(page.locator('[data-bench-picked="groupBy"]').getByLabel('Reads')).toContainText('The whole window');
   await expect(page.locator('[data-bench-picked="count"]').getByLabel('Reads')).toContainText('The whole window');
+  // Count the records can still be added: it reads a shorter window by itself.
+  await page.locator('[data-bench-add]').locator('.bench-add-row', { hasText: 'Count the records' }).getByRole('button', { name: 'Add' }).click();
+  await expect(page.locator('[data-bench-picked="records"]').getByLabel('Reads')).toContainText('Last hour');
 
   // Reorder, remove, add back.
   const order = async () => page.locator('[data-bench-picked]').evaluateAll((els) => els.map((e) => e.getAttribute('data-bench-picked')));
@@ -62,7 +66,7 @@ test('templates, Previous and Back to, then Edit searches and Search jobs on a b
   await page.goto('/benchmarks/new?template=e2e-cloudtrail');
   await expect(page.getByText('Step 2 of 4')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-bench-picked="count"]')).toHaveCount(0);
-  await expect(page.locator('[data-bench-picked="records"]')).toBeVisible();
+  await expect(page.locator('[data-bench-picked="groupBy"]')).toBeVisible();
   await page.getByRole('button', { name: 'Previous' }).click();
   await expect(page.getByText('Step 1 of 4')).toBeVisible();
 
@@ -76,5 +80,31 @@ test('templates, Previous and Back to, then Edit searches and Search jobs on a b
   await expect(first).toContainText('Removed');
   await expect(edit).toContainText(/Saving drops \d+ timed/);
   await page.getByRole('button', { name: 'Cancel' }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+});
+
+// 1.3.139: the report leads with the executive summary (written by you, then the datasets compared and
+// their event sizes); an older benchmark offers the same search on every dataset.
+test('executive summary first, datasets compared, and the same search on an older benchmark', async ({ page }) => {
+  await page.goto('/benchmarks/previewbench2');
+  const report = page.locator('[data-level="executive"]');
+  await expect(report).toBeVisible();
+  const top = async (sel: string) => page.locator(sel).first().evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  expect(await top('[data-level="executive"]')).toBeLessThan(await top('[data-bench-comparison]'));
+  await expect(report.locator('[data-bench-datasets]')).toContainText('Datasets compared');
+  await expect(report.locator('[data-bench-datasets]')).toContainText('cloudtrail_records');
+  await expect(report.locator('[data-bench-sizes]')).toContainText('One event in');
+  await report.getByRole('button', { name: 'Write a summary' }).click();
+  await page.getByLabel('Executive summary').fill('Lakehouse answers every question in about a second.');
+  await page.getByRole('button', { name: 'Save summary' }).click();
+  await expect(report.locator('[data-bench-note]')).toContainText('Lakehouse answers every question in about a second.');
+  await expect(report).not.toContainText(/out of memory/i);
+
+  const offer = page.locator('[data-bench-same-search-offer]');
+  await expect(offer).toBeVisible();
+  await offer.getByRole('button', { name: 'Use the same search on every dataset' }).click();
+  await page.getByRole('button', { name: 'Use the same search', exact: true }).click();
+  await expect(offer).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.locator('[data-bench-comparison]')).not.toContainText('Records as arrays');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
 });

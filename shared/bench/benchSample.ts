@@ -36,7 +36,7 @@ function reads(test: BenchTestId, lh: boolean): { bytes: number; events: number 
     if (test === 'narrow') return { bytes: 336_000_000, events: 10_090 };
     return { bytes: SOURCE_BYTES, events: EVENTS };
   }
-  const mb: Partial<Record<BenchTestId, number>> = { show: 2, count: 0, records: 0, groupBy: 61, needle: 38, timechart: 112, term: 690, filterCount: 74, distinct: 215, top10: 215, newest: 9, project: 148, narrow: 0 };
+  const mb: Partial<Record<BenchTestId, number>> = { show: 0.08, count: 0, records: 0, groupBy: 61, needle: 3.8, timechart: 112, term: 690, filterCount: 74, distinct: 215, top10: 215, newest: 0.09, project: 148, narrow: 0 };
   const ev: Partial<Record<BenchTestId, number>> = { show: 100, needle: 18_400, narrow: 502_100, newest: 100 };
   return { bytes: (mb[test] ?? 50) * 1_000_000, events: ev[test] ?? RECORDS };
 }
@@ -46,6 +46,13 @@ const NEEDLE_TOP = '1f3e9c2a-7b41-4d8e-9a55-2c0b6e4f8a13=3, 8c1d0b7e-2f9a-4e63-b
 
 /** Each dataset's answer, as the engine would record it (they agree where they should). */
 function answer(test: BenchTestId, lh: boolean): string {
+  // 1.3.139: the same search on the source reads whole events: the record fields sit inside Records.
+  if (!lh) switch (test) {
+    case 'groupBy': return `=${EVENTS}`;
+    case 'needle': case 'filterCount': case 'distinct': return '0';
+    case 'top10': return `=${EVENTS}`;
+    default: break;
+  }
   switch (test) {
     case 'show': case 'newest': case 'project': return '100 rows';
     case 'count': return lh ? String(RECORDS) : String(EVENTS);
@@ -86,6 +93,7 @@ export function sampleSpec(): BenchmarkSpec {
     n: 100,
     repeats: 3,
     timeoutMinutes: 10,
+    sameSearch: true,
   };
 }
 
@@ -128,9 +136,9 @@ export function sampleBenchmark(): Benchmark {
     { at: created, level: 'info', message: 'Started: one Lakehouse copy of aws_cloudtrail (one event per record), 24 hours.' },
     { at: created + 38 * 60_000 + 20_000, level: 'info', message: 'Copy finished: 4,823,400 events written to Lakehouse.' },
     { at: created + 40 * 60_000, level: 'info', message: 'Counts match: the copy holds one event for each of the source\'s 4,823,400 records.' },
-    { at: created + 40 * 60_000 + 30_000, level: 'info', message: 'Searching: 13 tests on 2 datasets, 3 rounds (78 searches), one at a time.' },
+    { at: created + 40 * 60_000 + 30_000, level: 'info', message: `Searching: ${spec.tests.length} tests on 2 datasets, 3 rounds (${b.execs.length} searches), one at a time.` },
     { at: created + 41 * 60_000, level: 'info', message: 'show on lh_split: compute is spinning up. The search is started again once it has, so spin-up isn\'t timed.' },
-    { at, level: 'info', message: 'Done: 78 searches, 0 failed.' },
+    { at, level: 'info', message: `Done: ${b.execs.length} searches, 0 failed.` },
   ];
   return b;
 }

@@ -3,6 +3,12 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.139
+
+- **Benchmarks: the same search on every dataset.** New benchmarks run exactly the same query text on every dataset; only the dataset changes. Nothing is unrolled and no Records-as-arrays variant is made, so every search runs on every dataset. *Count the records* is no longer on by default; it can still be added under *Add searches*. Answers are compared only among datasets that store the data the same way.
+- **Benchmarks: clear about what wasn't run.** The *N searches haven't run yet* alert now lists each search and the datasets that have no time for it. Cells the plan left out read *left out* and are never offered to run. An older benchmark offers *Use the same search on every dataset*: only the times whose query changes are dropped and run again.
+- **Benchmarks: the executive summary first.** Every report and export opens with the executive summary. *Write a summary* adds your own words at the top, saved with the benchmark, also while it runs. It is followed by a summary of the datasets compared (kind, how they hold the data, events in the window, size stored, size of one event), bar charts of events and event size, and one event with a Records array compared with the unrolled events in Lake and Lakehouse. Then come the verdict, the comparison and the detail. The source no longer reads *holding 0 records*.
+
 ## 1.3.138
 
 - **Benchmarks: the count no longer runs out of memory.** Checking each dataset counted the records inside CloudTrail's `Records` arrays by parsing every event's `_raw`, which ran Cribl Search out of memory on long S3 windows. The count is now a plain event count. Records are counted only when a copy holds one event per record and has to be checked against them. Step 1 works out the records from the sample (about N records).

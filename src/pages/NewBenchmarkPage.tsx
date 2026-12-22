@@ -184,7 +184,8 @@ export default function NewBenchmarkPage() {
     latest: baseWin.latest,
     timeZone: tz,
     ...(others.length ? { others } : {}),
-    ...(look?.array ? { arrayModes } : {}),
+    // 1.3.139: every dataset runs exactly the same query text.
+    sameSearch: true,
     shapes: look?.array ? shapes : ['whole'],
     dests,
     lake: { lakeId: settings.lakeId, format, searchVersion: 'v2' },
@@ -325,7 +326,7 @@ export default function NewBenchmarkPage() {
     const l = isLibTest(t) ? library.find((x) => libTestId(x.id) === t) : undefined;
     if (l) { const needs = libNeeds(l.query, fields); return needs.length ? `Needs ${needs.join(', ')} chosen under Fields the searches use.` : l.what ?? 'Runs as written on every dataset.'; }
     const d = BENCH_TESTS.find((x) => x.id === t)!;
-    return `${d.what}${d.records && look?.array && arrayModes.includes('arrays') && d.arrayQuery ? ` ${d.arrayWhat ?? ''}` : ''}`;
+    return d.what;
   };
   const span = baseWin.latest - baseWin.earliest;
   const windowItems = WINDOW_CHOICES.filter((c) => c.seconds < span).map((c) => ({ id: String(c.seconds), label: c.label }));
@@ -656,17 +657,9 @@ export default function NewBenchmarkPage() {
     <div className="stack-md" key="s1">
       <Text>{`Each search runs on every dataset, one at a time, over ${own ? 'each dataset\'s window' : 'the same window'}, in the order listed. If Cribl has to spin up compute for a search, it is stopped once compute is up and started again, so spin-up is never timed.`}</Text>
       {look?.array && (
-        <div className="panel stack-xs" data-bench-array-modes>
-          <HelpHeading as="h3" help={`Read as arrays: each event's ${look.array.field} array is read as it is (array_length to count, a term match to find a value), no unrolling. mv-expand turns each record into a row first, so every record question can be asked, but it holds every record in memory: over CloudTrail it ran Cribl Search out of memory.`}>{`Datasets that still hold ${look.array.field} arrays`}</HelpHeading>
-          <RadioGroup name="bench-array-mode" aria-label={`How to search ${look.array.field}`} value={arrayModes.length === 2 ? 'both' : arrayModes[0] ?? 'arrays'}
-            onChange={(e) => setArrayModes(e.target.value === 'both' ? ['arrays', 'expand'] : [e.target.value as ArrayMode])}>
-            <Radio value="arrays">{`Read ${look.array.field} as arrays, no mv-expand (recommended)`}</Radio>
-            <Radio value="expand">mv-expand, one row per record (memory heavy)</Radio>
-            <Radio value="both">Both, to see what unrolling costs</Radio>
-          </RadioGroup>
-          <Text variant="body-sm-normal" color="subtle">{arrayModes.includes('expand')
-            ? `With mv-expand, keep the record searches' window short (an hour or less). ${arrayModes.length === 2 ? `Each such dataset is searched twice for the record questions: ${draftTargets.filter((t) => t.arrays).map((t) => t.datasetId).join(', ') || 'none picked yet'}.` : ''}`
-            : `Datasets holding records one per event (an unrolled Lake or Lakehouse copy) answer every record question; ${look.array.field} arrays answer the ones they can without unrolling, and the others are left out for them.`}</Text>
+        <div className="panel stack-xs" data-bench-same-search>
+          <HelpHeading as="h3" help={`Each search is written once and run as it is on every dataset; only the dataset changes. Datasets holding whole events read each event with its ${look.array.field} array; datasets holding one record per event read records, so their counts and answers differ by design. Count the records is left out by default; add it under Add searches if you need it.`}>Same search on every dataset</HelpHeading>
+          <Text variant="body-sm-normal" color="subtle">{`The baseline's events each hold a ${look.array.field} array of about ${look.array.perEvent} records. Every search below runs exactly as written on every dataset, so the times compare like for like; the report compares one whole event with the unrolled ones.`}</Text>
         </div>
       )}
       {expert ? (

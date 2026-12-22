@@ -4,18 +4,20 @@ import { describe, expect, it } from 'vitest';
 import { chartData, speedupChartSvg, timeChartSvg } from '../shared/bench/benchCharts.ts';
 import {
   COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, SAMPLE_CAVEAT, answerOf, answersAgree, benchCopies, benchHtml, benchQuery, benchTargets, builtinTemplate, defaultTests, failedCount, fillLibQuery, findRecordArray,
-  libNeeds, libTestId, missingCount, missingExecs, pickFields, reportModel, sampleRecords, schedule, scorecard, testOf, testRows, validateLibSearch,
+  canUseSameSearch, libNeeds, libTestId, missingCount, missingExecs, missingList, pickFields, reportModel, sampleRecords, schedule, scorecard, testOf, validateLibSearch,
   type Benchmark, type BenchmarkSpec, type LibSearch,
 } from '../shared/bench/benchmark.ts';
 import { BenchLibrary, editsOf, libIdFor } from '../shared/bench/benchLibrary.ts';
 import { SAMPLE_BENCH_ID, sampleBenchmark } from '../shared/bench/benchSample.ts';
 import { BenchStore } from '../shared/bench/benchStore.ts';
-import { CHECK_TIMEOUT_MS, checkTimeoutMs, driveBenchmarks, retryFailed, runMissing, setTimeoutMinutes } from '../shared/engine/benchmark.ts';
+import { CHECK_TIMEOUT_MS, checkTimeoutMs, driveBenchmarks, editTests, retryFailed, runMissing, setTimeoutMinutes } from '../shared/engine/benchmark.ts';
 import { profileFields } from '../shared/sources/schema.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { CriblApi } from '../shared/api.ts';
 import { FakeCribl } from './fakeCribl.ts';
 
+// Benchmarks before 1.3.139 also counted the records by default.
+const oldTests = (a: Parameters<typeof defaultTests>[0], f: Parameters<typeof defaultTests>[1]) => { const t = defaultTests(a, f); return a ? [...t.slice(0, 2), 'records' as const, ...t.slice(2)] : t; };
 const NOW = Date.UTC(2026, 11, 20, 12);
 const E = Math.floor(NOW / 1000) - 7200;
 const L = E + 3600;
@@ -27,7 +29,7 @@ function spec(over: Partial<BenchmarkSpec> = {}): BenchmarkSpec {
   const fields = pickFields(profileFields(sampleRecords(rows, array.field)));
   return {
     name: 'CloudTrail hour', source: { datasetId: 'CloudTrail_V2', kind: 'Amazon S3', type: 's3', array }, earliest: E, latest: L, timeZone: 'utc',
-    shapes: ['whole'], dests: [], retentionDays: 7, tests: defaultTests(array, fields), fields, n: 100, repeats: 1, timeoutMinutes: 10,
+    shapes: ['whole'], dests: [], retentionDays: 7, tests: oldTests(array, fields), fields, n: 100, repeats: 1, timeoutMinutes: 10,
     others: [{ key: 'o1', datasetId: 'cloudtrail_lake' }], arrayModes: ['arrays', 'expand'], ...over,
   };
 }
@@ -35,34 +37,54 @@ const bench = (s = spec(), id = 'b1'): Benchmark => ({ v: 1, id, name: s.name, c
 const ran = (b: Benchmark) => { b.execs = schedule(b).map((e) => ({ ...e, status: 'done', runMs: 100, answer: '1' })); return b; };
 
 describe('Run what wasn\'t run', () => {
-  it('finds every empty cell, runs it the plain way, and says whose search it repeats', () => {
+  it('fills only the cells with no time, never one the plan left out, and names them (1.3.139)', () => {
     const b = ran(bench());
-    const miss = missingExecs(b);
-    // Records as arrays can't ask groupBy its own way, and leaves Show N to the dataset: both are empty.
-    expect(miss.some((e) => e.target === 'source_arr' && e.test === 'groupBy')).toBe(true);
-    expect(miss.some((e) => e.target === 'source_arr' && e.test === 'show')).toBe(true);
-    expect(miss.every((e) => e.target.endsWith('_arr') && e.status === 'pending' && e.round === 0)).toBe(true);
-    expect(missingCount(b)).toBe(miss.length);
-    expect(benchQuery(b, 'groupBy', 'source_arr')).toBe(benchQuery(b, 'groupBy', 'source'));
-    expect(scorecard(b).rows.find((r) => r.test === 'groupBy')!.cells[1]).toMatchObject({ missing: true, text: 'not run yet' });
-
-    expect(runMissing(b, NOW, 'ana')).toBe(miss.length);
+    // Records as arrays can't ask groupBy its own way: left out of the plan, never offered to run.
+    expect(missingExecs(b)).toHaveLength(0);
+    expect(missingCount(b)).toBe(0);
+    expect(scorecard(b).rows.find((r) => r.test === 'groupBy')!.cells[1]).toMatchObject({ na: true, text: 'left out' });
+    // A cell whose times were dropped (an edit, a search added later) is missing, and listed by name.
+    b.execs = b.execs.filter((e) => !(e.test === 'count' && e.target === 'o1'));
+    expect(missingExecs(b).map((e) => `${e.test}/${e.target}`)).toEqual(['count/o1']);
+    expect(missingList(b)).toEqual([{ test: 'count', title: 'Count the events', targets: [{ key: 'o1', label: 'cloudtrail_lake' }], searches: 1 }]);
+    expect(scorecard(b).rows.find((r) => r.test === 'count')!.cells.find((c) => c.target === 'o1')).toMatchObject({ missing: true, text: 'not run yet' });
+    expect(runMissing(b, NOW, 'ana')).toBe(1);
     expect(b.phase).toBe('search');
     expect(b.log.at(-1)!.message).toMatch(/Running what wasn't run \(ana\)/);
     // Running it twice adds nothing more (an engine pass can repeat).
-    expect(runMissing(b, NOW)).toBe(miss.length); // the same searches are still waiting, nothing new added
-    expect(b.execs.filter((e) => e.status === 'pending')).toHaveLength(miss.length);
+    expect(runMissing(b, NOW)).toBe(1);
+    expect(b.execs.filter((e) => e.status === 'pending')).toHaveLength(1);
+  });
+
+  it('switches an older benchmark to the same search on every dataset: drops only the times whose query changes', () => {
+    const b = ran(bench());
+    expect(canUseSameSearch(b)).toBe(true);
+    const countBefore = b.execs.filter((e) => e.test === 'count' && e.target === 'source').length;
+    const r = editTests(b, NOW, { sameSearch: true }, 'ana');
+    expect(b.spec.sameSearch).toBe(true);
+    expect(canUseSameSearch(b)).toBe(false);
+    expect(benchTargets(b).some((t) => t.arrays)).toBe(false);
+    expect(r.dropped).toBeGreaterThan(0);
+    // Count the events had the same query before: its times stay. groupBy unrolled the source: dropped.
+    expect(b.execs.filter((e) => e.test === 'count' && e.target === 'source')).toHaveLength(countBefore);
+    expect(b.execs.some((e) => e.test === 'groupBy' && e.target === 'source')).toBe(false);
+    // Every dataset now runs the same text, only the dataset changes.
+    for (const t of b.spec.tests.filter((x) => x !== 'records')) {
+      const qs = benchTargets(b).map((x) => benchQuery(b, t, x.key).replace(/dataset="[^"]+"/, 'dataset=D'));
+      expect(new Set(qs).size, t).toBe(1);
+      expect(qs[0]).not.toMatch(/mv-expand|parse_json|array_length/);
+    }
+    expect(runMissing(b, NOW)).toBeGreaterThan(0);
     for (const e of b.execs) if (e.status === 'pending') Object.assign(e, { status: 'done', runMs: 90, answer: '1' });
-    expect(missingExecs(b)).toHaveLength(0);
-    const cell = testRows(b).find((r) => r.test === 'groupBy')!.cells.find((c) => c.target === 'source_arr')!;
-    expect(cell).toMatchObject({ sameAs: 'source', done: 1 });
-    expect(scorecard(b).rows.find((r) => r.test === 'groupBy')!.cells[1]!.note).toMatch(/same search as Baseline: CloudTrail_V2/);
+    expect(scorecard(b).rows.flatMap((x) => x.cells).every((c) => !c.na)).toBe(true);
   });
 
   it('runs one cell on its own, and a stopped benchmark\'s waiting searches with the rest', () => {
     const b = ran(bench());
-    expect(runMissing(b, NOW, undefined, { test: 'groupBy', target: 'source_arr' })).toBe(1);
-    expect(b.execs.filter((e) => e.status === 'pending')).toEqual([expect.objectContaining({ test: 'groupBy', target: 'source_arr' })]);
+    b.execs = b.execs.filter((e) => !(e.test === 'groupBy' && e.target === 'source'));
+    expect(runMissing(b, NOW, undefined, { test: 'groupBy', target: 'source_arr' })).toBe(0);
+    expect(runMissing(b, NOW, undefined, { test: 'groupBy', target: 'source' })).toBe(1);
+    expect(b.execs.filter((e) => e.status === 'pending')).toEqual([expect.objectContaining({ test: 'groupBy', target: 'source' })]);
     const s = ran(bench());
     s.phase = 'stopped';
     s.execs.slice(-3).forEach((e) => Object.assign(e, { status: 'pending', runMs: undefined }));
@@ -93,7 +115,7 @@ describe('Run what wasn\'t run', () => {
     let now = NOW;
     cribl.planner = () => ({ polls: 1, final: 'completed', rows: [{ Count: 1 }] });
     const deps = { api: new CriblApi(cribl.fetch, '/api/v1'), store: new RunStore(kv), bench: bs, now: () => now };
-    const b = ran(bench(spec({ tests: ['count', 'groupBy'] })));
+    const b = ran(bench(spec({ tests: ['count', 'groupBy'], sameSearch: true })));
     b.phase = 'search';
     b.execs.at(-1)!.status = 'pending';
     await bs.save(b);
@@ -213,13 +235,16 @@ describe('the sample report', () => {
     const b = sampleBenchmark();
     expect(b).toMatchObject({ id: SAMPLE_BENCH_ID, phase: 'done', sample: true });
     expect(benchTargets(b).map((t) => t.datasetId)).toEqual(['aws_cloudtrail', 'chunker_bench_sample_lh_split']);
-    expect(b.execs).toHaveLength(13 * 2 * 3);
+    expect(b.execs).toHaveLength(12 * 2 * 3);
+    // 1.3.139: the same search on both datasets, and no count of the records by default.
+    expect(b.spec.sameSearch).toBe(true);
+    expect(b.spec.tests).not.toContain('records');
     expect(missingCount(b)).toBe(0);
     expect(failedCount(b)).toBe(0);
     expect(answersAgree(b).every((a) => a.agree)).toBe(true);
     const m = reportModel(b);
     expect(m.caveats[0]).toBe(SAMPLE_CAVEAT);
-    expect(m.headline).toMatch(/Lakehouse 20× faster than the source/);
+    expect(m.headline).toMatch(/Lakehouse 19× faster than the source/);
     expect(m.scorecard.ranking[0]!.key).toBe('lh_split');
     // Cold first rounds, warm later ones.
     const cnt = m.tests.find((t) => t.test.id === 'count')!.row.cells.find((c) => c.target === 'lh_split')!;
@@ -236,20 +261,20 @@ describe('the charts', () => {
   it('gives one bar per test and dataset, speedups against the baseline, and a fair total', () => {
     const m = reportModel(sampleBenchmark());
     const d = chartData(m);
-    expect(d.tests).toHaveLength(13);
+    expect(d.tests).toHaveLength(12);
     expect(d.series.map((s) => s.key)).toEqual(['source', 'lh_split']);
     expect(d.compared.map((s) => s.key)).toEqual(['lh_split']);
     expect(d.ms.every((r) => r.length === 2 && r.every((x) => x! > 0))).toBe(true);
     expect(d.speedup.every((r) => r[0]! > 1)).toBe(true);
-    expect(d.totalTests).toBe(13);
+    expect(d.totalTests).toBe(12);
     expect(d.totals[0]!.ms).toBeGreaterThan(d.totals[1]!.ms * 10);
     const svg = timeChartSvg(d, () => '#257de0');
     expect(svg).toContain('Source: aws_cloudtrail');
-    expect(svg.match(/<path /g)).toHaveLength(26);
+    expect(svg.match(/<path /g)).toHaveLength(24);
     expect(speedupChartSvg(d, () => '#257de0')).toContain('baseline (1×)');
     // A test some dataset didn't finish is left out of the totals, so the sums compare like with like.
     const b = sampleBenchmark();
     b.execs.filter((e) => e.test === 'count' && e.target === 'source').forEach((e) => Object.assign(e, { status: 'failed', runMs: undefined }));
-    expect(chartData(reportModel(b)).totalTests).toBe(12);
+    expect(chartData(reportModel(b)).totalTests).toBe(11);
   });
 });

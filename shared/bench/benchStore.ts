@@ -35,7 +35,9 @@ export type BenchCommand =
   /** 1.3.130: more searches for an existing benchmark, run on the same datasets. */
   | { kind: 'addTests'; at: number; by?: string; tests: BenchTestId[]; searches?: LibSearch[] }
   /** 1.3.138: a stopped benchmark goes on where it stopped. */
-  | { kind: 'resume'; at: number; by?: string };
+  | { kind: 'resume'; at: number; by?: string }
+  /** 1.3.139: the executive summary someone wrote (empty removes it). */
+  | { kind: 'note'; at: number; by?: string; text: string };
 
 export class BenchStore {
   readonly kv: KvStore;

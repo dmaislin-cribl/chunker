@@ -15,6 +15,8 @@ import { profileFields } from '../shared/sources/schema.ts';
 import { KvStore, RunStore } from '../shared/store.ts';
 import { FakeCribl } from './fakeCribl.ts';
 
+// Benchmarks before 1.3.139 also counted the records by default.
+const oldTests = (a: Parameters<typeof defaultTests>[0], f: Parameters<typeof defaultTests>[1]) => { const t = defaultTests(a, f); return a ? [...t.slice(0, 2), 'records' as const, ...t.slice(2)] : t; };
 const NOW = Date.UTC(2026, 11, 20, 12);
 const H = 3600;
 const E = Math.floor(NOW / 1000) - 2 * H;
@@ -37,7 +39,7 @@ function spec(over: Partial<BenchmarkSpec> = {}): BenchmarkSpec {
     lake: { lakeId: 'default', format: 'json', searchVersion: 'v2' },
     lakehouse: { engineId: 'eng1' },
     retentionDays: 7,
-    tests: defaultTests(array, fields),
+    tests: oldTests(array, fields),
     fields,
     n: 100,
     repeats: 1,
@@ -136,7 +138,9 @@ describe('queries', () => {
     expect(ids).not.toContain('records');
     expect(ids).not.toContain('custom');
     expect(availableTests(b.spec.source.array, {}, '| limit 1').map((t) => t.id)).toEqual(['show', 'count', 'records', 'newest', 'narrow', 'custom']);
-    expect(defaultTests(b.spec.source.array, b.spec.fields)).toHaveLength(13);
+    // 1.3.139: Count the records reads each event's array: it is never on by default.
+    expect(defaultTests(b.spec.source.array, b.spec.fields)).toHaveLength(12);
+    expect(defaultTests(b.spec.source.array, b.spec.fields)).not.toContain('records');
   });
 
   it('validates the spec and warns about Lakehouse time and long windows', () => {
@@ -431,8 +435,9 @@ describe('many datasets, Records as arrays, spin-up and the scorecard (1.3.127)'
     const sc = scorecard(b);
     expect(sc.columns.map((c) => c.kind)).toEqual(['Baseline, mv-expand', 'Baseline, Records as arrays', 'Dataset, mv-expand', 'Dataset, Records as arrays']);
     const groupBy = sc.rows.find((r) => r.test === 'groupBy')!;
-    // 1.3.128: not in the plan, but it can be run on request (with mv-expand), so it reads not run yet.
-    expect(groupBy.cells[1]).toMatchObject({ na: true, missing: true, text: 'not run yet' });
+    // 1.3.139: not in the plan, so it is left out (never offered to run with mv-expand).
+    expect(groupBy.cells[1]).toMatchObject({ na: true, text: 'left out' });
+    expect(groupBy.cells[1]!.missing).toBeUndefined();
     const records = sc.rows.find((r) => r.test === 'records')!;
     expect(records.cells.find((c) => c.best)?.target).toMatch(/_arr$/);
     expect(validateSpec(spec({ arrayModes: [] }), NOW / 1000).join(' ')).toMatch(/as arrays, with mv-expand, or both/);

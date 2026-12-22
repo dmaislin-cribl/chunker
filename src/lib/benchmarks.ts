@@ -5,7 +5,7 @@ import { BENCH_PREFIX, benchCsv, benchHtml, benchMarkdown, reportModel, type Ben
 import { BenchLibrary } from '../../shared/bench/benchLibrary';
 import { BenchTemplates } from '../../shared/bench/benchTemplates';
 import { BenchStore, benchActive, type BenchCommand } from '../../shared/bench/benchStore';
-import { addDatasets, addTests, editTests, renameBench, resumeBench, type AddDatasets, type TestEdits, rerun, retryFailed, runMissing } from '../../shared/engine/benchmark';
+import { addDatasets, addTests, editTests, renameBench, resumeBench, type AddDatasets, type TestEdits, rerun, retryFailed, runMissing, setNote } from '../../shared/engine/benchmark';
 import { fileStamp, safeFileName } from '../../shared/run/resultsExport';
 import { kickBackend } from './backend';
 import { api, store } from './clients';
@@ -116,6 +116,17 @@ export async function editBenchSearches(b: Benchmark, edits: TestEdits, run: boo
   await benches.save(next);
   if (queued) kickBackend();
   return { ...out, queued };
+}
+
+/** 1.3.139: the executive summary someone writes for the report. Active: a command; idle: written directly. */
+export async function saveBenchNote(b: Benchmark, text: string, by?: string): Promise<void> {
+  const fresh = (await benches.get(b.id)) ?? b;
+  if (benchActive(fresh)) {
+    await benchCommand(fresh, { kind: 'note', at: Date.now(), text, ...(by ? { by } : {}) });
+    return;
+  }
+  const next = structuredClone(fresh);
+  if (setNote(next, Date.now(), text, by)) await benches.save(next);
 }
 
 /** 1.3.138: a stopped benchmark goes on where it stopped (written directly: a stopped benchmark has no engine). */

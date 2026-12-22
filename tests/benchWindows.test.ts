@@ -8,6 +8,8 @@ import {
 import { addTests } from '../shared/engine/benchmark.ts';
 import { profileFields } from '../shared/sources/schema.ts';
 
+// Benchmarks before 1.3.139 also counted the records by default.
+const oldTests = (a: Parameters<typeof defaultTests>[0], f: Parameters<typeof defaultTests>[1]) => { const t = defaultTests(a, f); return a ? [...t.slice(0, 2), 'records' as const, ...t.slice(2)] : t; };
 const H = 3600;
 const L = 1_766_000_000 - (1_766_000_000 % H);
 const E = L - 24 * H;
@@ -19,7 +21,7 @@ const fields = pickFields(profileFields(sampleRecords(rows, array.field)));
 function spec(over: Partial<BenchmarkSpec> = {}): BenchmarkSpec {
   return {
     name: 'CloudTrail day', source: { datasetId: 'CloudTrail_S3', type: 's3', array }, earliest: E, latest: L, timeZone: 'utc',
-    shapes: ['whole'], dests: [], retentionDays: 7, tests: defaultTests(array, fields), fields, n: 100, repeats: 1, timeoutMinutes: 10,
+    shapes: ['whole'], dests: [], retentionDays: 7, tests: oldTests(array, fields), fields, n: 100, repeats: 1, timeoutMinutes: 10,
     others: [{ key: 'o1', datasetId: 'ct_lake_unrolled' }, { key: 'o2', datasetId: 'ct_lakehouse_unrolled' }],
     arrayModes: ['arrays'], ...over,
   };

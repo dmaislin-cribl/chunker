@@ -63,7 +63,7 @@ const ARGS = {
   latest: { type: 'string' },
   dests: { type: 'array', items: { type: 'string', enum: ['lake', 'lakehouse'] }, description: 'Copy the baseline there too. Default: none with others, else both' },
   others: { type: 'array', items: { type: 'string' }, description: 'More datasets searched as they are' },
-  arrayModes: { type: 'array', items: { type: 'string', enum: ['arrays', 'expand'] }, description: 'Records arrays: as is (default), mv-expand, or both' },
+  arrayModes: { type: 'array', items: { type: 'string', enum: ['arrays', 'expand'] }, description: 'Old rules only (default: same search everywhere)' },
   shapes: { type: 'array', items: { type: 'string', enum: ['whole', 'split'] } },
   engine: { type: 'string' },
   tests: { type: 'array', items: { type: 'string' }, description: 'Test ids from a plan' },
@@ -123,10 +123,11 @@ export const BENCH_TOOLS: AgentTool[] = [
         ...(typeof a.repeats === 'number' ? { repeats: Math.max(1, Math.min(10, Math.round(a.repeats))) } : {}),
       });
       if (others.length) spec.others = others;
-      // 1.3.137: Records arrays are read as they are unless mv-expand is asked for (it runs out of memory),
-      // and record searches read a shorter window by themselves.
+      // 1.3.139: the same search on every dataset, unless array modes are asked for (the older rules);
+      // record searches read a shorter window by themselves.
       if (look.array) {
-        spec.arrayModes = (Array.isArray(a.arrayModes) && a.arrayModes.length ? a.arrayModes : ['arrays']) as ArrayMode[];
+        if (Array.isArray(a.arrayModes) && a.arrayModes.length) spec.arrayModes = a.arrayModes as ArrayMode[];
+        else spec.sameSearch = true;
         spec.windows = autoWindows(spec, look.count?.records);
       }
       const problems = validateSpec(spec, nowSec);
@@ -141,6 +142,7 @@ export const BENCH_TOOLS: AgentTool[] = [
           recordsArray: look.array ? { field: look.array.field, perEvent: look.array.perEvent, timeField: look.array.timeField } : null,
           ...(others.length ? { others: others.map((o) => ({ dataset: o.datasetId, kind: o.kind, recordsArray: !!o.hasArray })) } : {}),
           ...(spec.arrayModes ? { arrayModes: spec.arrayModes } : {}),
+          ...(spec.sameSearch ? { sameSearch: true } : {}),
           ...(spec.windows && Object.keys(spec.windows).length ? { searchWindows: Object.fromEntries(Object.entries(spec.windows).map(([t, w]) => [t, windowText(w)])) } : {}),
           ...(dests.length ? { shapes: spec.shapes, dests, engine: spec.lakehouse?.engineId } : { copies: 'none' }),
           fields: spec.fields,
