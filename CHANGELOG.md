@@ -3,6 +3,15 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.138
+
+- **Benchmarks: the count no longer runs out of memory.** Checking each dataset counted the records inside CloudTrail's `Records` arrays by parsing every event's `_raw`, which ran Cribl Search out of memory on long S3 windows. The count is now a plain event count. Records are counted only when a copy holds one event per record and has to be checked against them. Step 1 works out the records from the sample (about N records).
+- **Benchmarks: Stop, edit, Resume.** *Edit searches…* on a stopped or finished benchmark changes a search's query (an edited copy takes its place), how much of the window it reads, removes it, or sets the timeout. Only the changed searches lose their times. *Save and run* runs them again on the same datasets and copies. While a benchmark runs, *Stop and edit…* stops it and opens the same dialog. *Resume* continues a stopped benchmark where it stopped; one stopped while counting counts again.
+- **Benchmarks: templates.** *Save as template…* is on every step of New benchmark and on a benchmark's page. A template keeps the datasets, the window (a quick range like Last 24 hours opens as the newest 24 hours), the searches, the copies and the settings. *Start from a template* on step 1 checks the datasets again and opens at the step the template was saved at. Templates are shared by everyone who uses the app.
+- **Benchmarks: go back to any step.** *Previous* is always shown. *Back to:* under the steps jumps to any earlier step. *Edit as new benchmark…* (on a benchmark and in the list's row menu) opens New benchmark with its choices.
+- **Benchmarks: Search jobs.** A benchmark's page lists every Cribl Search job it started: the counts, every timed search and searches started again after spin-up. Each row shows its query, dataset, window, live status and time, with *Open* (results, or a preview while it runs) and *In Cribl*. Filter by All, Running, Searches or Counts.
+- **Benchmarks: export from the list, and the sample report.** The Benchmarks list's row menu exports any benchmark as PDF, HTML, CSV, Markdown or JSON. *See the sample report* is on New benchmark, on a benchmark's menu and on any benchmark that has no times yet.
+
 ## 1.3.137
 
 - **Dataset summary.** On Datasets, tick several datasets (up to 25) and choose *Summarize*: one page shows each one's first and last event, events, objects, size as stored, largest object, size per object and per day, the newest object written, how long it is kept and where it lives, with totals and *Download CSV*. Lake and bucket datasets (and Dataset views over them) are answered by one file listing that reads no events; Lakehouse reports its own first and last event and count; *Count events…* counts the rest exactly, one at a time, after asking. Each figure says how it was found.

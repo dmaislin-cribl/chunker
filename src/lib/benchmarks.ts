@@ -3,8 +3,9 @@
 // benchmark is active and writes a finished one directly.
 import { BENCH_PREFIX, benchCsv, benchHtml, benchMarkdown, reportModel, type BenchTestId, type Benchmark, type LibSearch } from '../../shared/bench/benchmark';
 import { BenchLibrary } from '../../shared/bench/benchLibrary';
+import { BenchTemplates } from '../../shared/bench/benchTemplates';
 import { BenchStore, benchActive, type BenchCommand } from '../../shared/bench/benchStore';
-import { addDatasets, addTests, renameBench, type AddDatasets, rerun, retryFailed, runMissing } from '../../shared/engine/benchmark';
+import { addDatasets, addTests, editTests, renameBench, resumeBench, type AddDatasets, type TestEdits, rerun, retryFailed, runMissing } from '../../shared/engine/benchmark';
 import { fileStamp, safeFileName } from '../../shared/run/resultsExport';
 import { kickBackend } from './backend';
 import { api, store } from './clients';
@@ -14,6 +15,8 @@ import { saveFile } from './download';
 export const benches = new BenchStore(store.kv);
 /** 1.3.128: the library of performance searches (bench/lib/<id>). */
 export const benchLibrary = new BenchLibrary(store.kv);
+/** 1.3.138: New benchmark templates (KV bench/tpl/<id>). */
+export const benchTemplates = new BenchTemplates(store.kv);
 
 export async function startBenchmark(b: Benchmark): Promise<void> {
   await benches.save(b);
@@ -102,6 +105,27 @@ export async function addSearches(b: Benchmark, tests: BenchTestId[], searches: 
   await benches.save(next);
   if (n) kickBackend();
   return n;
+}
+
+/** 1.3.138: Edit searches on a stopped or finished benchmark; `run` then times what the edit left empty. */
+export async function editBenchSearches(b: Benchmark, edits: TestEdits, run: boolean, by?: string): Promise<{ dropped: number; changed: string[]; queued: number }> {
+  const next = structuredClone((await benches.get(b.id)) ?? b);
+  const out = editTests(next, Date.now(), edits, by);
+  const queued = run ? (next.phase === 'stopped' && !next.execs.length ? (resumeBench(next, Date.now(), by) ? 1 : 0) : runMissing(next, Date.now(), by)) : 0;
+  next.updatedAt = Date.now();
+  await benches.save(next);
+  if (queued) kickBackend();
+  return { ...out, queued };
+}
+
+/** 1.3.138: a stopped benchmark goes on where it stopped (written directly: a stopped benchmark has no engine). */
+export async function resumeBenchmark(b: Benchmark, by?: string): Promise<boolean> {
+  const next = structuredClone((await benches.get(b.id)) ?? b);
+  if (!resumeBench(next, Date.now(), by)) return false;
+  next.updatedAt = Date.now();
+  await benches.save(next);
+  kickBackend();
+  return true;
 }
 
 /** Adds datasets to a finished or stopped benchmark (1.3.130), as new columns of the same report. Returns the new targets. */

@@ -10,7 +10,7 @@ import { errMsg } from '../../shared/text';
 import { ChunkEmpty, PageCrumbs } from '../components/ChunkMascot';
 import HelpTip from '../components/HelpTip';
 import PageIntro from '../components/PageIntro';
-import { benches, deleteBenchmark } from '../lib/benchmarks';
+import { benches, deleteBenchmark, exportBenchmark, type ExportKind } from '../lib/benchmarks';
 import { confirmDanger } from '../lib/confirm';
 import { currentUser } from '../lib/env';
 import { fmtTime } from '../lib/format';
@@ -48,6 +48,20 @@ function toRow(s: BenchSummary): Row {
 }
 
 /** Benchmarks (1.3.117): every comparison of a source with its Lake and Lakehouse copies. */
+/** 1.3.138: every export the benchmark page has, from the list too. */
+const EXPORTS: Array<[ExportKind, string]> = [['pdf', 'PDF (print)'], ['html', 'HTML report'], ['csv', 'CSV (every search)'], ['md', 'Markdown'], ['json', 'JSON (everything)']];
+async function exportOne(id: string, kind: ExportKind) {
+  try {
+    const b = await benches.get(id);
+    if (!b) return Toast.error('That benchmark is gone.');
+    // A pop-up opened after a read can be refused; the PDF then comes as an HTML file to print.
+    const how = exportBenchmark(b, kind);
+    if (kind === 'pdf' && how === 'downloaded') Toast.info('The report was downloaded: open it and print to PDF.');
+  } catch (e) {
+    Toast.error(errMsg(e));
+  }
+}
+
 export default function BenchmarksPage() {
   const navigate = useNavigate();
   const [rows, setRows] = useState<Row[]>();
@@ -165,6 +179,8 @@ export default function BenchmarksPage() {
                 renderActionColumn={(r: Row) => (
                   <Menu trigger={<IconButton icon={Ellipsis} aria-label={`Actions for ${r.name}`} variant="tertiary" size="sm" />}>
                     <Menu.Item label="Open" onPress={() => navigate(`/benchmarks/${r.id}`)} />
+                    <Menu.Item label="Edit as new benchmark…" onPress={() => navigate(`/benchmarks/new?from=${encodeURIComponent(r.id)}`)} />
+                    {EXPORTS.map(([kind, label]) => <Menu.Item key={kind} label={`Export: ${label}`} onPress={() => void exportOne(r.id, kind)} />)}
                     <Menu.Item label="Delete…" onPress={() => remove([r])} />
                   </Menu>
                 )} />

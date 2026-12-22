@@ -198,6 +198,8 @@ export interface CountCheck {
   events?: number;
   /** Records inside the events (whole events with an array). */
   records?: number;
+  /** 1.3.138: records worked out from the sample (events × records per sampled event), not counted. */
+  recordsAbout?: boolean;
   first?: number;
   last?: number;
   /** What this dataset should hold, and whether it does. */
@@ -280,8 +282,58 @@ export interface Benchmark {
   env: BenchEnv;
   log: BenchLog[];
   finishedAt?: number;
+  /** 1.3.138: the phase Stop stopped it in (Resume goes back there). */
+  stoppedFrom?: BenchPhase;
   /** 1.3.128: the built-in sample report (shared/bench/benchSample.ts): illustrative numbers, never stored. */
   sample?: boolean;
+  /** 1.3.138: every Cribl Search job it started, newest last (counts, searches, restarts after spin-up). */
+  jobs?: BenchJob[];
+}
+
+/** 1.3.138: one search job a benchmark started, for its Search jobs history. */
+export interface BenchJob {
+  jobId: string;
+  kind: 'count' | 'objects' | 'search';
+  /** The dataset's target key (count, search). */
+  target?: string;
+  test?: BenchTestId;
+  round?: number;
+  earliest: number;
+  latest: number;
+  query: string;
+  /** When it was started (ms). */
+  at: number;
+}
+
+/** The newest this many jobs are kept. */
+export const MAX_BENCH_JOBS = 1000;
+
+export function recordJob(b: Pick<Benchmark, 'jobs'>, j: BenchJob): void {
+  const list = [...(b.jobs ?? []), j];
+  b.jobs = list.length > MAX_BENCH_JOBS ? list.slice(-MAX_BENCH_JOBS) : list;
+}
+
+/**
+ * 1.3.138: the jobs to list, newest first: the recorded ones, or for benchmarks from before 1.3.138
+ * the job ids its counts and searches still hold.
+ */
+export function benchJobs(b: Pick<Benchmark, 'jobs' | 'checks' | 'execs' | 'spec' | 'copies' | 'createdAt'>): BenchJob[] {
+  if (b.jobs?.length) return [...b.jobs].reverse();
+  const out: BenchJob[] = [];
+  const targets = benchTargets(b);
+  for (const c of b.checks) {
+    if (!c.jobId) continue;
+    const t = targets.find((x) => x.key === c.key);
+    const w = targetWindow(b.spec, t);
+    out.push({ jobId: c.jobId, kind: c.key === '__objects' ? 'objects' : 'count', ...(t ? { target: c.key } : {}), ...w, query: t ? checkQuery(t, b.spec.source.array, { records: countsRecords(b, c.key) }) : '', at: b.createdAt });
+  }
+  for (const e of b.execs) {
+    if (!e.jobId) continue;
+    let query = '';
+    try { query = benchQuery(b, e.test, e.target); } catch { /* no longer built */ }
+    out.push({ jobId: e.jobId, kind: 'search', target: e.target, test: e.test, round: e.round, earliest: e.earliest, latest: e.latest, query, at: e.submittedAt ?? e.createdAt ?? b.createdAt });
+  }
+  return out.sort((a, z) => z.at - a.at);
 }
 
 export interface BenchSummary {
@@ -990,14 +1042,30 @@ export function copyChunk(seconds: number): string {
   return (sizes.find(([s]) => seconds / s <= 24) ?? sizes[sizes.length - 1]!)[1];
 }
 
-/** The count search Verify runs on one dataset: events, records inside them (whole with an array), first and last. */
-export function checkQuery(t: Pick<BenchTarget, 'datasetId' | 'stored'>, array?: RecordArray): string {
+/**
+ * The count search Verify runs on one dataset: events, first and last. 1.3.138: the records inside whole
+ * events are counted only when `records` is asked for (a split copy is checked against them):
+ * parse_json of every event's _raw over a long window runs Search out of memory (live, CloudTrail on S3).
+ */
+export function checkQuery(t: Pick<BenchTarget, 'datasetId' | 'stored'>, array?: RecordArray, opts: { records?: boolean } = {}): string {
   const base = `dataset=${kqlString(t.datasetId)}`;
-  if (t.stored === 'whole' && array) {
+  if (opts.records && t.stored === 'whole' && array) {
     // array_length(parse_json(_raw).X) is a syntax error in Cribl Search (live 2026-12-21): parse first.
     return `${base} | ${arrayLengthStage(array)} | summarize events=count(), records=sum(_bench_n), first=min(_time), last=max(_time)`;
   }
   return `${base} | summarize events=count(), first=min(_time), last=max(_time)`;
+}
+
+/** Whether Verify must count the records in a dataset: only the baseline, and only for a split copy. */
+export function countsRecords(b: Pick<Benchmark, 'spec' | 'copies'>, key: string): boolean {
+  return key === 'source' && !!b.spec.source.array && b.copies.some((c) => c.shape === 'split' && !c.skipped);
+}
+
+/** The records a count stands for: counted, or about (events × records per sampled event). */
+export function recordTotal(c: Pick<CountCheck, 'events' | 'records'> | undefined, array?: RecordArray): number | undefined {
+  if (!c) return undefined;
+  if (c.records !== undefined) return c.records;
+  return array && c.events !== undefined ? Math.round(c.events * array.perEvent) : undefined;
 }
 
 const num = (v: unknown): number | undefined => {

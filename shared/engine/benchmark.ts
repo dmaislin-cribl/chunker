@@ -14,7 +14,7 @@ import { configFromSpec, type RunSpec } from '../agent/spec.js';
 import { PROVISIONING_GRACE_MS, isTerminalJobStatus, type CriblApi } from '../api.js';
 import { benchActive, type BenchCommand, type BenchStore } from '../bench/benchStore.js';
 import {
-  autoWindows, answerOf, benchCopies, benchQuery, otherKey, benchTargets, builtTargets, checkQuery, isLibTest, libTestId, testOf, BENCH_TESTS, copyChunk, copyLabel, copyQuery, gradeChecks, missingExecs, readCheck, schedule, targetWindow,
+  autoWindows, countsRecords, recordJob, recordTotal, type BenchJob, answerOf, benchCopies, benchQuery, otherKey, benchTargets, builtTargets, checkQuery, isLibTest, libTestId, testOf, BENCH_TESTS, copyChunk, copyLabel, copyQuery, gradeChecks, missingExecs, readCheck, schedule, targetWindow,
   COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, type BenchCopy, type BenchDest, type BenchExec, type BenchOther, type BenchmarkSpec, type BenchTestId, type Benchmark, type CountCheck, type LibSearch,
 } from '../bench/benchmark.js';
 import { saveNewRun } from '../app/commands.js';
@@ -85,6 +85,7 @@ export async function copyConfig(b: Benchmark, c: BenchCopy, store: RunStore) {
 function applyCommand(b: Benchmark, cmd: BenchCommand, now: number): void {
   if (cmd.kind === 'stop') {
     if (!benchActive(b)) return;
+    b.stoppedFrom = b.phase;
     b.phase = 'stopped';
     b.finishedAt = now;
     log(b, now, 'warn', `Stopped${cmd.by ? ` by ${cmd.by}` : ''}. Copies and the searches already timed are kept.`);
@@ -103,6 +104,8 @@ function applyCommand(b: Benchmark, cmd: BenchCommand, now: number): void {
     setTimeoutMinutes(b, now, cmd.minutes, cmd.by);
   } else if (cmd.kind === 'rename') {
     renameBench(b, now, cmd, cmd.by);
+  } else if (cmd.kind === 'resume') {
+    resumeBench(b, now, cmd.by);
   } else if (cmd.kind === 'addTests') {
     addTests(b, now, cmd.tests, cmd.searches ?? [], cmd.by);
   }
@@ -129,6 +132,98 @@ export function setTimeoutMinutes(b: Benchmark, now: number, minutes: number, by
     b.nextAt = undefined;
   }
   log(b, now, 'info', `Timeout per search and count: ${was} → ${m} minutes${by ? ` (${by})` : ''}.${recount ? ' Counting again.' : ''}`);
+  return true;
+}
+
+/** 1.3.138: what Edit searches changes on a stopped or finished benchmark. */
+export interface TestEdits {
+  /** Searches to drop, with their times. */
+  remove?: BenchTestId[];
+  /** A search to put in another's place (an edited library copy): its old times are dropped. */
+  replace?: Array<{ test: BenchTestId; search: LibSearch }>;
+  /** How much of the window a search reads (seconds back from the end; 0 = the whole window). Its times are dropped. */
+  windows?: Record<string, number>;
+  timeoutMinutes?: number;
+}
+
+/**
+ * 1.3.138: Edit searches. Only on an idle benchmark (stop it first). Drops the times of every search it
+ * changes, so Run what wasn't run (or Resume) times them again on the same datasets and copies. Returns
+ * the searches whose times were dropped. Tolerates running twice: a second pass changes nothing.
+ */
+export function editTests(b: Benchmark, now: number, e: TestEdits, by?: string): { dropped: number; changed: string[] } {
+  if (benchActive(b)) throw new Error('Stop the benchmark before editing its searches.');
+  const s = b.spec;
+  const changed = new Set<BenchTestId>();
+  const drop = (t: BenchTestId) => { changed.add(t); b.execs = b.execs.filter((x) => x.test !== t); };
+  const before = b.execs.length;
+  for (const t of e.remove ?? []) {
+    if (!s.tests.includes(t)) continue;
+    if (s.tests.length <= 1) throw new Error('A benchmark needs at least one search: add another before removing this one.');
+    s.tests = s.tests.filter((x) => x !== t);
+    if (s.windows) delete s.windows[t];
+    drop(t);
+  }
+  for (const { test, search } of e.replace ?? []) {
+    const id = libTestId(search.id);
+    const i = s.tests.indexOf(test);
+    if (i < 0 || id === test && JSON.stringify(s.searches?.find((x) => x.id === search.id)) === JSON.stringify(search)) continue;
+    s.tests = s.tests.map((x, k) => (k === i ? id : x)).filter((x, k, a) => a.indexOf(x) === k);
+    s.searches = [...(s.searches ?? []).filter((x) => x.id !== search.id), structuredClone(search)];
+    if (s.windows && s.windows[test] !== undefined && id !== test) { s.windows[id] = s.windows[test]!; delete s.windows[test]; }
+    drop(test);
+    drop(id);
+  }
+  // Library copies no search uses any more go.
+  if (s.searches) s.searches = s.searches.filter((l) => s.tests.includes(libTestId(l.id)));
+  for (const [t, w] of Object.entries(e.windows ?? {})) {
+    if (!s.tests.includes(t as BenchTestId) || !(w >= 0)) continue;
+    if ((s.windows?.[t] ?? 0) === w) continue;
+    s.windows = { ...s.windows, [t]: w };
+    drop(t as BenchTestId);
+  }
+  if (e.timeoutMinutes !== undefined) {
+    const m = Math.round(e.timeoutMinutes);
+    if (m >= 1 && m <= MAX_TIMEOUT_MINUTES && m !== s.timeoutMinutes) {
+      log(b, now, 'info', `Timeout per search and count: ${s.timeoutMinutes} → ${m} minutes${by ? ` (${by})` : ''}.`);
+      s.timeoutMinutes = m;
+    }
+  }
+  const names = [...changed].map((t) => testOf(t, s).title);
+  if (changed.size) {
+    log(b, now, 'info', `Searches edited${by ? ` by ${by}` : ''}: ${names.join(', ')}.${before > b.execs.length ? ` ${before - b.execs.length} timed searches dropped; run them again to fill the report.` : ''}`);
+    b.updatedAt = now;
+  }
+  return { dropped: before - b.execs.length, changed: names };
+}
+
+/**
+ * 1.3.138: Resume a stopped benchmark where it stopped. Copies and counts left unfinished start again
+ * (a count that failed counts again, with today's count search); searching picks up what wasn't run.
+ * Returns false when there is nothing to resume.
+ */
+export function resumeBench(b: Benchmark, now: number, by?: string): boolean {
+  if (b.phase !== 'stopped') return false;
+  const from = b.stoppedFrom ?? (b.execs.length ? 'search' : b.checks.length ? 'verify' : b.copies.length ? 'wait' : 'verify');
+  if (from === 'search' || from === 'done') {
+    const n = runMissing(b, now, by);
+    if (n) return true;
+    b.phase = 'done';
+    b.stoppedFrom = undefined;
+    log(b, now, 'info', 'Nothing left to run: every search has a time.');
+    return true;
+  }
+  b.phase = from;
+  b.finishedAt = undefined;
+  b.nextAt = undefined;
+  b.hold = undefined;
+  b.stoppedFrom = undefined;
+  // Every dataset is counted again: a count stopped half way can't be trusted, and the count search may have changed.
+  if (from === 'verify') {
+    b.checks = [];
+    b.verifyStartedAt = now;
+  }
+  log(b, now, 'info', `Resumed${by ? ` by ${by}` : ''}: ${from === 'verify' ? 'counting each dataset again' : 'the copies go on'}.`);
   return true;
 }
 
@@ -223,7 +318,7 @@ export function addTests(b: Benchmark, now: number, tests: BenchTestId[], search
   if (lib.length) b.spec.searches = [...(b.spec.searches ?? []).filter((x) => !lib.some((l) => l.id === x.id)), ...lib.map((l) => structuredClone(l))];
   // 1.3.137: added record searches get the same short window the benchmark gave its own.
   if (b.spec.windows) {
-    const records = b.checks.find((c) => c.key === 'source')?.records;
+    const records = recordTotal(b.checks.find((c) => c.key === 'source'), b.spec.source.array);
     b.spec.windows = { ...autoWindows({ ...b.spec, tests: ids }, records), ...b.spec.windows };
   }
   log(b, now, 'info', `Searches added${by ? ` by ${by}` : ''}: ${ids.map((t) => testOf(t, b.spec).title).join(', ')}.`);
@@ -383,6 +478,13 @@ async function waitCopies(b: Benchmark, d: BenchDeps, now: number): Promise<bool
   return changed;
 }
 
+/** 1.3.138: starts a Cribl Search job and records it in the benchmark's Search jobs history. */
+async function startJob(b: Benchmark, d: BenchDeps, now: number, j: Omit<BenchJob, 'jobId' | 'at'>): Promise<string> {
+  const jobId = await d.api.createJob(j.query, j.earliest, j.latest);
+  recordJob(b, { jobId, at: now, ...j });
+  return jobId;
+}
+
 async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean> {
   const targets = benchTargets(b);
   const s = b.spec;
@@ -392,7 +494,7 @@ async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
     if (!spend(d, uncounted.length)) return false;
     for (const t of uncounted) {
       const w = targetWindow(s, t);
-      b.checks.push({ key: t.key, jobId: await d.api.createJob(checkQuery(t, s.source.array), w.earliest, w.latest) });
+      b.checks.push({ key: t.key, jobId: await startJob(b, d, now, { kind: 'count', target: t.key, query: checkQuery(t, s.source.array, { records: countsRecords(b, t.key) }), ...w }) });
     }
     return true;
   }
@@ -402,12 +504,12 @@ async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
     // A Records-as-arrays variant is the same dataset: one count is enough.
     for (const t of targets.filter((x) => !x.variantOf)) {
       const w = targetWindow(s, t);
-      const jobId = await d.api.createJob(checkQuery(t, s.source.array), w.earliest, w.latest);
+      const jobId = await startJob(b, d, now, { kind: 'count', target: t.key, query: checkQuery(t, s.source.array, { records: countsRecords(b, t.key) }), ...w });
       checks.push({ key: t.key, jobId });
     }
     // Stored sizes of the source and the Lake copies (Lakehouse doesn't list objects): best effort.
     const listable = [s.source.datasetId, ...b.copies.filter((c) => c.dest === 'lake' && !c.skipped).map((c) => c.datasetId)];
-    const objects = await d.api.createJob(objectsQuery(listable), s.earliest, s.latest).catch(quiet('engine/benchmark'));
+    const objects = await startJob(b, d, now, { kind: 'objects', query: objectsQuery(listable), earliest: s.earliest, latest: s.latest }).catch(quiet('engine/benchmark'));
     if (objects) checks.push({ key: OBJECTS_KEY, jobId: objects });
     b.checks = checks;
     return true;
@@ -560,7 +662,7 @@ async function search(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
   }
   const others = await d.otherSearches?.().catch(quiet('engine/benchmark'));
   try {
-    next.jobId = await d.api.createJob(query, next.earliest, next.latest);
+    next.jobId = await startJob(b, d, now, { kind: 'search', target: next.target, test: next.test, round: next.round, query, earliest: next.earliest, latest: next.latest });
     next.status = 'running';
     next.submittedAt = now;
     if (others) next.others = others.outside;

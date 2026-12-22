@@ -32,3 +32,49 @@ test('Searches step: KQL shown, no mv-expand, record searches on a short window,
   expect((await order()).at(-1)).toBe('count');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
 });
+
+// 1.3.138: save a template at any step, start from it, go back with Previous or the Back to links;
+// on a finished benchmark, Edit searches, the Search jobs history and the sample report.
+test('templates, Previous and Back to, then Edit searches and Search jobs on a benchmark', async ({ page }) => {
+  await page.goto('/benchmarks/new');
+  await expect(page.getByRole('button', { name: 'Previous' })).toBeDisabled();
+  await page.getByLabel('Datasets to compare').first().click();
+  await page.getByRole('option', { name: /cloudtrail_archive/ }).first().click();
+  await page.keyboard.press('Escape');
+  await page.getByText('24h', { exact: true }).first().click();
+  await page.getByRole('button', { name: 'Check the datasets' }).click();
+  await expect(page.locator('[data-bench-look]')).toContainText('Records', { timeout: 15_000 });
+  await page.getByRole('button', { name: /^Next/ }).first().click();
+  await page.getByRole('button', { name: 'Remove Count the events' }).click();
+
+  await page.getByRole('button', { name: 'Save as template…' }).click();
+  const dialog = page.locator('[data-save-template]');
+  await dialog.getByLabel('Name').fill('E2E CloudTrail');
+  await expect(dialog).toContainText('opens at step 2');
+  await page.getByRole('button', { name: 'Save template' }).click();
+
+  await page.locator('[data-bench-back]').getByRole('button', { name: /1\. Datasets and time/ }).click();
+  await expect(page.getByText('Step 1 of 4')).toBeVisible();
+  const tpl = page.locator('[data-bench-template="e2e-cloudtrail"]');
+  await expect(tpl).toContainText('the newest 24h');
+
+  // A fresh page, started from the template: it checks the datasets and opens at Searches, as saved.
+  await page.goto('/benchmarks/new?template=e2e-cloudtrail');
+  await expect(page.getByText('Step 2 of 4')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-bench-picked="count"]')).toHaveCount(0);
+  await expect(page.locator('[data-bench-picked="records"]')).toBeVisible();
+  await page.getByRole('button', { name: 'Previous' }).click();
+  await expect(page.getByText('Step 1 of 4')).toBeVisible();
+
+  // A finished benchmark: Search jobs, and Edit searches drops only what changes.
+  await page.goto('/benchmarks/previewbench1');
+  await expect(page.locator('[data-bench-jobs]')).toContainText('Search jobs');
+  await page.getByRole('button', { name: 'Edit searches…' }).click();
+  const edit = page.locator('[data-bench-edit]');
+  const first = edit.locator('[data-bench-edit-row]').first();
+  await first.getByRole('button', { name: /^Remove / }).click();
+  await expect(first).toContainText('Removed');
+  await expect(edit).toContainText(/Saving drops \d+ timed/);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+});

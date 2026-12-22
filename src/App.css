@@ -1020,3 +1020,5 @@ html { scroll-padding-top: calc(var(--pinned-top, 0px) + token('spacing.sm')); }
 /* 1.3.137 New benchmark Searches step: each search's window, and the Add searches rows. */
 .bench-window { max-inline-size: 22rem; }
 .bench-add-row { padding-block: token('spacing.xs'); border-block-end: 1px solid token('color.border.neutral.subtle'); gap: token('spacing.md'); }
+/* 1.3.138 Benchmark Search jobs: the query under each job, cut to two lines (the full text is its title). */
+.bench-job-query { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-inline-size: 32rem; overflow-wrap: anywhere; font: token('typography.body.xs.normal'); color: token('color.foreground.subtle'); }

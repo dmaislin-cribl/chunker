@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CriblApi } from '../shared/api.ts';
 import { BenchStore } from '../shared/bench/benchStore.ts';
 import {
-  answersAgree, availableTests, benchCopies, benchCsv, benchHtml, benchMarkdown, benchQuery, benchTargets, cardinality, checkQuery, copyChunk, copyQuery,
+  answersAgree, availableTests, benchCopies, benchCsv, benchHtml, benchMarkdown, benchQuery, benchTargets, cardinality, checkQuery, countsRecords, recordTotal, copyChunk, copyQuery,
   defaultTests, findRecordArray, gradeChecks, headline, kqlValue, pickFields, reportModel, sampleRecords, schedule, searchCount, specWarnings, speedWords, testRows,
   testWindow, timechartSpan, unrollStage, validateSpec, CSV_HEADER, type Benchmark, type BenchmarkSpec, type BenchExec,
   arraysKey, benchColors, runsOn, sameWindow, scorecard,
@@ -120,7 +120,14 @@ describe('queries', () => {
   });
 
   it('counts records inside whole events for the verify gate', () => {
-    expect(checkQuery({ datasetId: 'x', stored: 'whole' }, b.spec.source.array)).toContain('records=sum(_bench_n)');
+    expect(checkQuery({ datasetId: 'x', stored: 'whole' }, b.spec.source.array, { records: true })).toContain('records=sum(_bench_n)');
+    // 1.3.138: without a split copy to check, the count reads no _raw (parse_json ran Search out of memory).
+    expect(checkQuery({ datasetId: 'x', stored: 'whole' }, b.spec.source.array)).toBe('dataset="x" | summarize events=count(), first=min(_time), last=max(_time)');
+    expect(countsRecords(b, 'source')).toBe(b.copies.some((c) => c.shape === 'split' && !c.skipped));
+    expect(countsRecords({ ...b, copies: b.copies.filter((c) => c.shape !== 'split') }, 'source')).toBe(false);
+    expect(countsRecords(b, 'lake_whole')).toBe(false);
+    expect(recordTotal({ events: 10 }, { field: 'Records', perEvent: 3, keys: [] } as never)).toBe(30);
+    expect(recordTotal({ events: 10, records: 7 })).toBe(7);
     expect(checkQuery({ datasetId: 'x', stored: 'split' })).toBe('dataset="x" | summarize events=count(), first=min(_time), last=max(_time)');
   });
 
@@ -416,7 +423,7 @@ describe('many datasets, Records as arrays, spin-up and the scorecard (1.3.127)'
     expect(benchQuery(b, 'records', 'source_arr')).toBe('dataset="CloudTrail_V2" | extend _bench_o=parse_json(_raw) | extend _bench_n=array_length(_bench_o.Records) | summarize Records=sum(_bench_n)');
     expect(benchQuery(b, 'needle', 'source_arr')).toMatch(/extend _bench_r=tostring\(_bench_o\.Records\) \| where _bench_r has "/);
     expect(benchQuery(b, 'records', 'source')).toMatch(/mv-expand _bench_r/);
-    expect(checkQuery({ datasetId: 'x', stored: 'whole' }, b.spec.source.array)).toContain('extend _bench_o=parse_json(_raw) | extend _bench_n=array_length(_bench_o.Records)');
+    expect(checkQuery({ datasetId: 'x', stored: 'whole' }, b.spec.source.array, { records: true })).toContain('extend _bench_o=parse_json(_raw) | extend _bench_n=array_length(_bench_o.Records)');
     const ex = schedule(b);
     expect(ex.some((e) => e.target === 'source_arr' && e.test === 'groupBy')).toBe(false);
     expect(ex.some((e) => e.target === 'source_arr' && e.test === 'records')).toBe(true);

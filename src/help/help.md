@@ -325,6 +325,25 @@ copy's runs are one row (see Runs).
   started again, so spin-up is never timed; the spin-up shows apart.
 - The report opens like a review: a verdict, the ranking and a *Comparison* table of every dataset against
   every test, the fastest marked, with the totals below. The PDF, HTML and Markdown exports open the same way.
+- Checking each dataset is a plain event count (1.3.138). The records inside `Records` arrays are counted, with
+  `parse_json` of every event, only when a copy holds one event per record and has to match them: parsing every
+  event over a long S3 window ran Cribl Search out of memory. Step 1 shows the records worked out from its
+  sample, marked *about*.
+- *Edit searches…* (1.3.138) on a stopped or finished benchmark changes a search's query (an edited copy in the
+  Search library takes its place), the window it reads, removes it, or sets the timeout. Only what changes loses
+  its times; *Save and run* runs it again on the same datasets and copies. While a benchmark runs, *Stop and
+  edit…* stops it first. *Resume* continues a stopped benchmark where it stopped; one stopped while counting
+  counts every dataset again.
+- Templates (1.3.138): *Save as template…* is on every step of New benchmark and in a benchmark's menu. A
+  template keeps every choice. A quick range (Last 24 hours) opens as the newest 24 hours; any other window is
+  kept. *Start from a template* on step 1 checks the datasets again and opens at the step it was saved at.
+  *Previous* is always shown and *Back to:* jumps to any earlier step. *Edit as new benchmark…* opens New
+  benchmark with a benchmark's choices. Everyone who uses the app sees the templates.
+- *Search jobs* (1.3.138) on a benchmark's page lists every Cribl Search job it started (counts, timed searches,
+  searches started again after spin-up), newest first, with its query, live status and time. *Open* shows its
+  results, or a preview while it runs; *In Cribl* opens it in Cribl Search. The Benchmarks list's row menu
+  exports any benchmark (PDF, HTML, CSV, Markdown, JSON), and *See the sample report* is on New benchmark and
+  every benchmark's menu.
 - The time range has *All time* (from the first event, found without reading the data), quick ranges ending 5
   minutes ago, the Local/UTC switch and Copy and Paste, as in New run.
 

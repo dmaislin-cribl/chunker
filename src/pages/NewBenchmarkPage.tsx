@@ -20,6 +20,7 @@ import { errMsg } from '../../shared/text';
 import type { TimeZoneMode } from '../../shared/types';
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
+import HeaderActions from '../components/HeaderActions';
 import { HelpHeading } from '../components/HelpTip';
 import { TimeRangePicker } from '../components/TimeRangePicker';
 import { ALL_TIME_KEY, datasetsSource, TimeZoneToggle } from '../lib/useAllTime';
@@ -30,6 +31,10 @@ import { confirmWarning } from '../lib/confirm';
 import { currentUser } from '../lib/env';
 import { fmtNum, fmtTime, floorToHour, nowSec } from '../lib/format';
 import { useSourceRange } from '../lib/useSourceRange';
+import { QUICK_BUTTONS } from '../lib/timeRange';
+import SaveTemplateModal from '../components/bench/SaveTemplateModal';
+import { draftFromSpec, draftRange, templateSummary, type BenchDraft, type BenchTemplate } from '../../shared/bench/benchTemplates';
+import { benches, benchTemplates } from '../lib/benchmarks';
 import { useAppState } from '../lib/hooks';
 import { useSectionMode } from '../lib/mode';
 import { ModeSwitch } from '../components/newrun/SectionHead';
@@ -75,7 +80,7 @@ export default function NewBenchmarkPage() {
   const [copyOn, setCopyOn] = useState(false);
   const source = picks[0]?.datasetId;
   // 1.3.127: the same All time as New run's (useAllTime): the first event of every dataset picked, found without reading the data.
-  const { range, setRange, quickKey, allTime, picker } = useSourceRange(datasetsSource(picks.map((p) => p.datasetId), datasets), {
+  const { range, setRange, pick, quickKey, allTime, picker } = useSourceRange(datasetsSource(picks.map((p) => p.datasetId), datasets), {
     tz, setTz, settle: true,
     initial: () => { const l = floorToHour(nowSec(), tz); return { earliest: l - 3600, latest: l }; },
   });
@@ -108,6 +113,16 @@ export default function NewBenchmarkPage() {
   const [starting, setStarting] = useState(false);
   const abort = useRef<AbortController | undefined>(undefined);
   const id = useMemo(() => newBenchId(), []);
+  // 1.3.138: templates (save at any step, start from one) and Edit as new (?from=<benchmark>).
+  const [templates, setTemplates] = useState<BenchTemplate[]>();
+  const [tplFrom, setTplFrom] = useState<BenchTemplate>();
+  const [tplSave, setTplSave] = useState(false);
+  const [loadError, setLoadError] = useState<string>();
+  /** A draft being opened: the datasets are checked, then it goes to its step. Its own fields and searches win over the check's. */
+  const [restoring, setRestoring] = useState<{ step: number; checked?: number }>();
+  const keepChoices = useRef(false);
+  const loadTemplates = () => benchTemplates.list().then(setTemplates, (e: unknown) => { setTemplates([]); setLoadError(errMsg(e)); });
+  useEffect(() => { void loadTemplates(); }, []);
 
   useEffect(() => {
     reads.searchDatasets().then(setDatasets, (e: unknown) => setListError(errMsg(e)));
@@ -206,6 +221,77 @@ export default function NewBenchmarkPage() {
     const rest = x.filter((y) => y !== t && y !== basedOn);
     return at >= 0 ? [...rest.slice(0, at), t, ...rest.slice(at)] : [...rest, t];
   });
+  /** 1.3.138: everything the wizard has chosen, as a template's draft. */
+  const currentDraft = (): BenchDraft => {
+    const q = QUICK_BUTTONS.find((x) => x.key === quickKey);
+    return {
+      ...(name.trim() ? { name: name.trim() } : {}),
+      picks,
+      ...(ownWindows ? { ownWindows: true } : {}),
+      range: q ? { quick: q.key, quickSec: q.sec } : { earliest: range.earliest, latest: range.latest },
+      timeZone: tz,
+      arrayModes,
+      copyOn,
+      shapes,
+      dests: destsChosen,
+      format,
+      ...(engine ? { engine } : {}),
+      fields,
+      tests: spec.tests,
+      ...(custom.trim() ? { custom: custom.trim() } : {}),
+      ...(Object.keys(windowsChosen).length ? { windows: windowsChosen } : {}),
+      n,
+      repeats,
+      timeoutMinutes: timeout,
+      ...(spec.searches?.length ? { searches: spec.searches } : {}),
+    };
+  };
+  /** Opens a draft (a template, or a benchmark for Edit as new): every choice, then the check, then its step. */
+  const applyDraft = (d: BenchDraft, at: number) => {
+    abort.current?.abort();
+    keepChoices.current = true;
+    setLooks({});
+    setName(d.name ?? '');
+    setPicks(d.picks);
+    setOwnWindows(!!d.ownWindows);
+    if (d.timeZone) setTz(d.timeZone);
+    const r = draftRange(d);
+    if (r.quick) picker.onQuick(r.quick.sec, r.quick.key);
+    else if (r.earliest !== undefined && r.latest !== undefined) pick({ earliest: r.earliest, latest: r.latest });
+    setArrayModes(d.arrayModes?.length ? d.arrayModes : ['arrays']);
+    setCopyOn(!!d.copyOn);
+    if (d.shapes?.length) setShapes(d.shapes);
+    if (d.dests?.length) setDests(d.dests);
+    if (d.format) setFormat(d.format);
+    if (d.engine) setEngine(d.engine);
+    setFields(d.fields ?? {});
+    setTests(d.tests);
+    setCustom(d.custom ?? '');
+    setWindowsChosen(Object.fromEntries(Object.entries(d.windows ?? {}).filter((e): e is [string, number] => typeof e[1] === 'number')));
+    if (d.n) setN(d.n);
+    if (d.repeats) setRepeats(d.repeats);
+    if (d.timeoutMinutes) setTimeoutMin(d.timeoutMinutes);
+    // The draft keeps copies of its library searches, so it opens the same if the library changed.
+    if (d.searches?.length) setLibrary((x) => [...x.filter((l) => !d.searches!.some((y) => y.id === l.id)), ...d.searches!]);
+    setTried(undefined);
+    setStep(0);
+    setRestoring({ step: Math.max(0, Math.min(STEPS.length - 1, at)) });
+  };
+  const openTemplate = (t: BenchTemplate) => {
+    const go = () => { setTplFrom(t); applyDraft(t.draft, t.step); };
+    if (!picks.length) return go();
+    confirmWarning({ title: `Start from ${t.name}?`, content: <Text>It replaces what you have chosen so far.</Text>, confirmButtonText: 'Use the template', onConfirm: go });
+  };
+  const deleteTemplate = (t: BenchTemplate) => confirmWarning({
+    title: `Delete the template ${t.name}?`,
+    content: <Text>Everyone who uses the app loses it. Benchmarks started from it are not touched. This can&apos;t be undone.</Text>,
+    confirmButtonText: 'Delete template',
+    onConfirm: async () => {
+      await benchTemplates.delete(t.id);
+      if (tplFrom?.id === t.id) setTplFrom(undefined);
+      void loadTemplates();
+    },
+  });
   /**
    * What a search runs, grouped by the datasets that run the same text (the dataset's name aside), and
    * the datasets it isn't asked of.
@@ -294,7 +380,7 @@ export default function NewBenchmarkPage() {
         try {
           const done = await inspectSource(api, p.datasetId, w.earliest, w.latest, {
             signal: ac.signal,
-            onSample: (l) => { if (i === 0) { setFields(l.fields); setTests(withEdits(l.tests)); } setLooks((x) => ({ ...x, [k]: l })); },
+            onSample: (l) => { if (i === 0 && !keepChoices.current) { setFields(l.fields); setTests(withEdits(l.tests)); } setLooks((x) => ({ ...x, [k]: l })); },
           });
           if (ac.signal.aborted) return;
           setLooks((x) => ({ ...x, [k]: done }));
@@ -317,11 +403,62 @@ export default function NewBenchmarkPage() {
   });
   const makeBaseline = (id: string) => setPicks((cur) => [...cur.filter((p) => p.datasetId === id), ...cur.filter((p) => p.datasetId !== id)]);
 
+  // 1.3.138: ?template=<id> opens a template; ?from=<benchmark id> opens a benchmark's choices (Edit as new).
+  const tplParam = params.get('template');
+  const fromParam = params.get('from');
+  useEffect(() => {
+    if (!tplParam && !fromParam) return;
+    let live = true;
+    void (async () => {
+      try {
+        if (tplParam) {
+          const t = await benchTemplates.get(tplParam);
+          if (!live) return;
+          if (!t) return setLoadError(`The template ${tplParam} is gone.`);
+          setTplFrom(t);
+          applyDraft(t.draft, t.step);
+        } else if (fromParam) {
+          const b = await benches.get(fromParam);
+          if (!live) return;
+          if (!b) return setLoadError(`The benchmark ${fromParam} is gone.`);
+          // Edit as new opens at Searches: the datasets and window are as they were, checked again.
+          applyDraft({ ...draftFromSpec(b.spec), name: `${b.name} (edited)` }, 1);
+        }
+      } catch (e) {
+        if (live) setLoadError(errMsg(e));
+      }
+    })();
+    return () => { live = false; };
+  }, [tplParam, fromParam]); // eslint-disable-line react-hooks/exhaustive-deps -- applyDraft only sets state
+  // An opened draft: check its datasets once they are listed, then go to its step.
+  useEffect(() => {
+    if (!restoring || !datasets || !picks.length) return;
+    if (looking) return;
+    const baseLook = picks[0] && looks[lookKey(picks[0].datasetId, winOf(picks[0]))];
+    // A range that settles after the check started aborts it: check again (three times at most).
+    if (!baseLook && (restoring.checked ?? 0) < 3) {
+      setRestoring({ ...restoring, checked: (restoring.checked ?? 0) + 1 });
+      void checkAll();
+      return;
+    }
+    keepChoices.current = false;
+    const ok = !!look && look.rows > 0;
+    setStep(ok ? restoring.step : 0);
+    setRestoring(undefined);
+  }, [restoring, datasets, picks, looking, looks]); // eslint-disable-line react-hooks/exhaustive-deps -- checkAll and winOf read the same state
+
   const stepProblems = (k: number): string[] => {
     if (k === 0) return [...(!source ? ['Choose the datasets to compare.'] : []), ...(allTime.finding ? ['Still finding where the data starts (All time): wait for it, or pick another range.'] : []), ...(range.latest <= range.earliest ? ['The window must end after it starts.'] : []), ...(source && !look ? ['Press Check the datasets: the searches are built from what the baseline holds.'] : []), ...(look && look.rows === 0 ? ['The baseline has no events in this window. Pick another window or baseline.'] : []), ...problems.filter((p) => /once|datasets besides|own window/.test(p))];
     if (k === 1) return problems.filter((p) => /search|Repeats|N must|timeout|own search/i.test(p));
     if (k === 2) return problems.filter((p) => /Lake|Lakehouse|engine|whole events/.test(p));
     return problems;
+  };
+  /** Back to an earlier step (always allowed: nothing is lost). */
+  const goTo = (k: number) => {
+    if (k < 0 || k >= step) return;
+    setTried(undefined);
+    setStep(k);
+    window.scrollTo({ top: 0 });
   };
   const next = () => {
     const p = stepProblems(step);
@@ -402,6 +539,25 @@ export default function NewBenchmarkPage() {
   const body = [
     // 1. Datasets and time
     <div className="stack-md" key="s0">
+      {templates && templates.length > 0 && (
+        <div className="panel stack-sm" data-bench-templates>
+          <HelpHeading as="h3" help="A template keeps every choice: datasets, window (a quick range like Last 24 hours is the newest 24 hours whenever it is opened), searches, copies and settings. It opens at the step it was saved at, after checking the datasets again. Everyone who uses the app sees them.">Start from a template</HelpHeading>
+          {templates.map((t) => (
+            <div key={t.id} className="row-between" data-bench-template={t.id}>
+              <div className="stack-xs">
+                <Text variant="body-md-semibold">{t.name}{tplFrom?.id === t.id ? ' (in use)' : ''}</Text>
+                <Text variant="body-sm-normal" color="subtle">{[t.description, templateSummary(t), t.createdBy && `Saved by ${t.createdBy}`].filter(Boolean).join(' ')}</Text>
+              </div>
+              <div className="row-tight">
+                <Button size="sm" variant="secondary" onClick={() => openTemplate(t)}>Use</Button>
+                <IconButton icon={Trash} aria-label={`Delete the template ${t.name}`} variant="tertiary" size="sm" onClick={() => deleteTemplate(t)} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {loadError && <Alert appearance="warning" layout="inline" title="Could not open it">{loadError}</Alert>}
+      {restoring && <div className="row-tight"><Spinner size="sm" title="Opening" /><Text variant="body-sm-normal">Checking the datasets again, then opening at the step it was saved at…</Text></div>}
       <Text>{`Pick every dataset to compare, up to ${BENCH_MAX_DATASETS + 1}: they are searched as they are, one search at a time, so none competes with another. The first is the baseline the others are compared with.`}</Text>
       {sides && (
         <div className="panel stack-sm" data-bench-runs>
@@ -444,7 +600,7 @@ export default function NewBenchmarkPage() {
                 <Text variant="body-sm-normal" color="subtle">{[
                   d ? datasetKind(d) : undefined,
                   own && p.earliest !== undefined ? `own window ${fmtTime(p.earliest, tz).slice(0, 16)} to ${fmtTime(p.latest!, tz).slice(0, 16)}` : undefined,
-                  looking === p.datasetId ? 'checking…' : l ? ('error' in l ? `could not read it: ${l.error}` : l.count ? `${fmtNum(l.count.events)} events${l.count.records !== undefined ? `, ${fmtNum(l.count.records)} records` : ''} in the window` : `sampled ${l.rows} events`) : undefined,
+                  looking === p.datasetId ? 'checking…' : l ? ('error' in l ? `could not read it: ${l.error}` : l.count ? `${fmtNum(l.count.events)} events${l.count.records !== undefined ? `, ${l.count.recordsAbout ? 'about ' : ''}${fmtNum(l.count.records)} records` : ''} in the window` : `sampled ${l.rows} events`) : undefined,
                 ].filter(Boolean).join(' · ')}</Text>
               </div>
               <div className="row-tight">
@@ -485,7 +641,7 @@ export default function NewBenchmarkPage() {
       {look && (
         <div className="panel stack-sm" data-bench-look>
           <HelpHeading as="h3" help="Read from the first events in the window. Cardinality is how many different values a field has in that sample: low ones are good to group by, high ones to look for one value.">{`What is in the baseline, ${source}`}</HelpHeading>
-          <Text>{`${ds ? datasetKind(ds) : 'Dataset'}. ${look.count ? `${fmtNum(look.count.events)} events in the window${look.count.records !== undefined ? `, holding ${fmtNum(look.count.records)} records` : ''}.` : look.countError ? `Could not count the window: ${look.countError}` : 'Counting the window…'} Sampled ${look.rows} events.`}</Text>
+          <Text>{`${ds ? datasetKind(ds) : 'Dataset'}. ${look.count ? `${fmtNum(look.count.events)} events in the window${look.count.records !== undefined ? `, holding ${look.count.recordsAbout ? 'about ' : ''}${fmtNum(look.count.records)} records (from the sample)` : ''}.` : look.countError ? `Could not count the window: ${look.countError}` : 'Counting the window…'} Sampled ${look.rows} events.`}</Text>
           {look.array ? (
             <Alert appearance="info" layout="inline" title={`Each event holds an array of records: ${look.array.field}`}>
               {`About ${look.array.perEvent} records per event${look.array.timeField ? `, each with its own ${look.array.timeField}` : ''}. Next you choose how datasets holding these arrays answer the record questions: reading the ${look.array.field} array as it is, with mv-expand, or both. The fields below are the records'.`}
@@ -594,7 +750,7 @@ export default function NewBenchmarkPage() {
               <HelpHeading as="h3" help="Whole: each event stays as it is, with its array inside. Split: one event per record, so searches read the records directly.">{`The ${look.array.field} array in the copies`}</HelpHeading>
               <RadioGroup name="bench-shape" aria-label="How to copy the array" value={shapes.length === 2 ? 'both' : shapes[0]} onChange={(e) => setShapes(e.target.value === 'both' ? ['whole', 'split'] : [e.target.value as BenchShape])}>
                 <Radio value="whole">{`Keep each event whole (${fmtNum(look.count?.events)} events, the array inside)`}</Radio>
-                <Radio value="split">{`One event per record (${fmtNum(look.count?.records)} events)`}</Radio>
+                <Radio value="split">{`One event per record (${look.count?.recordsAbout ? 'about ' : ''}${fmtNum(look.count?.records)} events)`}</Radio>
                 <Radio value="both">Both, to see what splitting gives</Radio>
               </RadioGroup>
             </div>
@@ -648,13 +804,20 @@ export default function NewBenchmarkPage() {
 
   return (
     <>
-      <PageHeader breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/benchmarks">Benchmarks</Breadcrumb><Breadcrumb>New benchmark</Breadcrumb></Breadcrumbs></PageCrumbs>} />
+      <PageHeader breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/benchmarks">Benchmarks</Breadcrumb><Breadcrumb>New benchmark</Breadcrumb></Breadcrumbs></PageCrumbs>}
+        actions={<HeaderActions><Button size="sm" variant="tertiary" onClick={() => navigate('/benchmarks/sample')}>See the sample report</Button></HeaderActions>} />
       <div className="content">
         <PageIntro id="newBenchmark" />
         <div className="span-12 stack-md">
           <Stepper aria-label="Benchmark setup">
             {STEPS.map((t, i) => <Step key={t} title={t} variant={tried === i && i === step ? 'blocked' : stepVariant(i)} />)}
           </Stepper>
+          {step > 0 && (
+            <div className="row-tight" data-bench-back>
+              <Text variant="body-sm-normal" color="subtle">Back to:</Text>
+              {STEPS.slice(0, step).map((t, i) => <Link key={t} as="button" type="button" onClick={() => goTo(i)}>{`${i + 1}. ${t}`}</Link>)}
+            </div>
+          )}
           <div className="panel stack-md">
             <div className="row-between">
               <Text as="h2" variant="heading-sm">{`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}</Text>
@@ -666,9 +829,10 @@ export default function NewBenchmarkPage() {
             {body[step]}
           </div>
           <div className="row-between wizard-bar">
-            <div>{step > 0 && <Button variant="secondary" onClick={() => setStep((s) => s - 1)}>Previous</Button>}</div>
+            <div><Button variant="secondary" onClick={() => goTo(step - 1)} disabled={step === 0}>Previous</Button></div>
             <div className="row-tight">
               <Button variant="tertiary" onClick={() => navigate('/benchmarks')}>Cancel</Button>
+              <Button variant="secondary" onClick={() => setTplSave(true)} disabled={!picks.length}>Save as template…</Button>
               {step < STEPS.length - 1
                 ? <Button variant="primary" onClick={next}>Next</Button>
                 : <Button variant="primary" onClick={start} pending={starting}>Start benchmark</Button>}
@@ -677,6 +841,10 @@ export default function NewBenchmarkPage() {
           {!!looking && <Spinner />}
         </div>
       </div>
+      {tplSave && (
+        <SaveTemplateModal draft={currentDraft()} step={step} defaultName={name.trim() || spec.name} from={tplFrom}
+          onClose={() => setTplSave(false)} onSaved={(t) => { setTplFrom(t); void loadTemplates(); }} />
+      )}
       {libOpen && source && (
         <LibSearchModal draft={libOpen} taken={library.map((l) => l.id)} preview={{ datasetId: source, fields, n, seconds: range.latest - range.earliest }}
           onClose={() => setLibOpen(undefined)}

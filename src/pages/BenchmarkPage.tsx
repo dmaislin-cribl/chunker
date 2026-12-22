@@ -19,10 +19,14 @@ import { benchActive } from '../../shared/bench/benchStore';
 import { errMsg, fmtBytes } from '../../shared/text';
 import { PageCrumbs } from '../components/ChunkMascot';
 import { HelpHeading } from '../components/HelpTip';
+import BenchJobsCard from '../components/bench/BenchJobsCard';
+import SaveTemplateModal from '../components/bench/SaveTemplateModal';
+import EditSearchesModal from '../components/bench/EditSearchesModal';
+import { draftFromSpec } from '../../shared/bench/benchTemplates';
 import { JobLink } from '../components/JobViewer';
 import EChart from '../components/viz/EChart';
 import { useVizColors, type VizColors } from '../components/viz/vizTheme';
-import { addBenchDatasets, addSearches, benchCommand, benchLibrary, benches, deleteBenchmark, deleteCopies, exportBenchmark, fillIn, renameBenchmark, runAgain, type ExportKind } from '../lib/benchmarks';
+import { addBenchDatasets, addSearches, benchCommand, benchLibrary, benches, deleteBenchmark, deleteCopies, exportBenchmark, fillIn, renameBenchmark, resumeBenchmark, runAgain, type ExportKind } from '../lib/benchmarks';
 import { confirmDanger, confirmWarning } from '../lib/confirm';
 import { api } from '../lib/clients';
 import { currentUser } from '../lib/env';
@@ -61,6 +65,10 @@ export default function BenchmarkPage() {
   const [error, setError] = useState<string>();
   const [level, setLevel] = useState<Level>('executive');
   const [againOpen, setAgainOpen] = useState(false);
+  const [tplOpen, setTplOpen] = useState(false);
+  // 1.3.138: Edit searches; Stop and edit opens it once the stop has landed.
+  const [editOpen, setEditOpen] = useState(false);
+  const [editAfterStop, setEditAfterStop] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -80,7 +88,8 @@ export default function BenchmarkPage() {
   }, [id, isSample]);
 
   const active = b ? benchActive(b) : false;
-  useEvery(load, active ? 5000 : 30_000, !isSample, true);
+  useEvery(load, active ? (editAfterStop ? 2000 : 5000) : 30_000, !isSample, true);
+  useEffect(() => { if (editAfterStop && b && !active) { setEditAfterStop(false); setEditOpen(true); } }, [editAfterStop, active, b]);
 
   const tz = b?.spec.timeZone ?? 'utc';
   const model = useMemo(() => (b ? reportModel(b, (s) => fmtTime(s, tz).slice(0, 16)) : undefined), [b, tz]);
@@ -109,6 +118,22 @@ export default function BenchmarkPage() {
       await benchCommand(b, { kind, at: Date.now(), by: await currentUser().catch(quiet('BenchmarkPage')) });
       Toast.success(kind === 'stop' ? 'Stopping. The searches that finished stay in the report.' : 'Searching anyway. The report will say so.');
       setTimeout(() => void load(), 1500);
+    } catch (e) {
+      Toast.error(errMsg(e));
+    }
+  };
+
+  const stopAndEdit = () => confirmWarning({
+    title: 'Stop the benchmark to edit its searches?',
+    content: <Text>It stops after the search running now (kept if it finishes). The copies and every time so far are kept. Then you can change, remove or re-window searches, and Save and run goes on with the same datasets.</Text>,
+    confirmButtonText: 'Stop and edit',
+    onConfirm: async () => { await command('stop'); setEditAfterStop(true); },
+  });
+  const resume = async () => {
+    try {
+      const ok = await resumeBenchmark(b, await currentUser().catch(quiet('BenchmarkPage')));
+      Toast.success(ok ? 'Resumed where it stopped.' : 'Nothing to resume.');
+      void load();
     } catch (e) {
       Toast.error(errMsg(e));
     }
@@ -227,10 +252,17 @@ export default function BenchmarkPage() {
             </Menu>
             {isSample && <Button variant="primary" onClick={() => navigate('/benchmarks/new')}>Start a benchmark</Button>}
             {!isSample && <Button variant="secondary" onClick={() => setRenameOpen(true)}>Rename…</Button>}
+            {!isSample && b.phase === 'stopped' && <Button variant="primary" onClick={() => void resume()}>Resume</Button>}
+            {!isSample && (active
+              ? <Button variant="secondary" onClick={stopAndEdit} pending={editAfterStop}>Stop and edit…</Button>
+              : <Button variant="secondary" onClick={() => setEditOpen(true)}>Edit searches…</Button>)}
             {!isSample && <Button variant="secondary" onClick={() => setAddOpen(true)}>Add searches…</Button>}
             {!active && !isSample && <Button variant="secondary" onClick={() => setAddDsOpen(true)}>Add datasets…</Button>}
             {!active && !isSample && <Button variant="primary" onClick={() => setAgainOpen(true)}>Run the searches again</Button>}
             {!isSample && <Menu trigger={<IconButton icon={Ellipsis} aria-label="More actions" variant="tertiary" />}>
+              <Menu.Item label="Edit as new benchmark…" onPress={() => navigate(`/benchmarks/new?from=${encodeURIComponent(b.id)}`)} />
+              <Menu.Item label="Save as template…" onPress={() => setTplOpen(true)} />
+              <Menu.Item label="See the sample report" onPress={() => navigate('/benchmarks/sample')} />
               {!active && <Menu.Item label="Delete copies…" onPress={() => setDeleteOpen(true)} />}
               <Menu.Item label="Delete benchmark…" onPress={deleteBench} />
               {active && <Menu.Item label="Stop the benchmark" onPress={() => void command('stop')} />}
@@ -306,6 +338,11 @@ export default function BenchmarkPage() {
           {b.execs.some((e) => e.status === 'done') && <Comparison sc={model.scorecard} cmap={cmap} {...(isSample ? {} : { onRename: () => setRenameOpen(true) })} {...(searchable && !isSample ? { onRun: (test: BenchTestId, target: string) => fill('runMissing', { test, target }) } : {})} />}
           {b.execs.some((e) => e.status === 'done') && <PerformanceCharts m={model} colors={colors} colorOf={(k) => colorOf(k, cmap)} />}
 
+          {active && <BenchJobsCard b={b} tz={tz} active />}
+          {!b.execs.some((e) => e.status === 'done') && !isSample && (
+            <Text variant="body-sm-normal" color="subtle">The report fills in as searches finish. To see what a finished one looks like, open the <Link href="/benchmarks/sample">sample report</Link>.</Text>
+          )}
+
           <div className="panel stack-md">
             <div className="row-between">
               <HelpHeading as="h2" help="Executive: the headline and what it means. Intermediate: each search, what it measures and why one dataset is faster. Expert: method, environment, every query and every execution.">Report</HelpHeading>
@@ -327,6 +364,8 @@ export default function BenchmarkPage() {
             </div>
           )}
 
+          {!active && <BenchJobsCard b={b} tz={tz} active={false} {...(isSample ? { sample: true } : {})} />}
+
           {b.log.length > 0 && (
             <div className="panel stack-xs">
               <HelpHeading as="h2" help="What the engine did, newest last.">Activity</HelpHeading>
@@ -337,9 +376,11 @@ export default function BenchmarkPage() {
           )}
         </div>
       </div>
+      {tplOpen && <SaveTemplateModal draft={draftFromSpec(b.spec)} step={1} defaultName={b.name} onClose={() => setTplOpen(false)} />}
       {againOpen && <AgainModal b={b} onClose={() => setAgainOpen(false)} onDone={() => void load()} />}
       {renameOpen && <RenameModal b={b} onClose={() => setRenameOpen(false)} onDone={() => void load()} />}
       {addDsOpen && <AddDatasetsModal b={b} lakeId={settings.lakeId} onClose={() => setAddDsOpen(false)} onDone={() => void load()} />}
+      {editOpen && b && <EditSearchesModal b={b} onClose={() => setEditOpen(false)} onDone={() => void load()} />}
       {addOpen && <AddSearchesModal b={b} onClose={() => setAddOpen(false)} onDone={() => void load()} />}
       {deleteOpen && <DeleteCopiesModal b={b} lakeId={settings.lakeId} onClose={() => setDeleteOpen(false)} onDone={() => void load()} />}
     </>

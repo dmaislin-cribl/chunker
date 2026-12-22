@@ -2,7 +2,7 @@
 // and for Ask Chunker's `benchmarks {action: plan}`, so both suggest the same array, fields and tests.
 import type { CriblApi } from '../api.js';
 import {
-  benchCopies, checkQuery, defaultTests, findRecordArray, newBenchId, pickFields, readCheck, sampleRecords, schedule,
+  benchCopies, checkQuery, recordTotal, defaultTests, findRecordArray, newBenchId, pickFields, readCheck, sampleRecords, schedule,
   type BenchDest, type BenchFields, type BenchShape, type BenchTestId, type Benchmark, type BenchmarkSpec, type CountCheck, type RecordArray,
 } from './benchmark.js';
 import { profileFields, type FieldProfile } from '../sources/schema.js';
@@ -27,7 +27,7 @@ const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"
 
 /**
  * Samples the window (200 events), finds an array of records, profiles the fields and counts the
- * window. `onSample` sees the look before the count, which can take longer.
+ * window's events (its records are about: events × records per sampled event). `onSample` sees the look before the count, which can take longer.
  */
 export async function inspectSource(api: CriblApi, datasetId: string, earliest: number, latest: number, opts: { signal?: AbortSignal; onSample?: (l: SourceLook) => void } = {}): Promise<SourceLook> {
   const sample = await api.runAndWait(`dataset=${quote(datasetId)} | limit ${BENCH_SAMPLE}`, earliest, latest, BENCH_SAMPLE, 180_000, 1000, opts.signal);
@@ -38,8 +38,11 @@ export async function inspectSource(api: CriblApi, datasetId: string, earliest: 
   opts.onSample?.(look);
   if (!sample.rows.length) return look;
   try {
+    // 1.3.138: a plain count; the records are worked out from the sample (parsing every event runs out of memory).
     const c = await api.runAndWait(checkQuery({ datasetId, stored: array ? 'whole' : 'flat' }, array), earliest, latest, 5, 300_000, 1000, opts.signal);
-    return { ...look, count: readCheck('source', c.rows) };
+    const count = readCheck('source', c.rows);
+    const records = array ? recordTotal(count, array) : undefined;
+    return { ...look, count: records !== undefined ? { ...count, records, recordsAbout: true } : count };
   } catch (e) {
     if (opts.signal?.aborted) throw e;
     return { ...look, countError: errMsg(e) };
