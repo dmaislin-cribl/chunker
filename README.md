@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.136/chunker-1.3.136.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.137/chunker-1.3.137.tgz
 ```
 
-That link installs version 1.3.136. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.137. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.136.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.137.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.136.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.137.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -171,6 +171,7 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
   * Several destinations at once. A Lake cache run can deliver to up to five places in any mix (Stream groups or URLs, Lake datasets, Lakehouse datasets, new or existing, including a new lakehouse engine) while reading the source only once. Each destination is fed from the cache in batches, with its own counts; a failed batch is rerun on its own with **Deliver again**.
   * Migrate to Lakehouse. Copy a Cribl Lake or Amazon S3 dataset into a Lakehouse (Search) dataset as a chunked, retried and counted run.
   * Datasets page. See every Search dataset, its field schema (inferred from a sample), build a `summarize` without writing KQL, and turn Dataset Intelligence on or off.
+  * Dataset summary. Select datasets on Datasets and choose Summarize: first and last event, events, objects, size as stored, per object and per day, newest object written, retention and location, side by side with totals and a CSV. One file listing answers for Lake and buckets without reading events; Lakehouse reports its own figures; Count events, only when you ask, counts the rest exactly.
   * Exactly-once Lake delivery. Only the latest successful attempt of each chunk is counted and sent, so retried or split chunks are never sent twice.
   * Start from a goal. The Runs page and New run offer nine starting points, left to right (Stream Replay, first as the fastest way to move data, then Search a long range, Collect, check, then deliver, Summarize a long range, Send to Stream, Export to a Lake dataset, Migrate to Lakehouse, Keep a copy, Re-partition by hour) that preselect the delivery, and a second group, **Migrate from another tool** (on the Runs page it sits on the same line as the goals, which scrolls sideways in a narrow window; 1.3.81) (Splunk, Exabeam, Grafana, Elastic, Datadog, Databricks, Cortex XSIAM, Any API). On New run they are tiles that name the delivery each one uses (Summarize and Search a long range both use Search only, and only the one you pick is selected). Welcome's How it works shows the same two groups of tiles. Picking a goal, a Delivery option, or a method in Welcome's example run shows the same explanation underneath: what it does, why you'd choose it, what to watch for, and what is left afterwards. Help shows it above each method's diagram.
   * Run again. Copy any run's settings into a new run in one click.
@@ -566,7 +567,8 @@ What history can give you:
 - **Sample report (1.3.128).** **Sample report** on Benchmarks opens a finished benchmark of Amazon S3 federated search against a Lakehouse copy of the same 24 hours of CloudTrail: three rounds, cold and warm times, and one spin-up started again. Its numbers are illustrative, not measured, and the report says so at the top of every level and export. Start a benchmark to measure your own data.
 - **Manage benchmarks (1.3.128).** The Benchmarks table lists every dataset each benchmark searched, the baseline first and copies marked. Its row menu opens or deletes a benchmark; select rows to delete several. A running or waiting benchmark is stopped first. Deleting removes the benchmark and its report only: the datasets it searched stay, and so do its copies until their retention ends (**Delete copies** on its page removes them now).
 - **Longer timeouts (1.3.128).** Long windows over federated data can take a while to count. When a count runs out of time, the benchmark waits for you with **Count again**: pick a longer timeout (up to 240 minutes) and it counts again, and every search gets the same limit.
-- **Search library (1.3.128).** **Search library** on Benchmarks keeps your own performance searches. Each is KQL with `{{dataset}}` where the dataset goes (or start it with `|`). Tokens fill in the benchmark's fields: `{{groupBy}}`, `{{timeBy}}`, `{{needle.field}}`, `{{needle.value}}`, `{{filter.field}}`, `{{filter.value}}`, `{{n}}`, `{{span}}`, plus `{{earliest}}` and `{{latest}}`. New benchmark lists them under **From your Search library**. **Edit a copy** beside a built-in search starts from its query; your copy is picked in its place from then on, with the original still there. Library searches only read: `export` and `send` are refused. A benchmark keeps its own copy of each search it ran, so editing or deleting one in the library never changes a report.
+- **Searches step (1.3.137).** Step 2 lists every search in the order it runs, with its KQL on each dataset and the window it reads; move, edit a copy of, remove or add searches there (built-in, from your library, or new). Datasets holding CloudTrail's `Records` arrays are searched with the arrays as they are (`array_length`, a term match), never `mv-expand` unless you pick it, since `mv-expand` runs Cribl Search out of memory over long windows. Record searches read only the last hour of the window by themselves (less when the baseline holds many records), the same on every dataset, so the other searches can use a longer window.
+- **Search library (1.3.128).** **Search library** on Benchmarks keeps your own performance searches. Each is KQL with `{{dataset}}` where the dataset goes (or start it with `|`). Tokens fill in the benchmark's fields: `{{groupBy}}`, `{{timeBy}}`, `{{needle.field}}`, `{{needle.value}}`, `{{filter.field}}`, `{{filter.value}}`, `{{n}}`, `{{span}}`, plus `{{earliest}}` and `{{latest}}`. New benchmark lists them under **Add searches**. **Edit a copy** (the pencil beside a picked search) starts from its query; your copy takes its place in the list, and the original can be added back. Library searches only read: `export` and `send` are refused. A benchmark keeps its own copy of each search it ran, so editing or deleting one in the library never changes a report.
 - The time range works like New run's: **All time** starts at the first event of the datasets you picked (found without reading the data), quick ranges end 5 minutes ago on the minute, and the Local/UTC switch sits beside it. Copy and Paste carry a range between pickers and runs.
 
 1. **Source and time.** Pick any Cribl Search dataset and a window (an hour is plenty). **Check the source** samples 200 events, counts the window and lists the fields with their cardinality (low, medium, high). When each event holds an array of records (CloudTrail's `Records`), it says so; the fields shown are then the records'. An array among many other fields (a record's own `resources`) is not taken for one.
@@ -1084,7 +1086,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.136 |
+| Version | 1.3.137 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

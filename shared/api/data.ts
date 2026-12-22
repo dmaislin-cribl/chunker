@@ -303,6 +303,7 @@ export class CriblData extends CriblStream {
           ...(typeof d.minEventTime === 'number' ? { minEventTime: d.minEventTime } : {}),
           ...(typeof d.maxEventTime === 'number' ? { maxEventTime: d.maxEventTime } : {}),
           ...(typeof d.totalEventCount === 'number' ? { totalEventCount: d.totalEventCount } : {}),
+          ...(typeof d.retentionPeriod === 'number' ? { retentionDays: d.retentionPeriod } : {}),
         } as SearchDataset;
       });
     const ids = new Set(datasets.map((d) => d.id));

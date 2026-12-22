@@ -299,15 +299,26 @@ copy's runs are one row (see Runs).
   is the baseline; *Make baseline* changes it. Dataset views are listed with the datasets (kind *Dataset view*)
   and can be the baseline, another dataset or the source of a copy (1.3.136); *Add datasets…* lists them too.
   All time isn't offered for a view, since the app can't find its first event without reading everything.
-- *Searches* comes second.
+- *Searches* comes second (1.3.137). *Searches to run* lists every picked search in the order it runs, each
+  with what it shows, the window it reads and the KQL it runs (datasets that run the same text are listed
+  together, with `{{dataset}}` for the name; a dataset it isn't asked of is named under it). Each has *Move up*,
+  *Move down*, *Edit a copy* (into the Search library, picked in its place) and *Remove*. *Add searches* lists
+  the built-in searches not picked and your library searches, with *New search*. Record searches (marked
+  *Records*) read only the end of the window by themselves, at most the last hour, and less when the baseline
+  holds over about 2 million records an hour, the same on every dataset; *Reads* changes any search's window.
+  So pick a long window (a day) for the searches that read whole events, and the record searches stay small.
 - *Copies* is optional and off by default. It copies the baseline into new Lake or Lakehouse datasets too.
 - From *Runs*, select runs and press *Benchmark searches*. For each run, choose its source (the dataset it
   read), its destination (the Lake or Lakehouse dataset it wrote) or both. Where the runs' ranges overlap,
   every dataset is searched over the overlap. Otherwise each can be searched over its own run's range, and the
   report says so.
-- When the baseline holds arrays of records (CloudTrail's `Records`), each dataset holding them can be
-  searched with the array as it is (`array_length` counts the records, a term match finds a value), with
-  `mv-expand` (one row per record), or both.
+- When the baseline holds arrays of records (CloudTrail's `Records`), each dataset holding them is searched
+  with the array as it is (`array_length` counts the records, a term match finds a value), never `mv-expand`,
+  unless you choose it (1.3.137; it was both before). `mv-expand` holds every record in memory and ran Cribl
+  Search out of memory on CloudTrail; record questions that need one row per record (Count by a field, Top 10
+  and the like) are then asked only of datasets that hold one record per event, such as unrolled Lake or
+  Lakehouse copies. *mv-expand* or *Both* can still be picked, with a warning when its searches read more than
+  an hour.
 - Each dataset is counted first. One with no events in its window stops the benchmark before any search (pick
   another window or dataset, or *Search anyway*), so an empty dataset is never timed as the fastest.
 - Searches run one at a time. When Cribl spins up compute for one, it is stopped once compute is up and
@@ -344,7 +355,7 @@ copy's runs are one row (see Runs).
 - *Search library* (`/benchmarks/library`) keeps your own performance searches: KQL with `{{dataset}}` where
   the dataset goes, plus tokens for the benchmark's fields (`{{groupBy}}`, `{{needle.field}}`,
   `{{needle.value}}`, `{{filter.field}}`, `{{filter.value}}`, `{{timeBy}}`, `{{n}}`, `{{span}}`). New
-  benchmark lists them under *From your Search library*. *Edit a copy* beside a built-in search starts from
+  benchmark lists them under *Add searches*. *Edit a copy* beside a built-in search starts from
   its query, and your copy is picked in its place from then on. `export` and `send` are refused. A benchmark
   keeps its own copy of every search it ran, so library changes never change a report.
 - The Benchmarks table lists every dataset of each benchmark (baseline first, copies marked). Its row menu
@@ -683,6 +694,26 @@ Every Search dataset you can read, with its kind (Lakehouse, Cribl Lake, S3 and 
 Intelligence*. Lake and S3 datasets offer *Migrate to Lakehouse*; datasets you created can be deleted. The
 *Partitions* column shows how each one is partitioned; sources coarser than an hour are marked *By day* and
 offer *Re-partition by hour*.
+
+#### Summarize several datasets {#dataset-summary}
+
+Tick the datasets on Datasets (up to 25) and choose *Summarize* to see what they hold side by side (1.3.137):
+the first and last event, events, objects, size as stored, the largest object, size per object and per day,
+the newest object written, how long each is kept, and where it lives (its bucket and path, its Lakehouse engine,
+or a view's query). Six tiles add them up. Each figure is read as cheaply as Cribl allows:
+
+- Lakehouse reports its own first and last event and event count (*Lakehouse stats*); it doesn't list its
+  storage as files, so objects and size stay empty.
+- Cribl Lake, S3, Azure Blob, Google Cloud Storage, Amazon Security Lake and Dataset views over them get one
+  file listing for all of them (`.show objects`, over all time). It reads no events, about 2 minutes per million
+  objects. Lake's first and last event come from the event hours in its object paths (*Lake paths*); a
+  bucket's come from when its objects were written (*file times, about*), which is close but not exact.
+- *Count events…* reads every event, one dataset at a time, for the exact first and last event and the count
+  (*counted*). It asks first, since on a big bucket it can take many minutes and Search credits. Lakehouse
+  never needs it, and Generic HTTP API datasets are never counted (it would ask the API for everything).
+
+*Download CSV* saves one row per dataset plus the totals, times in UTC, sizes in bytes. *List again* reads the
+listing again; *Stop* cancels it in Cribl Search.
 
 On Datasets, Search jobs, the Cleanup tabs and the Stream map's Inventory, type in the filter box to show
 matching rows, use the pills to show one kind or status, and select a column header to sort by it (again to

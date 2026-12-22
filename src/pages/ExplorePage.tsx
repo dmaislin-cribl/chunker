@@ -1,7 +1,11 @@
-import { Alert, Breadcrumb, Breadcrumbs, Button, EmptyState, IconButton, Link, PageHeader, Pill, Table, Text, defineColumns, Spinner } from '@capra/core';
+import { Alert, BooleanPillter, Breadcrumb, Breadcrumbs, Button, EmptyState, FilterToolbar, IconButton, Link, PageHeader, Pill, Table, Text, defineColumns, Spinner } from '@capra/core';
+import type { Selection } from 'react-aria-components';
+import { MAX_SUMMARY } from '../../shared/sources/datasetSummary';
+import { fmtNum } from '../lib/format';
+import { WithHelp } from '../components/HelpTip';
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
-import { Lakehouse, PartitionOutlined, Reload, Trash } from '@capra/icons';
+import { Lakehouse, PartitionOutlined, Reload, Table as TableIcon, Trash } from '@capra/icons';
 import { partitionAdvice, partitionLabel } from '../../shared/sources/partitions';
 import { datasetKind, kindCounts } from '../../shared/sources/datasetKinds';
 import { repartitionState } from '../lib/templates';
@@ -14,7 +18,6 @@ import { kqlString } from '../../shared/plan/query';
 import { listedDataset } from '../../shared/ids';
 import { usePolled } from '../lib/hooks';
 import type { NewRunState } from './NewRunPage';
-import TableFilterBar from '../components/TableFilterBar';
 import { useTableView } from '../lib/tableView';
 import HelpTip from '../components/HelpTip';
 import CreateEngineModal from '../components/CreateEngineModal';
@@ -75,11 +78,14 @@ export default function ExplorePage() {
   );
   const [kind, setKind] = useState('all');
   const [engineOpen, setEngineOpen] = useState(false);
+  // 1.3.137: select datasets, then Summarize (Dataset summary page).
+  const [selected, setSelected] = useState<Selection>(new Set());
   const kindRows = useMemo(() => (kind === 'all' ? rows : rows.filter((r) => r.kind === kind)), [rows, kind]);
   const view = useTableView(kindRows, {
     text: (r) => `${r.id} ${r.kind} ${r.type} ${r.provider} ${r.description}`,
     initialSort: { column: 'id', direction: 'ascending' },
   });
+  const picked = (): string[] => (selected === 'all' ? view.items.map((r) => r.id) : rows.filter((r) => selected.has(r.id)).map((r) => r.id));
   const pills = [{ id: 'all', label: 'All', count: rows.length }, ...kindCounts(data ?? []).map(({ kind: k }) => ({ id: k, label: k, count: rows.filter((r) => r.kind === k).length })).filter((p) => p.count > 0)];
 
   return (
@@ -100,7 +106,29 @@ export default function ExplorePage() {
             <Spinner title="Loading" />
           ) : (
             <div className="stack-sm">
-              <TableFilterBar label="Filter datasets" value={view.filter} onChange={view.setFilter} shown={view.items.length} total={rows.length} pills={pills} pill={kind} onPill={setKind} />
+              <FilterToolbar
+                selectedKeys={selected}
+                renderBulkEditText={() => <Text>{`${fmtNum(picked().length)} of ${fmtNum(rows.length)} datasets selected`}</Text>}
+                renderBulkEditActions={() => (
+                  <div className="row-tight">
+                    <WithHelp label="Summarize" help={`First and last event, events, objects, size as stored, per object and per day, newest file written, retention and location for each selected dataset (up to ${MAX_SUMMARY}), with totals and a CSV. It lists files without reading events; an exact count is a separate choice there.`}>
+                      <Button size="sm" variant="secondary" leadingIcon={TableIcon} disabled={!picked().length || picked().length > MAX_SUMMARY}
+                        onClick={() => navigate(`/explore/summary?ids=${encodeURIComponent(picked().join(','))}`)}>
+                        {picked().length > MAX_SUMMARY ? `Summarize (up to ${MAX_SUMMARY})` : 'Summarize'}
+                      </Button>
+                    </WithHelp>
+                    <Button size="sm" variant="tertiary" onClick={() => setSelected(new Set())}>Cancel</Button>
+                  </div>
+                )}
+                filterInputProps={{ label: 'Filter datasets', placeholder: 'Filter datasets', value: view.filter, onChange: view.setFilter }}
+                renderActions={() => (
+                  <div className="row-tight">
+                    {pills.filter((p) => p.id === 'all' || p.count > 0).map((p) => (
+                      <BooleanPillter key={p.id} label={`${p.label} (${fmtNum(p.count)})`} checked={kind === p.id} onPress={() => setKind(p.id)} />
+                    ))}
+                  </div>
+                )}
+              />
               {view.items.length === 0 ? (
                 <EmptyState illustration="EmptyFolder" title="No datasets match" description="Change the filter or choose All." />
               ) : (
@@ -113,6 +141,9 @@ export default function ExplorePage() {
                   onSortChange={view.onSortChange}
                   visibleColumns={['id', 'kind', 'type', 'partitions', 'description']}
                   density="compact"
+                  selectionMode="multiple"
+                  selectedKeys={selected}
+                  onSelectionChange={setSelected}
                   renderActionColumn={(r) => {
                     const ds = data?.find((d) => d.id === r.id);
                     const can = ds ? del.check(ds) : undefined;

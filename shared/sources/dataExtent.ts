@@ -51,9 +51,11 @@ export function allTimeBlocked(datasets: Array<Pick<SearchDataset, 'id' | 'type'
 }
 
 /** Lake objects by event hour: the earliest and latest hour key (yyyymmddhh) in the object paths. */
+/** A Lake object path's event hour: year, month, day, hour, each segment after a two-letter prefix. */
+export const LAKE_HOUR_RE = '-([0-9]{4})/[a-z]+-([0-9]{2})/[a-z]+-([0-9]{2})/[a-z]+-([0-9]{2})/';
+
 export function lakeExtentQuery(datasetIds: string[]): string {
-  const re = '-([0-9]{4})/[a-z]+-([0-9]{2})/[a-z]+-([0-9]{2})/[a-z]+-([0-9]{2})/';
-  const part = (n: number) => `toint(extract(${kqlString(re)}, ${n}, name))`;
+  const part = (n: number) => `toint(extract(${kqlString(LAKE_HOUR_RE)}, ${n}, name))`;
   return `.show objects(${datasetIds.map(kqlString).join(', ')}) | where success != false`
     + ` | extend k=${part(1)}*1000000 + ${part(2)}*10000 + ${part(3)}*100 + ${part(4)}`
     + ' | summarize objects=count(), first=min(k), last=max(k)';

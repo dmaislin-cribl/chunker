@@ -131,6 +131,8 @@ export interface SearchDataset {
   minEventTime?: number;
   maxEventTime?: number;
   totalEventCount?: number;
+  /** Lakehouse datasets (1.3.137): days kept (`retentionPeriod`). */
+  retentionDays?: number;
 }
 
 /** The type the app gives Dataset views, which Cribl lists apart from datasets (search/dataset/views). */

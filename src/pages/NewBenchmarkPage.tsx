@@ -1,12 +1,13 @@
 import {
-  Alert, Breadcrumb, Breadcrumbs, Button, Checkbox, Link, NumberField, PageHeader, Pill, Radio, RadioGroup, SelectField, Spinner, Step, Stepper, Table, Text, TextArea, TextField, defineColumns,
+  Alert, Breadcrumb, Breadcrumbs, Button, Checkbox, IconButton, Link, NumberField, PageHeader, Pill, Radio, RadioGroup, SelectField, Spinner, Step, Stepper, Table, Text, TextArea, TextField, defineColumns,
 } from '@capra/core';
+import { ArrowDown, ArrowUp, EditOutlined, Plus, Trash } from '@capra/icons';
 import type { Key } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { LakehouseEngine, SearchDataset } from '../../shared/api';
 import {
-  BENCH_MAX_DATASETS, BENCH_TESTS, MAX_TIMEOUT_MINUTES, availableTests, benchQuery, benchTargets, builtinTemplate, cardinality, copyLabel, copyQuery, isLibTest, libNeeds, libTestId, newBenchId, runsOn, typeOf, searchCount, specWarnings, validateSpec,
+  BENCH_MAX_DATASETS, BENCH_TESTS, MAX_TIMEOUT_MINUTES, WINDOW_CHOICES, autoWindows, availableTests, isRecordSearch, testOf, testWindow, windowText, benchQuery, benchTargets, builtinTemplate, cardinality, copyLabel, copyQuery, isLibTest, libNeeds, libTestId, newBenchId, runsOn, typeOf, searchCount, specWarnings, validateSpec,
   type ArrayMode, type BenchDest, type BenchFields, type BenchShape, type BenchTestId, type Benchmark, type BenchmarkSpec, type BuiltinTestId, type LibSearch,
 } from '../../shared/bench/benchmark';
 import { editsOf } from '../../shared/bench/benchLibrary';
@@ -69,7 +70,8 @@ export default function NewBenchmarkPage() {
   const [sideOf, setSideOf] = useState<Record<string, RunSide | undefined>>({});
   const [runsError, setRunsError] = useState<string>();
   const [ownWindows, setOwnWindows] = useState(false);
-  const [arrayModes, setArrayModes] = useState<ArrayMode[]>(['arrays', 'expand']);
+  // 1.3.137: Records arrays are read as they are by default: mv-expand runs out of memory on big windows.
+  const [arrayModes, setArrayModes] = useState<ArrayMode[]>(['arrays']);
   const [copyOn, setCopyOn] = useState(false);
   const source = picks[0]?.datasetId;
   // 1.3.127: the same All time as New run's (useAllTime): the first event of every dataset picked, found without reading the data.
@@ -88,6 +90,8 @@ export default function NewBenchmarkPage() {
   const [fields, setFields] = useState<BenchFields>({});
   const [tests, setTests] = useState<BenchTestId[]>([]);
   const [custom, setCustom] = useState('');
+  // 1.3.137: windows the user gave a search (seconds back from the end; 0 = the whole window); the rest are automatic.
+  const [windowsChosen, setWindowsChosen] = useState<Record<string, number>>({});
   // 1.3.128: the Search library; an edited copy of a built-in search is picked in its place.
   const [library, setLibrary] = useState<LibSearch[]>([]);
   const [libError, setLibError] = useState<string>();
@@ -179,6 +183,9 @@ export default function NewBenchmarkPage() {
     ...(custom.trim() ? { custom: custom.trim() } : {}),
     ...(tests.some(isLibTest) ? { searches: library.filter((l) => tests.includes(libTestId(l.id))) } : {}),
   };
+  const windows = autoWindows(spec, look?.count?.records, windowsChosen);
+  // Saved whenever there are records (even empty), so record searches added later get the short window too.
+  if (look?.array || Object.keys(windows).length) spec.windows = windows;
   const draft = newBenchmark(spec, 0, undefined, id);
   const draftTargets = benchTargets(draft);
   const problems = validateSpec(spec);
@@ -186,29 +193,87 @@ export default function NewBenchmarkPage() {
   const available = availableTests(look?.array, fields, custom);
 
   const toggleTest = (t: BenchTestId, on: boolean) => setTests((x) => (on ? [...x.filter((y) => y !== t), t] : x.filter((y) => y !== t)));
-  /** The query each search runs on the baseline (and its Records-as-arrays way), when it is picked. */
+  /** 1.3.137: the searches run in this order; move one up or down. */
+  const moveTest = (t: BenchTestId, by: -1 | 1) => setTests((x) => {
+    const i = x.indexOf(t), k = i + by;
+    if (i < 0 || k < 0 || k >= x.length) return x;
+    const next = [...x];
+    [next[i], next[k]] = [next[k]!, next[i]!];
+    return next;
+  });
+  const addTest = (t: BenchTestId, basedOn?: BuiltinTestId) => setTests((x) => {
+    const at = basedOn ? x.indexOf(basedOn) : -1;
+    const rest = x.filter((y) => y !== t && y !== basedOn);
+    return at >= 0 ? [...rest.slice(0, at), t, ...rest.slice(at)] : [...rest, t];
+  });
+  /**
+   * What a search runs, grouped by the datasets that run the same text (the dataset's name aside), and
+   * the datasets it isn't asked of.
+   */
   const queriesOf = (t: BenchTestId) => {
-    if (!source || !tests.includes(t)) return null;
-    const def = BENCH_TESTS.find((x) => x.id === t);
-    const qs: Array<{ key: string; label: string; q: string }> = [];
-    for (const x of draftTargets.filter((y) => y.key === 'source' || y.key === 'source_arr')) {
-      if (!runsOn(t, x, spec)) continue;
-      try { qs.push({ key: x.key, label: x.arrays ? 'Records as arrays' : look?.array && def?.records ? 'mv-expand' : '', q: benchQuery(draft, t, x.key) }); } catch { /* not asked */ }
+    if (!source) return null;
+    const groups: Array<{ q: string; on: string[] }> = [];
+    const skipped: string[] = [];
+    for (const x of draftTargets) {
+      if (!runsOn(t, x, spec)) { if (!x.variantOf) skipped.push(x.datasetId); continue; }
+      let q: string;
+      try { q = benchQuery(draft, t, x.key).split(x.datasetId).join('{{dataset}}'); } catch { continue; }
+      const g = groups.find((y) => y.q === q);
+      const who = x.key === 'source' ? `${x.datasetId} (baseline)` : x.arrays && x.variantOf ? `${x.datasetId} (as arrays)` : x.datasetId;
+      if (g) g.on.push(who); else groups.push({ q, on: [who] });
     }
-    return qs.map((x) => <div key={x.key} className="stack-xs">{x.label && <Text variant="body-sm-semibold">{x.label}</Text>}<pre className="mono trial-query">{x.q}</pre></div>);
-  };
-  /** One library search: a checkbox, what it shows, and its query (edited copies sit under their built-in one). */
-  const libRow = (l: LibSearch, edit: boolean) => {
-    const id = libTestId(l.id);
-    const needs = libNeeds(l.query, fields);
     return (
-      <div key={l.id} className={`stack-xs${edit ? ' bench-test-edit' : ' bench-test'}`}>
-        <Checkbox checked={tests.includes(id)} disabled={needs.length > 0} onChange={(e) => {
-          toggleTest(id, e.target.checked);
-          if (e.target.checked && l.basedOn) toggleTest(l.basedOn, false);
-        }}>{edit ? `Your copy: ${l.title}` : l.title}</Checkbox>
-        <Text variant="body-sm-normal" color="subtle">{needs.length ? `Needs ${needs.join(', ')} chosen under Fields the searches use.` : l.what ?? 'Runs as written on every dataset.'}</Text>
-        {queriesOf(id)}
+      <div className="stack-xs" data-bench-queries>
+        {groups.map((g) => (
+          <div key={g.q} className="stack-xs">
+            {groups.length > 1 || skipped.length ? <Text variant="body-sm-semibold">{`On ${g.on.join(', ')}`}</Text> : draftTargets.length > 1 ? <Text variant="body-sm-semibold">On every dataset</Text> : null}
+            <pre className="mono trial-query">{g.q}</pre>
+          </div>
+        ))}
+        {skipped.length > 0 && <Text variant="body-sm-normal" color="subtle">{`Not asked of ${skipped.join(', ')}: it needs one row per record, which only mv-expand gives (left off).`}</Text>}
+      </div>
+    );
+  };
+  const testTitle = (t: BenchTestId) => { const l = isLibTest(t) ? library.find((x) => libTestId(x.id) === t) : undefined; return l ? (l.basedOn ? `Your copy: ${l.title}` : l.title) : testOf(t, spec).title; };
+  const testWhat = (t: BenchTestId) => {
+    const l = isLibTest(t) ? library.find((x) => libTestId(x.id) === t) : undefined;
+    if (l) { const needs = libNeeds(l.query, fields); return needs.length ? `Needs ${needs.join(', ')} chosen under Fields the searches use.` : l.what ?? 'Runs as written on every dataset.'; }
+    const d = BENCH_TESTS.find((x) => x.id === t)!;
+    return `${d.what}${d.records && look?.array && arrayModes.includes('arrays') && d.arrayQuery ? ` ${d.arrayWhat ?? ''}` : ''}`;
+  };
+  const span = baseWin.latest - baseWin.earliest;
+  const windowItems = WINDOW_CHOICES.filter((c) => c.seconds < span).map((c) => ({ id: String(c.seconds), label: c.label }));
+  /** One picked search: its place, title, window, what it shows, its queries and what can be done to it. */
+  const pickedRow = (t: BenchTestId, i: number) => {
+    const rec = !!look?.array && isRecordSearch(t, spec);
+    const own = spec.windows?.[t] ?? 0;
+    const w = testWindow(t, baseWin.earliest, baseWin.latest, spec);
+    const builtin = BENCH_TESTS.find((x) => x.id === t);
+    const auto = windowsChosen[t] === undefined && own > 0;
+    return (
+      <div key={t} className="bench-test stack-xs" data-bench-picked={t}>
+        <div className="row-between">
+          <div className="row-tight">
+            <Text variant="body-md-semibold">{`${i + 1}. ${testTitle(t)}`}</Text>
+            {rec && <Pill>Records</Pill>}
+          </div>
+          <div className="row-tight">
+            <IconButton icon={ArrowUp} aria-label={`Move ${testTitle(t)} up`} variant="tertiary" size="sm" disabled={i === 0} onClick={() => moveTest(t, -1)} />
+            <IconButton icon={ArrowDown} aria-label={`Move ${testTitle(t)} down`} variant="tertiary" size="sm" disabled={i === spec.tests.length - 1} onClick={() => moveTest(t, 1)} />
+            {builtin && t !== 'custom' && <IconButton icon={EditOutlined} aria-label={`Edit a copy of ${builtin.title}`} variant="tertiary" size="sm" onClick={() => setLibOpen({ title: `${builtin.title} (edited)`, what: builtin.what, query: builtinTemplate(t as BuiltinTestId, spec), compare: builtin.compare !== 'none', basedOn: t as BuiltinTestId })} />}
+            <IconButton icon={Trash} aria-label={`Remove ${testTitle(t)}`} variant="tertiary" size="sm" onClick={() => toggleTest(t, false)} />
+          </div>
+        </div>
+        <Text variant="body-sm-normal" color="subtle">{testWhat(t)}</Text>
+        {windowItems.length > 1 && (
+          <div className="bench-window">
+            <SelectField label="Reads" size="sm" items={windowItems} value={String(windowItems.some((x) => x.id === String(own)) ? own : 0)}
+              onChange={(k: Key | null) => k !== null && setWindowsChosen((c) => ({ ...c, [t]: Number(k) }))}
+              helperText={`${fmtTime(w.earliest, tz)} to ${fmtTime(w.latest, tz)}${auto ? ', chosen for you: record searches read at most an hour, the same on every dataset' : ''}`} />
+          </div>
+        )}
+        {t === 'custom' && <TextArea label="Stages after the dataset" autoSize={{ minRows: 1, maxRows: 4 }} value={custom} onChange={setCustom} placeholder="| summarize count() by eventSource" />}
+        {queriesOf(t)}
       </div>
     );
   };
@@ -407,7 +472,9 @@ export default function NewBenchmarkPage() {
           {allTime.status}
           <Text variant="body-sm-normal" color="subtle">{quickKey === ALL_TIME_KEY
             ? 'All time starts at the first event of the datasets picked. On big datasets the searches take long: an hour is plenty to compare.'
-            : 'An hour is plenty to compare; longer windows make slower searches.'}</Text>
+            : look?.array
+              ? `Searches that don't unroll ${look.array.field} can read a long window (a day is fine); record searches read only the end of it by themselves, at most an hour, the same on every dataset.`
+              : 'An hour is plenty to compare; longer windows make slower searches.'}</Text>
         </>
       )}
       <div className="row-tight">
@@ -431,14 +498,19 @@ export default function NewBenchmarkPage() {
 
     // 2. Searches
     <div className="stack-md" key="s1">
-      <Text>{`Each search runs on every dataset, one at a time, over ${own ? 'each dataset\'s window' : 'the same window'}. If Cribl has to spin up compute for a search, it is stopped once compute is up and started again, so spin-up is never timed.`}</Text>
+      <Text>{`Each search runs on every dataset, one at a time, over ${own ? 'each dataset\'s window' : 'the same window'}, in the order listed. If Cribl has to spin up compute for a search, it is stopped once compute is up and started again, so spin-up is never timed.`}</Text>
       {look?.array && (
         <div className="panel stack-xs" data-bench-array-modes>
-          <HelpHeading as="h3" help={`Records as arrays reads each event's ${look.array.field} array as it is (array_length to count, a term match to find a value): no unrolling. mv-expand turns each record into a row first, so every record question can be asked. Both shows what unrolling costs.`}>{`Datasets that still hold ${look.array.field} arrays`}</HelpHeading>
-          <Checkbox checked={arrayModes.includes('arrays')} onChange={(e) => setArrayModes((m) => (e.target.checked ? [...new Set<ArrayMode>([...m, 'arrays'])] : m.filter((x) => x !== 'arrays')))}>{`Search with ${look.array.field} as arrays (no mv-expand)`}</Checkbox>
-          <Checkbox checked={arrayModes.includes('expand')} onChange={(e) => setArrayModes((m) => (e.target.checked ? [...new Set<ArrayMode>([...m, 'expand'])] : m.filter((x) => x !== 'expand')))}>{`Search with mv-expand (one row per record)`}</Checkbox>
-          {!arrayModes.length && <Text variant="body-sm-normal" color="warning">Choose at least one.</Text>}
-          <Text variant="body-sm-normal" color="subtle">{`With both, each such dataset is searched twice for the record questions: ${draftTargets.filter((t) => t.arrays).map((t) => t.datasetId).join(', ') || 'none picked yet'}.`}</Text>
+          <HelpHeading as="h3" help={`Read as arrays: each event's ${look.array.field} array is read as it is (array_length to count, a term match to find a value), no unrolling. mv-expand turns each record into a row first, so every record question can be asked, but it holds every record in memory: over CloudTrail it ran Cribl Search out of memory.`}>{`Datasets that still hold ${look.array.field} arrays`}</HelpHeading>
+          <RadioGroup name="bench-array-mode" aria-label={`How to search ${look.array.field}`} value={arrayModes.length === 2 ? 'both' : arrayModes[0] ?? 'arrays'}
+            onChange={(e) => setArrayModes(e.target.value === 'both' ? ['arrays', 'expand'] : [e.target.value as ArrayMode])}>
+            <Radio value="arrays">{`Read ${look.array.field} as arrays, no mv-expand (recommended)`}</Radio>
+            <Radio value="expand">mv-expand, one row per record (memory heavy)</Radio>
+            <Radio value="both">Both, to see what unrolling costs</Radio>
+          </RadioGroup>
+          <Text variant="body-sm-normal" color="subtle">{arrayModes.includes('expand')
+            ? `With mv-expand, keep the record searches' window short (an hour or less). ${arrayModes.length === 2 ? `Each such dataset is searched twice for the record questions: ${draftTargets.filter((t) => t.arrays).map((t) => t.datasetId).join(', ') || 'none picked yet'}.` : ''}`
+            : `Datasets holding records one per event (an unrolled Lake or Lakehouse copy) answer every record question; ${look.array.field} arrays answer the ones they can without unrolling, and the others are left out for them.`}</Text>
         </div>
       )}
       {expert ? (
@@ -457,39 +529,52 @@ export default function NewBenchmarkPage() {
       ) : (
         <Text variant="body-sm-normal">{`Fields, picked from the baseline's sample: count by ${fields.groupBy ?? 'none yet'}, over time split by ${fields.timeBy ?? 'none'}, look for ${fields.needle ? `${fields.needle.field} = ${fields.needle.value}` : 'none'}${fields.filter ? `, filter ${fields.filter.field} = ${fields.filter.value}` : ''}. Expert changes them.`}</Text>
       )}
-      <div className="stack-sm">
-        {BENCH_TESTS.filter((t) => (!t.arrayOnly || look?.array) && (t.id !== 'custom' || tests.includes('custom'))).map((t) => {
-          const can = available.some((a) => a.id === t.id) || t.id === 'custom';
-          const edits = editsOf(library, t.id as BuiltinTestId);
-          return (
-            <div key={t.id} className="bench-test stack-xs">
-              <div className="row-between">
-                <Checkbox checked={tests.includes(t.id)} disabled={!can} onChange={(e) => toggleTest(t.id, e.target.checked)}>
-                  {`${t.title}${t.records && look?.array ? ' (records)' : ''}`}
-                </Checkbox>
-                {expert && can && t.id !== 'custom' && source && <Button variant="tertiary" size="sm" onClick={() => setLibOpen({ title: `${t.title} (edited)`, what: t.what, query: builtinTemplate(t.id as BuiltinTestId, spec), compare: t.compare !== 'none', basedOn: t.id as BuiltinTestId })}>Edit a copy</Button>}
-              </div>
-              <Text variant="body-sm-normal" color="subtle">{can ? `${t.what}${t.records && look?.array && arrayModes.includes('arrays') ? ` ${t.arrayQuery ? t.arrayWhat ?? '' : 'Asked only with mv-expand: it needs each record as a row.'}` : ''}` : `${t.what} Needs a field chosen above.`}</Text>
-              {t.id === 'custom' && tests.includes('custom') && <TextArea label="Stages after the dataset" autoSize={{ minRows: 1, maxRows: 4 }} value={custom} onChange={setCustom} placeholder="| summarize count() by eventSource" />}
-              {expert && queriesOf(t.id)}
-              {expert && edits.map((l) => libRow(l, true))}
-            </div>
-          );
-        })}
+      <div className="stack-sm" data-bench-searches>
+        <HelpHeading as="h3" help="The searches run in this order on every dataset. Each one shows the KQL it runs (datasets that run the same text are listed together). Record searches read a shorter window by themselves; Reads changes it for any search, the same on every dataset.">{`Searches to run (${spec.tests.length})`}</HelpHeading>
+        {!spec.tests.length && <Text variant="body-sm-normal" color="subtle">{look ? 'None picked. Add some below.' : 'Check the datasets in step 1: the searches are suggested from the baseline.'}</Text>}
+        {spec.tests.map((t, i) => pickedRow(t, i))}
       </div>
-      {expert && <div className="panel stack-sm" data-bench-library>
+      <div className="panel stack-sm" data-bench-add>
         <div className="row-between">
-          <HelpHeading as="h3" help="Your own searches, kept in the Search library for every benchmark. Each runs as written on every dataset, with {{dataset}} filled in. The benchmark keeps its own copy of the ones it runs.">From your Search library</HelpHeading>
+          <HelpHeading as="h3" help="Built-in searches not picked yet, and your own from the Search library (kept for every benchmark; each runs as written with {{dataset}} filled in, and the benchmark keeps its own copy).">Add searches</HelpHeading>
           <div className="row-tight">
-            <Button variant="tertiary" size="sm" onClick={() => setLibOpen({ title: '', query: '{{dataset}} | summarize Count=count()' })}>New search</Button>
+            <Button variant="tertiary" size="sm" leadingIcon={Plus} onClick={() => setLibOpen({ title: '', query: '{{dataset}} | summarize Count=count()' })}>New search</Button>
             <Link href="/benchmarks/library">Manage the library</Link>
           </div>
         </div>
         {libError && <Alert appearance="warning" layout="inline" title="Could not read the library">{libError}</Alert>}
-        {library.filter((l) => !l.basedOn).length === 0
-          ? <Text variant="body-sm-normal" color="subtle">No searches of your own yet. New search adds one; Edit a copy beside a search above starts from it.</Text>
-          : library.filter((l) => !l.basedOn).map((l) => libRow(l, false))}
-      </div>}
+        {(() => {
+          const builtins = BENCH_TESTS.filter((t) => (!t.arrayOnly || look?.array) && !spec.tests.includes(t.id));
+          const libs = library.filter((l) => !spec.tests.includes(libTestId(l.id)));
+          if (!builtins.length && !libs.length) return <Text variant="body-sm-normal" color="subtle">Every search is picked. New search adds one of your own.</Text>;
+          return [
+            ...builtins.map((t) => {
+              const can = t.id === 'custom' || available.some((a) => a.id === t.id);
+              return (
+                <div key={t.id} className="row-between bench-add-row">
+                  <div className="stack-xs">
+                    <Text variant="body-sm-semibold">{t.title}</Text>
+                    <Text variant="body-sm-normal" color="subtle">{can ? t.what : `${t.what} Needs a field chosen under Fields the searches use${expert ? '' : ' (Expert)'}.`}</Text>
+                  </div>
+                  <Button variant="secondary" size="sm" leadingIcon={Plus} disabled={!can} onClick={() => addTest(t.id)}>Add</Button>
+                </div>
+              );
+            }),
+            ...libs.map((l) => {
+              const needs = libNeeds(l.query, fields);
+              return (
+                <div key={l.id} className="row-between bench-add-row">
+                  <div className="stack-xs">
+                    <Text variant="body-sm-semibold">{l.basedOn ? `Your copy: ${l.title}` : l.title}</Text>
+                    <Text variant="body-sm-normal" color="subtle">{needs.length ? `Needs ${needs.join(', ')} chosen under Fields the searches use.` : `${l.what ?? 'From your library.'}${l.basedOn ? ` Replaces ${testOf(l.basedOn).title}.` : ''}`}</Text>
+                  </div>
+                  <Button variant="secondary" size="sm" leadingIcon={Plus} disabled={needs.length > 0} onClick={() => addTest(libTestId(l.id), l.basedOn)}>Add</Button>
+                </div>
+              );
+            }),
+          ];
+        })()}
+      </div>
       {expert ? <div className="grid-3">
         <NumberField label="N (rows to show)" min={1} max={10_000} value={n} onChange={(v) => setN(Number.isFinite(v) ? Math.round(v) : 100)} />
         <NumberField label="Rounds" min={1} max={10} value={repeats} onChange={(v) => setRepeats(Number.isFinite(v) ? Math.round(v) : 1)} helperText="1 to start. More rounds show warm versus cold, and you can add them later." />
@@ -552,6 +637,7 @@ export default function NewBenchmarkPage() {
         {others.map((o) => <li key={o.key}>{`Also searched as it is: ${o.datasetId}${o.kind ? ` (${o.kind})` : ''}${o.from ? `, ${o.from.side} of ${o.from.runName ?? o.from.runId}` : ''}${o.earliest !== undefined ? `, own window ${fmtTime(o.earliest, tz).slice(0, 16)} to ${fmtTime(o.latest!, tz).slice(0, 16)}` : ''}.`}</li>)}
         {draft.copies.map((c) => <li key={c.key}>{`New ${c.dest === 'lake' ? `Lake dataset (${format.toUpperCase()})` : `Lakehouse dataset on ${engine}`}: ${c.datasetId}, ${copyLabel(c, !!look?.array)}, kept 7 days.`}</li>)}
         <li>{`${draft.copies.length ? 'Then a check that every copy holds what the baseline holds, and ' : ''}${searchCount(spec, draft.copies.length)} searches at most on ${draftTargets.length} ${draftTargets.length === 1 ? 'dataset' : 'datasets'} (${spec.tests.length} tests, ${repeats} ${repeats === 1 ? 'round' : 'rounds'}), one at a time.`}</li>
+        {Object.keys(spec.windows ?? {}).length > 0 && <li>{`Shorter windows, the same on every dataset: ${Object.entries(spec.windows!).map(([t, w]) => `${testOf(t as BenchTestId, spec).title} reads the ${windowText(w).replace(/^Last/, 'last')}`).join('; ')}. The other searches read the whole window.`}</li>}
         <li>A search that has to wait for compute to spin up is stopped once it has and started again: spin-up is never timed.</li>
         <li>{draft.copies.length ? 'Nothing is deleted by itself: the benchmark page has Delete copies.' : 'It only reads: nothing is written or changed.'}</li>
       </ul>
@@ -596,7 +682,8 @@ export default function NewBenchmarkPage() {
           onClose={() => setLibOpen(undefined)}
           onSaved={(l) => {
             setLibrary((x) => [...x.filter((y) => y.id !== l.id), l]);
-            setTests((x) => [...x.filter((y) => y !== l.basedOn), libTestId(l.id)]);
+            // An edited copy takes its built-in search's place in the order.
+            addTest(libTestId(l.id), l.basedOn);
           }} />
       )}
     </>

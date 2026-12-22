@@ -2,7 +2,7 @@
 // without Chunker, and what Chunker does about it. Plain data, tested in tests/pageIntros.test.ts.
 // Keep it honest: every claim here must match what the page and the engine really do.
 
-export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz' | 'arcade' | 'benchLibrary' | 'arcadeHome' | 'compareRuns' | 'newBenchmark';
+export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz' | 'arcade' | 'benchLibrary' | 'arcadeHome' | 'compareRuns' | 'newBenchmark' | 'datasetSummary';
 
 export interface PageIntro {
   /** One line: the value of the page. */
@@ -18,6 +18,12 @@ export interface PageIntro {
 }
 
 export const PAGE_INTROS: Record<IntroId, PageIntro> = {
+  datasetSummary: {
+    title: 'What your datasets hold, side by side',
+    value: 'Summary shows, for each selected dataset, its first and last event, events, objects, size as stored, size per object and per day, the newest file written, how long it is kept and where it lives, with totals and a CSV.',
+    without: 'Finding out how much a set of buckets and Lake datasets hold, and from when to when, means a search per dataset over all time, which reads every event, or opening each bucket in its cloud console.',
+    with: 'Select datasets on Datasets and choose Summarize. One file listing (no events read) answers for Lake and buckets, Lakehouse reports its own figures, and Count events, only when you ask, counts the rest exactly.',
+  },
   compareRuns: {
     title: 'See what changed between runs, and what it did',
     value: 'Compare runs puts two to four runs side by side: how they ended, how fast they went, and every setting that differs.',

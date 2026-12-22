@@ -14,7 +14,7 @@ import { configFromSpec, type RunSpec } from '../agent/spec.js';
 import { PROVISIONING_GRACE_MS, isTerminalJobStatus, type CriblApi } from '../api.js';
 import { benchActive, type BenchCommand, type BenchStore } from '../bench/benchStore.js';
 import {
-  answerOf, benchCopies, benchQuery, otherKey, benchTargets, builtTargets, checkQuery, isLibTest, libTestId, testOf, BENCH_TESTS, copyChunk, copyLabel, copyQuery, gradeChecks, missingExecs, readCheck, schedule, targetWindow,
+  autoWindows, answerOf, benchCopies, benchQuery, otherKey, benchTargets, builtTargets, checkQuery, isLibTest, libTestId, testOf, BENCH_TESTS, copyChunk, copyLabel, copyQuery, gradeChecks, missingExecs, readCheck, schedule, targetWindow,
   COUNT_UNFINISHED, MAX_TIMEOUT_MINUTES, type BenchCopy, type BenchDest, type BenchExec, type BenchOther, type BenchmarkSpec, type BenchTestId, type Benchmark, type CountCheck, type LibSearch,
 } from '../bench/benchmark.js';
 import { saveNewRun } from '../app/commands.js';
@@ -221,6 +221,11 @@ export function addTests(b: Benchmark, now: number, tests: BenchTestId[], search
   if (!ids.length) return 0;
   b.spec.tests = [...b.spec.tests, ...ids];
   if (lib.length) b.spec.searches = [...(b.spec.searches ?? []).filter((x) => !lib.some((l) => l.id === x.id)), ...lib.map((l) => structuredClone(l))];
+  // 1.3.137: added record searches get the same short window the benchmark gave its own.
+  if (b.spec.windows) {
+    const records = b.checks.find((c) => c.key === 'source')?.records;
+    b.spec.windows = { ...autoWindows({ ...b.spec, tests: ids }, records), ...b.spec.windows };
+  }
   log(b, now, 'info', `Searches added${by ? ` by ${by}` : ''}: ${ids.map((t) => testOf(t, b.spec).title).join(', ')}.`);
   b.updatedAt = now;
   return canAddSearches(b) ? runMissing(b, now, by) : 0;

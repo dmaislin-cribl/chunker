@@ -76,7 +76,7 @@ export function sampleRows(query: string, earliest: number, latest: number, n: n
     // CloudTrail datasets (1.3.64): CloudTrail-shaped events, with nested objects and arrays as real ones have.
     if (dataset && /cloudtrail/i.test(dataset)) {
       const name = CT_EVENTS[h % CT_EVENTS.length];
-      return {
+      const rec: Record<string, unknown> = {
         // _time is the file's (CloudTrail writes a file about every 5 minutes); eventTime is each record's own.
         _time: Math.floor(t / 300) * 300 + 290, dataset, source: `s3://acme-cloudtrail-archive/AWSLogs/111111111111/CloudTrail/us-east-1/${new Date(t * 1000).toISOString().slice(0, 10).replace(/-/g, '/')}/trail.json.gz`, datatype: 'aws_cloudtrail',
         awsRegion: 'us-east-1', eventID: `${(h >>> 0).toString(16).padStart(8, '0')}-c14c-4008-b555-294f07eefd60`, eventName: name[1], eventSource: name[0],
@@ -89,6 +89,14 @@ export function sampleRows(query: string, earliest: number, latest: number, n: n
         tlsDetails: { tlsVersion: 'TLSv1.3', cipherSuite: 'TLS_AES_128_GCM_SHA256', clientProvidedHostHeader: `${name[0]}` },
         errorCode: action === 'blocked' ? 'AccessDenied' : null,
       };
+      // 1.3.137: the S3 bucket holds CloudTrail's files as they are, a Records array per event (its view,
+      // cloudtrail_expanded, unrolls them); every other CloudTrail dataset holds one record per event.
+      if (dataset === 'cloudtrail_archive') {
+        const { _time, dataset: d, source, datatype, ...r } = rec;
+        const records = [0, 1, 2].map((k) => ({ ...r, eventID: `${String(r.eventID).slice(0, 8)}-${k}c4c-4008-b555-294f07eefd60`, eventName: CT_EVENTS[(h + k) % CT_EVENTS.length]![1] }));
+        return { _time, dataset: d, source, datatype, _raw: JSON.stringify({ Records: records }) };
+      }
+      return rec;
     }
     return { _time: t, host, action, src_ip: src, dest_ip: dst, user, bytes: 200 + (h % 9000), dataset };
   });
@@ -151,6 +159,23 @@ export function previewPlan(job: Pick<FakeJob, 'query' | 'earliest' | 'latest'>,
     const bucket = (id: string) => /cloudtrail|vpc_flows|legacy_archive|security_lake/i.test(id);
     const lo = Math.max(e, from), hi = Math.min(l, now);
     const inBucket = hi > lo ? Math.max(1, Math.round((hi - lo) / 300)) : 0;
+    // Dataset summary (1.3.137): per dataset, over all time. Lake holds the last 45 days by event hour,
+    // the buckets 120 days of objects (a view lists its bucket's), Lakehouse lists nothing.
+    if (/firstHour=/.test(q)) {
+      const all = [...q.slice(0, q.indexOf(')')).matchAll(/'([^']+)'|"([^"]+)"/g)].map((m) => m[1] ?? m[2]!);
+      const key = (t: number) => { const d = new Date(t * 1000); return d.getUTCFullYear() * 1e6 + (d.getUTCMonth() + 1) * 1e4 + d.getUTCDate() * 100 + d.getUTCHours(); };
+      const lakeFrom = Math.floor((now - 45 * 86_400) / 3600) * 3600;
+      return quick(all.map((id, i) => {
+        const known = cribl?.searchDatasetList?.find((d) => d.id === id) as { type?: string } | undefined;
+        if (known?.type === 'cribl_search') return { dataset: id, datasetType: 'cribl_search', objects: 0, failed: 1 };
+        if (bucket(id) || /expanded/.test(id)) {
+          const n = 120 * 288 * (i + 1);
+          return { dataset: id, datasetType: 's3', objects: n, failed: 0, bytes: n * 18_000, largest: 240_000, firstWrite: from + 290, lastWrite: now - 410 };
+        }
+        const n = 45 * 24 * 4;
+        return { dataset: id, datasetType: 'cribl_lake', objects: n, failed: 0, bytes: n * 2_400_000 * (i + 1), largest: 48_000_000, firstWrite: lakeFrom + 600, lastWrite: now - 200, firstHour: key(lakeFrom), lastHour: key(now - 3600) };
+      }));
+    }
     // Lake objects by event hour (1.3.83): the made-up Lake datasets hold the last 45 days.
     if (/\| extend k=/.test(q)) {
       const key = (t: number) => { const d = new Date(t * 1000); return d.getUTCFullYear() * 1e6 + (d.getUTCMonth() + 1) * 1e4 + d.getUTCDate() * 100 + d.getUTCHours(); };

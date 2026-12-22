@@ -146,6 +146,12 @@ export interface BenchmarkSpec {
   searches?: LibSearch[];
   /** 1.3.130: your own names for the datasets, by target key (Rename); left out = the built name. */
   labels?: Record<string, string>;
+  /**
+   * 1.3.137: a search's own window, by test id: it reads only the last this-many seconds of the window
+   * (the same on every dataset). Record searches get one by themselves (`recordWindowSeconds`), so a
+   * long window stays fair for the rest. Left out (or 0): the whole window.
+   */
+  windows?: Partial<Record<string, number>>;
 }
 
 export type ArrayMode = 'arrays' | 'expand';
@@ -348,7 +354,7 @@ export function benchTargets(b: Pick<Benchmark, 'spec' | 'copies'>): BenchTarget
 /** 1.3.130: the targets with the names the app gives them (what Rename shows as each default). */
 export function builtTargets(b: Pick<Benchmark, 'spec' | 'copies'>): BenchTarget[] {
   const base = baseTargets(b);
-  const modes = b.spec.source.array ? b.spec.arrayModes ?? ['expand'] : ['expand'];
+  const modes = b.spec.source.array ? b.spec.arrayModes ?? ['expand'] : ['expand'];  // left out: expand (benchmarks before 1.3.137)
   if (!modes.includes('arrays')) return base;
   const both = modes.includes('expand');
   return base.flatMap((t) => {
@@ -614,10 +620,11 @@ export const BENCH_TESTS: readonly BenchTest[] = [
   },
   {
     id: 'records', title: 'Count the records', compare: 'all', arrayOnly: true, records: true,
-    what: 'Counts the records inside the events. Whole events have to unroll their array at search time first.',
+    what: 'Counts the records inside the events (with mv-expand, whole events unroll their array first).',
     why: 'A split copy already holds one record per event, so it just counts. Whole events are parsed and unrolled on every search: that is the price of not splitting at ingest.',
     query: (c) => `${recordsOf(c, 'records')} | summarize Records=count()`,
     arrayQuery: (c) => `${ds(c)} | ${arrayLengthStage(c.array!)} | summarize Records=sum(_bench_n)`,
+    arrayWhat: 'Records as arrays: adds up each event\'s array length, without unrolling.',
   },
   {
     id: 'groupBy', title: 'Count by a field', compare: 'all', records: true, needs: ['groupBy'],
@@ -806,17 +813,86 @@ export function defaultTests(array: RecordArray | undefined, fields: BenchFields
   return availableTests(array, fields).filter((t) => !t.optional).map((t) => t.id);
 }
 
-/** The window a test reads: the whole one, or its last tenth for A narrow slice. */
-export function testWindow(id: BenchTestId, earliest: number, latest: number): { earliest: number; latest: number } {
-  if (id !== 'narrow') return { earliest, latest };
-  return { earliest: Math.floor(latest - Math.max(60, (latest - earliest) / 10)), latest };
+/**
+ * The window a test reads: the whole one, or (1.3.137) the last part its own window says (`spec.windows`),
+ * then for A narrow slice the last tenth of that.
+ */
+export function testWindow(id: BenchTestId, earliest: number, latest: number, spec?: Pick<BenchmarkSpec, 'windows'>): { earliest: number; latest: number } {
+  const own = spec?.windows?.[id];
+  const start = own && own > 0 && latest - own > earliest ? latest - own : earliest;
+  if (id !== 'narrow') return { earliest: start, latest };
+  return { earliest: Math.floor(latest - Math.max(60, (latest - start) / 10)), latest };
+}
+
+// ---- Search windows (1.3.137) --------------------------------------------------------------------
+
+/** The windows a search can be given (seconds back from the window's end); 0 = the whole window. */
+export const WINDOW_CHOICES: ReadonlyArray<{ seconds: number; label: string }> = [
+  { seconds: 0, label: 'The whole window' },
+  { seconds: 300, label: 'Last 5 minutes' },
+  { seconds: 900, label: 'Last 15 minutes' },
+  { seconds: 1800, label: 'Last 30 minutes' },
+  { seconds: 3600, label: 'Last hour' },
+  { seconds: 4 * 3600, label: 'Last 4 hours' },
+  { seconds: 86_400, label: 'Last day' },
+];
+/** Record searches read at most this much by themselves. */
+export const RECORD_WINDOW_MAX = 3600;
+/** …and about this many records at most, when the baseline's count is known. */
+export const RECORD_BUDGET = 2_000_000;
+
+/**
+ * Whether a search asks about the records inside an array (CloudTrail's Records): built-in record
+ * questions, and library searches that unroll or name the array.
+ */
+export function isRecordSearch(id: BenchTestId, spec: Pick<BenchmarkSpec, 'searches' | 'source'>): boolean {
+  const def = testOf(id, spec);
+  if (def.records || def.arrayOnly) return true;
+  const a = spec.source.array;
+  const q = def.library?.query ?? '';
+  return !!a && (/\bmv-expand\b/.test(q) || new RegExp(`\\b${a.field.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(q));
+}
+
+/**
+ * The window record searches read by themselves: the longest choice up to an hour that the whole
+ * window holds and that keeps to about RECORD_BUDGET records (from the baseline's count, when known).
+ * Undefined when the whole window is already short enough.
+ */
+export function recordWindowSeconds(spanSeconds: number, recordsInSpan?: number): number | undefined {
+  if (spanSeconds <= 0) return undefined;
+  const fits = (x: number) => recordsInSpan === undefined || recordsInSpan * (x / spanSeconds) <= RECORD_BUDGET;
+  if (spanSeconds <= RECORD_WINDOW_MAX && fits(spanSeconds)) return undefined;
+  const pick = [...WINDOW_CHOICES].reverse().find((c) => c.seconds > 0 && c.seconds <= RECORD_WINDOW_MAX && c.seconds < spanSeconds && fits(c.seconds));
+  return pick?.seconds ?? WINDOW_CHOICES[1]!.seconds;
+}
+
+/**
+ * The windows to start with: every record search gets `recordWindowSeconds` unless the user gave it one
+ * (`chosen`, by test id; 0 = the whole window on purpose). Only with an array of records.
+ */
+export function autoWindows(spec: Pick<BenchmarkSpec, 'tests' | 'searches' | 'source' | 'earliest' | 'latest'>, recordsInSpan?: number, chosen: Partial<Record<string, number>> = {}): Partial<Record<string, number>> {
+  const out: Partial<Record<string, number>> = {};
+  const auto = spec.source.array ? recordWindowSeconds(spec.latest - spec.earliest, recordsInSpan) : undefined;
+  for (const t of spec.tests) {
+    if (chosen[t] !== undefined) { if (chosen[t]! > 0) out[t] = chosen[t]; continue; }
+    if (auto && isRecordSearch(t, spec)) out[t] = auto;
+  }
+  return out;
+}
+
+/** A search's window in words ("Last hour of the window"). */
+export function windowText(seconds: number | undefined): string {
+  if (!seconds) return 'The whole window';
+  const c = WINDOW_CHOICES.find((x) => x.seconds === seconds);
+  return `${c ? c.label : `Last ${durationText(seconds * 1000, 'words')}`} of the window`;
 }
 
 export function benchQuery(b: Pick<Benchmark, 'spec' | 'copies'>, test: BenchTestId, targetKey: string): string {
   const t = benchTargets(b).find((x) => x.key === targetKey);
   if (!t) throw new Error(`No dataset ${targetKey} in this benchmark.`);
   const s = b.spec;
-  const w = targetWindow(s, t);
+  const tw = targetWindow(s, t);
+  const w = testWindow(test, tw.earliest, tw.latest, s);
   const def = testOf(test, b.spec);
   const c: QueryCtx = { dataset: t.datasetId, stored: t.stored, array: s.source.array, fields: s.fields, n: s.n, seconds: w.latest - w.earliest, custom: s.custom, ...(t.arrays ? { arrays: true } : {}) };
   // 1.3.128: a question Records as arrays can't ask its own way is asked the plain way (mv-expand for
@@ -865,7 +941,7 @@ export function missingExecs(b: Pick<Benchmark, 'spec' | 'copies' | 'execs'>): B
       for (const t of targets) {
         if (have.has(`${test}\u0000${t.key}`) || !canAsk(b, test, t.key)) continue;
         const tw = targetWindow(s, t);
-        const w = testWindow(test, tw.earliest, tw.latest);
+        const w = testWindow(test, tw.earliest, tw.latest, s);
         out.push({ test, target: t.key, round: r, earliest: w.earliest, latest: w.latest, status: 'pending' });
       }
     }
@@ -995,7 +1071,7 @@ export function schedule(b: Pick<Benchmark, 'spec' | 'copies'>, fromRound = 0): 
       for (const t of [...targets.slice(k), ...targets.slice(0, k)]) {
         if (!runsOn(test, t, s)) continue;
         const tw = targetWindow(s, t);
-        const w = testWindow(test, tw.earliest, tw.latest);
+        const w = testWindow(test, tw.earliest, tw.latest, s);
         out.push({ test, target: t.key, round: r, earliest: w.earliest, latest: w.latest, status: 'pending' });
       }
     }
@@ -1237,6 +1313,21 @@ export const PHASE_TEXT: Record<BenchPhase, string> = {
   stopped: 'Stopped',
 };
 
+function recordMethod(s: BenchmarkSpec): string {
+  const a = s.source.array!;
+  const modes = s.arrayModes ?? ['expand'];
+  if (!modes.includes('expand')) return `Record questions (marked) are asked of every dataset. Datasets holding whole events read ${a.field} as it is (array_length to count, a term match to find a value), never mv-expand; questions that need one row per record are asked only of datasets that hold records.`;
+  return modes.includes('arrays')
+    ? `Record questions (marked) are asked of every dataset; datasets holding whole events are searched both ways: ${a.field} as it is, and unrolled with mv-expand.`
+    : `Record questions (marked) are asked of every dataset: datasets holding whole events unroll ${a.field} at search time first (mv-expand).`;
+}
+
+function windowsMethod(s: BenchmarkSpec): string[] {
+  const own = s.tests.filter((t) => (s.windows?.[t] ?? 0) > 0 && s.windows![t]! < s.latest - s.earliest);
+  if (!own.length) return [];
+  return [`Searches with their own window read only the end of it, the same on every dataset: ${own.map((t) => `${testOf(t, s).title} (${windowText(s.windows![t]).toLowerCase()})`).join('; ')}.`];
+}
+
 /** Problems that stop Start. */
 export function validateSpec(s: BenchmarkSpec, nowSec = Date.now() / 1000): string[] {
   const out: string[] = [];
@@ -1254,6 +1345,7 @@ export function validateSpec(s: BenchmarkSpec, nowSec = Date.now() / 1000): stri
   if (s.dests.includes('lakehouse') && !s.lakehouse?.engineId) out.push('Choose the Lakehouse engine.');
   if (s.dests.includes('lake') && !s.lake?.lakeId) out.push('Choose the Lake.');
   if (!s.tests.length) out.push('Choose at least one search.');
+  if (Object.values(s.windows ?? {}).some((w) => w !== undefined && !(Number.isFinite(w) && w >= 0))) out.push('A search\'s window must be a positive number of seconds.');
   if (!(s.repeats >= 1 && s.repeats <= 10)) out.push('Repeats must be from 1 to 10.');
   if (!(s.n >= 1 && s.n <= 10_000)) out.push('N must be from 1 to 10,000.');
   if (!(s.timeoutMinutes >= 1 && s.timeoutMinutes <= MAX_TIMEOUT_MINUTES)) out.push(`The timeout per search must be from 1 to ${MAX_TIMEOUT_MINUTES} minutes.`);
@@ -1270,7 +1362,9 @@ export function specWarnings(s: BenchmarkSpec, nowSec = Date.now() / 1000): stri
   const copies = s.dests.length * (s.source.array ? Math.max(1, s.shapes.length) : 1);
   if (1 + (s.others?.length ?? 0) + copies + whole > 9) out.push('More than nine datasets to chart (Records as arrays counts as one more for each dataset holding arrays): past nine, the charts show some in grey. The tables name every one.');
   if (s.latest - s.earliest > 2 * 86_400) out.push('A window over 2 days makes long copies and slow source searches. A day or less is plenty to compare.');
-  if (s.source.array && s.shapes.includes('whole') && s.latest - s.earliest > 6 * 3600) out.push('Unrolling whole events at search time can run out of memory over long windows (it did on CloudTrail live). A failed search is recorded as failed, never as a time.');
+  const expandSpan = Math.max(0, ...s.tests.filter((t) => isRecordSearch(t, s)).map((t) => { const w = testWindow(t, s.earliest, s.latest, s); return w.latest - w.earliest; }));
+  if (s.source.array && (s.arrayModes ?? ['expand']).includes('expand') && expandSpan > 3600) out.push('mv-expand over more than an hour of records can run out of memory in Cribl Search (it did on CloudTrail live). Give the record searches a shorter window, or read the arrays as they are.');
+  if (s.source.array && s.shapes.includes('whole') && s.dests.length && (s.arrayModes ?? ['expand']).includes('expand') && s.latest - s.earliest > 6 * 3600) out.push('Unrolling whole events at search time can run out of memory over long windows (it did on CloudTrail live). A failed search is recorded as failed, never as a time.');
   return out;
 }
 
@@ -1454,7 +1548,8 @@ export function reportModel(b: Benchmark, fmtTime: (sec: number) => string = (s)
     'One search at a time. Each round runs every test on every dataset, and the order of datasets rotates each round.',
     'Search time is Cribl\'s own: from the job starting to completing. Waiting for compute (provisioning, queue) is shown apart and not counted.',
     `Spin-up: a search that had to wait for compute (Cribl provisioning it, or more than 10 s before it started) was stopped once compute was up and started again, up to twice, so spin-up is never in a time.${b.execs.some((e) => e.restarts) ? ` ${b.execs.filter((e) => e.restarts).length} searches were started again.` : ''}`,
-    arr ? `Record questions (marked) are asked of every dataset: datasets holding whole events unroll ${arr.field} at search time first.` : 'The source has no array of records: every dataset holds the same events.',
+    arr ? recordMethod(s) : 'The source has no array of records: every dataset holds the same events.',
+    ...windowsMethod(s),
     'Speedup = the source\'s median search time ÷ the dataset\'s, per test; the overall figure is the geometric mean over the tests both finished.',
     'A failed or timed-out search is recorded as failed, never as a time.',
   ];

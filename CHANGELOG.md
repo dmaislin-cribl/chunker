@@ -3,6 +3,14 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.137
+
+- **Dataset summary.** On Datasets, tick several datasets (up to 25) and choose *Summarize*: one page shows each one's first and last event, events, objects, size as stored, largest object, size per object and per day, the newest object written, how long it is kept and where it lives, with totals and *Download CSV*. Lake and bucket datasets (and Dataset views over them) are answered by one file listing that reads no events; Lakehouse reports its own first and last event and count; *Count events…* counts the rest exactly, one at a time, after asking. Each figure says how it was found.
+- **Benchmarks: Searches step you can manage.** Step 2 of New benchmark lists every search in the order it runs, in Easy and Expert, with the KQL each dataset runs and the window it reads. Move a search up or down, edit a copy of it, remove it, or add searches (built-in ones not picked, your Search library, or a new one).
+- **Benchmarks: no mv-expand by default.** Datasets holding CloudTrail's `Records` arrays are searched with the arrays as they are (`array_length` to count, a term match to find a value); mv-expand, which runs Cribl Search out of memory over long windows, is now a choice of its own. Questions that need one row per record are asked of datasets that hold records one per event (unrolled Lake or Lakehouse copies).
+- **Benchmarks: record searches read a shorter window.** Record searches read only the last hour of the window by themselves (less when the baseline holds more than about 2 million records an hour), the same on every dataset, so the other searches can read a long window. *Reads* changes any search's window; Review, the report's method and Ask Chunker's plan list them. Record searches added later get the same window.
+- **Datasets page bulk actions.** The Datasets table now takes a selection, with the filter toolbar every other bulk table uses.
+
 ## 1.3.136
 
 - **Benchmarks take Dataset views.** New benchmark's *Datasets to compare* and a benchmark's *Add datasets…* now list Cribl Search's Dataset views with the datasets (kind *Dataset view*). A view can be the baseline, another dataset or the source of a Lake or Lakehouse copy; its searches read `dataset="<view>"` like any dataset's.
