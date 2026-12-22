@@ -46,7 +46,7 @@ import { buildCollector, validateCollect, validateCollectTarget } from '../../..
 import { collectorAllTimeBlocked, collectorFirstEvent } from '../../../shared/stream/collectExtent';
 import { scaleStartText } from '../../../shared/stream/groupScale';
 import { cachedFieldNames } from '../../components/FieldsDrawer';
-import { queryTips } from '../../../shared/plan/optimize';
+import { queryTips, tipsForDefaultRange } from '../../../shared/plan/optimize';
 import { chunkToSeconds, type AdvisorContext, type Recommendation } from '../../../shared/app/billy';
 import { projectedFields } from '../../../shared/sources/schema';
 import { datasetSource } from '../../../shared/sources/datasetKinds';
@@ -106,6 +106,8 @@ export function useNewRun() {
   // events have arrived (no near-now warning). Both stay editable.
   const [startText, setStartText] = useState(() => toInputValue(from?.earliest ?? floorToHour(nowSec(), initialTz) - 7_200, initialTz));
   const [endText, setEndText] = useState(() => toInputValue(from?.latest ?? floorToHour(nowSec(), initialTz) - 3_600, initialTz));
+  // The range a fresh page starts with (none for a copy): while it stands, the user hasn't picked one.
+  const startRange = useRef(from ? undefined : `${startText}|${endText}`);
   /** The end was moved back SETTLE_SECONDS for the user (quick range or End 5 minutes ago): say so. */
   const [settledNote, setSettledNote] = useState(false);
   const [quickKey, setQuickKey] = useState<string | undefined>();
@@ -589,7 +591,7 @@ export function useNewRun() {
     () => suggestTags({ datasets: queryDatasets, delivery, exportKind, sourceKinds: queryDatasets.map((d) => searchDatasets?.find((x) => x.id === d)?.type ?? '') }),
     [queryDatasets, delivery, exportKind, searchDatasets],
   );
-  const tips = useMemo(
+  const rawTips = useMemo(
     () => queryTips({ query, delivery, tee: delivery === 'direct' ? tee : undefined, estimate: estimate?.est, rangeSeconds: earliest !== undefined && latest !== undefined ? latest - earliest : undefined }),
     [query, delivery, tee, estimate?.est, earliest, latest],
   );
@@ -785,6 +787,12 @@ export function useNewRun() {
     setStartText(toInputSeconds(start, tz));
     setTrimmed({ from: was, to: start, key: trimKey });
   }, [trimKey, extentNow?.x]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 1.3.135: the range New run starts with isn't the user's choice; no warning about it while the first
+  // event is being found, and afterwards a note on where the data is (tipsForDefaultRange).
+  const tips = useMemo(
+    () => tipsForDefaultRange(rawTips, { defaultRange: startRange.current === `${startText}|${endText}`, finding: !!extentNow?.running, extent: extentNow?.x, fmt: (t) => fmtTime(t, tz).slice(0, 16) }),
+    [rawTips, startText, endText, extentNow?.running, extentNow?.x, tz],
+  );
   // 1.3.110: the range earlier runs wrote into this dataset (shared/run/lineage.ts). A new run (not a copy)
   // that reads one dataset an earlier run filled starts with that range, once per dataset, with Undo.
   const lineageId = !splunkCfg && !vendorOn && !collecting && !hist && queryDatasets.length === 1 ? queryDataset : undefined;

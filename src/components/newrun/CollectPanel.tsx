@@ -166,6 +166,7 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
       <SectionHead id="collectSource" help="Where the Collector reads: a saved Collector, a Cribl Lake dataset, an S3 bucket or a Cribl Search S3 dataset. Expert adds the region, the role to assume and its External ID (Easy shows them once they are set).">Where the Collector reads</SectionHead>
       <Text variant="body-md-normal">
         Stream Replay reads the data with a Collector in Cribl Stream, one chunk of time per Collector run, and sends it through the Worker Group. No search runs.
+        You don&apos;t have to build the Collector: pick a Cribl Lake dataset, an S3 bucket or a Cribl Search dataset and the app creates the Stream Collector configuration from it. Or pick one you already saved in Stream.
       </Text>
       <SelectField
         label="Worker Group that runs the Collector"
@@ -180,6 +181,17 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
         <Radio value="s3">An S3 bucket</Radio>
         <Radio value="search">A Cribl Search dataset</Radio>
       </RadioGroup>
+      {/* 1.3.135: say for every choice whether the app creates the Collector, before anything else is picked. */}
+      <Alert appearance="info" layout="inline" data-collector-made-by
+        title={choice === 'saved' ? 'Uses a Collector you already saved in Stream' : 'The app creates the Stream Collector for you'}>
+        {choice === 'saved'
+          ? 'The app changes nothing in the Collector: it keeps its own settings and sign-in, and the app only sets each run\'s time range.'
+          : `${choice === 'lake'
+              ? 'From the Cribl Lake dataset you pick, the app builds a Cribl Lake Collector configuration (no credentials needed).'
+              : choice === 'search'
+                ? 'From the Cribl Search dataset you pick, the app builds an S3 Collector configuration, copying the bucket, path, region and sign-in (role and External ID) from the dataset\'s provider.'
+                : 'From the bucket and path you give, the app builds an S3 Collector configuration that signs in with the Workers\' own IAM role (and assumes your role, if you give one).'} Nothing to set up in Stream first: ${app && ready && id ? `at Start it saves Collector ${id} in ${value.group}` : `at Start it saves the Collector in ${value.group}`}, commits only its file and deploys, after you review the change.`}
+      </Alert>
 
       {choice === 'search' && (
         <div className="stack-sm">

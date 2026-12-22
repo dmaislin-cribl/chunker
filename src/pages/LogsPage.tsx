@@ -16,6 +16,7 @@ import {
   ToggleButtonGroup,
   defineColumns,
 } from '@capra/core';
+import HeaderActions from '../components/HeaderActions';
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
 import JobsLogsTabs from '../components/JobsLogsTabs';
@@ -168,10 +169,10 @@ export default function LogsPage() {
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Jobs and logs</Breadcrumb><Breadcrumb>Logs</Breadcrumb></Breadcrumbs></PageCrumbs>}
         navigation={<JobsLogsTabs active="logs" />}
         actions={
-          <div className="row-tight">
+          <HeaderActions tight>
             <HelpTip placement="bottom" label="Logs" text={`Only this app's lines: its searches (run chunks, deliveries, count checks and alert searches) from Cribl Search's audit log, its alert notifications from Cribl's Notifications service, its server-side engine, and each run's own log. Cribl's lines come from the ${INTERNAL_LOGS_DATASET} dataset, so reading them needs access to it.`} />
             <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void load()} />
-          </div>
+          </HeaderActions>
         }
       />
       <div className="content">

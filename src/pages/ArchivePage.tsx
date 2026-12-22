@@ -1,5 +1,6 @@
 // Run archive (1.3.111, shared/run/archive.ts): a copy of every run deleted in the app. Run it again, put it
 // back on the Runs page, download its report, save it as a template, or export and import the archive.
+import HeaderActions from '../components/HeaderActions';
 import {
   Alert,
   Breadcrumb,
@@ -232,13 +233,13 @@ export default function ArchivePage() {
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb>Archive</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
-          <div className="row-tight">
+          <HeaderActions tight>
             <HelpTip placement="bottom" label="Run archive" text="A copy of every run deleted in the app: its settings, time range, chunks, counts, errors, Stream setup and activity (no events). Run it again, restore it, download its report, or save it as a template. Export writes a file you can keep outside Cribl or import in another organization." />
             <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void load()} />
             <Button variant="secondary" leadingIcon={Upload} onClick={() => fileRef.current?.click()}>Import</Button>
             <Button variant="secondary" leadingIcon={Download} pending={busy === 'export'} disabled={!rows?.length} onClick={() => void doExport(shown.map((r) => r.id))}>Export</Button>
             <input ref={fileRef} type="file" accept=".json,application/json" hidden aria-hidden="true" tabIndex={-1} onChange={(e) => void pickFile(e.target.files?.[0])} />
-          </div>
+          </HeaderActions>
         }
       />
       <div className="content">

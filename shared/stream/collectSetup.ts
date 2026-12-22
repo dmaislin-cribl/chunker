@@ -337,12 +337,12 @@ export function collectorGuide(g: GuideInput): GuideStep[] {
       steps.push({ id: 'collector', title: `Collector ${s.id}`, state: 'done', text: `${t ? `A ${t} Collector` : 'A Collector'} already saved in ${g.group}. It keeps its own settings and sign-in; the app only sets each run's time range${s.newRuleset ? `, and this run breaks events with ${[appRulesetId(s.newRuleset), ...(s.breakerRulesets ?? [])].join(', ')} in its own copy of the Collector. The saved Collector is not changed; the app saves only that ruleset (breakers.yml)` : s.breakerRulesets ? `, and this run breaks events with ${s.breakerRulesets.join(', ') || 'Stream\'s default'} in its own copy of the Collector. The saved Collector is not changed, and nothing else changes in Stream` : ', so nothing changes in Stream'}.${g.saved?.bucket ? ` It reads s3://${g.saved.bucket}${g.saved.path ?? ''}.` : ''}` });
     }
   } else if (s.kind === 'lake') {
-    steps.push({ id: 'collector', title: 'Cribl Lake Collector', state: s.dataset ? 'done' : 'todo', text: s.dataset ? `At Start the app saves a Cribl Lake Collector for ${s.dataset} in ${g.group}. Cribl Lake is part of the workspace, so there is no AWS setup.` : 'Choose the Cribl Lake dataset to replay.' });
+    steps.push({ id: 'collector', title: 'Cribl Lake Collector (the app creates it)', state: s.dataset ? 'done' : 'todo', text: s.dataset ? `At Start the app saves a Cribl Lake Collector for ${s.dataset} in ${g.group}. Cribl Lake is part of the workspace, so there is no AWS setup.` : 'Choose the Cribl Lake dataset to replay.' });
   } else {
     const from = s.fromDataset !== undefined;
-    steps.push({ id: 'collector', title: 'S3 Collector', state: s.bucket ? 'done' : 'todo', text: s.bucket
+    steps.push({ id: 'collector', title: 'S3 Collector (the app creates it)', state: s.bucket ? 'done' : 'todo', text: s.bucket
       ? `At Start the app saves an S3 Collector for s3://${s.bucket}${s.path ?? ''} in ${g.group}${from && s.fromDataset ? `, with the bucket, path${s.assumeRoleArn ? `, region, role${s.externalId ? ' and External ID' : ''}` : ' and region'} copied from Cribl Search dataset ${s.fromDataset}` : ''}. It never stores access keys.`
-      : from ? 'Choose the Cribl Search dataset to copy the bucket and its sign-in from.' : 'Enter the bucket.',
+      : from ? 'Choose the Cribl Search dataset: the app builds the S3 Collector from it (bucket, path, region and sign-in).' : 'Enter the bucket: the app builds the S3 Collector from it.',
       more: g.fromSearch?.notes });
   }
 

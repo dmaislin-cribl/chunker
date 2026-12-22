@@ -1,4 +1,5 @@
 import { Alert, Breadcrumb, Breadcrumbs, Card, IconButton, Link, PageHeader, Spinner, TabNav, Table, Text, defineColumns } from '@capra/core';
+import HeaderActions from '../components/HeaderActions';
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
 import { Reload } from '@capra/icons';
@@ -119,10 +120,10 @@ export default function CleanupPage() {
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Cleanup</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
-          <div className="row">
+          <HeaderActions>
             <HelpTip placement="bottom" label="Cleanup" text="What the app may leave behind outside Stream: the Lake datasets it created, cache datasets, alert searches and Sources it turned on. Its Stream objects are on the Stream map. The app never deletes a Lake dataset by itself." />
             {needsInventory && <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void refresh()} />}
-          </div>
+          </HeaderActions>
         }
         navigation={<TabNav aria-label="Cleanup sections" activeKey={tab} items={TABS.map((t) => ({ key: t.key, name: t.name, href: `/cleanup/${t.key}` }))} />}
       />

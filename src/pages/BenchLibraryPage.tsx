@@ -1,5 +1,6 @@
 // 1.3.128: Benchmarks > Search library: your own performance searches, and edited copies of the
 // built-in ones (shared/bench/benchLibrary.ts, KV bench/lib/<id>). New benchmark offers every one.
+import HeaderActions from '../components/HeaderActions';
 import { Alert, Breadcrumb, Breadcrumbs, Button, IconButton, Menu, PageHeader, Spinner, Table, Text, Toast, defineColumns } from '@capra/core';
 import { Ellipsis, Plus, Reload } from '@capra/icons';
 import { useCallback, useEffect, useState } from 'react';
@@ -67,10 +68,10 @@ export default function BenchLibraryPage() {
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/benchmarks">Benchmarks</Breadcrumb><Breadcrumb>Search library</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
-          <div className="row-tight">
+          <HeaderActions tight>
             <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void load()} />
             <Button variant="primary" leadingIcon={Plus} onClick={() => setOpen({})}>New search</Button>
-          </div>
+          </HeaderActions>
         }
       />
       <div className="content">

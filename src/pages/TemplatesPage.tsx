@@ -14,6 +14,7 @@ import {
   Toast,
   defineColumns,
 } from '@capra/core';
+import HeaderActions from '../components/HeaderActions';
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
 import { Copy, Download, Reload, Trash, Upload } from '@capra/icons';
@@ -131,12 +132,12 @@ export default function TemplatesPage() {
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/runs/new">New run</Breadcrumb><Breadcrumb>Templates</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
-          <div className="row-tight">
+          <HeaderActions tight>
             <HelpTip placement="bottom" label="Templates" text="A template is a run's settings under a name. Save one from New run or a run's page (Save as template). Start a run from it here or in New run; the range defaults to the same length of time, ending now." />
             <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void load()} />
             <Button variant="secondary" leadingIcon={Upload} onClick={() => setImportOpen(true)}>Import</Button>
             <Button variant="secondary" leadingIcon={Download} disabled={!rows?.length} onClick={() => setExportText(JSON.stringify(exportTemplates(rows!.map((r) => r.t), Date.now()), null, 2))}>Export</Button>
-          </div>
+          </HeaderActions>
         }
       />
       <div className="content">

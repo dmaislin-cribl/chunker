@@ -17,6 +17,7 @@ import { datasetKind } from '../../shared/sources/datasetKinds';
 import { errMsg } from '../../shared/text';
 import type { TimeZoneMode } from '../../shared/types';
 import { PageCrumbs } from '../components/ChunkMascot';
+import PageIntro from '../components/PageIntro';
 import { HelpHeading } from '../components/HelpTip';
 import { TimeRangePicker } from '../components/TimeRangePicker';
 import { ALL_TIME_KEY, datasetsSource, TimeZoneToggle } from '../lib/useAllTime';
@@ -564,6 +565,7 @@ export default function NewBenchmarkPage() {
     <>
       <PageHeader breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/benchmarks">Benchmarks</Breadcrumb><Breadcrumb>New benchmark</Breadcrumb></Breadcrumbs></PageCrumbs>} />
       <div className="content">
+        <PageIntro id="newBenchmark" />
         <div className="span-12 stack-md">
           <Stepper aria-label="Benchmark setup">
             {STEPS.map((t, i) => <Step key={t} title={t} variant={tried === i && i === step ? 'blocked' : stepVariant(i)} />)}

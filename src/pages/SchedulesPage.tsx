@@ -16,6 +16,7 @@ import {
   Toast,
   defineColumns,
 } from '@capra/core';
+import HeaderActions from '../components/HeaderActions';
 import { ChunkEmpty, PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
 import { Plus, Reload, Trash } from '@capra/icons';
@@ -166,11 +167,11 @@ export default function SchedulesPage() {
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Schedules</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
-          <div className="row-tight">
+          <HeaderActions tight>
             <HelpTip placement="bottom" label="Schedules" text="Each schedule starts a run on Cribl at a set time, once or on repeat. Create one from New run with Schedule…. A repeating schedule covers the period that just ended each time, so the destination gets every event once." />
             <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void load()} />
             <Button variant="primary" leadingIcon={Plus} onClick={() => navigate('/runs/new')}>New schedule</Button>
-          </div>
+          </HeaderActions>
         }
       />
       <div className="content">

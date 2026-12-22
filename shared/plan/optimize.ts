@@ -285,3 +285,29 @@ export function queryTips(input: TipInput): QueryTip[] {
   return tips;
 }
 
+
+/**
+ * 1.3.135: New run starts with a default time range the user never chose, and finds the dataset's first
+ * event on its own. "Nothing in the time range matches" is then no fault of theirs: hide it while the
+ * find runs, and afterwards say where the data is instead of warning.
+ */
+export function tipsForDefaultRange(
+  tips: QueryTip[],
+  o: { defaultRange: boolean; finding: boolean; extent?: { first?: number; last?: number; empty?: boolean }; fmt: (t: number) => string },
+): QueryTip[] {
+  const at = tips.findIndex((t) => t.id === 'no-events');
+  if (!o.defaultRange || at < 0) return tips;
+  if (o.finding) return tips.filter((_, i) => i !== at);
+  if (o.extent?.empty) return tips;
+  const { first, last } = o.extent ?? {};
+  const where = first !== undefined && last !== undefined
+    ? ` The data runs from ${o.fmt(first)} to ${o.fmt(last)}: pick a range in it, or All time.`
+    : ' Pick one, or All time to start at the first event.';
+  const tip: QueryTip = {
+    id: 'no-events',
+    level: 'info',
+    title: 'No events in the starting time range',
+    detail: `You haven't picked a time range yet, and the one New run starts with holds no events.${where}`,
+  };
+  return tips.map((t, i) => (i === at ? tip : t));
+}

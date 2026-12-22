@@ -1,6 +1,7 @@
 import {
   Alert, Breadcrumb, Breadcrumbs, Button, Card, Checkbox, IconButton, Link, Menu, Modal, NumberField, PageHeader, Pill, SelectField, Spinner, Step, Stepper, Table, Text, TextField, Toast, ToggleButtonGroup, defineColumns,
 } from '@capra/core';
+import HeaderActions from '../components/HeaderActions';
 import { Ellipsis, Reload } from '@capra/icons';
 import { useCallback, useEffect, useMemo, useState, type Key } from 'react';
 import type { LakehouseEngine, SearchDataset } from '../../shared/api';
@@ -213,7 +214,7 @@ export default function BenchmarkPage() {
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/benchmarks">Benchmarks</Breadcrumb><Breadcrumb>{b.name}</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
-          <div className="row-tight">
+          <HeaderActions tight>
             {!isSample && <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void load()} />}
             {active && <Button variant="secondary" onClick={() => void command('stop')}>Stop</Button>}
             <Menu trigger={<Button variant="secondary">Export</Button>}>
@@ -233,7 +234,7 @@ export default function BenchmarkPage() {
               <Menu.Item label="Delete benchmark…" onPress={deleteBench} />
               {active && <Menu.Item label="Stop the benchmark" onPress={() => void command('stop')} />}
             </Menu>}
-          </div>
+          </HeaderActions>
         }
       />
       <div className="content">

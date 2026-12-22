@@ -1,4 +1,5 @@
 import { Alert, Breadcrumb, Breadcrumbs, Button, Card, Drawer, EmptyState, IconButton, Link, PageHeader, Pill, Spinner, Table, Text, defineColumns } from '@capra/core';
+import HeaderActions from '../components/HeaderActions';
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
 import { Reload } from '@capra/icons';
@@ -88,11 +89,11 @@ export default function HealthPage() {
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Health</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
-          <div className="row-tight">
+          <HeaderActions tight>
             <HelpTip placement="bottom" label="Health" text="What the server-side engine did on its last minute with work to do: Cribl API calls by area, errors and throttling, and runs waiting on something outside the app. Idle minutes are not recorded, to keep them to one API call." />
             <Link href="/logs?errors=1">Warnings and errors in Logs</Link>
             <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => { recheckBackend(); void load(); }} />
-          </div>
+          </HeaderActions>
         }
       />
       <div className="content">

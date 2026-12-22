@@ -7,9 +7,10 @@ engine, Stream routing rules, the KV layout) are in [AGENTS.md](AGENTS.md); read
 
 ```bash
 npm ci
-npm run dev        # Vite dev server against mocks
+npm run dev        # Vite dev server; choose Preview mode in the menu for made-up data
 npm run check      # oxlint, tsc -b, vitest, leak check (what CI runs)
 npm run build      # app bundle plus backend endpoints
+npm run test:ui    # Playwright UI tests over preview mode, light and dark (npx playwright install chromium first)
 ```
 
 `npm run test:live` runs `tests/live` against a real Cribl.Cloud org. It needs `CRIBL_CLIENT_ID`,

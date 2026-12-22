@@ -30,6 +30,20 @@ describe('help.md', () => {
     for (const id of ['how-it-flows', 'replay-sizing', 'stream-replay', 'stream-replay-collector']) expect(ids, id).toContain(id);
   });
 
+  it('never runs a word or punctuation into a mark, or doubles a space (JSX dropped and doubled spaces in the old page)', () => {
+    const plain = (p: HelpInline): string => (p.t === 'text' || p.t === 'code' ? p.v : p.t === 'value' ? 'x' : p.t === 'br' ? ' ' : p.c.map(plain).join(''));
+    const bad: string[] = [];
+    const scan = (parts: HelpInline[]) => parts.forEach((p, i) => {
+      if ('c' in p) scan(p.c);
+      const q = parts[i + 1];
+      if (q && (p.t !== 'text' || q.t !== 'text') && /[A-Za-z0-9,;:!?)]$/.test(plain(p)) && /^[A-Za-z0-9({|$"`[@~<]/.test(plain(q)) && !(p.t === 'code' && q.t === 'text' && /^s\b/.test(q.v))) bad.push(`${plain(p).slice(-20)}|${plain(q).slice(0, 20)}`);
+      if (p.t === 'code' && /^\s|\s$/.test(p.v)) bad.push(`code with a space inside: "${p.v}"`);
+      if (p.t === 'text' && / {2}/.test(p.v)) bad.push(`double space: "${p.v.slice(0, 40)}"`);
+    });
+    for (const b of blocks) for (const parts of inlineOf(b)) scan(parts);
+    expect(bad).toEqual([]);
+  });
+
   it('leaves no HTML tags or unclosed marks in the text', () => {
     for (const b of blocks) for (const parts of inlineOf(b)) {
       walk(parts, (p) => { if (p.t === 'text') expect(p.v).not.toMatch(/<\/?(em|strong|code|p|a|li|br)\b|\*\*/); });

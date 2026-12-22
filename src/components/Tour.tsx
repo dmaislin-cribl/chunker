@@ -167,7 +167,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
                   <ChunkMascot key={s.id} pose={s.pose} size={56} clock={s.pose === 'wait' ? '0:10' : undefined} label={i === 0 ? 'Chunk, your guide, waves hello' : CHUNK_POSE_LABEL[s.pose]} />
                   <div className="stack-xs">
                     <Text as="h2" id="tour-title" variant="body-md-semibold">{s.title}</Text>
-                    {(s.id === 'sources' && !preview.current ? ['Each step opens by saying what it decides. Sources chooses what to read (a query, datasets, a Collector or another tool) and the time range.'] : s.body).map((p) => <Text key={p} variant="body-sm-normal">{p}</Text>)}
+                    {(s.id === 'sources' && !preview.current ? ['Each step opens by saying what it decides. Sources chooses what to read (a query, datasets, a Collector or another tool) and the time range.', s.body[1] ?? ''].filter(Boolean) : s.body).map((p) => <Text key={p} variant="body-sm-normal">{p}</Text>)}
                   </div>
                 </div>
                 {s.legend && <ChunkLegend />}

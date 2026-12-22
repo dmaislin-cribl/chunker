@@ -3,6 +3,16 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.135
+
+- **Stream Replay says who makes the Collector.** Under *Where the Collector reads*, a notice for every choice says what happens: a saved Collector is used as it is (only each run's time range is set); for a Cribl Lake dataset, an S3 bucket or a Cribl Search dataset the app creates the Stream Collector configuration from your pick (for a Search dataset, with the bucket, path, region and sign-in copied from its provider), and once the source is complete it names the Collector it saves at Start. Nothing has to be set up in Stream first. *Collector setup* marks that step *(the app creates it)*.
+- **No false "Nothing in the time range matches".** New run starts with a time range you haven't picked, and finds the dataset's first event by itself. While it looks, that warning no longer shows; afterwards, if the starting range holds nothing, a note says where the data is instead (pick a range in it, or All time). A range you picked still gets the warning.
+- **Page headers wrap.** On narrow windows, a page's header buttons (Run page, Benchmark, Dataset and others) wrap onto a second line instead of pushing the page sideways.
+- **Search lanes chart.** The Flow tab's lanes chart no longer uses a call ECharts has deprecated, and its time labels no longer run into each other.
+- **New benchmark has its intro**, like every other page.
+- **Docs checked end to end.** Help, README, the skill, SECURITY and CONTRIBUTING now match the app: the Settings reference lists every panel (export pacing, approval and credits, the alert flood guard, Stream cleanup, the Run archive, search sharing and run control, the setup file), Permissions and *Data stored* list everything the app reads, writes and keeps, the Benchmark steps are in their real order, Stream Replay's commits name every file, cleanups say they wait for approval, and the Tour, page intros and Welcome mention Stream Replay where they describe runs.
+- **Help reads cleanly.** About 50 places in Help where two words ran together next to a highlighted term (such as "Delete runsselects") have their space back.
+
 ## 1.3.134
 
 - **Compare runs.** On Runs, select two to four runs and choose **Compare**: one table with how each ended (status, chunks, events found and delivered, retries, validation), how fast it went (time taken, typical chunk, events per minute, search time, bytes read, the best in each row marked) and every setting that differs. **Only settings that differ** hides what they share, and a line at the top says which was fastest and by how much. Read-only.

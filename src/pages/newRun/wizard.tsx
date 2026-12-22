@@ -1,4 +1,5 @@
 // New run sections. The wizard shell: stepper, the step body, the button bar, and the page itself.
+import HeaderActions from '../../components/HeaderActions';
 import { PageCrumbs } from '../../components/ChunkMascot';
 import PageIntro from '../../components/PageIntro';
 import { Alert, Breadcrumb, Breadcrumbs, Button, Card, Collapse, IconButton, Modal, PageHeader, Step, Stepper, Text, TextField, Toast, Tooltip, ToggleButtonGroup } from '@capra/core';
@@ -106,7 +107,7 @@ export function pageSection(v: View) {
   return <PendingEntries.Provider value={reportPending}>
       <div className="newrun-pin" ref={pinRef} style={{ top: bannerH }}>
       <PageHeader breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb>New run</Breadcrumb></Breadcrumbs></PageCrumbs>} actions={
-        <div className="row-tight">
+        <HeaderActions tight>
           <Text variant="body-sm-semibold" color="subtle">All sections</Text>
           {modeSwitch('All sections: Easy or Expert')}
           <HelpTip placement="bottom" label="Easy and Expert" text="Every section of New run has its own Easy | Expert switch, and the app remembers each one for you. Easy (the default) shows what most runs need and what the app chose; Expert adds every control. Switching never changes a value, and Easy lists anything Expert set (Kept from Expert) and any problem in a field it hides (Fix in Expert). This switch sets all sections at once and makes it your default; Settings lists the sections you set differently." />
@@ -114,7 +115,7 @@ export function pageSection(v: View) {
             onSelectionChange={(k) => setView(([...k][0] as 'wizard' | 'form') ?? view)}
             items={[{ key: 'wizard', text: 'Step by step' }, { key: 'form', text: 'All on one page' }]} />
           <HelpTip placement="bottom" label="New run" text="Step by step walks through the data, the chunks, how it runs, delivery and notification, with a preview of the run that updates as you go; click any box in the preview to jump to that step. All on one page shows every setting at once. Both edit the same run. Ctrl+Enter (Cmd+Enter) starts the run." />
-        </div>
+        </HeaderActions>
       } />
       {view === 'wizard' && <div className="newrun-pin-steps stepper-fit" data-tour="steps">{wizardStepper}</div>}
       </div>

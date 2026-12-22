@@ -144,7 +144,7 @@ export default function WelcomePage({ onAsk }: { onAsk: () => void }) {
         <div className="span-12"><Card>
           <Card.Header>
             <Card.Title>How it works: try it</Card.Title>
-            <Card.Description>Pick a goal, the same ones New run starts from (including migrating from Splunk, Exabeam, Grafana, Elastic, Datadog, Databricks, Cortex XSIAM or any API), then datasets, a range and a chunk size, and watch an example run move the data. Click any step to see what it does. Nothing here touches your Cribl data.</Card.Description>
+            <Card.Description>Pick a goal, the same ones New run starts from (including migrating, under development, from Splunk, Exabeam, Grafana, Elastic, Datadog, Databricks, Cortex XSIAM or any API), then datasets, a range and a chunk size, and watch an example run move the data. Click any step to see what it does. Nothing here touches your Cribl data.</Card.Description>
           </Card.Header>
           <Card.Content>
             <div className="stack-lg">

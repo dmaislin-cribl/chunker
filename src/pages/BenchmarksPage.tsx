@@ -1,4 +1,5 @@
 import { Alert, Breadcrumb, Breadcrumbs, Button, ButtonLink, IconButton, Link, Menu, PageHeader, Pill, Spinner, Table, Text, Toast, defineColumns } from '@capra/core';
+import HeaderActions from '../components/HeaderActions';
 import { Ellipsis, Plus, Reload, Trash } from '@capra/icons';
 import { useCallback, useState } from 'react';
 import { useEvery } from '../lib/hooks';
@@ -126,13 +127,13 @@ export default function BenchmarksPage() {
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Benchmarks</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
-          <div className="row-tight">
+          <HeaderActions tight>
             <HelpTip placement="bottom" label="Benchmarks" text="A benchmark times the same searches on several datasets over the same window (optionally copying a source into Lake or Lakehouse first). The report reads at three levels, with charts, and exports to PDF, HTML, CSV, Markdown and JSON. Sample report shows one (S3 federated search against Lakehouse); Search library keeps your own searches to add to any benchmark." />
             <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void load()} />
             <Button variant="secondary" onClick={() => navigate('/benchmarks/sample')}>Sample report</Button>
             <Button variant="secondary" onClick={() => navigate('/benchmarks/library')}>Search library</Button>
             <Button variant="primary" leadingIcon={Plus} onClick={() => navigate('/benchmarks/new')}>New benchmark</Button>
-          </div>
+          </HeaderActions>
         }
       />
       <div className="content">

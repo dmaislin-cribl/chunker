@@ -17,6 +17,7 @@ import {
   defineColumns,
   type Key,
 } from '@capra/core';
+import HeaderActions from '../components/HeaderActions';
 import { PageCrumbs } from '../components/ChunkMascot';
 import { Lakehouse, PartitionOutlined, Play, Plus, Reload, Robot, Search, Trash } from '@capra/icons';
 import { useEffect, useMemo, useState } from 'react';
@@ -130,7 +131,7 @@ export default function DatasetDetailPage() {
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/explore">Datasets</Breadcrumb><Breadcrumb>{id}</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
-          <div className="row">
+          <HeaderActions>
             <HelpTip placement="bottom" label="this dataset" text="Fields are inferred from a sample of recent events (for a Dataset view, of the events its query returns). Summarize builds a summary, Search runs queries, and Dataset Intelligence has Cribl AI describe the dataset." />
             <Button variant="secondary" leadingIcon={Plus} onClick={() => navigate('/runs/new', { state: { query: `dataset=${kqlString(id)}`, name: `Search ${id}` } })}>
               New run on this dataset
@@ -151,7 +152,7 @@ export default function DatasetDetailPage() {
                 Migrate to Lakehouse
               </Button>
             )}
-          </div>
+          </HeaderActions>
         }
         navigation={<TabNav aria-label="Dataset sections" activeKey={tab} items={tabs} />}
       />

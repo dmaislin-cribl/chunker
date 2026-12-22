@@ -20,7 +20,7 @@ test('the time range picker opens its quick choices', async ({ page }) => {
 test('Stream Replay sizes the Worker Group for a finish time', async ({ page }) => {
   await page.goto('/runs/new');
   await page.getByText('Stream Replay', { exact: true }).first().click();
-  await page.getByText('A Cribl Lake dataset').first().click();
+  await page.getByText('A Cribl Lake dataset', { exact: true }).first().click();
   await page.getByRole('button', { name: /Cribl Lake dataset/ }).first().click();
   await page.getByRole('option').first().click();
   const next = page.locator('.wizard-bar').getByRole('button', { name: /Next/ });
@@ -29,4 +29,23 @@ test('Stream Replay sizes the Worker Group for a finish time', async ({ page }) 
   const sizing = page.locator('[data-replay-sizing]');
   await expect(sizing).toContainText('Worker Group size', { timeout: 20_000 });
   await expect(sizing).toContainText('Listed from the source\'s files');
+});
+
+test('Stream Replay says for every source whether the app creates the Collector', async ({ page }) => {
+  await page.goto('/runs/new');
+  await page.getByText('Stream Replay', { exact: true }).first().click();
+  const note = page.locator('[data-collector-made-by]');
+  await expect(note).toContainText('Uses a Collector you already saved in Stream');
+  for (const [choice, text] of [
+    ['A Cribl Lake dataset', 'builds a Cribl Lake Collector configuration'],
+    ['An S3 bucket', 'builds an S3 Collector configuration'],
+    ['A Cribl Search dataset', 'copying the bucket, path, region and sign-in'],
+  ] as const) {
+    await page.getByText(choice, { exact: true }).first().click();
+    await expect(note).toContainText('The app creates the Stream Collector for you');
+    await expect(note).toContainText(text);
+  }
+  await page.getByRole('button', { name: /Cribl Search S3 dataset/ }).first().click();
+  await page.getByRole('option').first().click();
+  await expect(note).toContainText(/at Start it saves Collector chunker_\S+ in default/);
 });

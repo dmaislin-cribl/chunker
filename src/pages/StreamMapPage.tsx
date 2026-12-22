@@ -1,4 +1,5 @@
 import { Alert, Breadcrumb, Breadcrumbs, Button, Checkbox, Drawer, EmptyState, IconButton, Link, PageHeader, Pill, SelectField, Spinner, TabNav, Table, Text, Toast, defineColumns, type Key } from '@capra/core';
+import HeaderActions from '../components/HeaderActions';
 import { Plus, Reload } from '@capra/icons';
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -199,11 +200,11 @@ export default function StreamMapPage() {
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Stream map</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
-          <div className="row">
+          <HeaderActions>
             <HelpTip placement="bottom" label="Stream map" text="Where the app's Collectors, Event Breaker rulesets, Routes, Output Routers and Cribl Lake Destinations (all named chunker_) sit in each Worker Group, and what uses them. Removing one commits only the file it lives in and deploys that commit; when someone else's change is in that file, or the group has commits not deployed yet, it waits and writes nothing. Cleanup rules and when they act are in Settings." />
             <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void refresh()} />
             <Button variant="primary" leadingIcon={Plus} disabled={!data?.groups.length} onClick={() => setCreating(true)}>Create Collector</Button>
-          </div>
+          </HeaderActions>
         }
         navigation={<TabNav aria-label="Stream map sections" activeKey={tab} items={TABS.map((t) => ({ key: t.key, name: t.name, href: `/stream/${t.key}` }))} />}
       />

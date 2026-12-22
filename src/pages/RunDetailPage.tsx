@@ -1,5 +1,6 @@
 
 
+import HeaderActions from '../components/HeaderActions';
 import TrialCard from '../components/run/TrialCard';
 import ScaleCard from '../components/run/ScaleCard';
 import { confirmText } from '../../shared/alerts/alertConfirm';
@@ -433,7 +434,7 @@ export default function RunDetailPage() {
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb>{run.config.name}</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
-          <div className="row header-actions">
+          <HeaderActions>
             <HelpTip placement="bottom" label="this run" text="Stop cancels running searches. Retry unfinished runs failed or stopped chunks again and keeps finished ones. Run again copies the settings to a new run. The run keeps going on Cribl when you close the app." />
             <RunStatusPill status={run.status} />
             <EnginePill engine={run.engine} />
@@ -467,7 +468,7 @@ export default function RunDetailPage() {
               {cacheLeft && !active && <Menu.Item label="Delete cache dataset" variant="danger" onPress={confirmDeleteCache} />}
               <Menu.Item label="Delete run" variant="danger" disabled={active && !deleteAnyway} onPress={confirmDeleteRun} />
             </Menu>
-          </div>
+          </HeaderActions>
         }
         navigation={<div data-tour="run-tabs"><TabNav aria-label="Run sections" activeKey={tab} items={tabs} /></div>}
       />

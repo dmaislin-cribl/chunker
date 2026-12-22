@@ -15,6 +15,7 @@ import {
   Toast,
   defineColumns,
 } from '@capra/core';
+import HeaderActions from '../components/HeaderActions';
 import { Plus, Reload, Trash } from '@capra/icons';
 import PageIntro from '../components/PageIntro';
 import { useCallback, useState } from 'react';
@@ -206,11 +207,11 @@ export default function CopiesPage() {
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb>Continuous Copy</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
-          <div className="row-tight">
+          <HeaderActions tight>
             <HelpTip placement="bottom" label="Continuous Copy" text="A copy keeps a Lake or Lakehouse dataset copied from another, one window (an hour by default) at a time, once each window is complete. The copied-up-to mark moves only past windows that were copied in full, so a failed window is copied again." />
             <IconButton icon={Reload} aria-label="Refresh" variant="tertiary" onClick={() => void load()} />
             <Button variant="primary" leadingIcon={Plus} onClick={() => navigate('/runs/new', { state: { template: 'copy' } })}>New copy</Button>
-          </div>
+          </HeaderActions>
         }
       />
       <div className="content">

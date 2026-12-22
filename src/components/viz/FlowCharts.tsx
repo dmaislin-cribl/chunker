@@ -23,6 +23,7 @@ export function LanesChart({ chunks, t, t0, t1, fmtTime }: { chunks: VizChunk[];
       // Not started at t: a faint ghost of the whole search (a replay knows it), so the lanes read ahead.
       const ghost = s === 'waiting' && x.end !== undefined;
       const stop = ghost ? x.end! : Math.min(x.end ?? t, Math.max(t, x.start!));
+      // ECharts 6 dropped api.style(); renderItem reads each item's colour from here (1.3.135).
       return { value: [x.lane, x.start, stop, x.earliest, x.latest, x.events ?? -1, x.attempts], itemStyle: { color: ghost ? c.waiting : stateColor(s, c), opacity: ghost ? 0.22 : 1 }, state: s };
     });
     return {
@@ -35,18 +36,18 @@ export function LanesChart({ chunks, t, t0, t1, fmtTime }: { chunks: VizChunk[];
           return `<b>${fmtTime(de!)} to ${fmtTime(dl!)}</b><br/>${STATE_LABEL[p.data.state]}${at! > 1 ? `, attempt ${at}` : ''}<br/>${ev! >= 0 ? `${fmtN(ev!)} events<br/>` : ''}${clock(s!)} to ${clock(e!)} (${Math.max(1, Math.round((e! - s!) / 1000))} s)`;
         },
       },
-      xAxis: { type: 'time', min: t0, max: t1, axisLabel: { formatter: (v: number) => clock(v) } },
+      xAxis: { type: 'time', min: t0, max: t1, axisLabel: { formatter: (v: number) => clock(v), hideOverlap: true } },
       yAxis: { type: 'value', min: -0.5, max: lanes - 0.5, interval: 1, inverse: true, axisLabel: { formatter: (v: number) => (Number.isInteger(v) ? `Lane ${v + 1}` : '') }, splitLine: { show: false } },
       dataZoom: [{ type: 'inside', xAxisIndex: 0 }],
       series: [
         {
           type: 'custom',
-          renderItem: (_p: unknown, api: { value: (i: number) => number; coord: (v: number[]) => number[]; size: (v: number[]) => number[]; style: () => object }) => {
+          renderItem: (p: { dataIndex: number }, api: { value: (i: number) => number; coord: (v: number[]) => number[]; size: (v: number[]) => number[] }) => {
             const lane = api.value(0);
             const a = api.coord([api.value(1), lane]);
             const b = api.coord([api.value(2), lane]);
             const h = Math.max(4, api.size([0, 1])[1]! * 0.62);
-            return { type: 'rect', shape: { x: a[0], y: a[1]! - h / 2, width: Math.max(2, b[0]! - a[0]! - 2), height: h, r: 3 }, style: api.style() };
+            return { type: 'rect', shape: { x: a[0], y: a[1]! - h / 2, width: Math.max(2, b[0]! - a[0]! - 2), height: h, r: 3 }, style: { fill: data[p.dataIndex]!.itemStyle.color, opacity: data[p.dataIndex]!.itemStyle.opacity } };
           },
           encode: { x: [1, 2], y: 0 },
           data,
@@ -65,7 +66,7 @@ export function ThroughputChart({ tp, t }: { tp: Throughput; t: number }) {
     animation: false,
     grid: { left: 64, right: 16, top: 12, bottom: 40 },
     tooltip: { ...tipBox(c), trigger: 'axis', axisPointer: { type: 'line' }, valueFormatter: (v: number) => `${fmtN(v)} events/s` },
-    xAxis: { type: 'time', axisLabel: { formatter: (v: number) => clock(v) } },
+    xAxis: { type: 'time', axisLabel: { formatter: (v: number) => clock(v), hideOverlap: true } },
     yAxis: { type: 'value', name: '', axisLabel: { formatter: (v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v)) } },
     series: [{
       type: 'line', name: 'Events per second', showSymbol: false, smooth: 0.3, lineStyle: { width: 2, color: c.ramp[5] }, areaStyle: { color: c.ramp[2], opacity: 0.35 },

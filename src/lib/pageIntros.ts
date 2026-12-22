@@ -2,7 +2,7 @@
 // without Chunker, and what Chunker does about it. Plain data, tested in tests/pageIntros.test.ts.
 // Keep it honest: every claim here must match what the page and the engine really do.
 
-export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz' | 'arcade' | 'benchLibrary' | 'arcadeHome' | 'compareRuns';
+export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz' | 'arcade' | 'benchLibrary' | 'arcadeHome' | 'compareRuns' | 'newBenchmark';
 
 export interface PageIntro {
   /** One line: the value of the page. */
@@ -32,7 +32,7 @@ export const PAGE_INTROS: Record<IntroId, PageIntro> = {
   },
   newrun: {
     title: 'Plan a long job once, and let Cribl carry it out',
-    value: 'New run turns a long time range into many smaller searches that each fit Cribl\'s limits. It sends what they find where you choose: Search history, Stream, Lake, Lakehouse or a checked cache delivered once.',
+    value: 'New run turns a long time range into many smaller searches that each fit Cribl\'s limits, or, for bulk moves of stored data, into Stream Replay runs of a Collector in Stream with no search. It sends what they find where you choose: Search history, Stream, Lake, Lakehouse or a checked cache delivered once.',
     without: 'One search over months of data runs into result limits, timeouts and the search queue. So people split the range by hand, guess at a chunk size and paste the query into window after window, hoping none overlap or leave a gap. Then they still have to prove nothing was lost.',
     with: 'New run measures the data and recommends a chunk size and how many searches to run at once. It checks the query, and shows what will happen and roughly what it costs before anything starts. Windows are planned back to back, so nothing is missed or counted twice, and the checks you pick prove it afterwards.',
   },
@@ -56,6 +56,12 @@ export const PAGE_INTROS: Record<IntroId, PageIntro> = {
     without: 'Comparing storage by hand means running a few searches when it suits you and reading timings off the screen. Windows differ, a busy minute skews one side, compute spinning up gets counted as search time, and the numbers rarely make it into something a customer or a manager can read.',
     with: 'Chunker counts each dataset first, runs one search at a time over identical windows, starts a search again when compute had to spin up so spin-up is never timed, checks the answers agree, and writes the report at three levels with a comparison table and charts. Cells that weren\'t run can be run later, failed searches run again, and your own searches come from the Search library.',
     how: 'Open Sample report to see one (S3 federated search against Lakehouse, illustrative numbers). Copies, when you ask for them, are normal runs you can follow on Runs, into new datasets kept 7 days. Export the report as PDF, HTML, CSV, Markdown or JSON, and run the searches again to add rounds.',
+  },
+  newBenchmark: {
+    title: 'Set up a fair comparison in four steps',
+    value: 'New benchmark picks the datasets and the window to compare, the searches to time, and, if you want them, new Lake or Lakehouse copies of the baseline. Review and start lists every write before anything happens.',
+    without: 'A fair comparison by hand means matching windows on every dataset, picking fields that make the searches meaningful, copying the data and checking the copies hold the same events before timing anything.',
+    with: 'Chunker samples the baseline, suggests the fields each search needs, checks for arrays of records it can split, and starts the searches only once every copy holds what the source holds.',
   },
   benchLibrary: {
     title: 'Keep the searches your team cares about, and time them anywhere',
@@ -88,7 +94,7 @@ export const PAGE_INTROS: Record<IntroId, PageIntro> = {
     title: 'See and tidy what Chunker set up in Stream',
     value: 'The Stream map shows where Chunker\'s Collectors, Event Breaker rulesets, Routes and Destinations sit in each Worker Group, among everyone else\'s, with an inventory you can filter and export.',
     without: 'Objects a run made stay in Stream after it ends. Finding them means opening every Worker Group, and removing one by hand means a commit and deploy that can take other people\'s pending changes along.',
-    with: 'Each object shows what uses it and when it was last used. Removing one commits only the file it lives in and deploys that commit; when someone else\'s change is in the way, it waits and writes nothing. Cleanup rules in Settings can do it for you, and a removed object can be put back for 7 days.',
+    with: 'Each object shows what uses it and when it was last used. Removing one commits only the file it lives in and deploys that commit; when someone else\'s change is in the way, it waits and writes nothing. Cleanup rules in Settings can do it for you once someone approves it, and a removed Collector, ruleset or Destination can be put back for 7 days; a removed Route is added again by the next run that needs it.',
   },
   cleanup: {
     title: 'Leave the workspace as you found it',

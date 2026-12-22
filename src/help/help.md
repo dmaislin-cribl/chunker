@@ -33,7 +33,7 @@ at any small **?** in the app to see what that area does.
   creating the engine and dataset if needed.
 - **Migrate from Splunk.** Copy data out of Splunk Cloud or Splunk Enterprise through Splunk's search API, one
   call per chunk or a search job read page by page, or from archived buckets on S3. On Splunk Cloud, data
-  archived in DDAA can be restored first. See Migrating from Splunk.
+  archived in DDAA can be restored first. See [Migrating from Splunk](#splunk).
 - **Re-partition by hour.** Rewrite a source partitioned only by day, such as Amazon Security Lake, into a
   Lake dataset partitioned by hour, with each event filed under its own time.
 - **Summarize a long range.** Run an aggregation over a long range as a chunked run, or build a summary from a
@@ -51,19 +51,19 @@ at any small **?** in the app to see what that area does.
 - **Pause and resume.** Pause a run to stop new chunks starting, and resume it later from where it stopped.
 - **Run on Cribl.** A server-side engine drives every run once a minute with the app's approved permissions.
   Several runs can go at once.
-- **Reuse a setup.**  *Save as template* keeps a run's settings under a name; start new runs from it on the
+- **Reuse a setup.** *Save as template* keeps a run's settings under a name; start new runs from it on the
   Templates page or in New run.
 - **Catch late data.** Recount every chunk some minutes after the run ends and see which windows gained
   events.
-- **Keep a copy.**  *Continuous Copy* keeps a Lake or Lakehouse dataset copied from another, window by window
+- **Keep a copy.** *Continuous Copy* keeps a Lake or Lakehouse dataset copied from another, window by window
   as new data arrives, catching up on the past first if you like.
-- **Benchmark a source.**  *Benchmarks* copies a source into Lake and Lakehouse, times the same plain-language
+- **Benchmark a source.** *Benchmarks* copies a source into Lake and Lakehouse, times the same plain-language
   searches on each and writes a report at three levels, with PDF, CSV, Markdown and JSON exports.
-- **See and clean up what the app made in Stream.**  *Stream map* draws the app's Routes, Destinations,
+- **See and clean up what the app made in Stream.** *Stream map* draws the app's Routes, Destinations,
   Collectors and rulesets beside what links to them, and its inventory removes the unused ones and can put
   them back. *Cleanup* lists Lake, cache and alert left-overs.
-- **Bring back a deleted run.**  *Runs > Archive* keeps a copy of every deleted run to restore or export.
-- **Watch a run in pictures.**  *Visualizations* and a run's *Flow* tab draw it as trains, bands, a chunk
+- **Bring back a deleted run.** *Runs > Archive* keeps a copy of every deleted run to restore or export.
+- **Watch a run in pictures.** *Visualizations* and a run's *Flow* tab draw it as trains, bands, a chunk
   calendar, a conveyor or a 3D river.
 - **Play while it runs.** The *Arcade* has six games fed by a real or pretend run: Chunkalicious, Chunk
   Breaker, Chunkman, Chunkeroids, Chunkaga and a Replay challenge, with the run's status and controls on top.
@@ -166,9 +166,9 @@ tool, and there are sample Lake, S3 and Lakehouse datasets, a Stream Worker Grou
 Test query, Recommended chunks, Splunk's index list and the restore steps answer with believable results, runs
 finish in a minute or two, a DDAA restore is ready in seconds, and counts always add up. Alerts are shown but
 never sent, and Ask Chunker isn't available. The sample datasets have familiar names (`firewall_logs`,
-`web_access`, `dns_logs`, `windows_security`, `okta_auth`,`cloudtrail_archive`); the app's own connection
+`web_access`, `dns_logs`, `windows_security`, `okta_auth`, `cloudtrail_archive`); the app's own connection
 datasets (`chunker_…`) are hidden from the lists. Cancel and Delete in Jobs and logs work, running searches
-too. A banner that stays at the top of every page,**PREVIEW MODE: made-up data, nothing is real**, and an
+too. A banner that stays at the top of every page, **PREVIEW MODE: made-up data, nothing is real**, and an
 orange frame around the app say you are in preview, with *Start over* (back to the sample setup, starting from
 Welcome) and *Leave preview*. Preview runs stay in that browser tab until you leave preview or close it; your
 real runs and settings are untouched.
@@ -197,7 +197,7 @@ strip of its newest 24 results (green completed, red failed, blue running), the 
 copied up to, and windows waiting), events across all its runs, and *Pause* or *Resume*. Select the name, or
 *N runs*, to open it: *Back to all runs*, its counts (Failed, Stopped, Running, Completed, Total), the window,
 the copied-up-to mark and the next check, and its own runs, which you can filter, open, run again or delete
-like any others. Selecting a group row for *Delete runs*selects all its runs.
+like any others. Selecting a group row for *Delete runs* selects all its runs.
 
 Every main page starts with a short intro: what the page is for, what the job is like without Chunker, and
 what Chunker does about it. *Hide* folds it to one line (*Why this page* opens it again), remembered for you.
@@ -246,10 +246,10 @@ runs are waiting, its Cribl API calls, errors and throttles by area (Search, Str
 alerts, AI), its 20 most recent errors, and each waiting run with why: your commit and deploy in Stream,
 another run changing the same Worker Group, Cribl throttling new searches, a setup error, or a run saved by a
 newer version of the app (shown, but not driven, until you upgrade). It refreshes every 30 seconds. Choose an
-area's*Errors* count to see its recent failed calls: the time, method, path and HTTP status, what it means,
+area's *Errors* count to see its recent failed calls: the time, method, path and HTTP status, what it means,
 Cribl's message, and whether it is *Expected* (handled by the app, such as 404 on a KV key not saved yet or
 409 on something that already exists) or *Needs a look*. Each engine error has an *In Logs* link. *Alert
-searches*lists the app's alert saved searches, when each last alerted and when the app deletes it, with
+searches* lists the app's alert saved searches, when each last alerted and when the app deletes it, with
 *Delete*.
 
 ### Jobs and logs: Logs {#page-logs}
@@ -257,7 +257,7 @@ searches*lists the app's alert saved searches, when each last alerted and when t
 The Logs tab of *Jobs and logs*. This app's lines only, and nothing else from Cribl: every search the app
 started (run chunks, deliveries, count checks and the alert searches) with how it ended, how long it took and
 how many events it found; each time Cribl sent an alert notification, with the alert rows; the app's
-server-side engine; and each run's own log. Pick a time range, turn on*Warnings and errors only*, filter by
+server-side engine; and each run's own log. Pick a time range, turn on *Warnings and errors only*, filter by
 area or text, and choose *Details* for the full query or message. A run's … menu opens *Logs: searches, errors
 and alerts* for just that run, and Health links to the warnings and errors. Cribl's lines come from the
 `cribl_internal_logs` dataset, searched as you, so you need a role that can read it; they appear about a
@@ -321,10 +321,10 @@ copy's runs are one row (see Runs).
   search where it can't ask a question its own way, marked *same search as …*), it was added later, or the
   benchmark stopped.*Run the N not run yet* fills every one, *Run it* in a cell fills one, and *Re-run the N
   failed* runs failed and timed-out searches again. They run one at a time and only read.
-- *Performance at a glance*, under the Comparison table: *Search time* (a bar per dataset for every
-  test),*Times faster* (against the baseline, with the 1× line) and *All tests in a row*. Every bar carries
-  its value and each dataset keeps its colour. The legend sits on the chart, at the top. The HTML and PDF
-  exports draw the same charts.
+- *Performance at a glance*, under the Comparison table: *Search time* (a bar per dataset for every test),
+  *Times faster* (against the baseline, with the 1× line) and *All tests in a row*. Every bar carries its
+  value and each dataset keeps its colour. The legend sits on the chart, at the top. The HTML and PDF exports
+  draw the same charts.
 - *Rename…* (also *Rename datasets…* above the Comparison table) sets the benchmark's name and the name each
   dataset shows in the report, the charts and every export; leave one empty for the app's name. The datasets
   keep their ids. Drag the edge of a Comparison header to make a column wider or narrower.
@@ -339,12 +339,12 @@ copy's runs are one row (see Runs).
 - *Sample report* on Benchmarks opens a finished benchmark of Amazon S3 federated search against a Lakehouse
   copy of 24 hours of CloudTrail. Its numbers are illustrative, not measured, and it says so first, on the
   page and in every export.
-- *Search library* (`/benchmarks/library`) keeps your own performance searches: KQL with`{{dataset}}` where
-  the dataset goes, plus tokens for the benchmark's fields (`{{groupBy}}`,`{{needle.field}}`,
-  `{{needle.value}}`, `{{filter.field}}`,`{{filter.value}}`, `{{timeBy}}`, `{{n}}`, `{{span}}`). New benchmark
-  lists them under *From your Search library*. *Edit a copy* beside a built-in search starts from its query,
-  and your copy is picked in its place from then on. `export` and `send` are refused. A benchmark keeps its
-  own copy of every search it ran, so library changes never change a report.
+- *Search library* (`/benchmarks/library`) keeps your own performance searches: KQL with `{{dataset}}` where
+  the dataset goes, plus tokens for the benchmark's fields (`{{groupBy}}`, `{{needle.field}}`,
+  `{{needle.value}}`, `{{filter.field}}`, `{{filter.value}}`, `{{timeBy}}`, `{{n}}`, `{{span}}`). New
+  benchmark lists them under *From your Search library*. *Edit a copy* beside a built-in search starts from
+  its query, and your copy is picked in its place from then on. `export` and `send` are refused. A benchmark
+  keeps its own copy of every search it ran, so library changes never change a report.
 - The Benchmarks table lists every dataset of each benchmark (baseline first, copies marked). Its row menu
   opens or deletes one, and selecting rows deletes several. A running benchmark is stopped first; the datasets
   it searched are never touched.
@@ -357,16 +357,18 @@ picker, with *All time* over the dataset being searched. The run's range, *Since
 chunk's window are under *Suggested*.
 
 The menu item *Benchmarks* (address `/benchmarks`) shows how much faster the same searches are on Cribl Lake
-and Lakehouse than on the source. *New benchmark* has four steps. *Source and time*: any Cribl Search dataset
-(S3 and other federated datasets, Lake or Lakehouse) and a window; *Check the source* samples 200 events,
-counts the window and lists the fields with their cardinality, and says when each event holds an array of
-records (CloudTrail's `Records`).*Copies*: with an array, keep each event whole, split it into one event per
-record, or both; into Lake (JSON or Parquet), Lakehouse (an engine) or both. Each copy is a new dataset
-`chunker_bench_…`, kept 7 days, filled by its own run on Runs.*Searches*: a checkbox per test, each with a
+and Lakehouse than on the source. *New benchmark* has four steps, in this order. *Datasets and time*: up to
+nine Cribl Search datasets (S3 and other federated datasets, Lake or Lakehouse) and a window; the first is the
+baseline; *Check the source* samples 200 events, counts the window and lists the fields with their
+cardinality, and says when each event holds an array of records (CloudTrail's `Records`). *Searches*: a
+checkbox per test, each with a
 plain title, what it shows and its query (Show N events, Count the events, Count the records, Count by a
 field, Find one value of a high-cardinality field, Events over time, Search a term anywhere, Filter then
 count, Distinct values, Top 10, Newest N, Few columns, A narrow slice of time, and your Search library
-searches), the fields they use, N, rounds and the timeout. *Review and start* lists every write and asks once.
+searches), the fields they use, N, rounds and the timeout. *Copies* (optional, off by default): with an
+array, keep each event whole, split it into one event per record, or both; into Lake (JSON or Parquet),
+Lakehouse (an engine) or both. Each copy is a new dataset `chunker_bench_…`, kept 7 days, filled by its own
+run on Runs. *Review and start* lists every write and asks once.
 
 The searches start only once every copy holds what the source holds (whole copies: its events; split copies:
 one event per record; every time inside the window). A copy that differs holds the benchmark until *Search
@@ -377,10 +379,10 @@ failed or timed-out search is never given a time. Speedup is the source's median
 dataset's; the overall figure is the geometric mean.
 
 The report reads at three levels: *Executive* (the headline, three numbers, one chart and what it means),
-*Intermediate*(each search, a bar per dataset and why one is faster) and *Expert* (method, environment, every
+*Intermediate* (each search, a bar per dataset and why one is faster) and *Expert* (method, environment, every
 query and median, first and later rounds, wait for compute, events read, answers). *Export* gives PDF (print
 the report window to PDF; where the frame refuses a window, the HTML downloads to print), HTML, CSV (one row
-per search), Markdown and JSON. *Run the searches again*adds rounds on the same copies; *Delete copies…*
+per search), Markdown and JSON. *Run the searches again* adds rounds on the same copies; *Delete copies…*
 deletes the benchmark's own datasets after you type DELETE. Nothing is deleted by itself.
 
 Ask Chunker can run benchmarks too. Ask, for example, *benchmark CloudTrail_V2 for the last full hour into
@@ -394,13 +396,13 @@ again. Deleting copies stays on the benchmark page.
 
 New run opens **step by step**: three steps, *Sources* (where the data comes from: datasets or another tool,
 the time range and the query), *Processing* (the chunks, timing and the checks that prove every event arrived)
-and*Destinations* (where the events go and who hears about it, then Review and Start), one section at a time.
+and *Destinations* (where the events go and who hears about it, then Review and Start), one section at a time.
 *Previous*, *Cancel* and *Next* (on the last step *Save as template*, *Schedule…* and *Start run*) sit in a
 bar pinned to the bottom of the window, so they stay in view however long a step is; the page header and the
 steps stay pinned at the top, and the Summary column on the right stays in view and scrolls on its own. *Next*
 opens the new step at its top without scrolling the page about. In Sources, *Run name* comes after *Datasets*
 and names itself after the goal and the datasets you pick (for example
-`Replay_to_Stream_firewall_logs_202612131525`) until you type your own. Each step's purpose is one line under
+`Stream_Replay_firewall_logs_202612131525`) until you type your own. Each step's purpose is one line under
 the steps. Once you pick a goal, its tiles fold to one line (*Goal: Migrate from Splunk*, *Change*), and step
 3 shows the delivery the goal chose as one line until you choose *Change*. *Start from a template* sits under
 the goal tiles, with *Manage templates* for importing, exporting and deleting them. Migrating from Splunk,
@@ -426,8 +428,8 @@ page** at the top right to see every setting at once, as before; both layouts ed
   *Test over*. For Cribl datasets the default is *All time*: `| limit 20` with no sort, so Cribl stops at the
   first 20 events it finds, wherever they are (*Events to read* sets another number, 10 to 10,000; the first 5
   show, *Show all* shows the rest); the result says when those events start and end, and *Use this time range*
-  sets the run to them (whole hours), so you don't have to guess a range that holds data. It shows 50 events
-  at first, with *Show all*. Splunk, other tools, Generic HTTP API datasets and queries with `{{earliest}}`
+  sets the run to them (whole hours), so you don't have to guess a range that holds data. Splunk, other
+  tools, Generic HTTP API datasets and queries with `{{earliest}}`
   use the run's time range instead (all time would ask the remote API for everything). Or pick the run's time
   range, the first chunk's window or a recent span, with `| limit 20`. Nothing is sent. It shows the window it
   used and the query as it ran, and the 20 sample events in a short box with its own scroll bar. For a
@@ -485,8 +487,8 @@ page** at the top right to see every setting at once, as before; both layouts ed
   chunks* (on by default) sizes the chunks for you and shows a table of other sizes with what to expect from
   each. *Smaller chunks* and *Larger chunks* step the size, and *Use* picks a size from the table. Run order
   (oldest or newest first) and parallel searches at a time can be set by hand.
-- **Delivery.** Direct to Stream, Cribl Lake cache, Export to a Lake dataset, Export to a Search (Lakehouse)
-  dataset, or Search only. Each has its own options, described under Delivery below.
+- **Delivery.** Stream Replay, Direct to Stream, Lake cache, Export to Lake, Export to Lakehouse, or Search
+  only. Each has its own options, described under Delivery below.
 - **Limits, retries and extra fields.** The row limit to watch for, automatic retries, how long before a chunk
   is canceled, auto-split, and extra fields added to every event.
 - **Chunk plan and Summary.** Every window, and a summary of what will happen. Start (or Ctrl+Enter, Cmd+Enter
@@ -537,8 +539,8 @@ The 3D River is still offered on the Flow tab. The menu item *Visualizations* (`
 panel and plays every style on the same made-up run. Choices are saved for you only, in the app's KV store.
 Hover anything for its numbers; with reduced motion on, nothing moves.
 
-The chunk table lists the chunks top to bottom in the run's order (newest or oldest first), running ones in
-their place, with Chunk in each chunk's pose beside its status. Point at a segment of the timeline for a card
+The chunk table lists running and starting chunks first, then the rest in the run's order (newest or oldest
+first), with Chunk in each chunk's pose beside its status. Point at a segment of the timeline for a card
 with Chunk, its state and window. Run status shows Chunk cheering when every chunk is done and the totals
 match, and sheepish beside *Retry unfinished* when chunks failed. Chunk also waves on empty lists, Welcome,
 every step of the Tour and beside every page title, and is the avatar of Ask Chunker, munching while it works.
@@ -557,8 +559,8 @@ tab in the background (1.3.124); its Style menu works there, and a run's window 
 diagram with the same pills, Running and Waiting first while it runs (1.3.126); the pills over the chunk table
 (All chunks, Running, Failed, Waiting, Done, Hit the row limit, Retried, Differs from source) filter it, and
 you can turn on several at once to see the chunks in any of them (1.3.102; press a pill again to take it off,
-*All chunks* clears them). A running or paused run opens on Running and Waiting until you press a pill, and a
-finished one on all chunks (1.3.103); *Hide chunks* goes back to that. A running chunk's Events cell counts up
+*All chunks* clears them). A running or paused run's table starts folded to a line of counts; opened, it
+shows Running and Waiting until you press a pill, and a finished one shows all chunks (1.3.103); *Hide chunks* goes back to that. A running chunk's Events cell counts up
 as *N so far* where its search keeps its events (Search only, or tee on); with tee off it reads *about N so
 far*, the events Cribl's search workers have passed on, from the job's metrics (1.3.105); its Duration adds
 *about N%*, the time so far against how long this run's finished chunks of the same length took, shown once 3
@@ -612,13 +614,13 @@ and the events running chunks read so far (the same live numbers as the Chunks t
 *Re-run failed* and *Stop run* (each asks first) stay above the game. The games only watch: nothing you do in
 them changes the run. *Pause the game* stops the animation (it starts paused with reduced motion on).
 
-**Arcade menu item (1.3.129).**  *Arcade* in the menu (`/arcade`) plays every game without a run.*Pretend run*
+**Arcade menu item (1.3.129).** *Arcade* in the menu (`/arcade`) plays every game without a run.*Pretend run*
 plays a made-up run by itself: chunks start, read events, finish, fail and are retried, heavy ones are halved,
 Cribl throttles for a while, and the end waits for Lake to settle. Nothing runs in Cribl. Its *Pause*,
-*Resume*,*Re-run failed*, *Stop pretend run* and *New pretend run* act on the pretend run only, and 1×, 2× and
-4× set its speed; it waits where it was while you are on other pages (for this visit). *One of your runs*
+*Resume*, *Re-run failed*, *Stop pretend run* and *New pretend run* act on the pretend run only, and 1×, 2×
+and 4× set its speed; it waits where it was while you are on other pages (for this visit). *One of your runs*
 lists your runs, running ones first, each opening its own arcade. On a run's arcade, *Feed the games with*
-picks *This run* or*Simulated data*: a pretend run with the run's name, range, chunk size and parallel
+picks *This run* or *Simulated data*: a pretend run with the run's name, range, chunk size and parallel
 searches (at most 200 chunks), which never touches the real run.
 
 - **Chunkalicious** (in the Arcade since 1.3.131; also the Welcome page's Easter egg): the Cribl Goat tosses
@@ -664,7 +666,7 @@ searches (at most 200 chunks), which never touches the real run.
 
 Every game but the Replay challenge plays on an arcade screen of their own: score and best (the top of the
 game's table), level, lives or balls, a start card, sound (*M* or the speaker button mutes it) and *New game*.
-Every game has a *How to play*panel (what it is, the controls, the goal of each level and how it scores) and
+Every game has a *How to play* panel (what it is, the controls, the goal of each level and how it scores) and
 keeps a top-10 high-score table shared by everyone who uses Chunker. A score that makes the table asks for 3
 initials, filled from your name; *Skip* leaves it off. Scores from a pretend run say so.
 
@@ -674,10 +676,10 @@ background (1.3.124).
 ### Datasets {#page-datasets}
 
 Every Search dataset you can read, with its kind (Lakehouse, Cribl Lake, S3 and others). Open one for tabs:
-*Fields*(inferred from a sample, with coverage, distinct values, top values and what each field is good for),
-*Summarize*(build a `summarize`, preview it, or run it as a chunked run), *Search*, and *Dataset
+*Fields* (inferred from a sample, with coverage, distinct values, top values and what each field is good for),
+*Summarize* (build a `summarize`, preview it, or run it as a chunked run), *Search*, and *Dataset
 Intelligence*. Lake and S3 datasets offer *Migrate to Lakehouse*; datasets you created can be deleted. The
-*Partitions*column shows how each one is partitioned; sources coarser than an hour are marked *By day* and
+*Partitions* column shows how each one is partitioned; sources coarser than an hour are marked *By day* and
 offer *Re-partition by hour*.
 
 On Datasets, Search jobs, the Cleanup tabs and the Stream map's Inventory, type in the filter box to show
@@ -705,10 +707,10 @@ results of N*, or use a row's download icon; the job viewer has *Export results*
 Search*, and for a job that exported to a Lake or Lakehouse dataset, *Search the destination* searches that
 dataset over the job's time range (1.3.80). Download CSV or NDJSON (one JSON object per line, nested fields
 kept), one file with every search or one per search, as is, as a .zip or as a .tgz, optionally with `job_id`,
-`chunk_start`,`chunk_end` and `time_utc` columns. Each job keeps at most its Results limit (50,000 by default)
-and history deletes jobs after its TTL (7 days by default): the export says when a search kept fewer events
-than it matched, and lists expired ones. There is no row limit: the file is built in your browser a page at a
-time; a .zip holds up to 4 GB, so choose the plain file or .tgz for more.
+`chunk_start`, `chunk_end` and `time_utc` columns. Each job keeps at most its Results limit (50,000 by
+default) and history deletes jobs after its TTL (7 days by default): the export says when a search kept fewer
+events than it matched, and lists expired ones. There is no row limit: the file is built in your browser a
+page at a time; a .zip holds up to 4 GB, so choose the plain file or .tgz for more.
 
 *Send to a destination…* in the same dialog opens New run with the picked searches as its source instead of
 downloading them. Choose any delivery but Search only: Direct to Stream, a Lake cache delivered to up to five
@@ -775,13 +777,13 @@ everyone who uses the app, the approval thresholds for big runs, and the *Change
 made from the app, each with *Undo*. See Settings reference below.
 
 {#reset-settings} Each panel has *Reset to defaults*: that panel's fields go back to the defaults in the form,
-and*Save* keeps them (Easy or Expert mode resets at once, for you only). *Factory defaults* at the bottom
+and *Save* keeps them (Easy or Expert mode resets at once, for you only). *Factory defaults* at the bottom
 resets everything after you confirm: every setting for everyone using the app, including the ones the page
 doesn't show, and your own mode, minimized panels, diagram sizes and Welcome at start. Runs, schedules,
 templates, datasets and connections are kept, runs already started keep their own settings, and the Search
 history job limit read from Cribl stays.
 
-{#setup-file} **Setup file (1.3.134).**  *Export* saves the app's Settings, run templates, schedules and
+{#setup-file} **Setup file (1.3.134).** *Export* saves the app's Settings, run templates, schedules and
 continuous copies, and the benchmark Search library as one JSON file. *Import* takes such a file (paste it)
 and shows what it adds before anything is saved: nothing is overwritten (everything gets new ids), schedules
 and copies come in turned off with no history, so nothing starts until someone turns one on, and Settings
@@ -798,21 +800,21 @@ dashboard or a scheduled search waits behind it. While a run has chunks to start
 history every 2 minutes and counts the searches from outside this app that haven't finished. When at least one
 runs (*Slow down when this many other searches run*), the run starts half as many at once (at least one). When
 one waits in Cribl's queue, the run starts nothing new until it starts. Running chunks always finish, so
-nothing is lost or searched twice, and it is not*Pause*: the run stays running. It goes back to full speed
+nothing is lost or searched twice, and it is not *Pause*: the run stays running. It goes back to full speed
 after the other searches have been quiet for 5 minutes (*Back to full speed after quiet for*).
 
 *Settings > Search sharing* chooses how: *Off*; *Advise* (the run page offers it, nothing changes by itself);
 *Ask first*, the default (anyone with the app open sees *Make room for other searches?* with a countdown;
-unless someone chooses *Not now* within 30 seconds, it applies, also when no one has the app open);
-or*Automatic*. *Not now* keeps the run at its own speed for an hour. On the run page, the banner says why,
-when Search history was last read, and offers *Apply now*, *Not now* and *Keep full speed* (back to its own
-speed for an hour, whatever else is searching). Runs lists the run as *Slowed* or *Paused for other searches*.
-With *Share fairly between this app's runs*, runs of this app that search at the same time each start an equal
-part of what Cribl allows the app. In New run, *Don't slow down for other searches* opts an urgent run out of
-all of it; it still keeps to what Cribl allows. Stream Replay runs no searches, so sharing doesn't apply. In
-preview,*Colleague's search* in the banner pretends someone else is searching (running or queued). A run set
-to*Manual* only gets the suggestion. Since 1.3.98 the app's own other runs no longer count as outside searches
-(Cribl's short Search history listing names the app only under `appOwner`).
+unless someone chooses *Not now* within 30 seconds, it applies, also when no one has the app open); or
+*Automatic*. *Not now* keeps the run at its own speed for an hour. On the run page, the banner says why, when
+Search history was last read, and offers *Apply now*, *Not now* and *Keep full speed* (back to its own speed
+for an hour, whatever else is searching). Runs lists the run as *Slowed* or *Paused for other searches*. With
+*Share fairly between this app's runs*, runs of this app that search at the same time each start an equal part
+of what Cribl allows the app. In New run (Expert, *How it runs*), *When people run searches too > Don't slow down*
+opts an urgent run out of all of it; it still keeps to what Cribl allows. Stream Replay runs no searches, so sharing doesn't apply. In
+preview, *Colleague's search* in the banner pretends someone else is searching (running or queued). A run set
+to *Manual* only gets the suggestion. Since 1.3.98 the app's own other runs no longer count as outside
+searches (Cribl's short Search history listing names the app only under `appOwner`).
 
 ### Following a run
 
@@ -837,15 +839,14 @@ modes build the same run.
 {#easy-expert-134} Continuous Copy, Schedule and New benchmark have the same switch (1.3.134). In 1.3.134 Easy
 also picks for you where there is only one sensible answer: Stream routing takes the group's only Destination
 and keeps passthru and a reusable Route, Stream capacity shows the verdict and its fix, a new Lakehouse
-dataset takes the largest Ready engine (or a new` chunker_engine` sized from the run's estimate), and cache
+dataset takes the largest Ready engine (or a new `chunker_engine` sized from the run's estimate), and cache
 destinations keep their retention, Lake version and format, listed in one line. Expert adds, per run, the
 search sharing mode, the Lake an export or cache goes to, how long the cache is kept and the most events per
 export chunk. Stream Replay can be picked in Delivery too; Sources then asks where the Collector reads.
 
 In Chunks, Easy picks the recommended Balanced chunks, the searches at a time and the usual safeguards, and
 shows one line with what it chose and *How the app chose this*: each limit it checked, with *Set the size* on
-the one that decided. *Change the chunks (Expert mode)* opens the section in Expert (it ends with *Back to
-Easy mode*). A run copied with Run again, a template or a schedule keeps its own chunks in Easy too. Expert
+the one that decided. *Change the chunks (Expert)* opens the section in Expert. A run copied with Run again, a template or a schedule keeps its own chunks in Easy too. Expert
 shows the same reasons under the estimate, in *How the app chose the recommended chunks*.
 
 ### Recommended chunks
@@ -863,8 +864,9 @@ the data, then picks a chunk size.
   bursts. A note says what it counted. On an S3, Azure Blob, Google Cloud Storage or Amazon Security Lake
   dataset (or a Dataset view over one) the whole range is never counted, since that can take thousands of CPU
   seconds: the object listing decides. No objects in the range means no events; otherwise six new samples are
-  taken only where the objects are. *Nothing in the time range matches*shows only when the whole range was
-  checked.
+  taken only where the objects are. *Nothing in the time range matches* shows only when the whole range was
+  checked, and never for the range New run starts with while it finds the first event; once found, a note says
+  where the data is instead.
 
 The chunk size is the largest common size (1 minute up to 7 days) that keeps every one of these true:
 
@@ -894,14 +896,14 @@ as Balanced or could not start.
 
 Below the recommendation, a table shows a few smaller and larger sizes. For each it gives the number of
 searches, the events in each, how long each search and the whole run should take, and an outcome:
-*Recommended*, *OK*,*Slower* (more, shorter searches), *Risky* (long searches, near the timeout or the row
-limit) or*Blocked* (too many chunks). The recommended row is purple. On a narrow window the table hides how
+*Recommended*, *OK*, *Slower* (more, shorter searches), *Risky* (long searches, near the timeout or the row
+limit) or *Blocked* (too many chunks). The recommended row is purple. On a narrow window the table hides how
 long each search takes, then the events in each, then the whole run, so *Use* is never cut off. These are
 estimates from the samples; *Test query* gives a measured time. Change the size yourself and the
 recommendation turns off; *Use recommended chunks* turns it back on. Run again keeps the earlier run's sizing.
 
 The blue estimate box always describes the size that is selected now. When you pick another size it says *Your
-choice*with that size's outcome, then what each chunk holds against the row limit (including busy periods),
+choice* with that size's outcome, then what each chunk holds against the row limit (including busy periods),
 how long each search and the whole run should take, and how it compares with the recommended size. It turns
 amber for a risky or slow size and red when the run could not start. *Use recommended* in the box switches
 back.
@@ -933,7 +935,7 @@ the thresholds in *Settings > Approval for big runs* (1 TB read or 24 hours of s
 asks you to approve it by typing the run name. The run records who approved it, when and why, in its Activity
 and its report.
 
-{#credits} **Credits (1.3.134).** Set your own rates under *Settings > Approval > Credit estimate*: credits
+{#credits} **Credits (1.3.134).** Set your own rates under *Settings > Approval for big runs > Credit estimate (your rates)*: credits
 per search hour and per TB read. The cost line then adds *about N credits at your rates in Settings*. It is
 your rates times the estimate, not Cribl's bill; leave both empty for no estimate. The thresholds stay in
 Settings rather than per run on purpose: they are the workspace's cost gate.
@@ -1003,10 +1005,10 @@ so 3 are free.*
   of the system's current cap; with dynamic concurrency off, of the Leader's CPUs. Fractions round up, at
   least 1.
 - **The tightest limit wins**, and **free now** is that limit minus everyone's running searches. While the
-  app's own sizing searches run, *How it runs* says*Evaluating the source* and holds the warning (they take
+  app's own sizing searches run, *How it runs* says *Evaluating the source* and holds the warning (they take
   slots too), then reads what is free again when they finish.
 - Settings' *Parallel searches at a time (maximum)* is an app-wide limit on top (3 by default, up to 1,000;
-  new runs start at 1). When the app can't read Cribl's limits, it allows up to 20, as before.
+  new runs start at 2). When the app can't read Cribl's limits, it allows up to 20, as before.
 - **Always within Cribl's limit.** Whatever a run is set to, the engine never starts more searches at once
   than Cribl Search allows the app now. New run records the limit it read, so the first searches keep to it
   too; a run from a schedule or Chunker reads it before its first search. It is read again every 30 minutes
@@ -1046,9 +1048,9 @@ confirmation. When even 10,000,000 is not enough for the busiest chunk, use smal
 *Add tags to every event* writes one array field (`ss_tags` by default) to every event the run sends or
 writes, for example `ss_tags=["ss_26120514", "replay"]`. The suggested tag `ss_{YYmmddHH}` becomes the hour
 the run started in UTC. Recommended tags describe the data and where it goes: the run ID, `src_<dataset>` for
-each dataset read, and `replay`, `backfill` or `migrated`. Type your own too, up to 20. Tokens`{YYmmddHH}`,
+each dataset read, and `replay`, `backfill` or `migrated`. Type your own too, up to 20. Tokens `{YYmmddHH}`,
 `{YYYYmmddHH}`, `{YYYYmmdd}` and `{run}` are filled in when each run starts, so every scheduled run gets its
-own values. To find a run's events later:`| where tostring(ss_tags) contains "ss_26120514"`.
+own values. To find a run's events later: `| where tostring(ss_tags) contains "ss_26120514"`.
 
 ### Date suffix on new datasets {#dataset-suffix}
 
@@ -1067,10 +1069,10 @@ has an *Apply* button; tips whose fix can change which events match say *Apply (
 query* afterwards.
 
 - **From the syntax:** name the datasets (no wildcards); move `| where field == "value"` filters into the
-  first line so Cribl can skip data while reading; use `has` rather than `contains` for whole words; put` lookup`,
-  `join` and `sort` after the filters; combine `extend`s with commas; and warnings that `sort`, `limit`,
-  averages and distinct counts work per chunk, not across the run.
-- **Coordinator:** a `send` after `sort`, `summarize`, `join`, `limit`,`dedup` or `top` can't run in parallel
+  first line so Cribl can skip data while reading; use `has` rather than `contains` for whole words; put
+  `lookup`, `join` and `sort` after the filters; combine `extend`s with commas; and warnings that `sort`,
+  `limit`, averages and distinct counts work per chunk, not across the run.
+- **Coordinator:** a `send` after `sort`, `summarize`, `join`, `limit`, `dedup` or `top` can't run in parallel
   on the executors, because Cribl gathers every event on the coordinator first; and a large export or Lake
   cache run (over 10 million events, or a week or more without a scan) is reminded that every export goes
   through the coordinator, so Stream Replay (no search, for S3 and Lake) or Direct to Stream (the fastest
@@ -1107,12 +1109,12 @@ which Cribl Search runs as one search. Every chunk then covers the same time win
 events reach the same destination (a Worker Group, a Lake cache or an export dataset) in one run, with one set
 of chunks, retries and validation. The rest of the query (filters, `project`, extra fields) applies to all of
 them. Use *Test query* to check that events from each dataset look as you expect. *Fields* chooses exactly
-what the destination receives. Each row of*Fields to send* is one field the destination gets: type the name to
-send it as, and pick which field of each dataset fills it (or *Not sent*). Picking differently named fields
-combines them, so `src_ip` from one dataset and`source_ip` from another both arrive as `source_ip`; *Fields
+what the destination receives. Each row of *Fields to send* is one field the destination gets: type the name
+to send it as, and pick which field of each dataset fills it (or *Not sent*). Picking differently named fields
+combines them, so `src_ip` from one dataset and `source_ip` from another both arrive as `source_ip`; *Fields
 that look like the same thing* suggests such pairs. Add fields from the list underneath, filtered with *Show
 fields from*. The first field you add brings `_time` with it, first in the list, so events keep their original
-time; you can remove it. The footer shows how the query will end, for example`| extend source_ip=case(dataset=="fw", src_ip, dataset=="proxy", source_ip, dynamic(null)) | project _time, source_ip`.
+time; you can remove it. The footer shows how the query will end, for example `| extend source_ip=case(dataset=="fw", src_ip, dataset=="proxy", source_ip, dynamic(null)) | project _time, source_ip`.
 Every dataset needs at least one field. When the query summarizes or projects first, events no longer say
 which dataset they came from, so each row takes one field for every dataset.
 
@@ -1131,14 +1133,14 @@ with no browser open, and starts each as an ordinary run you can follow, pause o
   and shows why on the Schedules page instead of starting a broken run.
 - **Continue from the last good chunk:** when a run ends without completing every chunk, the next run starts
   where its completed chunks stop, so the period it missed is searched again (at most 7 periods back, and
-  never past*Maximum chunks per run*). Chunks after the first gap are searched again too, so their events can
+  never past *Maximum chunks per run*). Chunks after the first gap are searched again too, so their events can
   arrive twice. A Lake cache run that didn't complete is searched again in full, because its cache is
   delivered only at the end.
 - Runs a repeat schedule starts can overlap if one takes longer than the period. Each run is independent, so
   this is safe, but they share Cribl Search capacity.
 
 To change a schedule, choose *Edit* on the Schedules page for its name, timing and alert, or *Edit run
-settings*to open it in New run, where *Update schedule…* saves the new settings into the same schedule.
+settings* to open it in New run, where *Update schedule…* saves the new settings into the same schedule.
 Editing keeps its history; the next start is the time in the form.
 
 ### Alerts {#alerts}
@@ -1162,18 +1164,18 @@ ticked means no alert. The Runs page shows a banner for finished runs that alert
 *Notify*, also pick any of the notification targets set up in Cribl (System Messages, which is the Cribl
 notification bell; Webhook, Slack, PagerDuty, Amazon SNS, Email), the same ones Cribl Search alerts use. Email
 targets need recipients. Under *Test before the run*, *Send test email* sends one now and shows Cribl's error
-if it can't. *Send test message* puts a test message in System Messages now, and *Send test alert*sends a test
-through the same path as a run's alert to every picked target, within about 1 to 3 minutes. Each notification
-is a short summary written into the notification, with no Cribl template variables and no result table: one
-line, such as`Chunker: "fw replay" finished: 24 of 24 chunks.`, and for email a subject naming the run and its
-outcome plus a few lines (outcome, chunks, delivery, run id). Alerts go out only after the run ends (or when
-the cache is ready), never at the start; an email that seems early belongs to an earlier run or a test alert,
-and its subject says which. Email can take a few minutes more than other targets, and the run page counts down
-to when Cribl sends it. No target yet? Choose *New target…* to create a Slack, Webhook, PagerDuty, Amazon SNS
-or Email target without leaving the app. You review exactly what will be created before it is saved. Targets
-are shared across your Cribl org (Cribl Search alerts can use them too), creating one usually needs an admin
-role, and secrets such as webhook URLs and keys go straight to Cribl and are never saved in the app. The app
-never edits or deletes targets.
+if it can't. *Send test message* puts a test message in System Messages now, and *Send test alert* sends a
+test through the same path as a run's alert to every picked target, within about 1 to 3 minutes. Each
+notification is a short summary written into the notification, with no Cribl template variables and no result
+table: one line, such as `Chunker: "fw replay" finished: 24 of 24 chunks.`, and for email a subject naming the
+run and its outcome plus a few lines (outcome, chunks, delivery, run id). Alerts go out only after the run
+ends (or when the cache is ready), never at the start; an email that seems early belongs to an earlier run or
+a test alert, and its subject says which. Email can take a few minutes more than other targets, and the run
+page counts down to when Cribl sends it. No target yet? Choose *New target…* to create a Slack, Webhook,
+PagerDuty, Amazon SNS or Email target without leaving the app. You review exactly what will be created before
+it is saved. Targets are shared across your Cribl org (Cribl Search alerts can use them too), creating one
+usually needs an admin role, and secrets such as webhook URLs and keys go straight to Cribl and are never
+saved in the app. The app never edits or deletes targets.
 
 {#alert-flood} **No alert floods (1.3.134).** Three limits hold together. Each run keeps its own alert limit
 (below). The runs of one Continuous Copy or schedule share that limit, finish alerts included, so a copy that
@@ -1201,21 +1203,21 @@ search for that alert, `chunker_alert_<alert>`, scheduled once for the next whol
 away). It reads only that alert's event and notifies every picked target once, with the run name, status and
 chunk counts. Cribl sends it about 1 to 3 minutes after the run finishes, whether it completed, failed or
 ended with errors, plus the target's own delivery time. The app deletes each alert search about 30 minutes
-later; *Health* lists them under*Alert searches*, with *Delete*. Older runs that sent their alert to Stream
+later; *Health* lists them under *Alert searches*, with *Delete*. Older runs that sent their alert to Stream
 still do. Cribl copies every notification to System Messages, so when you pick System Messages with other
 targets the app doesn't send it separately and the bell shows each alert once.
 
 **No email?** First check your Spam or Junk folder: spam filters often catch these automated messages. Mark
-one*Not spam* (or add a filter for `criblcloud.email`) so later ones reach your inbox. Then open Logs: "Cribl
+one *Not spam* (or add a filter for `criblcloud.email`) so later ones reach your inbox. Then open Logs: "Cribl
 sent the alert notification …" means it left Cribl, and delivery happens outside your workspace. Use *Send
-test email*. The Cribl.Cloud `system_email` target sends from`do-not-reply@…criblcloud.email`, so check spam
+test email*. The Cribl.Cloud `system_email` target sends from `do-not-reply@…criblcloud.email`, so check spam
 and allow that domain; it needs an Enterprise plan. Cribl answers OK to a `system_email` test even when email
 is turned off for the workspace (a known Cribl issue), so the app also looks in Cribl's log for "Email target
 system_email is disabled" and shows an error when it finds it; only Cribl Support can turn it back on. If
 nothing arrives, not even in spam, open a Cribl Support case with your organization ID, the address and the
 time.
 
-**Send it again.**  *Send alert* in the Runs table, or *Send the alert again…* in a run's … menu, opens a
+**Send it again.** *Send alert* in the Runs table, or *Send the alert again…* in a run's … menu, opens a
 dialog that sends a finished run's alert again, with its results as they are now (outcome, chunks, events and
 delivery), whatever the run alerts on. It starts with the run's alert targets: pick others, change the email
 recipients or create a *New target…*, and test first if you like. What you send to becomes the run's alert
@@ -1315,14 +1317,23 @@ the Worker Group and where the Collector reads:
   keys or any setting the app doesn't offer.
 - **Create Collector** (1.3.113), beside the saved Collectors, on the Stream map and through Ask Chunker,
   saves one to reuse: name it and Chunker saves `chunker_` and your name, marked Keep, so no cleanup rule
-  removes it. Start from*a Cribl Search S3 provider* (Chunker copies only its region and how it signs in: the
+  removes it. Start from *a Cribl Search S3 provider* (Chunker copies only its region and how it signs in: the
   Workers' own AWS role, or the role it assumes with its External ID; take the bucket, path and region from
-  one of the provider's datasets or type them),*an S3 bucket* or *a Cribl Lake dataset*. A provider that signs
-  in with access keys can't be copied: save that Collector in Stream with the keys or a secret. The dialog
-  lists what Create does; it saves the Collector (and the app's ruleset when one is being made), commits only
-  those files and deploys the group, and holds, saving nothing, when someone else's change is in those files
-  or the group has commits not deployed. With an S3 or Lake source already filled in,*Save as a named
-  Collector to reuse* opens it with those settings.
+  one of the provider's datasets or type them), *an S3 bucket* or *a Cribl Lake dataset*. A provider that
+  signs in with access keys can't be copied: save that Collector in Stream with the keys or a secret. The
+  dialog lists what Create does; it saves the Collector (and the app's ruleset when one is being made),
+  commits only those files and deploys the group, and holds, saving nothing, when someone else's change is in
+  those files or the group has commits not deployed. With an S3 or Lake source already filled in, *Save as a
+  named Collector to reuse* opens it with those settings.
+
+Only *A saved Collector* uses a Collector you made in Stream. For the other three (a Cribl Lake dataset, an S3
+bucket, a Cribl Search dataset) you build nothing in Stream:
+the app creates the Stream Collector configuration from what you pick, and the notice under the choices says
+so for each one and, once the source is complete, names the Collector it saves at Start (after you review the
+change; it commits only its own files, `jobs.yml` plus `breakers.yml` or `outputs.yml` when it makes a ruleset
+or a Lake Destination, and deploys the group). *Collector setup* marks that step *(the app creates
+it)*.
+
 - **A Cribl Lake dataset.** The app saves a Cribl Lake Collector for it. No credentials are needed.
 - **An S3 bucket.** Bucket, optional path, region and a role to assume. The Collector signs in with the
   Workers' own IAM role, and assumes the role you give on top of it. The app never takes access keys. A path
@@ -1349,12 +1360,12 @@ or AWS:
 - **Who signs in to AWS.** The Collector runs as the Worker Group's AWS principal, which is not the one Cribl
   Search uses (`search-exec-<workspace>`). So a bucket Search reads isn't automatically readable by the
   Workers. The guide works out the group's ARN from the workspace; confirm it in Cribl.Cloud under Access >
-  Trust and correct it in the field if it differs (kept in this browser only).
+  Trust and correct it in the field if it differs (kept in the app for that Worker Group, for everyone using it).
 - **Trust.** With a role to assume: the trust policy statement to add to the role, beside the one for Cribl
   Search, with the External ID.
-- **Permissions.**  `s3:ListBucket` on the bucket and `s3:GetObject` on the prefix, for the role; with no
-  role, a bucket policy for the Workers' principal. A bucket encrypted with a customer-managed KMS key also
-  needs `kms:Decrypt`.
+- **Permissions.** `s3:ListBucket` on the bucket and `s3:GetObject` on the prefix, for the role; with no role,
+  a bucket policy for the Workers' principal. A bucket encrypted with a customer-managed KMS key also needs
+  `kms:Decrypt`.
 - **Check access.** Runs by itself once the source is set (1.3.119), and again every minute while AWS refuses;
   the steps it settles show *Checking…* meanwhile and are marked done once it lists the files. Easy has no
   buttons; Expert adds *Check again*. A list-only Collector run over the first chunk: it finds files and
@@ -1367,7 +1378,7 @@ or AWS:
 Each policy has Copy. A chunk that fails with an AWS error (AssumeRole, AccessDenied, a wrong region, a
 missing bucket, KMS) says what to change too.
 
-**Event breaking and counts.** A v1 Search dataset names the Event Breaker rulesets it uses (most use`Cribl Search`);
+**Event breaking and counts.** A v1 Search dataset names the Event Breaker rulesets it uses (most use `Cribl Search`);
 the app sets the ones the Worker Group also has on the Collector and names the rest, for which Stream's
 defaults apply. Stream and Search don't always break the same files into the same number of events: on a live
 Cribl Lake dataset, a Collector delivered about 2.4% fewer events than Cribl Search counted over the same
@@ -1393,8 +1404,8 @@ time field it finds; events cut at the size limit get `chunker_lines_large`, one
 prefers the group's own ruleset for the data (Cribl's AWS Ruleset for CloudTrail); Cribl's rulesets can't be
 edited and the app never edits anyone else's, so when that ruleset cuts events below 134,217,728 bytes it
 saves a copy, `chunker_<name>_large`, with every rule at 134,217,728 bytes, and a rule whose condition misses
-the files applies to every file. Expert adds *Copy a ruleset with Stream's highest limit*, with*Every file*
-per rule; *Test with the new ruleset* saves and deploys it so a sample can use it. Only`breakers.yml` is
+the files applies to every file. Expert adds *Copy a ruleset with Stream's highest limit*, with *Every file*
+per rule; *Test with the new ruleset* saves and deploys it so a sample can use it. Only `breakers.yml` is
 committed. On the Stream map, a ruleset only a running Replay uses with a saved Collector is a dashed line
 from that Collector. A run from a saved Collector can break events differently for that run only (1.3.118):
 pick other rulesets, or let the app make its own JSON Array ruleset (CloudTrail:
@@ -1461,21 +1472,23 @@ reports what the Collector sent and pauses.
 **Commit and deploy.** For a Lake dataset or an S3 bucket, at Start the app saves its own Collector
 (`chunker_lake_<dataset>` or `chunker_s3_<bucket_path>`; a later run for the same data and rulesets reuses it
 with nothing to write; other rulesets mean another Collector, so a run already using one is never changed),
-and its ruleset when it makes one, then commits only those files (`jobs.yml`, and`breakers.yml` for the
+and its ruleset when it makes one, then commits only those files (`jobs.yml`, and `breakers.yml` for the
 ruleset) and deploys the group, and waits until the group runs that version and every Worker is healthy on it
 (1.3.110) before the first chunk. Anything else uncommitted in the group (a colleague's Pipeline, a lookup)
-stays exactly as it was. This is the one place the app commits and deploys by itself, because you chose it in
-New run. Cribl commits whole files and deploys whole versions, so when someone else has uncommitted changes in
+stays exactly as it was. This is one of two places the app commits and deploys by itself, because you chose it in
+New run; the other is a Stream cleanup someone approved. Cribl commits whole files and deploys whole versions, so when someone else has uncommitted changes in
 one of those two files, or changes committed but not deployed that the deploy would make live too, the run
 writes nothing and waits *on hold* (the run page and Runs say why), checks again every 30 seconds, and carries
 on by itself once they are committed or deployed in Stream. Stop gives up. A saved Collector needs no commit
-or deploy. The Collector and ruleset stay in the group for later runs.
+or deploy. The Collector and ruleset stay in the group for later runs, unless their removal is approved
+(see [Cleanup and partial commits](#stream-cleanup)).
 
 **While it runs.** The run page lists each chunk's Collector job and what it collected and sent. When the
 group is at its limit of Collector jobs, the run waits and tries again. A chunk whose Collector failed after
 sending some events is not re-run, because it would send them twice; one that failed before sending anything
-is retried. Stop cancels the running Collector jobs in Stream. Stream Replay isn't sized before it runs: there
-is no search to count with, and each Collector run reports what it read.
+is retried. Stop cancels the running Collector jobs in Stream. Stream Replay has no *Recommended chunks*
+estimate: there is no search to count with, and each Collector run reports what it read. To size the Worker
+Group for a finish time, see [Size for a finish time](#replay-sizing).
 
 {#replay-live} **Seeing it work** (1.3.123). A running chunk's row shows what Stream reports for its Collector
 job, every few seconds: events so far, files found and tasks done. Until a chunk finishes, the run says which
@@ -1519,7 +1532,7 @@ once, and one job may use at most half of them (the group's job limits, under Wo
 Jobs; the app reads them). So one Collector run at a time can never fill a group. With 6 Worker Processes
 there are 12 task slots, at most 6 per run, and 2 runs at a time fill them. The *Collector task slots* card,
 in New run and on the run page, shows the slots, how many are busy now, and how many runs at a time fill them,
-with *Use N at a time*. *Compare sizes* lists every Cribl-managed size (6 MB/s with 3 Worker Processes up to
+with *Use N at a time*. *Compare sizes* lists every Cribl-managed size (from about 6 MB/s, 512 GB a day, with 3 Worker Processes up to
 180 MB/s with 186) with its slots and the speed-up against today's size; on the run page, once the run has
 moved data, it adds a best-case time left at each size.
 
@@ -1595,7 +1608,8 @@ turned on can't be reached by `send` at all.
   saving in Stream in the second between the app's read and its save can still be overwritten, because Cribl
   has no compare-and-set for the Routing table.
 - **Cleanup.** When the run finishes, fails or is stopped, the server-side engine takes out what the run
-  added, even with your browser closed. *Remove everything the run added* (the default) removes the Route, the
+  added, even with your browser closed, once someone approves it (from 1.3.134: at Start, on the run page or on
+  the Stream map; older runs clean up as before). *Remove everything the run added* (the default) removes the Route, the
   Output Router and the Cribl Lake Destinations the run created (unless another Route or Output Router still
   sends to one); Lake datasets and their events stay, and so does the Cribl HTTP Source if the run turned it
   on. You can instead only disable the Route, or keep everything. Stream keeps running the old version until
@@ -1603,19 +1617,19 @@ turned on can't be reached by `send` at all.
   group, and checks every 30 seconds (for up to a day; *Check again* after that) until the cleanup is live.
   The Runs list shows *Cleanup: commit and deploy in Stream* until then. The card then lists what was removed
   and what was kept, with a link to open each Lake dataset the run created in Datasets to delete it. Retry
-  puts the Route back. A cleanup that fails doesn't change the run's outcome; the run page's *Stream
-  routing*card shows why and offers **Clean up now**, which can also remove a Route you kept.
+  puts the Route back. A cleanup that fails doesn't change the run's outcome; the run page's *Stream routing*
+  card shows why and offers **Clean up now**, which can also remove a Route you kept.
 - **Steps and banner.** Wherever you must act in Stream the app shows numbered steps: open Worker Group G in
   Stream (a link to its Routes page, where Commit & Deploy is), commit the listed files (*Copy commit
   message*), deploy G, and the app carries on by itself. A banner on every page, *Stream needs you: commit and
   deploy*, names each group and the runs waiting on it.
-- **Dialogs.** The run page shows *Commit and deploy in Stream to start sending* while the run is on hold,
-  and*Commit and deploy in Stream to finish the cleanup* for an hour after the run ends. It also shows
-  *Checking the counts* and *Checking the Lake cache* while those run, with a progress bar and the time left.
-  Close them any time; the run keeps going. The waiting dialogs close by themselves after 15 seconds (the
-  footer counts down); the commit-and-deploy ones stay until you close them. A wait that follows another (the
-  counts, then the late recount) takes over the open dialog, and once you have closed a wait dialog, the run's
-  later waits show only on the page.
+- **Dialogs.** The run page shows *Commit and deploy in Stream to start sending* while the run is on hold, and
+  *Commit and deploy in Stream to finish the cleanup* for an hour after the run ends. It also shows *Checking
+  the counts* and *Checking the Lake cache* while those run, with a progress bar and the time left. Close them
+  any time; the run keeps going. The waiting dialogs close by themselves after 15 seconds (the footer counts
+  down); the commit-and-deploy ones stay until you close them. A wait that follows another (the counts, then
+  the late recount) takes over the open dialog, and once you have closed a wait dialog, the run's later waits
+  show only on the page.
 - **Lake data arrives about 5 minutes later.** A Cribl Lake Destination stages events in files on the Worker
   Nodes and writes each file when it closes, after 300 seconds by default (*Max file open time*). The *Lake
   arrival check* (on by default, under Processing) waits for it: at least 300 seconds after the last send,
@@ -1634,19 +1648,19 @@ turned on can't be reached by `send` at all.
   settings Cribl uses for one made in Stream) and routes to it, alone or with other Destinations. These app
   Destinations are not listed under *Stream Destinations*, so the dataset is chosen in one place only. A Lake
   Destination the run created is removed with the rest at cleanup (the dataset stays); one that was already
-  there is reused and left alone. For a Lakehouse dataset, pick the group's Cribl Lakehouse Destination
-  (type`cribl_search_engine`); the app doesn't create those.
-- **Reusable Route (the default).** New runs use *A reusable Route for every run to these Destinations*unless
+  there is reused and left alone. For a Lakehouse dataset, pick the group's Cribl Lakehouse Destination (type
+  `cribl_search_engine`); the app doesn't create those.
+- **Reusable Route (the default).** New runs use *A reusable Route for every run to these Destinations* unless
   you choose *A Route just for this run* (two commits and deploys, nothing left in Stream; runs, templates and
   schedules saved before 1.3.10 keep the Route they had). Its id and marker come from the Worker Group, the
   set of Destinations and the Pipeline (`chunker_shared_<hash>`), so every such run shares it. The first run
   adds it and waits for your commit and deploy; kept after a run, later runs find it in place and start at
   once, with nothing to commit. If someone changed or disabled it, the next run puts it back. New run previews
   the Route (position, id, name, filter, Pipeline, output, Final) and says whether it is already in Stream.
-  *When the run ends*you choose *Remove everything the run added* (recommended and the default since 1.3.79),
+  *When the run ends* you choose *Remove everything the run added* (recommended and the default since 1.3.79),
   disable it, or keep it for later runs to the same Destinations (a schedule, say; a new Lake dataset is a new
   Destination, so it gets a new Route anyway; runs saved before 1.3.79 keep it as they did); the app does so
-  only when no other active run uses it, and otherwise keeps it and logs why. A finished run's page also
+  once someone approves it and only when no other active run uses it, and otherwise keeps it and logs why. A finished run's page also
   offers Remove or Disable, and the Stream map lists it.
 - **Nothing is committed without you.** The engine never commits or deploys; only your press after the review
   does. If you already committed the Route by hand, the run finds nothing to commit and starts at once (deploy
@@ -1654,7 +1668,7 @@ turned on can't be reached by `send` at all.
 - **I'll set up Stream myself.** The app changes nothing in Stream. The events still carry `sc_route`, and New
   run and the run page show a filter you can copy into your own Route.
 - **Why not QuickConnect?** QuickConnect is set on a whole Source and bypasses every Route, so switching the
-  shared`in_cribl_http` to it would redirect everything any sender delivers there, not just this run. A Route
+  shared `in_cribl_http` to it would redirect everything any sender delivers there, not just this run. A Route
   that matches only the run's events is the safe equivalent.
 
 ### Cleanup and partial commits {#stream-cleanup}
@@ -1663,14 +1677,16 @@ Everything the app adds to Stream is named `chunker_*`, and every commit and dep
 files, never anyone else's changes. For **Send to Stream** the app never commits by itself: *Commit and
 deploy* on the run page commits only the files the run changed, after you review each diff, and refuses when
 it can't read the group's uncommitted changes or a file changed since your review (nothing is committed;
-review again). For **Stream Replay** the app commits only the Collector's `jobs.yml` and deploys that commit;
+review again). For **Stream Replay** the app commits only its own files (`jobs.yml`, plus `breakers.yml` and
+`outputs.yml` when it made a ruleset or a Lake Destination) and deploys that commit;
 a commit or deploy that was cut off is finished on the next pass. Each Route, Output Router, Lake Destination
 and turned-on Source is recorded on the run before it is written, so a run stopped mid-setup still cleans up
 everything. A reusable Route is removed or disabled only when no other run uses it, and kept when that can't
 be checked. *Delete* on a run whose Stream items aren't cleaned up, or whose cleanup isn't committed and
 deployed, says so and asks again, and bulk delete on Runs skips those runs. The Cribl HTTP Source stays on
 after a run on purpose, since other Routes may use it. The Stream map lists every `chunker_*` object left in
-each Worker Group, and removes what you choose (or what the cleanup rules make due) committing only its files.
+each Worker Group, and removes what you choose, or what the cleanup rules make due once someone approves it, committing only its
+files.
 
 ### Lakehouse engines and datasets
 
@@ -1697,7 +1713,7 @@ restore it, then copy**. Splunk Enterprise has no DDAA, so the panel shows none 
 
 **Connect to Splunk** (once): enter the search head (port 8089 unless you give another) and a Splunk token or
 a user and password, then Connect. The app lists what it will create and waits for you: one Generic HTTP API
-provider,` chunker_splunk`, and five datasets on it (oneshot, job, status, results, indexes); on Splunk Cloud
+provider, `chunker_splunk`, and five datasets on it (oneshot, job, status, results, indexes); on Splunk Cloud
 also the four DDAA restore calls and their datasets (ddaa_size, ddaa_restore, ddaa_status, ddaa_clear). The
 token is stored in the provider's Authorization header in Cribl; the app keeps no copy. *Change* asks for the
 token again, since Cribl doesn't show it back. Your own providers and datasets are never changed.
@@ -1705,7 +1721,7 @@ token again, since Cribl doesn't show it back. Your own providers and datasets a
 **What to copy**: type the SPL in the Search box (Simple tab), or pick indexes from Splunk's own list (with
 event counts and dates; internal ones such as `_internal` are shown unless you untick *Show internal
 indexes*), optionally a sourcetype and more search terms, to fill it (no `earliest=` or `latest=`). *Use their
-full range*sets the run's dates from the picked indexes. Where the copy lands is the delivery in step 3
+full range* sets the run's dates from the picked indexes. Where the copy lands is the delivery in step 3
 (Export to a Lake dataset is selected). Each event keeps its own time; Splunk's internal fields are dropped.
 
 *Advanced: how the app reads Splunk*. **One search call** per chunk (default): oneshot, at most 50,000 events
@@ -1762,11 +1778,11 @@ Same three steps as Splunk. **1. Connect** (once): the address, region or site a
 it will create and waits for you: one Generic HTTP API provider, `chunker_<tool>`, and one dataset per kind of
 data. Keys stay in the provider in Cribl; the app keeps no copy. **2. What to copy**: the kind of data and a
 query in the tool's own language; the app builds the KQL query from it (read-only in the Sources step).
-**Where it lands**is step 3. Each chunk asks for its own window and keeps each event's own time. Chunks are
+**Where it lands** is step 3. Each chunk asks for its own window and keeps each event's own time. Chunks are
 sized under each API's limit per call (Exabeam 3,000; Elastic 10,000; Datadog logs 5,000; XSIAM alerts 100)
 and a chunk that reaches it is flagged and split where that is safe.
 
-For a custom API give the endpoint path with `${startTime}`, `${endTime}` and optionally` ${query}`, the
+For a custom API give the endpoint path with `${startTime}`, `${endTime}` and optionally `${query}`, the
 method and body, where the events are in the response, the time format, the event time field and the most
 events per call. XSIAM's XQL starts a query per chunk, waits for it and reads up to 1,000 results (chunks that
 find more are split first). Databricks statements must finish within 50 seconds. These connectors follow each
@@ -1867,8 +1883,8 @@ Next to the chunk size, choose *Size chunks by events per search* and enter abou
 should handle (50,000 by default; up to the results limit of the app's Usage Group). The app turns that into a
 chunk length from the estimated event rate (whole minutes, or hours and days when exact), and so sets how many
 searches the run makes: more events per search means fewer, bigger searches. Nothing is dropped. It says what
-the busiest chunks would hold and warns when they would pass the results limit. On a running or paused
-run,*Pacing* offers the same choice, using the rate the finished chunks actually saw. With adaptive sizing on,
+the busiest chunks would hold and warns when they would pass the results limit. On a running or paused run,
+*Pacing* offers the same choice, using the rate the finished chunks actually saw. With adaptive sizing on,
 chunks that turn out to hold well over the number are halved before they start.
 
 ### Adaptive chunk sizing
@@ -1880,7 +1896,7 @@ split in two instead of retried whole.
 
 ### Throughput tuning, launch gap and stall detection {#coordinator}
 
-Cribl Search writes every `export` from its coordinator, and a `send` after `sort`,`summarize`, `join` or
+Cribl Search writes every `export` from its coordinator, and a `send` after `sort`, `summarize`, `join` or
 `limit` also gathers its events there first. So past a point, more chunks at a time only queue behind that one
 node. Three safeguards, under *Limits, retries and extra fields* in New run, are on for new runs:
 
@@ -1919,7 +1935,7 @@ waits for you to choose.
   TB or more, or a month or more without a size scan. Every export is written by the Search coordinator;
   `send` runs on every executor. Before you switch: the Worker Group needs a route to where the events should
   land, a chunk that fails part-way is not retried on its own, and a Lake cache run loses its cache check and
-  its several destinations. If the query ends with `summarize`,`join` or similar, the card explains that send
+  its several destinations. If the query ends with `summarize`, `join` or similar, the card explains that send
   would gather on the coordinator too, without offering the switch.
 - **Remove sort** for Direct to Stream queries that sort: sorting is per chunk anyway and keeps send on one
   node.`summarize`, `join`, `limit` and similar are explained only, because removing them changes what is
@@ -1966,25 +1982,25 @@ chunk's Status cell shows Chunk holding a stopwatch that counts down to its star
 Chunk sits beside the run's status line and on the folded chunk table.
 
 **Adjust a run while it goes.** Everything about a running or paused run is changed from the top of its page,
-without stopping it or losing a chunk: *Pause* and *Resume*, *Pacing*and *Stop run*, all gathered with
+without stopping it or losing a chunk: *Pause* and *Resume*, *Pacing* and *Stop run*, all gathered with
 *Parallel searches at a time* in the *Controls* panel, and *Re-run failed (N)* (*Re-run failed and skipped
 (N)* when some were skipped or stopped) for the chunks that didn't finish. Running searches always finish
 first, and the chunks still to come are re-planned to cover exactly the same time, so nothing is searched
 twice or skipped. When the run slows down by itself (Cribl throttling new searches, searches queued behind
 others, Stream backing up), the page says why.
 
-**Run controls panel (1.3.98).**  *Controls* at the top of a running or paused run opens a panel beside the
-page, which stays usable while it is open. It holds *Auto* or *Manual*, *Pause*/*Resume*,*Stop run*, *Parallel
-searches at a time* (− / + and *Apply*) and *Change pacing…*. Below them:*Why this speed*, one sentence naming
-what holds the run back now (Cribl's cap, throttling, tuning, Stream, Search sharing or waiting for each
-chunk) and what else is searching; *Room in Cribl Search*, what Cribl allows now, what runs and what is free;
-and *Other searches* by kind (this run, other Chunker runs, ad hoc searches by people, scheduled searches by
-name, dashboards, notebooks, agentic searches, API and MCP clients, other apps), each with running and queued
-counts and who ran it. Search history is read every 30 seconds while the panel is open; *Refresh* reads it at
-once. API and MCP clients look the same in Search history, so they share a row. The panel stays open on the
-next run page until you close it.
+**Run controls panel (1.3.98).** *Controls* at the top of a running or paused run opens a panel beside the
+page, which stays usable while it is open. It holds *Auto* or *Manual*, *Pause*/*Resume*, *Stop run*,
+*Parallel searches at a time* (− / + and *Apply*) and *Change pacing…*. Below them: *Why this speed*, one
+sentence naming what holds the run back now (Cribl's cap, throttling, tuning, Stream, Search sharing or
+waiting for each chunk) and what else is searching; *Room in Cribl Search*, what Cribl allows now, what runs
+and what is free; and *Other searches* by kind (this run, other Chunker runs, ad hoc searches by people,
+scheduled searches by name, dashboards, notebooks, agentic searches, API and MCP clients, other apps), each
+with running and queued counts and who ran it. Search history is read every 30 seconds while the panel is
+open; *Refresh* reads it at once. API and MCP clients look the same in Search history, so they share a row.
+The panel stays open on the next run page until you close it.
 
-**Auto or Manual.**  *Auto* (the default; Settings > Search sharing > *Run control for new runs*): the app
+**Auto or Manual.** *Auto* (the default; Settings > Search sharing > *Run control for new runs*): the app
 tunes parallel searches to throughput, up to your number, and makes room for other searches as Search sharing
 says; a number you set is its new starting point. *Manual*: your numbers stand, tuning is off and Search
 sharing only suggests. In both, the run still backs off when Cribl throttles or drops searches, caps the app's
@@ -2008,7 +2024,7 @@ searches Search history shows running and who ran them. Lower the number, pause 
 and changes how many run at a time, waiting for each chunk and the pause after each. Finished, running and
 retried chunks keep their size, and the new chunks cover exactly the same time, so nothing is searched twice
 or skipped. A running run carries on with the new settings; a paused one carries on after Resume. When chunks
-fail or retry, the run page offers*Adjust remaining chunks*, which opens Pacing with smaller chunks and a
+fail or retry, the run page offers *Adjust remaining chunks*, which opens Pacing with smaller chunks and a
 longer pause filled in. The run page shows the time left (after Resume, while paused) and the estimated total;
 before any chunk finishes, it uses the estimate New run made.
 
@@ -2048,15 +2064,15 @@ before any chunk finishes, it uses the estimate New run made.
   hours in a Lake dataset's object paths, or a bucket's oldest object less a day. Splunk, other tools and
   Generic HTTP API datasets don't offer it, because their data isn't Cribl's to list. A range that starts more
   than a day (or a tenth of the range) before the data is trimmed to the first event's hour (*Starts at the
-  data's first event*, with*Undo*). Migrate to Lakehouse and Re-partition by hour start at All time. While a
+  data's first event*, with *Undo*). Migrate to Lakehouse and Re-partition by hour start at All time. While a
   run goes, chunks before the first event are marked done with no data, without a search; and a newest-first
   run whose 3 oldest finished chunks found nothing runs one `| limit 1` search over everything older and, when
-  there is nothing, marks the rest*Not searched: no data before …*. Chunks with data are never skipped on a
+  there is nothing, marks the rest *Not searched: no data before …*. Chunks with data are never skipped on a
   guess. While the app looks, New run says so under the time range (how, and for how long), then where the
   data starts; Migrate to Lakehouse and Re-partition by hour start at All time as soon as it is found. *Stop*
   beside it ends the find, and so does picking any other range while it runs: its search is cancelled in Cribl
   Search and the range you picked stays (1.3.96). A Lakehouse dataset without statistics, or Lake objects in
-  custom folders, can't say without a search:*Find it with a search* reads every event's time once.
+  custom folders, can't say without a search: *Find it with a search* reads every event's time once.
 - {#workers-settle} **Waiting for the Workers after a deploy (1.3.110).** When Stream Replay saves its
   Collector, it commits and deploys the Worker Group, and the deploy restarts the Workers' processes. A chunk
   started then loses tasks (*worker … has down processes*). So before the first chunk the app waits until
@@ -2070,15 +2086,15 @@ before any chunk finishes, it uses the estimate New run made.
   what the dataset holds and says so under the time range, with *Undo*. It names the run, says how much of the
   range wasn't written (re-run the failed chunks of that run first to fill it), and offers *Leave out retried
   attempts*, which reads only the final attempt of each chunk, when retried attempts left extra events. A copy
-  of a run keeps its own range and offers*Use this time range* instead.
+  of a run keeps its own range and offers *Use this time range* instead.
 - {#skip-chunks} **Stop or skip one chunk.** While a run goes, the Chunks table has *Skip* beside each waiting
   chunk and *Stop* beside each running one; *Stop or skip shown* does it for every unfinished chunk the filter
   shows (type a date in Filter chunks to pick a stretch, such as windows with no data). The rest of the run
   carries on. Those chunks end stopped, Validation shows them as not completed, and *Retry unfinished* runs
   them later. To stop everything, use the run's Stop.
 - {#engine-500} **The server-side engine answered HTTP 500.** In 1.3.82 to 1.3.84 the backend needed a Node
-  package Cribl's backend runtime doesn't have, so every engine call failed (Cribl's internal logs say`handler threw: cannot resolve module: module`).
-  Install 1.3.85 or later; runs carry on where they were.
+  package Cribl's backend runtime doesn't have, so every engine call failed (Cribl's internal logs say
+  `handler threw: cannot resolve module: module`). Install 1.3.85 or later; runs carry on where they were.
 - {#run-too-big} **Runs with many chunks.** Cribl keeps each app-store value under 100 KB. Since 1.3.82 a
   bigger run is stored compressed, and split over a few keys when still too big; before that, a run with
   hundreds of chunks failed every save (HTTP 413) and the engine stopped driving it. Such a run shows *Drive
@@ -2163,15 +2179,18 @@ window. The earlier job stays openable and exportable.
   press *Start run*). The drawer opens on goals such as *Replay S3 or Lake data through Stream* and *Copy a
   dataset to Lakehouse*;
 - pause, resume, resize, retry or stop a run, re-run chosen chunks (the card says when that sends duplicates),
-  refresh counts, clean up a finished run's Stream Routes, and deliver a Lake cache (or redeliver only its
-  failed batches);
+  refresh counts, approve or keep a run's Stream cleanup (or clean up a finished run's Stream Routes now), and
+  deliver a Lake cache (or redeliver only its failed batches);
 - list Search history (this app's searches or everyone's), open a job and page through its results, run a
   quick read-only search, and cancel a job;
 - search the app's logs, check its health, and sum up what happened while you were away. When you open Ask
   Chunker after 30 minutes or more, it offers **What happened since your last visit**.
 - size and create Lakehouse engines;
 - check a Worker Group's task slots and sizes, and plan a Stream Replay run that scales the group up for the
-  run and back. It does that only when you ask, because Cribl.Cloud bills the bigger size while it is set;
+  run and back (or put it back now, or start the scale-up now). It does that only when you ask, because
+  Cribl.Cloud bills the bigger size while it is set;
+- create a Stream Collector, a continuous copy or a notification target;
+- start, rename and extend benchmarks (add searches or datasets);
 - create, change, or turn schedules and settings on and off.
 
 - Chunker starts each conversation with its everyday tools and loads the others by area when it needs them:
@@ -2182,18 +2201,18 @@ window. The earlier job stays openable and exportable.
   clients outside Cribl get every tool in full.
 - Nothing Chunker reads is lost (1.3.127). An answer longer than what Cribl keeps of a tool result (about
   7,500 characters) is shortened by its structure, long texts first and then long lists, with a note on what
-  was left out. Chunker reads the rest with`read_result`, by path, filter or page. When it loads an area of
+  was left out. Chunker reads the rest with `read_result`, by path, filter or page. When it loads an area of
   tools and then stops without asking you anything, the app tells it to carry on, once.
 - Chunker looks things up on its own, several at once when it needs to. Its answer appears as it writes it.
 - Anything that changes something is shown as a card with exactly what will happen. It runs only when you
   choose **Approve**, and it runs exactly what the card shows. If Chunker changes anything, a new card
-  appears. Chunker can't approve his own change, and text inside runs, logs or search results can't make him.
+  appears. Chunker can't approve its own change, and text inside runs, logs or search results can't make it.
 - Chunker knows the page you're on: the run and tab you have open, or your New run draft.
 - Each lookup and each finished change has **Open** links to the run, Schedules, Templates or Settings.
 - For one message Chunker takes up to 12 steps, then the app stops and asks you to say "go on". Writing a new
   message while a card is open leaves that change undone.
 - Chunker uses Cribl's native tool calling. Where Cribl refuses it, the app switches on its own to the older
-  way, where Chunker asks for tools in his text.
+  way, where Chunker asks for tools in its text.
 - Chunker cannot delete runs, datasets, caches or schedules, or change Usage Group limits; those stay on their
   own pages.
 
@@ -2225,8 +2244,15 @@ resizes them.
 
 ## Settings reference
 
-- **Server status check interval.** Seconds between checks inside each one-minute engine tick. Lower is faster
-  but uses more of the app's API budget.
+Settings are shared by everyone using the app, except *Easy or Expert mode*, which is yours. Each panel has its
+own *Reset* back to how the app ships; *Factory defaults* resets them all.
+
+- **Easy or Expert mode.** The mode every New run section starts in until you switch that section. Your
+  choice only.
+- **Server status check interval.** Seconds between checks inside each one-minute engine tick (10 by
+  default). Lower is faster but uses more of the app's API budget.
+- **Browser status check interval.** Seconds between checks for older runs still on the browser engine (3 by
+  default).
 - **Parallel searches at a time (default and maximum).** How many chunk searches one run keeps going. Each run
   has its own; several runs add up.
 - **Automatic retries per chunk.** How many times a failed chunk is tried again, with a growing delay.
@@ -2234,8 +2260,6 @@ resizes them.
   to 24 hours).
 - **Row limit to watch for.** A chunk returning at least this many rows may be incomplete. New runs use the
   Usage Group's results limit when Cribl reports one.
-- **Run order.** New runs search the newest chunk first (since 1.3.68), so recent data arrives first; Expert
-  mode's Run order can switch to oldest first. Run again keeps the order of the run it copies.
 - **Maximum chunks per run.** Every chunk is a Cribl Search job, and Cribl Search keeps only its newest jobs
   (the Search history job limit, 1,000 by default, under Cribl Search's Settings › Search › Limits). A run
   with more chunks would push its own first jobs, and everyone else's, out of Search history. So by default a
@@ -2246,7 +2270,30 @@ resizes them.
 - **Default Worker Group.** Where Direct to Stream sends, and the first Stream destination of a new Lake cache
   run, unless you choose another.
 - **Lake ID, dataset retention and operator.** Where Lake caches are created, how long Lake keeps them as a
-  safety net, and the operator that saves results (`{dataset}` is replaced with the cache name).
+  safety net (7 days by default), and the operator that saves results (`{dataset}` is replaced with the cache
+  name).
+- **Export pacing.** For runs that export to a Lake or Lakehouse dataset: wait for each export chunk, then
+  pause (10 seconds by default) before the next, and size chunks for at most this many events (500,000 by
+  default). Each run can change them, also while it runs.
+- **Approval for big runs.** A run that reads more than this much data (1 TB by default) or searches longer
+  in total (24 hours by default) asks whoever starts it to approve by typing the run name. 0 turns a check off.
+  *Credit estimate (your rates)* takes your contract's credits per search hour and per TB read, and New run
+  then shows an estimate in credits; 0 leaves it off.
+- **Alert flood guard.** The most alert notifications and System Messages Chunker sends in any hour, all runs,
+  copies and schedules together (60 by default, 5 to 1,000). Past it, the rest of that hour is held back and
+  one System Message says so.
+- **Stream cleanup.** What happens to the Collectors, Event Breaker rulesets, Routes and Destinations the app
+  made in Stream once nothing uses them (Collectors unused for 7 days by default; rulesets and Routes are kept),
+  and when an approved cleanup runs (by default in quiet hours, 22:00 to 06:00 UTC). Nothing is removed without
+  approval. See [Stream map](#page-stream-map).
+- **Run archive.** Keep a copy of each deleted run (on by default): the newest 500, for 90 days.
+- **Search sharing and run control.** Whether runs give way when people run searches too, and how: *Ask
+  first* (the default; it applies by itself after 30 seconds), *Automatic*, *Advise* or *Off*; when to slow
+  down (1 other search by default); how long a quiet spell lasts before full speed again (5 minutes); and a fair
+  share between the app's own runs. *Run control for new runs* is Auto (the app sets parallel searches and
+  pacing) or Manual. A run can opt out in New run.
+- **Setup file.** Export this app's Settings, templates, schedules and continuous copies as one JSON file, or
+  import one. Sign-ins are never in it; imported schedules and copies start turned off.
 
 ## Permissions
 
@@ -2257,8 +2304,9 @@ dataset, deleting datasets and Dataset Intelligence each need their own grants. 
 reads each group's Sources, Destinations, the list of Pipelines, Routes, Git status and the files changed
 since its deployed version. It writes only the app's own objects (`chunker_*`): the run's Route, its Output
 Router and Cribl Lake Destinations, plus a new Lake dataset when you name one and the Cribl HTTP Source when
-you asked to turn it on. It commits and deploys only when you press *Commit and deploy* after reviewing the
-diff, with grants for `version/diff`, `version/commit` and the group deploy; the engine never calls them.
+you asked to turn it on. For Send to Stream it commits and deploys only when you press *Commit and deploy*
+after reviewing the diff, with grants for `version/diff`, `version/commit` and the group deploy; the engine
+calls them only for Stream Replay (which you approve at Start) and for a Stream cleanup someone approved.
 Cribl policies can't limit a grant to an id prefix, so the Destinations grant covers the whole group; the
 app's code refuses to change any Destination it didn't create. Alerts to notification targets need the grants
 to list and create notification targets and to create saved searches and their notifications. Stream Replay
@@ -2266,8 +2314,13 @@ lists, reads and saves Collectors (`/m/<group>/lib/jobs`; it writes only `chunke
 credentials), runs, reads and cancels Collector jobs (`/m/<group>/jobs`), and commits and deploys the
 Collector it saved. The Stream capacity card reads the Workers list and queries the workspace's metrics
 (`/master/workers`, `/system/metrics/query`; the query is a POST but changes nothing). It changes a Worker
-Group's size only for *Scale up for this run*(`PATCH /products/stream/groups/<group>`), and reads the group's
-job limits and running jobs (`/m/<group>/system/job-limits`, `/m/<group>/jobs`) for the task slots. If one is
+Group's size only for *Scale up for this run* (`PATCH /products/stream/groups/<group>`), and reads the group's
+job limits and running jobs (`/m/<group>/system/job-limits`, `/m/<group>/jobs`) for the task slots. Event
+breaking reads and saves Event Breaker rulesets (`/m/<group>/lib/breakers`; only `chunker_*` ones are written)
+and *Test events* uses a short capture (`/m/<group>/system/capture`). Stream Replay commits and deploys only its
+own files: the Collector (`jobs.yml`), its ruleset (`breakers.yml`) and any Lake Destination it made
+(`outputs.yml`). The Max Event Bytes check reads and changes Search datatypes
+(`/m/default_search/search/datatypes`), only after you press it. If one is
 missing, the chunk or step fails and its error names the grant. Lakehouse engine sizes are {{ENGINE_SIZES}};
 engines are billed by size until you delete them.
 
@@ -2296,10 +2349,10 @@ Schedules page.
 
 ### Why don't my run's searches show in Cribl Search History?
 
-Runs search as the app, so History lists their jobs under All History (not My History), with the user` chunker`
-and the display name "unknown". Cribl takes both from the token that starts the search, and the app can't
-change them there. The app's Search jobs page and Export results show the person who created the run as the
-Owner, and Started from names the run; a job whose run was deleted shows *This app (server-side)*.
+Runs search as the app, so History lists their jobs under All History (not My History), with the user
+`chunker` and the display name "unknown". Cribl takes both from the token that starts the search, and the app
+can't change them there. The app's Search jobs page and Export results show the person who created the run as
+the Owner, and Started from names the run; a job whose run was deleted shows *This app (server-side)*.
 
 ### Why does Open in Cribl Search open a new tab?
 
@@ -2318,8 +2371,12 @@ on to see the events.
 
 ## Data stored by the app
 
-Settings, runs (query, windows, chunk status, activity log), schedules, queued commands and each run's latest
-Diagnose slowness result are kept in the app's KV store. Search results are never stored by the app. Deleting
+Settings, runs (query, windows, chunk status, activity log), schedules and continuous copies, templates,
+queued commands and each run's latest Diagnose slowness result are kept in the app's KV store. So are the Run
+archive (copies of deleted runs), dataset lineage (which run wrote which time range into a dataset; kept after
+the run is deleted), the Worker ARN shown for each Worker Group, alert records (so each alert is sent once and
+the flood guard can count), Arcade high scores, and each user's own preferences (Easy or Expert, folded
+panels, sizes, Welcome at start). No sign-ins or keys are ever stored. Search results are never stored by the app. Deleting
 a run removes it from the app only. Benchmarks are kept under `bench/`; their copies are `chunker_bench_*`
 datasets in your environment until you delete them. Whether each user has seen the Welcome page, and whether
 they want it at every start, is kept under their Cribl user ID.

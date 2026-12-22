@@ -3,6 +3,7 @@
 // or get halved (shared/arcade/arcade.ts chunkChanges), and the run's status. The status strip and the run's own
 // Pause, Resume, Stop and Re-run failed stay on top, so nothing is hidden while you play; the games never
 // change the run. The whole page can pop out into its own window and keeps going there (1.3.124).
+import HeaderActions from '../components/HeaderActions';
 import { Alert, Breadcrumb, Breadcrumbs, Button, Card, PageHeader, Pill, RadioGroup, RadioTile, Spinner, Text, Toast, ToggleButtonGroup } from '@capra/core';
 import { Pause, Play, Reload } from '@capra/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -130,11 +131,11 @@ export default function ArcadePage() {
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb href={`/runs/${run.id}`}>{run.config.name}</Breadcrumb><Breadcrumb>Run Arcade</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={
-          <div className="row">
+          <HeaderActions>
             <ToggleButtonGroup aria-label="Feed the games with" disallowEmptySelection selectedKeys={new Set([feed])} onSelectionChange={(k) => setFeed(([...k][0] as Feed) ?? feed)}
               items={[{ key: 'run', text: 'This run' }, { key: 'sim', text: 'Simulated data' }]} />
             <Button variant="secondary" onClick={() => navigate(`/runs/${run.id}`)}>Back to the run</Button>
-          </div>
+          </HeaderActions>
         }
       />
       <div className="content">

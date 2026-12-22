@@ -88,7 +88,7 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'ask', title: 'Ask Chunker', pose: 'hello', menuItem: 'Ask Chunker',
-    body: ['Say what you want in plain words, such as "replay last week\'s CloudTrail through Stream". Chunker asks one question at a time, then opens New run filled in for you to check.'],
+    body: ['Say what you want in plain words, such as "replay last week\'s CloudTrail through Stream". Chunker asks one question at a time, then starts the run once you approve, or opens New run filled in for you to check.'],
   },
   {
     id: 'chunk', title: 'Meet Chunk', pose: 'hello', legend: true,
