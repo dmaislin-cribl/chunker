@@ -103,6 +103,11 @@ test('executive summary first, datasets compared, and the same search on an olde
   const offer = page.locator('[data-bench-same-search-offer]');
   await expect(offer).toBeVisible();
   await offer.getByRole('button', { name: 'Use the same search on every dataset' }).click();
+  // 1.3.140: every search that will run is shown with its dataset and exact query before anything runs.
+  const ask = page.locator('[data-bench-run-preview]');
+  await expect(ask).toBeVisible();
+  await expect(ask.locator('pre').first()).toContainText('dataset="');
+  expect(await ask.locator('pre').count()).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Use the same search', exact: true }).click();
   await expect(offer).toHaveCount(0, { timeout: 10_000 });
   await expect(page.locator('[data-bench-comparison]')).not.toContainText('Records as arrays');

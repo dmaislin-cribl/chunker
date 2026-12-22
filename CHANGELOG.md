@@ -3,6 +3,10 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.140
+
+- **Benchmarks: see every search before it runs.** *Run the N not run yet*, *Run it* in a cell, *Re-run the N failed* and *Use the same search on every dataset* now open a dialog that lists each search, every dataset it runs on and the exact query it runs there. Nothing runs until you press the button in that dialog.
+
 ## 1.3.139
 
 - **Benchmarks: the same search on every dataset.** New benchmarks run exactly the same query text on every dataset; only the dataset changes. Nothing is unrolled and no Records-as-arrays variant is made, so every search runs on every dataset. *Count the records* is no longer on by default; it can still be added under *Add searches*. Answers are compared only among datasets that store the data the same way.

@@ -10,7 +10,7 @@ import { inspectSource } from '../../shared/bench/benchInspect';
 import { datasetKind } from '../../shared/sources/datasetKinds';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  BENCH_PREFIX, COUNT_UNFINISHED, MAX_BENCH_NOTE, MAX_TIMEOUT_MINUTES, canUseSameSearch, missingList, PHASE_TEXT, availableTests, benchColors, benchQuery, benchTargets, builtTargets, isLibTest, libNeeds, libTestId, failedCount, fmtMs, missingCount, reportModel, speedWords, testOf,
+  BENCH_PREFIX, COUNT_UNFINISHED, MAX_BENCH_NOTE, MAX_TIMEOUT_MINUTES, canUseSameSearch, missingCells, missingList, runPreview, PHASE_TEXT, availableTests, benchColors, benchQuery, benchTargets, builtTargets, isLibTest, libNeeds, libTestId, failedCount, fmtMs, missingCount, reportModel, speedWords, testOf,
   type BenchExec, type BenchTestId, type Benchmark, type DatasetFact, type LibSearch, type ReportModel, type ScoreCell, type Scorecard,
 } from '../../shared/bench/benchmark';
 import { SAMPLE_BENCH_ID, sampleBenchmark } from '../../shared/bench/benchSample';
@@ -33,6 +33,8 @@ import { currentUser } from '../lib/env';
 import { fmtNum, fmtTime } from '../lib/format';
 import { useAppState, useEvery } from '../lib/hooks';
 import TypedDeleteModal from '../components/TypedDeleteModal';
+import RunPreviewModal, { type RunPreviewAsk } from '../components/bench/RunPreviewModal';
+import { editTests } from '../../shared/engine/benchmark';
 import { quiet } from '../../shared/app/bestEffort';
 import { reads } from '../lib/criblData';
 
@@ -69,6 +71,7 @@ export default function BenchmarkPage() {
   // 1.3.138: Edit searches; Stop and edit opens it once the stop has landed.
   const [editOpen, setEditOpen] = useState(false);
   const [editAfterStop, setEditAfterStop] = useState(false);
+  const [preview, setPreview] = useState<RunPreviewAsk>();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -154,20 +157,26 @@ export default function BenchmarkPage() {
   const missingItems = isSample ? [] : missingList(b);
   const convertible = !isSample && !active && canUseSameSearch(b);
   /** 1.3.139: switch an older benchmark to the same search on every dataset. */
-  const toSameSearch = () => confirmWarning({
-    title: 'Use the same search on every dataset?',
-    content: <Text>{'From now on every dataset runs exactly the same query, with only the dataset changed. The searches whose query changes on a dataset lose their times there and run again now; the others keep theirs. Nothing is copied or deleted.'}</Text>,
-    confirmButtonText: 'Use the same search',
-    onConfirm: async () => {
-      try {
-        const r = await editBenchSearches(b, { sameSearch: true }, true, await currentUser().catch(quiet('BenchmarkPage')));
-        Toast.success(`${r.dropped ? `${fmtNum(r.dropped)} times dropped. ` : ''}${r.queued ? 'Running the searches again on every dataset.' : 'Every search already had the same query.'}`);
-        setTimeout(() => void load(), 1500);
-      } catch (e) {
-        Toast.error(errMsg(e));
-      }
-    },
-  });
+  const toSameSearch = () => {
+    // Shown from the benchmark as it will be after the switch: exactly the queries that will run.
+    const after = structuredClone(b);
+    try { editTests(after, Date.now(), { sameSearch: true }); } catch { /* the press reports it */ }
+    setPreview({
+      title: 'Use the same search on every dataset?',
+      intro: 'From now on every dataset runs exactly the same query, with only the dataset changed. The searches whose query changes on a dataset lose their times there and run again now; the others keep theirs. Nothing is copied or deleted.',
+      items: runPreview(after, missingCells(after)),
+      confirmText: 'Use the same search',
+      onConfirm: async () => {
+        try {
+          const r = await editBenchSearches(b, { sameSearch: true }, true, await currentUser().catch(quiet('BenchmarkPage')));
+          Toast.success(`${r.dropped ? `${fmtNum(r.dropped)} times dropped. ` : ''}${r.queued ? 'Running the searches again on every dataset.' : 'Every search already had the same query.'}`);
+          setTimeout(() => void load(), 1500);
+        } catch (e) {
+          Toast.error(errMsg(e));
+        }
+      },
+    });
+  };
   const failedN = isSample ? 0 : failedCount(b);
   const searchable = b.execs.length > 0 && !b.hold && (b.phase === 'search' || b.phase === 'done' || b.phase === 'stopped');
   /** 1.3.128: Run what wasn't run (every empty cell, or one), or Re-run the failed. */
@@ -176,10 +185,14 @@ export default function BenchmarkPage() {
     const what = only
       ? `${testOf(only.test, b.spec).title} on ${labelOf(only.target)}`
       : kind === 'runMissing' ? `${n} ${n === 1 ? 'search' : 'searches'} for the cells with no time yet` : `the ${n} failed or timed-out ${n === 1 ? 'search' : 'searches'}`;
-    confirmWarning({
+    const cells: Array<Pick<BenchExec, 'test' | 'target'>> = only ? [only]
+      : kind === 'runMissing' ? missingCells(b)
+      : b.execs.filter((e) => e.status === 'failed' || e.status === 'timeout');
+    setPreview({
       title: only ? 'Run this search?' : kind === 'runMissing' ? 'Run what wasn\'t run?' : 'Re-run the failed searches?',
-      content: <Text>{`Runs ${what}, one at a time, on the datasets as they are, and adds the times to this report. It only reads: nothing is copied or deleted.`}</Text>,
-      confirmButtonText: only ? 'Run it' : 'Run them',
+      intro: `Runs ${what}, on the datasets as they are, and adds the times to this report. It only reads: nothing is copied or deleted.`,
+      items: runPreview(b, cells),
+      confirmText: only ? 'Run it' : 'Run them',
       onConfirm: async () => {
         try {
           const ran = await fillIn(b, kind, await currentUser().catch(quiet('BenchmarkPage')), only);
@@ -267,6 +280,7 @@ export default function BenchmarkPage() {
 
   return (
     <>
+      {preview && <RunPreviewModal ask={preview} onClose={() => setPreview(undefined)} />}
       <PageHeader
         breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/benchmarks">Benchmarks</Breadcrumb><Breadcrumb>{b.name}</Breadcrumb></Breadcrumbs></PageCrumbs>}
         actions={

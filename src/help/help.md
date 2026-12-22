@@ -347,6 +347,12 @@ copy's runs are one row (see Runs).
 - The time range has *All time* (from the first event, found without reading the data), quick ranges ending 5
   minutes ago, the Local/UTC switch and Copy and Paste, as in New run.
 
+**See what runs first (1.3.140).**
+
+- *Run the N not run yet*, *Run it*, *Re-run the N failed* and *Use the same search on every dataset* open a
+  dialog listing each search, the datasets it runs on and the exact query on each. Nothing runs until you
+  press its button; *Cancel* runs nothing.
+
 **The same search everywhere, and the executive summary (1.3.139).**
 
 - New benchmarks run exactly the same query on every dataset; only the dataset changes. Datasets holding

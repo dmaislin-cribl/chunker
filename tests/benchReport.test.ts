@@ -3,7 +3,7 @@
 // and the searches not run named.
 import { describe, expect, it } from 'vitest';
 import {
-  answersAgree, benchCopies, benchHtml, benchMarkdown, benchQuery, benchTargets, datasetFacts, defaultTests, findRecordArray, missingList, pickFields, reportModel,
+  answersAgree, benchCopies, benchHtml, benchMarkdown, benchQuery, benchTargets, datasetFacts, defaultTests, findRecordArray, missingCells, missingList, runPreview, pickFields, reportModel,
   sampleRecords, schedule, sizeComparison, specWarnings,
   type Benchmark, type BenchmarkSpec,
 } from '../shared/bench/benchmark.ts';
@@ -78,6 +78,25 @@ describe('the same search on every dataset', () => {
       { test: 'show', title: 'Show N events', targets: [{ key: 'o1', label: 'cloudtrail_lake' }], searches: 1 },
       { test: 'count', title: 'Count the events', targets: [{ key: 'source', label: 'Baseline: cloudtrail_s3' }, { key: 'o1', label: 'cloudtrail_lake' }], searches: 2 },
     ]);
+  });
+});
+
+describe('what a press runs, shown first', () => {
+  it('lists every search with each dataset and its exact query', () => {
+    const b = ran(bench());
+    b.execs = b.execs.filter((e) => !(e.test === 'count' && e.target !== 'o2'));
+    const items = runPreview(b, missingCells(b));
+    expect(items).toEqual([{ test: 'count', title: 'Count the events', rows: [
+      { target: 'source', label: 'Baseline: cloudtrail_s3', query: benchQuery(b, 'count', 'source'), searches: 1 },
+      { target: 'o1', label: 'cloudtrail_lake', query: 'dataset="cloudtrail_lake" | summarize Count=count()', searches: 1 },
+    ] }]);
+    expect(items[0]!.rows[0]!.query).toMatch(/^dataset="cloudtrail_s3"/);
+    // A stopped benchmark's waiting searches are shown too; nothing to run lists nothing.
+    const s = ran(bench());
+    s.phase = 'stopped';
+    s.execs[0]!.status = 'pending';
+    expect(runPreview(s, missingCells(s)).flatMap((i) => i.rows.map((r) => [i.test, r.target]))).toEqual([[s.execs[0]!.test, s.execs[0]!.target]]);
+    expect(runPreview(ran(bench()), missingCells(ran(bench())))).toEqual([]);
   });
 });
 

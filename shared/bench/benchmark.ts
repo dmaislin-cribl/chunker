@@ -1044,6 +1044,28 @@ export function missingList(b: Pick<Benchmark, 'spec' | 'copies' | 'execs' | 'ph
   });
 }
 
+/** 1.3.140: the exact searches a press would run, by search: each dataset and the query it runs. */
+export interface RunPreview { test: BenchTestId; title: string; rows: Array<{ target: string; label: string; query: string; searches: number }> }
+
+export function runPreview(b: Pick<Benchmark, 'spec' | 'copies'>, cells: Array<Pick<BenchExec, 'test' | 'target'>>): RunPreview[] {
+  const targets = benchTargets(b);
+  return b.spec.tests.flatMap((test) => {
+    const xs = cells.filter((e) => e.test === test);
+    if (!xs.length) return [];
+    const rows = targets.filter((t) => xs.some((e) => e.target === t.key)).map((t) => {
+      let query = '';
+      try { query = benchQuery(b, test, t.key); } catch { query = ''; }
+      return { target: t.key, label: t.label, query, searches: xs.filter((e) => e.target === t.key).length };
+    });
+    return [{ test, title: testOf(test, b.spec).title, rows }];
+  });
+}
+
+/** What Run what wasn't run would run now (missingExecs, plus a stopped benchmark's waiting searches). */
+export function missingCells(b: Pick<Benchmark, 'spec' | 'copies' | 'execs' | 'phase'>): BenchExec[] {
+  return [...missingExecs(b), ...(b.phase === 'stopped' ? b.execs.filter((e) => e.status === 'pending' || e.status === 'running') : [])];
+}
+
 /** 1.3.139: whether a benchmark searches datasets differently (pre-1.3.139 rules), so it can be switched to the same search everywhere. */
 export function canUseSameSearch(b: Pick<Benchmark, 'spec' | 'copies'>): boolean {
   if (b.spec.sameSearch || !b.spec.source.array) return false;
