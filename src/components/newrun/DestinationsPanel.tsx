@@ -6,13 +6,15 @@ import LakehouseTarget, { NEW_ENGINE } from '../LakehouseTarget';
 import { CUSTOM_URL_GROUP } from '../../../shared/plan/query';
 import { BATCH_MAX_CHUNKS, BATCH_MAX_EVENTS, DEST_KIND_LABEL, MAX_DESTINATIONS } from '../../../shared/plan/deliver';
 import { type CacheDestKind, type CacheDestination, type ExportCreate, type LakeSearchVersion } from '../../../shared/types';
-import { listedDataset } from '../../../shared/ids';
 import { LakeVersionField } from './parts';
 import LakeLayoutFields from './LakeLayoutFields';
 import StreamTargetPanel, { DEFAULT_ROUTING, loadedRouting } from './StreamTargetPanel';
 import { useSectionMode } from '../../lib/mode';
 import { datasetIdFromName } from '../../../shared/sources/datasets';
 import { fmtNum } from '../../lib/format';
+import DatasetPicker from '../DatasetPicker';
+
+const noDetail = () => undefined;
 
 interface Props {
   value: CacheDestination[];
@@ -86,8 +88,6 @@ export default function DestinationsPanel({ value, onChange, groupItems, runId, 
   const newId = (i: number) => { const b = datasetIdFromName(runName ?? ''); return b ? (value.length > 1 ? `${b}_${i + 1}` : b) : ''; };
   const set = (i: number, d: CacheDestination) => onChange(value.map((x, j) => (j === i ? d : x)));
   const [engineFilter, setEngineFilter] = useState<Record<string, string>>({});
-  const lakeItems = (lakeDatasets ?? []).filter((d) => listedDataset(d.id)).map((d) => ({ id: d.id, label: d.id }));
-
   return (
     <div className="stack-md">
       <Text variant="body-sm-normal" color="subtle">
@@ -118,16 +118,16 @@ export default function DestinationsPanel({ value, onChange, groupItems, runId, 
               />
             )}
             {d.kind === 'lake' && !d.export?.create && (
-              <SelectField
+              <DatasetPicker
                 label={`Lake dataset (Lake ${lakeId})`}
                 required
-                canSearch
-                items={lakeItems}
-                value={d.export?.datasetId || null}
-                placeholder={lakeDatasets ? (lakeItems.length ? 'Choose a dataset' : 'No datasets found') : 'Loading datasets…'}
+                use="write" lake detail={noDetail}
+                datasets={lakeDatasets}
+                error={datasetsError}
+                value={d.export?.datasetId}
+                empty="No datasets found"
                 appearance={datasetsError ? 'warning' : showErr(!d.export?.datasetId) ? 'danger' : 'default'}
-                helperText={datasetsError ? `Could not list datasets (${datasetsError}).` : undefined}
-                onChange={(k: Key | null) => set(i, { ...d, export: { ...d.export!, datasetId: k ? String(k) : '' } })}
+                onChange={(id) => set(i, { ...d, export: { ...d.export!, datasetId: id } })}
               />
             )}
             {d.kind === 'lake' && d.export?.create && (

@@ -3,7 +3,7 @@
 import { useSectionMode } from '../../lib/mode';
 import { Alert, Button, Radio, RadioGroup, SelectField, Text, TextField, type Key } from '@capra/core';
 import { Plus, Reload } from '@capra/icons';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { listedDataset } from '../../../shared/ids';
 import { collectorId } from '../../../shared/stream/collect';
@@ -21,6 +21,7 @@ import LandTargetPanel, { type LandOutputs } from './LandTargetPanel';
 import { errMsg } from '../../../shared/text';
 import { quiet } from '../../../shared/app/bestEffort';
 import { reads } from '../../lib/criblData';
+import DatasetPicker from '../DatasetPicker';
 
 /** Starts on Straight to a Destination, with none chosen yet (the replay is usually for one place). */
 export const DEFAULT_COLLECT: CollectConfig = { group: 'default', source: { kind: 'saved', id: '' }, output: '' };
@@ -91,6 +92,8 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
   const setSource = (source: CollectSource) => onChange({ ...value, source });
   const [searchDs, setSearchDs] = useState<Array<Record<string, unknown>>>();
   const [searchDsError, setSearchDsError] = useState<string>();
+  // Cribl Search's own S3 datasets (a Collector reads a bucket, so no Dataset views).
+  const s3List = useMemo(() => searchDs?.map((d) => ({ id: String(d.id), ...(typeof d.description === 'string' ? { description: d.description } : {}), view: d.view === true })), [searchDs]);
   const [fromSearch, setFromSearch] = useState<SearchS3Source>();
   const [reading, setReading] = useState(false);
   const [groupRules, setGroupRules] = useState<{ group: string; ids?: string[] }>();
@@ -195,16 +198,17 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
 
       {choice === 'search' && (
         <div className="stack-sm">
-          <SelectField
+          <DatasetPicker
             label="Cribl Search S3 dataset"
             required
-            placeholder={searchDs ? (searchDs.length ? 'Choose a dataset' : 'No S3 datasets in Cribl Search') : 'Loading…'}
-            items={(searchDs ?? []).map((d) => ({ id: String(d.id), label: String(d.id), description: typeof d.description === 'string' ? d.description : undefined }))}
-            value={fromDataset || null}
-            onChange={(k: Key | null) => k && void chooseDataset(String(k))}
-            canSearch
+            use="bucket"
+            datasets={s3List}
+            error={searchDsError}
+            empty="No S3 datasets in Cribl Search"
+            value={fromDataset}
+            onChange={(id) => id && void chooseDataset(id)}
             appearance={showErr(!fromDataset) || searchDsError ? 'danger' : 'default'}
-            helperText={searchDsError ? `Could not read the Cribl Search datasets (${searchDsError}).` : reading ? 'Reading the dataset and its provider…' : 'The app copies the bucket, path, region and the provider\'s role and External ID into an S3 Collector. Access keys are never copied. Everything stays editable below.'}
+            helperText={reading ? 'Reading the dataset and its provider…' : 'The app copies the bucket, path, region and the provider\'s role and External ID into an S3 Collector. Access keys are never copied. Everything stays editable below.'}
           />
           {fromSearch && fromSearch.datasetId === fromDataset && fromSearch.locations.length > 1 && (
             <SelectField
@@ -249,16 +253,16 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
       )}
 
       {s.kind === 'lake' && (
-        <SelectField
+        <DatasetPicker
           label="Cribl Lake dataset"
           required
-          placeholder={lake ? 'Choose a dataset' : 'Loading…'}
-          items={(lake ?? []).map((d) => ({ id: d.id, label: d.id, description: d.description }))}
-          value={s.dataset || null}
-          onChange={(k: Key | null) => k && setSource({ kind: 'lake', dataset: String(k) })}
-          canSearch
+          use="bucket" lake
+          datasets={lake}
+          error={lakeError}
+          value={s.dataset}
+          onChange={(id) => id && setSource({ kind: 'lake', dataset: id })}
           appearance={showErr(!s.dataset) || lakeError ? 'danger' : 'default'}
-          helperText={lakeError ? `Could not list the Lake datasets (${lakeError}).` : 'The app saves a Cribl Lake Collector for this dataset. No credentials are needed.'}
+          helperText="The app saves a Cribl Lake Collector for this dataset. No credentials are needed."
         />
       )}
 

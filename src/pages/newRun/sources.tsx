@@ -1,4 +1,5 @@
 // New run sections. Step 1, Sources: the time range, the search or the Collector source, history, event time.
+import DatasetPicker from '../../components/DatasetPicker';
 import ComputeStatusLine from '../../components/ComputeStatusLine';
 import { Alert, Button, Collapse, NumberField, SelectField, Text, TextArea, TextField, Toast, ToggleButtonGroup, type Key } from '@capra/core';
 import { EventList } from '../../components/EventList';
@@ -117,25 +118,22 @@ export function rangePickerSection(v: View) {
 }
 
 export function searchBodySection(v: View) {
-  const { advisorContext, allTimeOk, allTips, applyRecommendation, billyOpen, builtBy, countBy, delivery, earliest, fieldsOpen, fieldsSample, hist, httpSource, issues, latest, name, nameTyped, plan, projected, provAdvice, query, queryDataset, queryDatasets, queryView, rangePicker, renaming, runTest, searchDatasets, searchMode, setAllTips, setBillyOpen, setEndText, setFieldsOpen, setName, setNameTyped, setQuery, setQueryView, setQuickKey, setRenaming, setSettledNote, setSourceLimit, setSplEdit, setStartText, setTestEvents, setTestOver, setTestShowAll, setTimeArgsUndo, showErr, simpleQuery, sourceError, sourceItems, sourceLimit, sourceQuery, splEdit, splunkDraft, splunkOn, splunkPaged, test, testEventsIn, testLabel, testN, testOn, testOver, testShowAll, testSpan, timeAdvice, tips, tz, undoable, vendorOn, vendorParts, view } = v;
+  const { advisorContext, allTimeOk, allTips, applyRecommendation, billyOpen, builtBy, countBy, delivery, earliest, fieldsOpen, fieldsSample, hist, httpSource, issues, latest, name, nameTyped, plan, projected, provAdvice, query, queryDataset, queryDatasets, queryView, rangePicker, renaming, runTest, searchDatasets, searchMode, setAllTips, setBillyOpen, setEndText, setFieldsOpen, setName, setNameTyped, setQuery, setQueryView, setQuickKey, setRenaming, setSettledNote, setSourceLimit, setSplEdit, setStartText, setTestEvents, setTestOver, setTestShowAll, setTimeArgsUndo, showErr, simpleQuery, sourceError, sourceLimit, sourceQuery, splEdit, splunkDraft, splunkOn, splunkPaged, test, testEventsIn, testLabel, testN, testOn, testOver, testShowAll, testSpan, timeAdvice, tips, tz, undoable, vendorOn, vendorParts, view } = v;
   return <>
             <SectionHead id="search" help="The query each chunk runs. Pick a dataset to set dataset=, and Test query to check results before starting. Don't add export or send yourself; Delivery adds them. Expert adds Simple or KQL, the API limit, Test over, events to read, Fields and every query tip.">{splunkOn ? 'Time range, name and search' : 'Search'}</SectionHead>
             <div className="stack-sm">{rangePicker}</div>
-            {!builtBy && <SelectField
+            {!builtBy && <DatasetPicker
               label="Datasets"
-              selectionMode="multiple"
-              canSearch
-              showSelectAllButton={false}
-              placeholder={searchDatasets ? 'Choose one or more datasets' : sourceError ? 'Type it in the query instead' : 'Loading datasets…'}
-              items={sourceItems}
-              value={queryDatasets.filter((d) => sourceItems.some((i) => i.id === d))}
-              onChange={(keys: Set<Key>) => setQuery((q) => withDatasets(q, [...keys].map(String)))}
+              multiple
+              datasets={searchDatasets}
+              error={sourceError}
+              {...(sourceError ? { placeholder: 'Type it in the query instead' } : {})}
+              value={queryDatasets}
+              onChange={(ids) => setQuery((q) => withDatasets(q, ids))}
               helperText={
-                sourceError
-                  ? `Could not list datasets: ${sourceError}`
-                  : queryDatasets.length > 1
-                    ? `Reads all ${queryDatasets.length} in one search, to the same destination.`
-                    : 'Sets dataset="…" in the query. Pick several to read them together.'
+                queryDatasets.length > 1
+                  ? `Reads all ${queryDatasets.length} in one search, to the same destination.`
+                  : 'Sets dataset="…" in the query. Datasets and Dataset views; pick several to read them together.'
               }
             />}
             {!hist && <ComputeStatusLine v2={queryDatasets.filter((id) => searchDatasets?.find((d) => d.id === id)?.searchVersion === 'v2')} />}

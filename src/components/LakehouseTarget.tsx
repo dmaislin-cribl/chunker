@@ -1,5 +1,9 @@
 import { Alert, IconButton, NumberField, SelectField, Text, TextField, ToggleButtonGroup, type Key } from '@capra/core';
 import { Reload } from '@capra/icons';
+import DatasetPicker from './DatasetPicker';
+import type { PickerDataset } from '../../shared/sources/datasetPicker';
+
+const engineDetail = (d: PickerDataset) => [d.engine && `Engine ${d.engine}`, d.description].filter(Boolean).join(' · ') || undefined;
 import { useEffect, useMemo } from 'react';
 import type { LakehouseEngine, SearchDataset } from '../../shared/api';
 import { ENGINE_ID } from '../../shared/plan/query';
@@ -84,12 +88,7 @@ export default function LakehouseTarget(p: {
     ...(p.mode === 'new' ? [{ id: NEW_ENGINE, label: 'New engine…', description: 'Create a lakehouse engine for this dataset' }] : []),
   ];
 
-  const datasetItems = lakehouse
-    .filter((d) => !p.engineChoice || p.engineChoice === ALL_ENGINES || d.engine === p.engineChoice)
-    .map((d) => ({ id: d.id, label: d.id, description: [d.engine && `Engine ${d.engine}`, d.description].filter(Boolean).join(' · ') || undefined }));
-  if (p.mode === 'existing' && p.dataset && !datasetItems.some((i) => i.id === p.dataset)) {
-    datasetItems.unshift({ id: p.dataset, label: p.dataset, description: undefined });
-  }
+  const onEngine = lakehouse.filter((d) => !p.engineChoice || p.engineChoice === ALL_ENGINES || d.engine === p.engineChoice);
 
   const datasetTaken = p.mode === 'new' && lakehouse.some((d) => d.id === (p.createName ?? p.dataset).trim());
   const engineIdBad = isNewEngine && !!p.newEngineId && (!ENGINE_ID.test(p.newEngineId) || p.newEngineId === 'main');
@@ -186,16 +185,18 @@ export default function LakehouseTarget(p: {
       )}
 
       {p.mode === 'existing' ? (
-        <SelectField
+        <DatasetPicker
           label="Search dataset"
           required
-          canSearch
-          items={datasetItems}
-          value={p.dataset || null}
-          onChange={(k: Key | null) => p.setDataset(k ? String(k) : '')}
-          placeholder={datasetItems.length ? 'Choose a dataset' : p.datasets ? 'No Lakehouse datasets' : 'Loading datasets…'}
+          use="write"
+          datasets={p.datasets ? onEngine : undefined}
+          error={p.datasetsError}
+          detail={engineDetail}
+          value={p.dataset}
+          onChange={p.setDataset}
+          empty="No Lakehouse datasets"
           appearance={p.datasetsError ? 'warning' : p.showErr(!p.dataset) ? 'danger' : 'default'}
-          helperText={p.datasetsError ? `Could not list datasets (${p.datasetsError}).` : 'Datasets on a lakehouse engine. Its engine must be Ready.'}
+          helperText="Datasets on a lakehouse engine. Its engine must be Ready."
         />
       ) : (
         <div className="field-pair">

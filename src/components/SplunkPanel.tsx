@@ -5,7 +5,8 @@
 import { Alert, Button, Checkbox, Collapse, NumberField, PasswordField, Radio, RadioGroup, SelectField, Text, TextField, type Key } from '@capra/core';
 import { useEffect, useMemo, useState } from 'react';
 import type { SearchDataset } from '../../shared/api';
-import { datasetSource } from '../../shared/sources/datasetKinds';
+import DatasetPicker from './DatasetPicker';
+import type { PickerDataset } from '../../shared/sources/datasetPicker';
 import { HTTP_DATASET_TYPE, kqlString } from '../../shared/plan/query';
 import { SPLUNK_ONESHOT_LIMIT, SPLUNK_PAGE_DEFAULT, SPLUNK_PAGE_MAX, splunkRecipe, splunkRunQuery, type SplunkConfig } from '../../shared/sources/splunk';
 import {
@@ -271,17 +272,21 @@ export default function SplunkPanel({ draft, onChange, datasets, showErrors, onD
   const span = indexes.list ? indexSpan(indexes.list, draft.indexes) : undefined;
 
   // ---- own datasets (Advanced) -------------------------------------------------------------------
-  const http = useMemo(() => (datasets ?? []).filter((d) => d.type === HTTP_DATASET_TYPE).map((d) => ({ id: d.id, label: d.id, description: datasetSource(d) })), [datasets]);
-  const others = useMemo(() => (datasets ?? []).filter((d) => d.type !== HTTP_DATASET_TYPE && !d.lakehouse).map((d) => ({ id: d.id, label: d.id, description: datasetSource(d) })), [datasets]);
-  const pick = (label: string, value: string, key: keyof SplunkDraft, items: Array<{ id: string; label: string; description?: string }>, helperText: string, required = true) => (
-    <SelectField
+  const http = (d: PickerDataset) => d.type === HTTP_DATASET_TYPE;
+  // The archive is a bucket dataset with Splunk's partitioning: never a Dataset view.
+  const others = (d: PickerDataset) => d.type !== HTTP_DATASET_TYPE && !d.lakehouse;
+  const pick = (label: string, value: string, key: keyof SplunkDraft, only: (d: PickerDataset) => boolean, helperText: string, required = true) => (
+    <DatasetPicker
       label={label}
       required={required}
-      canSearch
-      items={required ? items : [{ id: '', label: 'None' }, ...items]}
-      value={value || (required ? null : '')}
-      onChange={(k: Key | null) => set({ [key]: k ? String(k) : '' } as Partial<SplunkDraft>)}
-      placeholder={datasets ? (items.length ? 'Choose a dataset' : 'None yet') : 'Loading datasets…'}
+      use={only === others ? 'bucket' : 'read'}
+      only={only}
+      appDatasets
+      datasets={datasets}
+      {...(required ? {} : { none: 'None' })}
+      value={value}
+      onChange={(id) => set({ [key]: id } as Partial<SplunkDraft>)}
+      empty="None yet"
       helperText={helperText}
       {...(showErrors && required && !value ? { appearance: 'danger' as const } : {})}
     />

@@ -1,6 +1,6 @@
-import { Alert, Button, Checkbox, IconButton, NumberField, SelectField, Text, TextField, type Key } from '@capra/core';
+import { Alert, Button, Checkbox, IconButton, NumberField, Text, TextField } from '@capra/core';
 import { Plus, Trash } from '@capra/icons';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { DATASET_ID, lakeOutputId, MAX_ROUTED_OUTPUTS } from '../../../shared/plan/query';
 import { type LakeFormat, type LakeOutputPlan, type StreamRouting } from '../../../shared/types';
@@ -9,6 +9,8 @@ import LakeLayoutFields from './LakeLayoutFields';
 import { usePendingEntry } from './pending';
 import { api } from '../../lib/clients';
 import { errMsg } from '../../../shared/text';
+import DatasetPicker from '../DatasetPicker';
+import type { PickerDataset } from '../../../shared/sources/datasetPicker';
 
 let lakeList: Promise<string[] | string> | undefined;
 
@@ -67,9 +69,8 @@ export default function LakeRouteTargets({ group, routing, onChange, inStream }:
     const rest = plans.filter((x) => x !== p);
     onChange({ ...routing, lakeOutputs: rest.length ? rest : undefined, outputs: routing.outputs.filter((o) => o !== lakeOutputId(p.datasetId)) });
   };
-  const items = (Array.isArray(lake) ? lake : [])
-    .filter((d) => !plans.some((p) => p.datasetId === d))
-    .map((d) => ({ id: d, label: d, description: inStream?.includes(lakeOutputId(d)) ? 'Used by an earlier run: its Stream side is already set up' : undefined }));
+  const lakeItems = useMemo(() => (Array.isArray(lake) ? lake.map((id) => ({ id })) : undefined), [lake]);
+  const usedDetail = (d: PickerDataset) => (inStream?.includes(lakeOutputId(d.id)) ? 'Used by an earlier run: its Stream side is already set up' : undefined);
   const streamNote = (d: string) =>
     inStream?.includes(lakeOutputId(d))
       ? `Stream side already set up by an earlier run (Lake Destination ${lakeOutputId(d)}): reused, nothing to add.`
@@ -113,15 +114,18 @@ export default function LakeRouteTargets({ group, routing, onChange, inStream }:
                 <NumberField label="Retention (days)" min={1} max={3650} value={days} onChange={(n) => setDays(Number.isFinite(n) ? Math.round(n) : 30)} />
               </>
             ) : (
-              <SelectField
+              <DatasetPicker
                 label="Lake dataset (Lake default)"
-                canSearch
-                items={items}
-                value={pick}
-                placeholder={lake === undefined ? 'Loading datasets…' : typeof lake === 'string' ? 'Could not list datasets' : items.length ? 'Choose a dataset' : 'No datasets found'}
+                use="write" lake
+                datasets={lakeItems}
+                exclude={plans.map((p) => p.datasetId)}
+                detail={usedDetail}
+                value={pick ?? undefined}
+                empty="No datasets found"
+                {...(typeof lake === 'string' ? { placeholder: 'Could not list datasets' } : {})}
                 appearance={typeof lake === 'string' ? 'warning' : taken ? 'danger' : 'default'}
-                helperText={typeof lake === 'string' ? `Could not list Lake datasets (${lake}). Use Create a new Lake dataset to type a name.` : taken ? 'Already on the list.' : canAdd ? 'Not added yet: choose Add Lake dataset.' : undefined}
-                onChange={(k: Key | null) => setPick(k ? String(k) : null)}
+                {...(typeof lake === 'string' ? { helperText: `Could not list Lake datasets (${lake}). Use Create a new Lake dataset to type a name.` } : taken ? { helperText: 'Already on the list.' } : canAdd ? { helperText: 'Not added yet: choose Add Lake dataset.' } : {})}
+                onChange={(id) => setPick(id || null)}
               />
             )}
           </div>

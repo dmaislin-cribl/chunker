@@ -14,6 +14,7 @@ import { api, store } from '../../lib/clients';
 import { currentUser } from '../../lib/env';
 import { quiet } from '../../../shared/app/bestEffort';
 import { reads } from '../../lib/criblData';
+import DatasetPicker from '../DatasetPicker';
 
 type From = 'provider' | 's3' | 'lake';
 
@@ -192,13 +193,13 @@ export default function CreateCollectorModal({ isOpen, onClose, group: group0, g
             )}
             {provider && auth?.usable && (
               <>
-                <SelectField
+                <DatasetPicker
                   label="Bucket and path from one of its datasets (optional)"
+                  use="bucket" lake
+                  datasets={provider.datasets.map((d) => ({ id: d }))}
                   placeholder={provider.datasets.length ? 'Choose a dataset, or type the bucket below' : 'No datasets use it: type the bucket below'}
-                  items={provider.datasets.map((d) => ({ id: d, label: d }))}
-                  value={dataset ?? null}
-                  onChange={(k: Key | null) => k && void pickDataset(String(k))}
-                  canSearch
+                  value={dataset}
+                  onChange={(id) => id && void pickDataset(id)}
                   disabled={!provider.datasets.length}
                 />
                 {dsSource && dsSource.notes.length > 0 && <Text variant="body-sm-normal" color="subtle">{dsSource.notes.join(' ')}</Text>}
@@ -209,14 +210,13 @@ export default function CreateCollectorModal({ isOpen, onClose, group: group0, g
         )}
         {from === 's3' && s3Fields}
         {from === 'lake' && (
-          <SelectField
+          <DatasetPicker
             label="Cribl Lake dataset"
             required
-            placeholder={lake ? 'Choose a dataset' : 'Loading…'}
-            items={(lake ?? []).map((d) => ({ id: d.id, label: d.id, description: d.description }))}
-            value={lakeDs || null}
-            onChange={(k: Key | null) => { if (!k) return; setLakeDs(String(k)); if (!name) setName(String(k)); }}
-            canSearch
+            use="bucket" lake
+            datasets={lake}
+            value={lakeDs}
+            onChange={(id) => { if (!id) return; setLakeDs(id); if (!name) setName(id); }}
             appearance={tried && !lakeDs ? 'danger' : 'default'}
             helperText="A Cribl Lake Collector needs no credentials."
           />

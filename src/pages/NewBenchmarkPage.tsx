@@ -12,6 +12,7 @@ import {
 import { editsOf } from '../../shared/bench/benchLibrary';
 import LibSearchModal, { type LibDraft } from '../components/bench/LibSearchModal';
 import { defaultSide, othersOf, picksFromRuns, runSides, sharedWindow, type BenchPick, type RunSide, type RunSides } from '../../shared/bench/benchRuns';
+import DatasetPicker from '../components/DatasetPicker';
 import CopyRangeButton from '../components/CopyRangeButton';
 import { datasetKind } from '../../shared/sources/datasetKinds';
 import { errMsg } from '../../shared/text';
@@ -146,7 +147,6 @@ export default function NewBenchmarkPage() {
   };
 
   const ds = datasets?.find((d) => d.id === source);
-  const sourceItems = (datasets ?? []).filter((d) => !d.view).map((d) => ({ id: d.id, label: d.id, description: datasetKind(d) }));
   const winOf = (p: BenchPick) => (ownWindows && p.earliest !== undefined && p.latest !== undefined ? { earliest: p.earliest, latest: p.latest } : range);
   const baseWin = picks[0] ? winOf(picks[0]) : range;
   const lookOf = (p: BenchPick | undefined): Look | undefined => { const l = p && looks[lookKey(p.datasetId, winOf(p))]; return l && !('error' in l) ? l : undefined; };
@@ -362,10 +362,9 @@ export default function NewBenchmarkPage() {
           })}
         </div>
       )}
-      <SelectField label="Datasets to compare" required canSearch selectionMode="multiple" showSelectAllButton={false} items={sourceItems} value={picks.map((p) => p.datasetId)}
-        onChange={(keys: Set<Key>) => addPicks([...keys].map(String))}
-        placeholder={datasets ? 'Choose datasets' : listError ? 'Could not list datasets' : 'Loading datasets…'}
-        helperText={listError ? `Could not list datasets: ${listError}` : 'Any Cribl Search datasets: S3 and other federated datasets, Lake or Lakehouse. Ones holding the same kind of data compare best: the searches use the baseline\'s fields.'} />
+      <DatasetPicker label="Datasets to compare" required multiple datasets={datasets} error={listError} value={picks.map((p) => p.datasetId)}
+        onChange={addPicks}
+        helperText="Any Cribl Search datasets or Dataset views: S3 and other federated datasets, Lake or Lakehouse. Ones holding the same kind of data compare best: the searches use the baseline's fields." />
       {picks.length > 0 && (
         <div className="panel stack-xs" data-bench-picks>
           {pickRows.map(({ p, i, d, l }) => (

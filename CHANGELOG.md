@@ -3,6 +3,12 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.136
+
+- **Benchmarks take Dataset views.** New benchmark's *Datasets to compare* and a benchmark's *Add datasets…* now list Cribl Search's Dataset views with the datasets (kind *Dataset view*). A view can be the baseline, another dataset or the source of a Lake or Lakehouse copy; its searches read `dataset="<view>"` like any dataset's.
+- **One dataset picker everywhere.** Every dataset pulldown in the app (New run's Datasets, New benchmark, Add datasets, the export, landing, Lakehouse and Lake route targets, Stream Replay's Search and Lake sources, Create Collector, the Splunk panel's own datasets) is now the same picker. It names each dataset's kind, shows a view's description (or the start of its query), and loads, fails and empties the same way. Pickers that read data list datasets and Dataset views; pickers that choose where a run writes, or a bucket for a Collector, leave views out, since a view can't be written to and has no bucket of its own.
+- **New run keeps typed datasets.** A dataset typed into the query that isn't in Cribl Search's list now shows in the Datasets picker, so changing the picks no longer drops it from the query.
+
 ## 1.3.135
 
 - **Stream Replay says who makes the Collector.** Under *Where the Collector reads*, a notice for every choice says what happens: a saved Collector is used as it is (only each run's time range is set); for a Cribl Lake dataset, an S3 bucket or a Cribl Search dataset the app creates the Stream Collector configuration from your pick (for a Search dataset, with the bucket, path, region and sign-in copied from its provider), and once the source is complete it names the Collector it saves at Start. Nothing has to be set up in Stream first. *Collector setup* marks that step *(the app creates it)*.

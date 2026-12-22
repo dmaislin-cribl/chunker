@@ -1,4 +1,5 @@
 // New run sections. Step 3, Destinations: delivery and its target, event tags, alerts, and the Start safeguards.
+import DatasetPicker from '../../components/DatasetPicker';
 import { Alert, Button, Checkbox, NumberField, RadioGroup, RadioTile, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
 import { Database, Lakehouse, Search, Stream, Upload } from '@capra/icons';
 import { CUSTOM_URL_GROUP } from '../../../shared/plan/query';
@@ -91,7 +92,7 @@ export function deliveryPanelSection(v: View) {
 }
 
 export function targetPanelSection(v: View) {
-  const { autoSend, cacheRetention, chunkSeconds, collect, collectIds, collecting, concurrency, config, cost, creatingDataset, datasetsError, deleteAfter, delivery, destinations, earliest, engineChoice, engines, enginesError, exportCreate, exportDataset, exportDefaults, exportExpertProblems, exportItems, exportKind, exportRetention, exportSuffix, exportTag, exportTee, group, groupItems, groupsError, keyField, keyPick, keyProblem, keySuggestion, lakeDatasets, lakeFormat, lakeVersion, latest, lhMode, manualSize, name, nameConflict, newDatasetName, newEngineId, newEngineSize, routing, runIdPreview, runLakeId, searchDatasets, setAutoSend, setCacheRetention, setCollect, setConcurrency, setDeleteAfter, setDestinations, setEngineChoice, setEngines, setEnginesError, setExportCreate, setExportDataset, setExportRetention, setExportSuffix, setExportTag, setExportTee, setGroup, setKeyPick, setLakeFormat, setLakeVersion, setLhMode, setNewEngineId, setNewEngineSize, setRouting, setRunLakeId, setSearchDatasets, setStreamPressure, setTee, setTeeNote, setTeeTouched, setUrl, settings, showErr, streamPressure, targetMode, tee, typeDataset, url } = v;
+  const { autoSend, cacheRetention, chunkSeconds, collect, collectIds, collecting, concurrency, config, cost, creatingDataset, datasetsError, deleteAfter, delivery, destinations, earliest, engineChoice, engines, enginesError, exportCreate, exportDataset, exportDefaults, exportExpertProblems, exportKind, exportRetention, exportSuffix, exportTag, exportTee, group, groupItems, groupsError, keyField, keyPick, keyProblem, keySuggestion, lakeDatasets, lakeFormat, lakeVersion, latest, lhMode, manualSize, name, nameConflict, newDatasetName, newEngineId, newEngineSize, routing, runIdPreview, runLakeId, searchDatasets, setAutoSend, setCacheRetention, setCollect, setConcurrency, setDeleteAfter, setDestinations, setEngineChoice, setEngines, setEnginesError, setExportCreate, setExportDataset, setExportRetention, setExportSuffix, setExportTag, setExportTee, setGroup, setKeyPick, setLakeFormat, setLakeVersion, setLhMode, setNewEngineId, setNewEngineSize, setRouting, setRunLakeId, setSearchDatasets, setStreamPressure, setTee, setTeeNote, setTeeTouched, setUrl, settings, showErr, streamPressure, targetMode, tee, typeDataset, url } = v;
   return delivery === 'search' ? null : (
           <div className="panel stack-md">
             <SectionHead id={collecting ? 'collectTarget' : 'target'} help={collecting ? 'Where the Worker Group sends the events: into a Lakehouse or Cribl Lake dataset, one Destination, or the group\'s own Routes. Expert adds the datatype picker, retention, format, engine, Pipeline and the tried window.' : 'The dataset, Stream group or destinations the run writes to. Easy shows the defaults as one line; Expert sets retention, format, tags, tee and the rest.'}>Where it goes</SectionHead>
@@ -133,16 +134,16 @@ export function targetPanelSection(v: View) {
                       helperText={`Settings uses ${settings.lakeId}. Another Lake ID creates the new dataset there; the app checks its name again before it creates it.`} />
                   )}
                   {exportKind === 'lake' && exportCreate ? null : (
-                    <SelectField
+                    <DatasetPicker
                       label={`Lake dataset (Lake ${settings.lakeId})`}
                       required
-                      canSearch
-                      items={exportItems}
-                      value={exportDataset || null}
-                      onChange={(k: Key | null) => setExportDataset(k ? String(k) : '')}
-                      placeholder={exportItems.length ? 'Choose a dataset' : 'No datasets found'}
+                      use="write" lake
+                      datasets={lakeDatasets}
+                      error={datasetsError}
+                      value={exportDataset}
+                      onChange={setExportDataset}
+                      empty="No datasets found"
                       appearance={datasetsError ? 'warning' : showErr(!exportDataset) ? 'danger' : 'default'}
-                      helperText={datasetsError ? `Could not list datasets (${datasetsError}).` : undefined}
                     />
                   )}
                   </>

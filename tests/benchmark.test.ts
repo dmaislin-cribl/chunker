@@ -288,6 +288,35 @@ describe('the engine on FakeCribl', () => {
     expect(new Set(b.execs.map((e) => e.round))).toEqual(new Set([0, 1]));
   });
 
+  it('benchmarks Dataset views like any dataset: as the baseline, searched as dataset="<view>", and as another dataset (1.3.136)', async () => {
+    const s = setup();
+    const b0 = bench(spec({
+      source: { datasetId: 'CloudTrail_Expanded', kind: 'Dataset view', type: 'dataset_view' },
+      shapes: ['whole'], dests: ['lake'], tests: ['count', 'show'],
+      others: [{ key: 'o1', datasetId: 'cloudtrail_view_2', kind: 'Dataset view', type: 'dataset_view' }],
+    }));
+    expect(validateSpec(b0.spec, NOW / 1000)).toEqual([]);
+    await s.benches.save(b0);
+    const deps = { api: s.api, store: s.store, bench: s.benches, now: s.clock.now };
+    await driveBenchmarks(deps);
+    let b = (await s.benches.get('b1'))!;
+    // The copy is an export run reading the view.
+    const run = (await s.store.getRun(b.copies[0]!.runId))!;
+    expect(run.config.query).toContain('dataset="CloudTrail_Expanded"');
+    await finishCopies(s, b);
+    for (let i = 0; i < 80 && (await s.benches.activeIds()).length; i++) {
+      await driveBenchmarks(deps);
+      s.clock.tick(2000);
+    }
+    b = (await s.benches.get('b1'))!;
+    expect(b.phase).toBe('done');
+    expect(benchTargets(b).map((t) => t.key)).toEqual(['source', 'o1', 'lk_whole']);
+    expect(b.execs.every((e) => e.status === 'done')).toBe(true);
+    const queries = [...s.cribl.jobs.values()].map((j) => j.query);
+    expect(queries.some((q) => q.includes('dataset="CloudTrail_Expanded"') && /summarize/.test(q))).toBe(true);
+    expect(queries.some((q) => q.includes('dataset="cloudtrail_view_2"'))).toBe(true);
+  });
+
   it('holds on a copy that differs, until Search anyway; Stop ends it', async () => {
     const s = setup();
     const b0 = bench(spec({ tests: ['count'], dests: ['lake'], shapes: ['whole'] }));

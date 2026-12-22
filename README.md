@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.135/chunker-1.3.135.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.136/chunker-1.3.136.tgz
 ```
 
-That link installs version 1.3.135. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.136. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.135.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.136.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.135.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.136.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -181,7 +181,7 @@ Chunker is a Cribl app for pulling back more data than a single search may retur
   * Background searches and a Search jobs page. Every search you start in the app (a run's Results tab, a dataset's Search tab, the job viewer, the first-chunk test) runs as a Cribl Search background job: leaving the page or closing the app never cancels it. Choose **Run in background** to stop waiting; a search still running after 2 minutes moves to the background on its own. **Search jobs** lists every search the app started (**Started in this app**: run chunks, New run estimates and the searches above, found by the app id Cribl tags them with among the newest 600 jobs in history, plus the ones the app recorded), or your whole Cribl Search history, with **Open**, **Cancel**, **Delete** and a download icon for each job, an **Event count** column, and check boxes to export several jobs' results at once (see Exporting results from Search history).
   * Search job viewer. Select a chunk's search job to open it inside the app (Cribl Search can't be shown in the app's frame). See the job's query, time range, status and results as events (the default, laid out like Cribl Search's Events view: one line per event (#, the event's time with milliseconds, and the event as JSON); click an event to see its fields one per line, each with its type (# number, α text, b true/false, {} object, [] array), and open objects and arrays with + (or all at once), or copy the event as JSON; since 1.3.123 `_raw` comes first and `_time` second, as in Cribl Search, and a JSON `_raw` opens as a tree you can expand and collapse, with a toggle back to plain text; every event list in the app, and the table's first columns, use the same order), as a table (choose the columns; summarize-like queries open on it), or as a field summary, page through them, and filter a page. **Rerun read-only** runs the query again without its `export` or `send` stage, so nothing is written twice. **Search these results** queries the job's stored results with `dataset="$vt_results" jobId="…"` without rerunning it.
   * Results tab. Every run that wrote to a dataset has a **Results** tab with a search box, the same time picker as New run (with **All time** over the run's dataset, Copy and Paste, and the run's range and *Since the run started* under **Suggested**; a dataset's Search tab and the Collector job viewer have it too), and example searches made for that run: its dataset, its `sc_run` tag, the fields it kept with `| project`, and its chunk size. Examples cover the latest events, events over time, a check that every kept field arrived, top values and measures over time, events per chunk attempt, and excluding retried attempts.
-  * Dataset views. Cribl Search's Dataset views are listed in **Datasets**, in New run's Datasets picker and to Chunker, with the kind **Dataset view**, and can be searched, summarized and run on like any dataset.
+  * Dataset views. Cribl Search's Dataset views are listed in **Datasets**, in every dataset picker that reads data (New run's Datasets, New benchmark's Datasets to compare, a benchmark's **Add datasets…**) and to Chunker, with the kind **Dataset view**, and can be searched, summarized, benchmarked and run on like any dataset. Pickers that choose where a run writes, or a bucket for a Stream Replay Collector, leave views out, since a view can't be written to and has no bucket of its own (1.3.136).
   * Delete datasets. Lakehouse datasets and Cribl Lake datasets you created can be deleted from **Datasets**, after you type the dataset name (the copy button beside the prompt copies it, so you can paste it in; 1.3.80). `main`, the engine metrics datasets, built-in Lake datasets, federated datasets and datasets a run is writing to can't be deleted: a dataset a running or paused run is sending to (its export, Lake cache or any destination) shows **In use** in the list and **This dataset is in use** on its page, with Delete dataset turned off until the run is stopped or finishes. Dataset lists leave out Cribl's own `cribl_internal_logs` and `cribl_lookups` (1.3.80). The Generic HTTP API datasets the app made under its old name, Search Splitter (`search_splitter_splunk_job` and the like), have **Delete dataset** too (1.3.81): that removes only the dataset's definition in Cribl Search; nothing is stored in them and nothing in Splunk changes.
   * Delete runs. Use the trashcan on a run's row, or select runs on the Runs page and choose **Delete runs** (the run page's **⋯** menu has **Delete run** too), optionally also deleting their search jobs from Cribl Search history. Running runs can't be deleted. A copy of each deleted run is kept in the run archive (below).
   * Run archive (1.3.111). **Archive** at the top of Runs lists a copy of every run deleted in the app: its settings, time range, chunks, counts, errors, Stream setup and activity (no events; runs hold no sign-ins). **Run again** opens New run with its settings over the same range; the **⋯** menu has **Restore to Runs** (it comes back as it ended and nothing starts by itself; a run deleted while still going comes back canceled, so **Retry** picks up its unfinished chunks), **Download report**, **Save as template**, **Export** and **Delete from archive**. **Export** writes a JSON file of the archive (or the selected runs) to keep a backup outside Cribl; **Import** takes one into the archive here or in another organization. By default the newest 500 are kept for 90 days (**Settings > Run archive**, where it can be turned off). Runs a schedule or a continuous copy removes are not archived. A template keeps settings under a name to start new runs from; the archive keeps what a particular run did, so you can redo or compare that test. Chunker can list archived runs and run one again.
@@ -549,7 +549,7 @@ What history can give you:
 
 **Comparing datasets you already have (1.3.127).** Usually the data is already in place: an S3 source, a Lake dataset, a Lakehouse dataset, what a run wrote.
 
-- **Step 1, Datasets and time:** pick every dataset to compare, up to nine. The first is the baseline; **Make baseline** changes it. They are searched as they are, so nothing is copied.
+- **Step 1, Datasets and time:** pick every dataset to compare, up to nine: datasets and Dataset views alike (1.3.136). The first is the baseline; **Make baseline** changes it. They are searched as they are, so nothing is copied.
 - **Step 2, Searches.**
 - **Step 3, Copies (optional, off by default):** copies the baseline into new Lake or Lakehouse datasets too.
 - **From Runs:** select runs and press **Benchmark searches**. For each run, choose **Its source** (the dataset it read), **Its destination** (the Lake or Lakehouse dataset it wrote) or **Both**. Where the runs' ranges overlap, every dataset is searched over that overlap (recommended). Otherwise each can be searched over its own run's range, and the report says so.
@@ -1084,7 +1084,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.135 |
+| Version | 1.3.136 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

@@ -15,6 +15,10 @@ import { api } from '../../lib/clients';
 import { LakeVersionField } from './parts';
 import { sampleKey, useLastSample } from '../../lib/lastSample';
 import { reads } from '../../lib/criblData';
+import DatasetPicker from '../DatasetPicker';
+import type { PickerDataset } from '../../../shared/sources/datasetPicker';
+
+const landDetail = (d: PickerDataset) => (d.engine ? `engine ${d.engine}` : d.retentionDays ? `${d.retentionDays} days` : undefined);
 
 export interface LandOutputs {
   /** Lakehouse Destinations (type cribl_search_engine) in the group. */
@@ -111,9 +115,7 @@ export default function LandTargetPanel({ kind, value, onChange, showErr, output
   const tr = kind === 'lakehouse' && !isNew && conf?.id === land.dataset ? checkTimeRange(conf.range, range.earliest, nowSec) : undefined;
   const advice = landAdvice(land, { earliest: range.earliest, latest: range.latest, now: nowSec, retentionDays: conf?.id === land.dataset ? conf.retention : undefined, range: conf?.id === land.dataset ? conf.range : undefined, datatype: guess });
   const typeItems = [{ id: AUTO, label: kind === 'lake' ? 'Default for the format' : 'Auto (Lakehouse decides)' }, ...(types ?? []).map((t) => ({ id: t.id, label: t.id, description: [t.lib === 'cribl' ? 'Cribl' : 'custom', t.description].filter(Boolean).join(' · ') }))];
-  const dsItems = kind === 'lakehouse'
-    ? (Array.isArray(lhSets) ? lhSets : []).map((d) => ({ id: d.id, label: d.id, description: d.engine ? `engine ${d.engine}` : undefined }))
-    : (Array.isArray(lakeSets) ? lakeSets : []).map((d) => ({ id: d.id, label: d.id, description: d.retentionDays ? `${d.retentionDays} days` : undefined }));
+  const dsList = kind === 'lakehouse' ? (Array.isArray(lhSets) ? lhSets : undefined) : Array.isArray(lakeSets) ? lakeSets : undefined;
   const listErr = kind === 'lakehouse' ? (typeof lhSets === 'string' ? lhSets : undefined) : typeof lakeSets === 'string' ? lakeSets : undefined;
   const what = kind === 'lake' ? 'Cribl Lake dataset' : 'Lakehouse dataset';
   const pickMode = (m: string) => {
@@ -168,7 +170,9 @@ export default function LandTargetPanel({ kind, value, onChange, showErr, output
         </div>
       ) : (
         <>
-        <SelectField label={what} required items={dsItems} value={land.dataset || null} onChange={(k: Key | null) => k && set({ ...land, dataset: String(k), ...(land.kind === 'lakehouse' ? { engine: (Array.isArray(lhSets) ? lhSets : []).find((d) => d.id === String(k))?.engine, widen: undefined } : {}) } as LandTarget)} canSearch placeholder={(kind === 'lakehouse' ? lhSets : lakeSets) === undefined ? 'Loading…' : 'Choose a dataset'} appearance={showErr(!land.dataset) || listErr ? 'danger' : 'default'} helperText={listErr ? `Could not list the datasets (${listErr}).` : undefined} />
+        <DatasetPicker label={what} required use="write" lake={kind === 'lake'} datasets={dsList} error={listErr} detail={landDetail} value={land.dataset}
+          onChange={(id) => id && set({ ...land, dataset: id, ...(land.kind === 'lakehouse' ? { engine: (Array.isArray(lhSets) ? lhSets : []).find((d) => d.id === id)?.engine, widen: undefined } : {}) } as LandTarget)}
+          appearance={showErr(!land.dataset) || listErr ? 'danger' : 'default'} />
         {land.dataset && kind === 'lake' && conf?.id === land.dataset && conf.retention !== undefined && (
           <Text variant="body-sm-normal" color="subtle">{`${land.dataset} keeps ${retentionText(conf.retention)}, counted from the day each event lands. The app doesn't change datasets it didn't make: to keep these longer, change ${land.dataset}'s retention in Cribl Lake (Datasets), or land in a new dataset.`}</Text>
         )}

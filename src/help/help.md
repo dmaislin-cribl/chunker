@@ -296,7 +296,9 @@ copy's runs are one row (see Runs).
 **Comparing datasets you already have (1.3.127).**
 
 - *Datasets and time* comes first: pick every dataset to compare, up to nine, searched as they are. The first
-  is the baseline; *Make baseline* changes it.
+  is the baseline; *Make baseline* changes it. Dataset views are listed with the datasets (kind *Dataset view*)
+  and can be the baseline, another dataset or the source of a copy (1.3.136); *Add datasets…* lists them too.
+  All time isn't offered for a view, since the app can't find its first event without reading everything.
 - *Searches* comes second.
 - *Copies* is optional and off by default. It copies the baseline into new Lake or Lakehouse datasets too.
 - From *Runs*, select runs and press *Benchmark searches*. For each run, choose its source (the dataset it
@@ -1810,9 +1812,11 @@ refuses the format, the dataset is created with Cribl's defaults and the run log
 
 The Datasets page lists every Search dataset you can read, with its kind (Lakehouse, Cribl Lake, Amazon S3,
 Generic HTTP API, Snowflake, ClickHouse…) and a filter for each kind; Generic HTTP API datasets also name
-their provider, as New run's Datasets picker does. Dataset views (a dataset defined by a Cribl Search query
-over other datasets) are listed too, with the kind Dataset view: search, summarize or run on one like any
-dataset; it is read only here, never an export target, and its query shows only to people who can change it. A
+their provider, as every dataset picker does. Dataset views (a dataset defined by a Cribl Search query
+over other datasets) are listed too, with the kind Dataset view: search, summarize, benchmark or run on one
+like any dataset. Every picker that reads data (New run's Datasets, New benchmark, *Add datasets…*, the Splunk
+panel's own datasets) lists datasets and views alike; pickers that choose where a run writes, or a bucket for a
+Collector, leave views out (1.3.136). A view is read only here, never an export target, and its query shows only to people who can change it. A
 run on a view needs the app's read grant on the view, added in 1.3.66: without it, Cribl refuses every chunk
 with "All the datasets addressed in this query are disallowed by permissions", and the run now fails once,
 saying so, instead of chunk by chunk. Open one to see its fields, inferred from a sample of recent events,

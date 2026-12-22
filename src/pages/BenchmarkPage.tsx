@@ -1,6 +1,7 @@
 import {
   Alert, Breadcrumb, Breadcrumbs, Button, Card, Checkbox, IconButton, Link, Menu, Modal, NumberField, PageHeader, Pill, SelectField, Spinner, Step, Stepper, Table, Text, TextField, Toast, ToggleButtonGroup, defineColumns,
 } from '@capra/core';
+import DatasetPicker from '../components/DatasetPicker';
 import HeaderActions from '../components/HeaderActions';
 import { Ellipsis, Reload } from '@capra/icons';
 import { useCallback, useEffect, useMemo, useState, type Key } from 'react';
@@ -613,7 +614,6 @@ function AddDatasetsModal({ b, lakeId, onClose, onDone }: { b: Benchmark; lakeId
     }, (e: unknown) => setEngines(errMsg(e)));
   }, []);
   const inUse = new Set([s.source.datasetId, ...(s.others ?? []).map((o) => o.datasetId), ...b.copies.map((c) => c.datasetId)]);
-  const items = (Array.isArray(datasets) ? datasets : []).filter((d) => !d.view && !inUse.has(d.id)).map((d) => ({ id: d.id, label: d.id, description: datasetKind(d) }));
   const canLake = !s.dests.includes('lake');
   const canLakehouse = !s.dests.includes('lakehouse');
   // Lakehouse keeps an event's own time only inside its expected range (by default the last 30 days).
@@ -658,10 +658,9 @@ function AddDatasetsModal({ b, lakeId, onClose, onDone }: { b: Benchmark; lakeId
       footer={<Modal.FooterActions><Button variant="secondary" onClick={onClose} disabled={!!busy}>Cancel</Button><Button variant="primary" onClick={() => void go()} pending={!!busy} disabled={nothing}>Add them</Button></Modal.FooterActions>}>
       <div className="stack-md" data-bench-add-datasets>
         <Text>Each new dataset becomes a column of this report. It is counted over the same window, then every test runs on it, one search at a time. The times already in the report stay.</Text>
-        <SelectField label="Datasets already in Search" canSearch selectionMode="multiple" showSelectAllButton={false} items={items} value={picked}
-          onChange={(keys: Set<Key>) => setPicked([...keys].map(String))}
-          placeholder={datasets === undefined ? 'Loading datasets…' : typeof datasets === 'string' ? 'Could not list datasets' : 'Choose datasets'}
-          helperText={typeof datasets === 'string' ? `Could not list datasets: ${datasets}` : 'Searched as they are, like a Lakehouse or Lake dataset you already have. Ones holding the same kind of data as the baseline compare best: the searches use its fields.'} />
+        <DatasetPicker label="Datasets already in Search" multiple datasets={Array.isArray(datasets) ? datasets : undefined} error={typeof datasets === 'string' ? datasets : undefined}
+          exclude={inUse} value={picked} onChange={setPicked}
+          helperText="Datasets and Dataset views, searched as they are, like a Lakehouse or Lake dataset you already have. Ones holding the same kind of data as the baseline compare best: the searches use its fields." />
         {(canLake || canLakehouse) && (
           <div className="stack-sm">
             <Text as="h3" variant="heading-xs">{`Or copy the baseline (${s.source.datasetId}) into`}</Text>
