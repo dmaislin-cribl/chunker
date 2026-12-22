@@ -214,3 +214,21 @@ export function mountStage(root: HTMLElement, spec: StageSpec): Stage {
   stage.card();
   return stage;
 }
+
+/**
+ * 1.3.142: a button in a mounted game's header, before mute (the Arcade page's Pop out / Back). Goes with
+ * the game: destroy() clears the screen.
+ */
+export function addHeaderButton(root: HTMLElement, o: { text: string; title: string; onClick: () => void; data?: string }): void {
+  const right = root.querySelector('.header-right');
+  if (!right) return;
+  const b = root.ownerDocument.createElement('button');
+  b.type = 'button';
+  b.className = 'btn-icon btn-pop font-mono-retro';
+  b.title = o.title;
+  b.setAttribute('aria-label', o.title);
+  if (o.data) b.setAttribute('data-cg-pop', o.data);
+  b.textContent = o.text;
+  b.addEventListener('click', (e) => { e.stopPropagation(); o.onClick(); });
+  right.prepend(b);
+}

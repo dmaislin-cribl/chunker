@@ -9,12 +9,12 @@ import type { PopoutState } from '../../lib/popout';
  * Shows a panel inline, or (while popped out, src/lib/popout.ts) a short note here and the panel
  * in its own window with Back to the app. Used by every flow diagram with size controls (1.3.24).
  */
-export default function PopoutHost({ pop, inline, out }: { pop: PopoutState; inline: ReactNode; out: ReactNode }) {
+export default function PopoutHost({ pop, inline, out, note }: { pop: PopoutState; inline: ReactNode; out: ReactNode; note?: string }) {
   if (pop.container) {
     return (
       <>
         <div className="row-between popout-note">
-          <Text variant="body-sm-normal" color="subtle">The diagram is in its own window and keeps updating there. Closing that window brings it back here.</Text>
+          <Text variant="body-sm-normal" color="subtle">{note ?? 'The diagram is in its own window and keeps updating there. Closing that window brings it back here.'}</Text>
           <div className="row-tight">
             <Button size="sm" variant="secondary" onClick={pop.focus}>Show the window</Button>
             <Button size="sm" variant="primary" leadingIcon={ArrowDownLeftAndArrowUpRightToCenter} onClick={pop.close}>Back to the app</Button>

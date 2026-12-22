@@ -3,6 +3,12 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.142
+
+- **Arcade: the games fill the screen.** Chunkalicious, Chunk Breaker, Chunkman, Chunkeroids and Chunkaga now take their own shape (Chunkman 3:2, Chunkalicious 16:9, Chunkeroids 16:10, the others 4:3) at the largest size that fits the window, header and footer included, instead of a short, wide strip. The header and footer stay on one line at every size.
+- **Arcade: pop out just the game.** Each game has a pop-out button in its own header. It opens the game alone in a window sized to its shape, with *Back* in the same place to bring it home. The page says the game is in its own window meanwhile. The arcade's *Pop out* still moves the whole arcade.
+- **Arcade: controls listed.** Under every game, *Controls* lists the keys for each action: movement, firing, special moves, start and sound. Each action shows the arrow and letter keys and what the mouse does. Click the game first: it takes the keys only while it has focus.
+
 ## 1.3.141
 
 - **Datasets: fields to accelerate.** Select Lakehouse datasets or Dataset views over them on Datasets and choose *Fields to accelerate* (or open it from a Lakehouse dataset's page, or pick the datasets on the page itself). Every field is ranked from the best candidate to the worst (Best, Good, Fair, Poor), with the reasons: how often recent searches people ran filter or group on it, how many events have it, whether its values tell events apart, and how long they are. Fields Cribl can't accelerate are listed last with the reason: Cribl's own fields, names starting with `_` or `cribl_`, nested fields, objects and arrays, and fields a view's query makes. Fields accelerated today are marked, and ones that earn little are named. *Measure exactly…* checks the top fields over the last 24 hours in one search. *Copy names* and *Download CSV* keep the list.

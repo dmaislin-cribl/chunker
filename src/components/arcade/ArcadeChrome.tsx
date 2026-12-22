@@ -3,11 +3,37 @@
 // makes the table. Tables live in the app's KV store (src/lib/arcadeScores.ts), shared by everyone.
 import { Alert, Button, Modal, Spinner, Text, TextField } from '@capra/core';
 import { useCallback, useEffect, useState } from 'react';
-import type { GameInfo } from '../../../shared/arcade/arcade';
+import type { GameControl, GameInfo } from '../../../shared/arcade/arcade';
 import { cleanInitials, INITIALS_LEN, qualifies, type HighScore, type ScoreGame } from '../../../shared/arcade/arcadeScores';
 import { errMsg } from '../../../shared/text';
 import { myInitials, readScores, saveScore } from '../../lib/arcadeScores';
 import { fmtTime, fmtNum } from '../../lib/format';
+
+/** 1.3.142: the game's controls, always shown with the game: each action, its keys and the mouse. */
+export function GameControls({ controls }: { controls: GameControl[] }) {
+  return (
+    <section className="arcade-controls" aria-label="Controls" data-arcade-controls>
+      <Text variant="body-xs-semibold" color="subtle">CONTROLS</Text>
+      <dl className="arcade-controls-list">
+        {controls.map((c) => (
+          <div key={c.action} className="arcade-control" data-arcade-control={c.action}>
+            <dt><Text as="span" variant="body-sm-semibold">{c.action}</Text></dt>
+            <dd>
+              {c.keys.map((group, i) => (
+                <span key={group.join('')} className="arcade-key-group">
+                  {i > 0 && <Text as="span" variant="body-sm-normal" color="subtle">or</Text>}
+                  {group.map((k) => <kbd key={k} className="arcade-key">{k}</kbd>)}
+                </span>
+              ))}
+              {c.mouse && <span className="arcade-mouse"><Text as="span" variant="body-sm-normal" color="subtle">{`Mouse: ${c.mouse}`}</Text></span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <Text variant="body-xs-normal" color="subtle">Click the game first: it takes the keys only while it has focus, so the page's own keys keep working.</Text>
+    </section>
+  );
+}
 
 export function HowToPlay({ info }: { info: GameInfo }) {
   return (

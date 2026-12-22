@@ -720,8 +720,14 @@ Every game has a *How to play* panel (what it is, the controls, the goal of each
 keeps a top-10 high-score table shared by everyone who uses Chunker. A score that makes the table asks for 3
 initials, filled from your name; *Skip* leaves it off. Scores from a pretend run say so.
 
+Each game takes its own shape (Chunkman 3:2, Chunkalicious 16:9, Chunkeroids 16:10, the others 4:3) at the
+largest size that fits the window (1.3.142). Under it, *Controls* lists the keys for every action (move, fire,
+special moves, start, sound) and what the mouse does. Click the game first: it takes the keys only while it
+has focus.
+
 *Pop out* moves the whole arcade into its own window, which keeps going while the app's tab is in the
-background (1.3.124).
+background (1.3.124). The pop-out button in a game's own header (1.3.142) opens just that game in a window
+sized to its shape; *Back* in the same place brings it home. The game starts over when it moves.
 
 ### Datasets {#page-datasets}
 

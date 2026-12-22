@@ -979,6 +979,15 @@ html { scroll-padding-top: calc(var(--pinned-top, 0px) + token('spacing.sm')); }
 .row-wrap { display: flex; flex-wrap: wrap; gap: token('spacing.sm'); align-items: center; }
 /* 1.3.130: How to play, the level line, the high-score table. */
 .arcade-kit { min-inline-size: 0; }
+/* 1.3.142: the controls under each game. */
+.arcade-controls { display: flex; flex-direction: column; gap: token('spacing.xs'); border: token('border.default'); border-radius: token('radius.md'); padding: token('spacing.sm') token('spacing.md'); }
+.arcade-controls-list { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: token('spacing.xs') token('spacing.lg'); }
+.arcade-control { display: grid; grid-template-columns: 11rem minmax(0, 1fr); align-items: center; gap: token('spacing.sm'); }
+.arcade-control dd > .arcade-mouse { margin-inline-start: token('spacing.sm'); }
+.arcade-control dd { margin: 0; display: flex; align-items: center; gap: token('spacing.xs'); flex-wrap: wrap; }
+.arcade-key-group { display: inline-flex; align-items: center; gap: token('spacing.xs'); }
+.arcade-key { display: inline-block; min-inline-size: 1.75rem; padding: 0 token('spacing.xs'); text-align: center; font-family: monospace; font-weight: 700; font-size: 0.85rem; line-height: 1.6; border: 1px solid token('color.border.neutral.default'); border-block-end: 3px solid token('color.border.neutral.strong'); border-radius: token('radius.md'); background: token('color.background.neutral.subtle'); color: token('color.foreground.default'); }
+.arcade-game-out { padding: 0; }
 .arcade-how { border: token('border.default'); border-radius: token('radius.md'); padding: token('spacing.sm') token('spacing.md'); background: token('color.background.neutral.subtle'); }
 .arcade-how summary { cursor: pointer; }
 .arcade-how-body { display: flex; flex-direction: column; gap: token('spacing.sm'); margin-block-start: token('spacing.sm'); }

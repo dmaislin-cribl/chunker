@@ -6,15 +6,16 @@
 import HeaderActions from '../components/HeaderActions';
 import { Alert, Breadcrumb, Breadcrumbs, Button, Card, PageHeader, Pill, RadioGroup, RadioTile, Spinner, Text, Toast, ToggleButtonGroup } from '@capra/core';
 import { Pause, Play, Reload } from '@capra/icons';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { arcadeChunks, arcadeStatus, chunkChanges, GAMES, type ArcadeChange, type ArcadeChunk, type ArcadeStatus, type GameId, type KitGameId } from '../../shared/arcade/arcade';
+import { arcadeChunks, arcadeStatus, chunkChanges, GAMES, GAME_ASPECT, GAME_CONTROLS, type ArcadeChange, type ArcadeChunk, type ArcadeStatus, type GameId, type KitGameId } from '../../shared/arcade/arcade';
 import { SIM_SPEEDS, type SimCommand } from '../../shared/arcade/arcadeSim';
 import { modelFromRun, flowLabels } from '../../shared/app/flowModel';
 import { errMsg } from '../../shared/text';
 import type { CommandType, Run } from '../../shared/types';
 import { rerunAdvice } from '../../shared/run/validate';
-import { HighScores, HowToPlay, ScoreEntry, type PendingScore } from '../components/arcade/ArcadeChrome';
+import { GameControls, HighScores, HowToPlay, ScoreEntry, type PendingScore } from '../components/arcade/ArcadeChrome';
+import { addHeaderButton } from '../components/arcade/kit/stage';
 import { mountBreaker } from '../components/arcade/breaker';
 import { mountChunkaga } from '../components/arcade/chunkaga';
 import { mountChunkalicious } from '../components/arcade/chunkalicious';
@@ -46,7 +47,25 @@ type NewsHub = { latest?: RunNews; subs: Set<(n: RunNews) => void> };
  * Chunkeroids and Chunkaga): each builds its own arcade screen in `host` and is fed the run's chunks, what
  * changed and the status. The BEST box shows the top of the game's high-score table.
  */
-function KitGame({ game, hub, dataset, hold, best, onOver }: { game: KitGameId; hub: NewsHub; dataset: string; hold: boolean; best?: number; onOver: (points: number, level: number) => void }) {
+/** The game window: as tall as the screen allows (up to 1,000 px), as wide as the game's shape needs. */
+function gameWindowSize(game: GameId): { width: number; height: number } {
+  const aspect = game === 'replay' ? 1.6 : GAME_ASPECT[game];
+  const avH = typeof screen !== 'undefined' ? screen.availHeight : 900;
+  const avW = typeof screen !== 'undefined' ? screen.availWidth : 1440;
+  const height = Math.max(600, Math.min(1000, avH - 60));
+  const width = Math.max(720, Math.min(avW - 40, Math.round((height - GAME_OUT_CHROME) * aspect) + 48));
+  return { width, height };
+}
+/** What the game window shows besides the stage: the Back row, the game's header and footer, the controls. */
+const GAME_OUT_CHROME = 300;
+
+/** 1.3.142: the game's own header button: pop the game out into its own window, or bring it back. */
+interface GamePop { text: string; title: string; data: string; onClick: () => void }
+
+function KitGame({ game, hub, dataset, hold, best, onOver, pop }: { game: KitGameId; hub: NewsHub; dataset: string; hold: boolean; best?: number; onOver: (points: number, level: number) => void; pop?: GamePop }) {
+  const popRef = useRef(pop);
+  popRef.current = pop;
+  const hasPop = !!pop;
   const host = useRef<HTMLDivElement>(null);
   const icons = useRef<HTMLDivElement>(null);
   const paused = useRef(hold);
@@ -65,6 +84,8 @@ function KitGame({ game, hub, dataset, hold, best, onOver }: { game: KitGameId; 
       : game === 'chunkaga' ? mountChunkaga(host.current, ic, { onOver: end }, hold)
       : mountBreaker(host.current, ic, { onOver: end }, hold);
     handle.current = g;
+    const p = popRef.current;
+    if (p) addHeaderButton(host.current, { text: p.text, title: p.title, data: p.data, onClick: () => popRef.current?.onClick() });
     const take = (n: RunNews) => {
       g.chunks(n.list);
       g.status(n.status);
@@ -77,7 +98,7 @@ function KitGame({ game, hub, dataset, hold, best, onOver }: { game: KitGameId; 
       handle.current = undefined;
       g.stop();
     };
-  }, [game, hub, dataset]);
+  }, [game, hub, dataset, hasPop]);
   useEffect(() => { if (best !== undefined) handle.current?.setBest(best); }, [best]);
   return (
     <div className="arcade-kit" data-arcade-kit={game}>
@@ -187,6 +208,9 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
   const me = useCurrentUser();
   const own = (verb: string): Owner => ({ createdBy: run.createdBy, me, verb });
   const pop = usePopout(`chunker-arcade-${id}`, `${run.config.name || 'Run'}: Run Arcade · Chunker`, { width: 1100, height: 900 });
+  // 1.3.142: the game alone in its own window, sized to the game's shape (GAME_ASPECT).
+  const gameWin = gameWindowSize(game);
+  const gamePop = usePopout(`chunker-arcade-game-${id}`, `${GAMES.find((g) => g.id === game)?.title ?? 'Game'}: ${run.config.name || 'Run'} · Chunker`, gameWin);
 
   const model = useMemo(() => modelFromRun(run, flowLabels(run.config)), [run]);
   const sourceName = (model.allSources ?? [])[0] ?? 'Source';
@@ -279,6 +303,14 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
     if (points > 0) setPending({ game: g, title: GAMES.find((x) => x.id === g)!.title, score: points, level, run: run.config.name, ...(isPretend ? { pretend: true } : {}) });
   };
 
+  // The game's own shape (GAME_ASPECT), as big as fits the window, its controls as wide: kit/stage.css .arcade-play.
+  const kitGame = (p: GamePop | undefined, chrome?: number) => game !== 'replay' && (
+    <div className="stack-sm arcade-play" style={{ '--cg-aspect': String(GAME_ASPECT[game]), ...(chrome ? { '--cg-chrome': `${chrome}px` } : {}) } as CSSProperties}>
+      <KitGame key={`kit-${game}`} game={game} hub={hub} dataset={sourceName} hold={hold} {...(best !== undefined ? { best } : {})} onOver={ended(game)} {...(p ? { pop: p } : {})} />
+      <GameControls controls={GAME_CONTROLS[game]} />
+    </div>
+  );
+
   const body = (
     <div className="stack-md">
       <Card>
@@ -321,7 +353,9 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
         <Card.Content>
           <div className="stack-md">
             {game !== 'replay' && (
-              <KitGame key={`kit-${game}`} game={game} hub={hub} dataset={sourceName} hold={hold} {...(best !== undefined ? { best } : {})} onOver={ended(game)} />
+              <PopoutHost pop={gamePop} note={`${meta.title} is in its own window. Closing that window brings it back here.`}
+                inline={kitGame(pop.container ? undefined : { text: '⧉ POP OUT', title: 'Pop the game out into its own window', data: 'out', onClick: gamePop.open })}
+                out={<div className="stack-sm arcade-game-out">{kitGame({ text: '⤓ BACK', title: 'Bring the game back into the app', data: 'back', onClick: gamePop.close }, GAME_OUT_CHROME)}</div>} />
             )}
             {game === 'replay' && <ReplayChallenge run={run} label={(c) => chunkText(c, tz)} onFinish={(n) => ended('replay')(n, 1)} />}
             <HowToPlay key={`how-${game}`} info={meta} />

@@ -85,6 +85,54 @@ export const GAMES: GameInfo[] = [
   },
 ];
 
+/**
+ * 1.3.142: the shape each kit game plays best at (stage width ÷ height). The page sizes the stage to the
+ * largest box of that shape that fits the window, instead of a fixed height stretched across the page.
+ */
+export const GAME_ASPECT: Record<KitGameId, number> = {
+  chunkalicious: 16 / 9,
+  bricks: 4 / 3,
+  chunkman: 3 / 2,
+  chunkeroids: 16 / 10,
+  chunkaga: 4 / 3,
+};
+
+/** One action and what does it: key groups (each group is one way, e.g. the arrows or W A S D) and the mouse. */
+export interface GameControl { action: string; keys: string[][]; mouse?: string }
+
+const SOUND: GameControl = { action: 'Sound on or off', keys: [['M']] };
+const START: GameControl = { action: 'Start, play again, skip the dance', keys: [['Space'], ['Enter']], mouse: 'the START button' };
+
+/** 1.3.142: every kit game's controls, shown under the game (src/components/arcade/ArcadeChrome.tsx GameControls). */
+export const GAME_CONTROLS: Record<KitGameId, GameControl[]> = {
+  chunkalicious: [
+    { action: 'Aim', keys: [['◀', '▶'], ['A', 'D']], mouse: 'move left and right' },
+    { action: 'Throw (while the mouth is open)', keys: [['Space'], ['Enter']], mouse: 'click' },
+    START, SOUND,
+  ],
+  bricks: [
+    { action: 'Move Chunk', keys: [['◀', '▶'], ['A', 'D']], mouse: 'move' },
+    { action: 'Launch the ball', keys: [['Space'], ['Enter'], ['▲'], ['W']], mouse: 'click' },
+    START, SOUND,
+  ],
+  chunkman: [
+    { action: 'Steer', keys: [['▲', '◀', '▼', '▶'], ['W', 'A', 'S', 'D']], mouse: 'click or swipe toward where Chunk should go' },
+    START, SOUND,
+  ],
+  chunkeroids: [
+    { action: 'Turn', keys: [['◀', '▶'], ['A', 'D']], mouse: 'point' },
+    { action: 'Thrust', keys: [['▲'], ['W']], mouse: 'hold the right button' },
+    { action: 'Fire', keys: [['Space']], mouse: 'click, or hold the left button' },
+    { action: 'Reroute (jump to a quiet spot)', keys: [['Shift'], ['H']] },
+    START, SOUND,
+  ],
+  chunkaga: [
+    { action: 'Move Chunk', keys: [['◀', '▶'], ['A', 'D']], mouse: 'move' },
+    { action: 'Fire', keys: [['Space']], mouse: 'click, or hold the left button' },
+    START, SOUND,
+  ],
+};
+
 // ------------------------------------------------------------------ status strip
 
 export type WaitKind = 'setup' | 'workers' | 'hold' | 'trial' | 'settle' | 'throttle' | 'stream' | 'sharing' | 'paused' | 'starting';
