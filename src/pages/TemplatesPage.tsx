@@ -28,6 +28,8 @@ import { fmtTime } from '../lib/format';
 import { choiceFor, templateRunState } from '../lib/templates';
 import { confirmDanger } from '../lib/confirm';
 import { errMsg } from '../../shared/text';
+import { writeClipboard } from '../lib/clipboard';
+import { saveFile } from '../lib/download';
 
 type Row = { id: string; name: string; description: string; delivery: string; range: string; updated: string; t: RunTemplate };
 
@@ -93,11 +95,7 @@ export default function TemplatesPage() {
 
   const download = () => {
     if (!exportText) return;
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([exportText], { type: 'application/json' }));
-    a.download = 'chunker-templates.json';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    saveFile('chunker-templates.json', exportText, 'application/json');
   };
 
   async function doImport() {
@@ -181,7 +179,7 @@ export default function TemplatesPage() {
         footer={
           <Modal.FooterActions>
             <Button variant="tertiary" onClick={() => setExportText(undefined)}>Close</Button>
-            <Button variant="secondary" leadingIcon={Copy} onClick={() => navigator.clipboard.writeText(exportText ?? '').then(() => Toast.success('Copied.'), () => Toast.error('Could not copy.'))}>Copy</Button>
+            <Button variant="secondary" leadingIcon={Copy} onClick={() => writeClipboard(exportText ?? '').then(() => Toast.success('Copied.'), () => Toast.error('Could not copy.'))}>Copy</Button>
             <Button variant="primary" leadingIcon={Download} onClick={download}>Download</Button>
           </Modal.FooterActions>
         }

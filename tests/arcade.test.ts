@@ -15,7 +15,7 @@ const mk = (): Run => {
 
 describe('Run Arcade', () => {
   it('lists every game', () => {
-    expect(GAMES.map((g) => g.id)).toEqual(['chunkalicious', 'bricks', 'replay']);
+    expect(GAMES.map((g) => g.id)).toEqual(['chunkalicious', 'bricks', 'chunkman', 'chunkeroids', 'chunkaga', 'replay']);
     for (const g of GAMES) expect(g.how.length && g.scoring.length && g.levels && g.summary).toBeTruthy();
   });
 

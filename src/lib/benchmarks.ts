@@ -9,6 +9,7 @@ import { fileStamp, safeFileName } from '../../shared/resultsExport';
 import { kickBackend } from './backend';
 import { api, store } from './clients';
 import { fmtTime } from './format';
+import { saveFile } from './download';
 
 export const benches = new BenchStore(store.kv);
 /** 1.3.128: the library of performance searches (bench/lib/<id>). */
@@ -131,11 +132,7 @@ export async function deleteCopies(b: Benchmark, lakeId: string): Promise<{ dele
 }
 
 export function download(name: string, text: string, type: string): void {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  saveFile(name, text, type);
 }
 
 const tz = (b: Benchmark) => b.spec.timeZone ?? 'utc';

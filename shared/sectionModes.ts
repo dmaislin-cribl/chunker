@@ -32,16 +32,16 @@ export interface Section {
 
 export const SECTIONS: readonly Section[] = [
   { id: 'search', step: 0, title: 'Search', easy: 'Datasets, the query, Test query and its results, and the run name as a line with Rename.', expert: 'Simple or KQL, the API limit, Test over, events to read, Fields and every query tip.' },
-  { id: 'range', step: 0, title: 'Time range', easy: 'The picker with Quick and Relative, and the quick buttons.', expert: 'The Date range and Around tabs, and Copy and Paste.' },
+  { id: 'range', step: 0, title: 'Time range', easy: 'The picker with Quick and Relative, the quick buttons, and Copy and Paste.', expert: 'The Date range and Around tabs.' },
   { id: 'eventTime', step: 0, title: 'Time for each event', easy: 'One line: the time each event already has, or the field Test query suggests with Use.', expert: 'The whole panel: field, unit, Check event time.' },
   { id: 'connection', step: 0, title: 'Connection', easy: 'The connection steps (Splunk or another tool).', expert: 'How the app reads the tool: one search or paged, and its own datasets.' },
   { id: 'collectSource', step: 0, title: 'Where the Collector reads', easy: 'Worker Group, the kind of source and the dataset, Collector or bucket and path.', expert: 'Region, the role to assume and its External ID (shown in Easy when set or needed).' },
-  { id: 'breaking', step: 0, title: 'Event breaking', easy: 'The recommended ruleset with Use, and Check a sample over the first chunk.', expert: 'Ruleset picker, Make a JSON Array ruleset, Keep each file whole, sample window, Ignore event time, Debug log, Test with the new ruleset.' },
+  { id: 'breaking', step: 0, title: 'Event breaking', easy: 'The recommended ruleset, picked or made for you, with a sample checked over the first chunk.', expert: 'Check a sample, ruleset picker, Make a JSON Array ruleset, Make a ruleset for large events, Copy a ruleset, Keep each file whole, sample window, Ignore event time, Debug log, Test with the new ruleset.' },
   { id: 'collectorGuide', step: 0, title: 'Collector setup', easy: 'Each check\'s status, and Check access.', expert: 'The Workers\' ARN, the policies and Copy.' },
   { id: 'history', step: 0, title: 'Searches to read back', easy: 'The list of searches.', expert: 'Its extra columns.' },
   { id: 'chunks', step: 1, title: 'Chunks', easy: 'The recommended chunks, measured from your data, with what was chosen and why.', expert: 'Chunk size and unit, Safer, Balanced or Faster, sizing by events, order and the options table.' },
   { id: 'howItRuns', step: 1, title: 'How it runs', easy: 'One line: how many at a time, tuning, and when it starts.', expert: 'Parallel searches, Auto or Manual, when to start, pacing and the safeguards.' },
-  { id: 'limits', step: 1, title: 'Limits and retries', easy: 'One line: retries, timeout and the row limit.', expert: 'Every limit, retry and timeout.' },
+  { id: 'limits', step: 1, title: 'Limits and retries', easy: 'One line: retries, timeout and the row limit.', expert: 'Every limit, retry and timeout, and the smallest chunk a split makes.' },
   { id: 'validate', step: 1, title: 'Validate', easy: 'Verify counts, and one sentence on how the run is checked.', expert: 'The late recount, and the Lake arrival check with its wait.' },
   { id: 'tags', step: 1, title: 'Event tags', easy: 'Tag every event with this run.', expert: 'The field name and your own tags.' },
   { id: 'delivery', step: 2, title: 'Delivery', easy: 'The delivery methods and short advice.', expert: 'What each method does, and the full recommendation.' },
@@ -116,6 +116,7 @@ export function easyLines(id: SectionId, cfg: Partial<RunConfig>, d: SectionDefa
       add(cfg.jobTimeoutMinutes !== undefined && cfg.jobTimeoutMinutes !== d.jobTimeoutMinutes, `timeout ${cfg.jobTimeoutMinutes} minutes`);
       add(cfg.rowLimit !== undefined && cfg.rowLimit !== d.rowLimit, `row limit ${cfg.rowLimit?.toLocaleString('en-US')}`);
       add(cfg.autoSplit === false, 'chunks at the row limit are not split');
+      add(cfg.minChunkSeconds !== undefined && cfg.minChunkSeconds !== 60, `splits stop at ${cfg.minChunkSeconds} s chunks`);
       add((cfg.stallMinutes ?? 0) !== (d.stallMinutes ?? 0), (cfg.stallMinutes ?? 0) > 0 ? `restart after ${cfg.stallMinutes} minutes without progress` : 'no restart when a chunk stops moving');
       add(cfg.maxResults, `results per search raised to ${cfg.maxResults?.toLocaleString('en-US')}`);
       break;

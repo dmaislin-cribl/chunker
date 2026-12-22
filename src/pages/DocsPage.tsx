@@ -11,10 +11,12 @@ import ChunkMascot, { PageCrumbs } from '../components/ChunkMascot';
 import DeliveryExplainer from '../components/DeliveryExplainer';
 import { CoordinatorDiagram, RecoveryDiagram, StreamReplayDiagram, TuningDiagram } from '../components/flow/ConceptDiagrams';
 import { SECTIONS } from '../../shared/sectionModes';
+import { writeClipboard } from '../lib/clipboard';
+import { saveFile } from '../lib/download';
 
 async function copySkill() {
   try {
-    await navigator.clipboard.writeText(SKILL);
+    await writeClipboard(SKILL);
     Toast.success('Skill copied. Save it as SKILL.md in a chunker folder in your AI client\'s skills directory.');
   } catch {
     Toast.error('Could not copy (the browser blocked the clipboard). Use Download SKILL.md instead.');
@@ -22,11 +24,7 @@ async function copySkill() {
 }
 
 function downloadSkill() {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([SKILL], { type: 'text/markdown' }));
-  a.download = 'SKILL.md';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  saveFile('SKILL.md', SKILL, 'text/markdown');
 }
 
 /** Help: everything the app can do, page by page, with settings, permissions and common questions. */
@@ -84,6 +82,12 @@ export default function DocsPage() {
           <li><strong>Run on Cribl.</strong> A server-side engine drives every run once a minute with the app&apos;s approved permissions. Several runs can go at once.</li>
           <li><strong>Reuse a setup.</strong> <em>Save as template</em> keeps a run&apos;s settings under a name; start new runs from it on the Templates page or in New run.</li>
           <li><strong>Catch late data.</strong> Recount every chunk some minutes after the run ends and see which windows gained events.</li>
+          <li><strong>Keep a copy.</strong> <em>Continuous Copy</em> keeps a Lake or Lakehouse dataset copied from another, window by window as new data arrives, catching up on the past first if you like.</li>
+          <li><strong>Benchmark a source.</strong> <em>Benchmarks</em> copies a source into Lake and Lakehouse, times the same plain-language searches on each and writes a report at three levels, with PDF, CSV, Markdown and JSON exports.</li>
+          <li><strong>See and clean up what the app made in Stream.</strong> <em>Stream map</em> draws the app&apos;s Routes, Destinations, Collectors and rulesets beside what links to them, and its inventory removes the unused ones and can put them back. <em>Cleanup</em> lists Lake, cache and alert left-overs.</li>
+          <li><strong>Bring back a deleted run.</strong> <em>Runs &gt; Archive</em> keeps a copy of every deleted run to restore or export.</li>
+          <li><strong>Watch a run in pictures.</strong> <em>Visualizations</em> and a run&apos;s <em>Flow</em> tab draw it as trains, bands, a chunk calendar, a conveyor or a 3D river.</li>
+          <li><strong>Play while it runs.</strong> The <em>Arcade</em> has six games fed by a real or pretend run: Chunkalicious, Chunk Breaker, Chunkman, Chunkeroids, Chunkaga and a Replay challenge, with the run&apos;s status and controls on top.</li>
           <li><strong>See the engine&apos;s health.</strong> The Health page shows when the engine last worked, its API calls and errors by area, and what each waiting run is waiting for.</li>
         </ul>
 
@@ -163,7 +167,7 @@ export default function DocsPage() {
         <h3 id="page-runs">Runs</h3>
         <p>
           The home page. Cards show runs going now (and chunks left), runs that need attention, Lake cache runs ready to send, and
-          events moved. <em>Start from a goal</em> lists eight common jobs (Stream Replay, first as the fastest way to move data, then Search a long range, Collect, check, then deliver, Summarize a long range, Send to Stream, Export to a Lake Dataset, Migrate to Lakehouse, Re-partition by hour), each opening New run with the delivery chosen, and <em>Migrate from another tool</em> is one tile (one button on the Runs list): pick it, then the tool on the next step (Splunk, Exabeam, Grafana, Elastic, Datadog, Databricks, Cortex XSIAM, Any API). A migration chooses where the data comes from, not where it goes: step 3 offers every delivery (a Lake dataset to start with, Lakehouse, Stream, a Lake cache or Search only). On New run, and in Welcome&apos;s How it works, the goals are tiles
+          events moved. <em>Start from a goal</em> lists nine common jobs (Stream Replay, first as the fastest way to move data, then Search a long range, Collect, check, then deliver, Summarize a long range, Send to Stream, Export to a Lake Dataset, Migrate to Lakehouse, Keep a copy, Re-partition by hour), each opening New run with the delivery chosen, and <em>Migrate from another tool</em> is one tile (one button on the Runs list): pick it, then the tool on the next step (Splunk, Exabeam, Grafana, Elastic, Datadog, Databricks, Cortex XSIAM, Any API). A migration chooses where the data comes from, not where it goes: step 3 offers every delivery (a Lake dataset to start with, Lakehouse, Stream, a Lake cache or Search only). On New run, and in Welcome&apos;s How it works, the goals are tiles
           that say which delivery each one uses; picking one explains it underneath: what it does, why you&apos;d choose it, what to
           watch for and what is left afterwards. The Delivery choice and Welcome&apos;s example run show the same explanation. The table
           lists every run with status, progress, delivery, time range and events. Filter by text or status, open a run, use the row
@@ -501,12 +505,28 @@ export default function DocsPage() {
             launch with Space, Enter or a click. Each level asks for a number of bricks; clearing it brings Chunk&apos;s happy dance and an
             extra ball (5 at most), and later levels are faster with tougher bricks. Catch the W (a wider pipe), M (multi-ball) and S (slow)
             power-ups; a chunk that really finishes in the run drops one. Hits in a row multiply the points up to ×5.</li>
+          <li><strong>Chunkman</strong> (1.3.133): a maze chase between server racks. Chunk eats every event in the aisles while four bugs
+            hunt him: Timeout heads straight for him, Throttle cuts him off, OOM follows where he was, Retry wanders until he comes near.
+            Steer with the arrow keys or W A S D, or click or swipe. A golden chunk (the four in the corners) turns the bugs blue for a few
+            seconds so Chunk can fix them (200, 400, 800, 1,600 in a row); fixed bugs fly back to the repair bay. The run plays along: a
+            chunk that finishes drops a golden chunk with its id (150), a failed chunk makes a bug angry and faster for a while, and a storm
+            speeds them all. The cable tunnels at the sides wrap around. Two mazes take turns; each level the bugs are faster and the golden
+            chunks last less. 3 lives, an extra one every 10,000 points and for each maze cleared.</li>
+          <li><strong>Chunkeroids</strong> (1.3.133): a rock shooter. Every rock is one of the run&apos;s chunks with its id: gold finished,
+            glowing running, grey waiting, red failed (two hits). A hit splits a rock in two the way the app halves a chunk (c4 becomes c4a
+            and c4b); the smallest break. Turn with the arrow keys or A/D, thrust with the up arrow or W, fire with Space, or point with the
+            mouse, hold the left button to fire and the right one to thrust. Shift or H reroutes Chunk&apos;s pod to the quietest spot. A
+            throttle saucer (429) crosses and fires. Smaller and finished rocks are worth more; each wave brings one more big rock.</li>
+          <li><strong>Chunkaga</strong> (1.3.133): a formation shooter. The run&apos;s chunks fly in as winged blocks, in time order, hold a
+            formation (the earliest on top) and dive at Chunk, firing error packets. Move with the mouse, the arrow keys or A/D and fire with
+            Space or a click. A gold (finished) flyer can drop a P: PARALLEL, two shots at once for 12 seconds. Divers are worth double; a
+            wave with no missed shot adds 1,000. Formations grow from 3 rows of 6 to 5 rows of 8, and a storm in the run sends more divers.</li>
           <li><strong>Replay challenge</strong>: one minute of questions about what this run did: its busiest, quietest and slowest chunks, the
             events moved, retries, chunks and where the events went. The answers come from the run, and since 1.3.132 the Arcade shows the
             run&apos;s summary and what it did under its status, so every answer is on the Arcade page itself: you never have to leave the game.</li>
         </ul>
         <p>
-          Chunkalicious and Chunk Breaker play on an arcade screen of their own: score and best (the top of the game&apos;s table), level, lives
+          Every game but the Replay challenge plays on an arcade screen of their own: score and best (the top of the game&apos;s table), level, lives
           or balls, a start card, sound (<em>M</em> or the speaker button mutes it) and <em>New game</em>. Every game has a <em>How to play</em>
           panel (what it is, the controls, the goal of each level and how it scores) and keeps a top-10 high-score table shared by everyone who
           uses Chunker. A score that makes the table asks for

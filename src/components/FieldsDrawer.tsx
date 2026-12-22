@@ -20,6 +20,7 @@ import { datasetsInQuery, trimTrailingPipe } from '../../shared/query';
 import { api } from '../lib/clients';
 import { fmtNum } from '../lib/format';
 import { errMsg } from '../../shared/text';
+import { writeClipboard } from '../lib/clipboard';
 
 /** The first dataset the query reads. */
 export function datasetInQuery(query: string): string | undefined {
@@ -182,7 +183,7 @@ export default function FieldsDrawer({
 
   const copy = async (name: string) => {
     try {
-      await navigator.clipboard.writeText(name);
+      await writeClipboard(name);
       Toast.success(`Copied ${name}.`);
     } catch {
       Toast.info(`Field name: ${name}`);

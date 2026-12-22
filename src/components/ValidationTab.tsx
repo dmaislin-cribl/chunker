@@ -20,6 +20,7 @@ import { JobLink } from './JobViewer';
 import { Metric } from './common';
 import { ResultsTable } from './QueryPanel';
 import { errMsg } from '../../shared/text';
+import { saveFile } from '../lib/download';
 
 const CHECK_PILL: Record<CheckState, ['success' | 'warning' | 'danger' | 'default', string]> = {
   pass: ['success', 'Pass'],
@@ -155,12 +156,7 @@ export default function ValidationTab({ run }: { run: Run }) {
   };
 
   const downloadLog = (chunkId?: string) => {
-    const url = URL.createObjectURL(new Blob([logText(run, chunkId)], { type: 'text/plain;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${safeFileName(run.config.name)}${chunkId ? `_${chunkId}` : ''}_log.txt`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    saveFile(`${safeFileName(run.config.name)}${chunkId ? `_${chunkId}` : ''}_log.txt`, logText(run, chunkId), 'text/plain;charset=utf-8');
   };
 
   const refresh = async () => {

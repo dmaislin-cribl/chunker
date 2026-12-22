@@ -38,7 +38,7 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'menu', title: 'Everything is in the menu', pose: 'hello', target: 'menu',
-    body: ['Runs shows what is going on, New run starts one, and Schedules, Continuous Copy, Benchmarks, Datasets, Stream map, Visualizations and Cleanup are here too. Help is at the bottom.'],
+    body: ['Runs shows what is going on, New run starts one, and Schedules, Continuous Copy, Benchmarks, Datasets, Jobs and logs, Stream map, Visualizations, Arcade and Cleanup are here too. Help is at the bottom.'],
   },
   {
     id: 'goals', title: 'Start from a goal', pose: 'hello', route: '/runs/new', target: 'goals',
@@ -76,7 +76,7 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'run-tabs', title: 'Every detail in a tab', pose: 'done', route: TOUR_PREVIEW_RUN, target: 'run-tabs', when: 'preview',
-    body: ['Chunks, Activity, Validation, Flow and more. Pause, Stop and Retry are under Controls at the top while a run goes.'],
+    body: ['Chunks, Activity, Validation, Flow and more. While a run goes, Controls at the top holds Pause, Resume, Stop and its pace; once it ends, Run status offers Retry for anything left.'],
   },
   {
     id: 'run-flow', title: 'The live diagram', pose: 'running', route: TOUR_PREVIEW_RUN, target: 'run-flow', when: 'preview',

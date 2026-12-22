@@ -14,6 +14,7 @@ import { streamGroupUrl } from '../../lib/criblLinks';
 import { errMsg } from '../../../shared/text';
 import { useSectionMode } from '../../lib/mode';
 import SectionHead, { FixInExpert } from './SectionHead';
+import { writeClipboard } from '../../lib/clipboard';
 
 const STATE: Record<GuideState, { text: string; appearance: 'success' | 'info' | 'warning' | 'danger' }> = {
   done: { text: 'Ready', appearance: 'success' },
@@ -112,7 +113,7 @@ export default function CollectorGuide({ value, collectors, fromSearch, window: 
       /* private mode */
     }
   };
-  const copy = (t: string) => navigator.clipboard.writeText(t).then(() => Toast.success('Copied.'), () => Toast.error('Could not copy.'));
+  const copy = (t: string) => writeClipboard(t).then(() => Toast.success('Copied.'), () => Toast.error('Could not copy.'));
   const runCheck = async () => {
     if (!job) return;
     setCheck({ state: 'running', at: Date.now() });

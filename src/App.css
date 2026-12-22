@@ -974,7 +974,7 @@ html { scroll-padding-top: calc(var(--pinned-top, 0px) + token('spacing.sm')); }
 
 /* 1.3.125 Run Arcade */
 .row-wrap { display: flex; flex-wrap: wrap; gap: token('spacing.sm'); align-items: center; }
-/* 1.3.130: How to play, the level line, Defend's taller field, the high-score table. */
+/* 1.3.130: How to play, the level line, the high-score table. */
 .arcade-kit { min-inline-size: 0; }
 .arcade-how { border: token('border.default'); border-radius: token('radius.md'); padding: token('spacing.sm') token('spacing.md'); background: token('color.background.neutral.subtle'); }
 .arcade-how summary { cursor: pointer; }

@@ -72,3 +72,15 @@ export function lakeNameConflict(id: string, existing: readonly LakeDataset[]): 
   }
   return undefined;
 }
+
+/**
+ * 1.3.133: a new dataset's ID made from the run's name, so Easy never starts with an empty box:
+ * lower case, letters, digits and underscores, starting with a letter, at most 48 characters.
+ * "Firewall backfill (May)" → firewall_backfill_may.
+ */
+export function datasetIdFromName(name: string): string {
+  // The run name's own timestamp is dropped: the dataset gets the app's _YYYYmmddHH suffix instead.
+  const s = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/_\d{8,}$/, '').slice(0, 48).replace(/_+$/, '');
+  if (!s) return '';
+  return /^[a-z]/.test(s) ? s : `run_${s}`.slice(0, 48);
+}

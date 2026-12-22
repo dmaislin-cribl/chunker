@@ -3,6 +3,15 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.133
+
+- **Three new arcade games, all fed by the run.** **Chunkman** is a maze chase between server racks: Chunk eats the events in the aisles while four bugs (Timeout, Throttle, OOM and Retry) hunt him, each in its own way; a golden chunk lets him fix them, a chunk that finishes in the run drops a golden chunk with its id, and a failed one makes a bug angry. **Chunkeroids** is a rock shooter whose rocks are the run's chunks: a hit splits a rock the way the app halves a chunk (c4 becomes c4a and c4b). **Chunkaga** is a formation shooter: the run's chunks fly in as winged blocks in time order and dive at Chunk; a gold flyer can drop PARALLEL, two shots at once. Each has How to play, levels with Chunk's happy dance, sound and a shared high-score table.
+- **The games share one session.** The title card, score and best, lives, level, the dance between levels and the game-over card are one piece of the arcade kit, used by Chunk Breaker and the three new games.
+- **Easy is easier.** A new Lake or Lakehouse dataset starts named after the run instead of empty, and the delivery explainer under the goals shows only in Expert.
+- **Expert has more to tune.** Limits now sets the smallest chunk a split makes (it was always one minute).
+- **Copy and download work the same everywhere.** Every Copy button uses the same clipboard fallback (some went straight to the browser's clipboard, which the Cribl frame can block), and every download goes through one helper.
+- **Help, README, the Tour and page intros are up to date**: the six games, nine goals, the full menu, where Pause, Stop and Retry are, and what you can do (Continuous Copy, Benchmarks, Stream map, Archive, Visualizations, Arcade). Ask Chunker is named Chunker everywhere.
+
 ## 1.3.132
 
 - **Everything the games ask about is in the Arcade.** Under the run's status and buttons, the Arcade now shows the run's summary, the same one as on the run's page: Source → Time range → Destination, and what the run did (events moved, the busiest, quietest and slowest chunks, retries, and the events in each destination). The Replay challenge's answers are all there, on a real run and on a pretend one, so you never have to leave the game to look something up.

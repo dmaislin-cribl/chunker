@@ -2,6 +2,7 @@ import { Button, Link, Text, Toast } from '@capra/core';
 import { Copy } from '@capra/icons';
 import { shortFiles } from '../../shared/streamRouting';
 import { streamGroupUrl } from '../lib/criblLinks';
+import { writeClipboard } from '../lib/clipboard';
 
 export type StreamStepsVariant = 'hold' | 'cleanup' | 'preview';
 
@@ -32,7 +33,7 @@ export function streamStepTexts(group: string, files: string[], variant: StreamS
 export default function StreamSteps({ group, files, variant, runName, others }: { group: string; files: string[]; variant: StreamStepsVariant; runName?: string; others?: string[] }) {
   const steps = streamStepTexts(group, files, variant, others);
   const message = stepsCommitMessage(variant, runName);
-  const copy = () => navigator.clipboard.writeText(message).then(() => Toast.success('Commit message copied.'), () => Toast.error('Could not copy.'));
+  const copy = () => writeClipboard(message).then(() => Toast.success('Commit message copied.'), () => Toast.error('Could not copy.'));
   return (
     <ol className="stream-steps">
       <li>

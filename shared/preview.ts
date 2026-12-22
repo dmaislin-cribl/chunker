@@ -426,7 +426,7 @@ export function previewRouter(cribl: FakeCribl, providers: Providers, kick: () =
       return json({ items: [JSON.parse(body ?? '{}')] });
     }
     if (/^\/m\/default_search\/search\/srr\//.test(path)) return json({ items: [{ allowed: true }] });
-    if (/^\/ai\//.test(path)) return json({ message: 'Billy isn\'t available in preview mode.' }, 404);
+    if (/^\/ai\//.test(path)) return json({ message: 'Ask Chunker isn\'t available in preview mode.' }, 404);
     if (path === '/system/info') return json({ items: [{ version: 'preview', BUILD: 'preview', cpus: Array.from({ length: cribl.leaderCpus ?? 32 }, () => ({ model: 'preview' })) }] });
     const res = await cribl.fetch(input, init);
     // A new Search dataset can be exported into, like a Lake dataset.

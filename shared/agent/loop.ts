@@ -174,7 +174,7 @@ export class FallbackTransport implements AgentTransport {
       } catch (e) {
         if (!unsupported(e)) throw e;
         this.using = this.fallback;
-        opts.onEvent?.({ type: 'status', text: 'Billy\'s native tools aren\'t available here; using the text protocol.' });
+        opts.onEvent?.({ type: 'status', text: 'Chunker\'s native tools aren\'t available here; using the text protocol.' });
       }
     }
     return this.using.turn(messages, opts);
@@ -238,7 +238,7 @@ export interface LoopDeps {
 }
 
 const DECLINED: ToolOutcome = { status: 'error', error: 'The user declined; nothing changed. Ask what they want instead.' };
-const STOPPED: ToolOutcome = { status: 'error', error: 'Not run: the user stopped Billy.' };
+const STOPPED: ToolOutcome = { status: 'error', error: 'Not run: the user stopped Chunker.' };
 
 /** Arguments as the app runs them: never a `confirm` from the model. */
 function clean(args: Json): Json {

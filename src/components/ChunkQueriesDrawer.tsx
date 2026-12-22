@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { chunkQueries, TAG_PLACEHOLDER } from '../../shared/report';
 import type { Chunk, RunConfig, TimeZoneMode } from '../../shared/types';
 import { fmtTime } from '../lib/format';
+import { writeClipboard } from '../lib/clipboard';
 
 interface Props {
   isOpen: boolean;
@@ -20,7 +21,7 @@ export default function ChunkQueriesDrawer({ isOpen, onClose, config, runId, chu
   const [shown, setShown] = useState(PAGE);
   const rows = useMemo(() => (isOpen ? chunkQueries(config, runId, chunks, shown) : []), [isOpen, config, runId, chunks, shown]);
   const same = rows.length > 1 && rows.every((r) => r.query === rows[0].query);
-  const copy = (t: string) => navigator.clipboard.writeText(t).then(() => Toast.success('Copied.'), () => Toast.error('Could not copy.'));
+  const copy = (t: string) => writeClipboard(t).then(() => Toast.success('Copied.'), () => Toast.error('Could not copy.'));
   return (
     <Drawer isOpen={isOpen} onClose={onClose} width={760} mode="overlay" title={`Chunk queries (${chunks.length.toLocaleString()})`}>
       <div className="stack-md">

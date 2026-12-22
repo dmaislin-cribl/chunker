@@ -287,7 +287,7 @@ policies:
     actions: ['GET', 'POST', 'DELETE']
   - object: '/ai/settings/dataset-intelligence/*'
     actions: ['GET', 'POST', 'DELETE']
-  # Ask Billy (New run): plain English to KQL, and a conversation with the Cribl AI Copilot agent
+  # Ask Chunker (New run): plain English to KQL, and a conversation with the Cribl AI Copilot agent
   # about the run. Needs Cribl AI enabled with consent accepted.
   - object: '/ai/q/kql'
     actions: ['POST']

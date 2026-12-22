@@ -71,6 +71,7 @@ import { Sliders } from '@capra/icons';
 import { errMsg } from '../../shared/text';
 import { ChunksTab } from '../components/run/ChunksTab';
 import { ActivityTab } from '../components/run/ActivityTab';
+import { saveFile } from '../lib/download';
 
 /** The engine should save a heartbeat at least once a minute; warn well after that. */
 const STALE_MS = 4 * 60_000;
@@ -197,12 +198,7 @@ export default function RunDetailPage() {
   const command = (type: CommandType, label: string, done: string) => act(label, () => sendCommand(run, type), done);
   const confirmResend = () => setResendOpen(true);
   const downloadReport = () => {
-    const blob = new Blob([runReport(run)], { type: 'text/markdown' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${run.config.name.replace(/[^\w.-]+/g, '_').slice(0, 80) || run.id}-report.md`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    saveFile(`${run.config.name.replace(/[^\w.-]+/g, '_').slice(0, 80) || run.id}-report.md`, runReport(run), 'text/markdown');
   };
 
   const leaves = leafChunks(run.chunks);

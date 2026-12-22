@@ -2,15 +2,15 @@
 // chunks, in time order, left to right and top to bottom (shared/arcadeBricks.ts). Chunk is the paddle:
 // he carries a length of pipeline on his head, opens his mouth as the ball comes down, cheers a run of
 // hits and winces when a ball gets past. The wall follows the run while you play: a chunk that finishes
-// turns gold and drops a power-up, one that fails gets armour, a halved chunk splits. Each level asks for
+// turns gold and drops a power-up, one that fails gets armour, a halved chunk splits. Each S.level asks for
 // a number of bricks; clearing it brings Chunk's happy dance, and the ball gets faster and the bricks
 // tougher. Five balls at most; at 0 the game is over and the score can go on the high-score table.
-import type { ArcadeChange, ArcadeChunk, ArcadeStatus } from '../../../shared/arcade';
+import type { ArcadeChunk } from '../../../shared/arcade';
 import { brickKind, brickPlan, brickPoints, levelTarget, type BrickKind } from '../../../shared/arcadeBricks';
 import { CONFETTI, drawLevelBanner, Effects, GOLD } from './kit/effects';
 import { drawChunk, drawGoat, ellipse, rrect, type ChunkMood } from './kit/figures';
 import { pathIcons, type GameIcon } from './kit/icons';
-import { drawIntermission, INTERMISSION_SECONDS, SKIP_AFTER } from './kit/intermission';
+import { Session, type ArcadeHandle, type ArcadeOpts } from './kit/session';
 import { Scenery } from './kit/scenery';
 import { mountStage, pad4 } from './kit/stage';
 
@@ -27,19 +27,9 @@ export const START_BALLS = 3;
 export const MAX_BALLS = 5;
 const R = 7;
 
-export interface BreakerFeed {
-  best?: number;
-  onOver?: (score: number, level: number) => void;
-}
-export interface BreakerGame {
-  chunks(list: ArcadeChunk[]): void;
-  feed(changes: ArcadeChange[]): void;
-  status(s: ArcadeStatus): void;
-  setBest(n: number): void;
-  stop(): void;
-}
-
-type Phase = 'ready' | 'playing' | 'dance' | 'over';
+// 1.3.133: the phase, score, best, balls, the dance and the game-over card are the kit's Session.
+export type BreakerFeed = ArcadeOpts;
+export type BreakerGame = ArcadeHandle;
 
 export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameIcon>, opts: BreakerFeed = {}, paused?: () => boolean): BreakerGame {
   const stage = mountStage(root, {
@@ -62,15 +52,23 @@ export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameI
   const W = () => stage.W;
   const H = () => stage.H;
 
-  let phase: Phase = 'ready';
-  let level = 1, score = 0, best = opts.best ?? 0, balls = START_BALLS, combo = 0, bestCombo = 0;
+  const S = new Session(stage, {
+    title: 'CHUNK BREAKER', lives: START_BALLS, maxLives: MAX_BALLS, livesLabel: 'BALLS',
+    startLevel: () => startLevel(),
+    newGame: () => { bestCombo = 0; fx.clear(); },
+    intermission: (lvl, bonus) => ({
+      kicker: `★ LEVEL ${lvl} CLEAR! ★`, title: "WALL DOWN! CHUNK'S HAPPY DANCE", dance: `+${bonus.toLocaleString('en-US')} LEVEL BONUS & AN EXTRA BALL!`, next: `GET READY FOR LEVEL ${lvl + 1}!`,
+    }),
+    overLines: () => [`Best run of hits: ${bestCombo}.`],
+  }, opts);
+  let combo = 0, bestCombo = 0;
   let list: ArcadeChunk[] = [];
   let wall: Brick[] = [];
   let cols = 12, target = 1, brokenNow = 0;
   let inPlay: Ball[] = [];
   let powers: Power[] = [];
   let paddle = 0.5, dir = 0, aim: number | undefined;
-  let wideFor = 0, slowFor = 0, t = 0, levelBonus = 0, danceT = 0, danceNote = 0, danceMusic = 0, bannerFor = 0, levelBannerFor = 0;
+  let wideFor = 0, slowFor = 0, t = 0, bannerFor = 0, levelBannerFor = 0;
   let happyFor = 0, oopsFor = 0, bumpFor = 0, goatCheer = 0;
   let storm = false;
 
@@ -85,19 +83,19 @@ export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameI
   };
   const padW = () => Math.max(90, W() * (wideFor > 0 ? 0.22 : 0.14));
   const padY = () => H() - 88;
-  const speed = () => Math.min(W(), H() * 1.6) * 0.72 * (1 + 0.1 * (level - 1)) * (slowFor > 0 ? 0.65 : 1);
+  const speed = () => Math.min(W(), H() * 1.6) * 0.72 * (1 + 0.1 * (S.level - 1)) * (slowFor > 0 ? 0.65 : 1);
   const chunkK = () => Math.max(0.34, Math.min(0.46, H() / 1300));
 
   // ---------------------------------------------------------------- the wall
   const build = () => {
-    const plan = brickPlan(list, level);
+    const plan = brickPlan(list, S.level);
     cols = plan.cols;
     wall = plan.bricks.map((b) => ({ ...b, broken: false, flash: 0, shake: 0 }));
-    target = levelTarget(wall.length, level);
+    target = levelTarget(wall.length, S.level);
     brokenNow = 0;
   };
   const sync = () => {
-    if (phase !== 'playing') return;
+    if (!S.playing) return;
     const byId = new Map(list.map((c) => [c.id, c]));
     for (const b of wall) {
       if (b.broken) continue;
@@ -129,28 +127,10 @@ export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameI
     wideFor = 0;
     slowFor = 0;
     combo = 0;
-    phase = 'playing';
     levelBannerFor = 2.4;
-    stage.hideCard();
-    stage.ticker(`Level ${level}: break ${target} of ${wall.length} bricks.${level > 1 ? ' The ball is faster and the bricks tougher.' : ''}`);
+    stage.ticker(`Level ${S.level}: break ${target} of ${wall.length} bricks.${S.level > 1 ? ' The ball is faster and the bricks tougher.' : ''}`);
   };
-  const newGame = () => {
-    level = 1;
-    score = 0;
-    balls = START_BALLS;
-    bestCombo = 0;
-    fx.clear();
-    startLevel();
-  };
-  const start = () => {
-    audio.wake();
-    if (phase === 'ready' || phase === 'over') newGame();
-    root.focus({ preventScroll: true });
-  };
-  const addScore = (n: number) => {
-    score += n;
-    if (score > best) best = score;
-  };
+  const addScore = (n: number) => S.add(n);
 
   const dropPower = (x: number, y: number, kind?: PowerKind) => {
     powers.push({ x, y, kind: kind ?? (['wide', 'multi', 'slow'] as const)[Math.floor(Math.random() * 3)]!, spin: 0 });
@@ -268,15 +248,8 @@ export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameI
       bannerFor = down(bannerFor);
       if (!bannerFor) stage.banner(false);
     }
-    if (phase === 'dance') {
-      danceT += dt;
-      danceMusic += dt;
-      if (danceMusic >= 0.22) { danceMusic -= 0.22; audio.note(++danceNote); }
-      if (danceT >= INTERMISSION_SECONDS) { level++; startLevel(); }
-      sync_hud();
-      return;
-    }
-    if (phase !== 'playing') { sync_hud(); return; }
+    if (S.phase === 'dance') { S.step(dt); sync_hud(); return; }
+    if (!S.playing) { sync_hud(); return; }
     wideFor = down(wideFor);
     slowFor = down(slowFor);
     const half = padW() / 2 / W();
@@ -288,45 +261,25 @@ export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameI
       return p.y < H() + 14;
     });
     if (wall.length && brokenNow >= target) {
-      levelBonus = 200 * level + 100 * balls;
-      addScore(levelBonus);
-      balls = Math.min(MAX_BALLS, balls + 1);
-      phase = 'dance';
-      danceT = 0;
-      danceNote = 0;
-      danceMusic = 0;
-      stage.banner(false);
-      audio.note(0);
-      stage.ticker(`Level ${level} cleared! +${levelBonus.toLocaleString('en-US')} and an extra ball. Chunk's happy dance!`);
+      const levelBonus = 200 * S.level + 100 * S.lives;
+      S.clear(levelBonus);
+      stage.ticker(`Level ${S.level} cleared! +${levelBonus.toLocaleString('en-US')} and an extra ball. Chunk's happy dance!`);
     } else if (!inPlay.length) {
-      balls--;
       combo = 0;
       oopsFor = 0.9;
       fx.shake(9, 0.4);
-      audio.lose();
-      if (balls <= 0) {
-        phase = 'over';
-        audio.gameOver();
-        stage.card({
-          kicker: 'GAME OVER', title: 'CHUNK BREAKER', subtitle: `${score.toLocaleString('en-US')} POINTS · LEVEL ${level}`,
-          lines: [`Best run of hits: ${bestCombo}.`, score > 0 && score >= best ? 'A new best! Put your initials on the table below.' : 'A high score goes on the table below.'],
-          button: 'PLAY AGAIN',
-        });
-        opts.onOver?.(score, level);
-      } else {
+      if (!S.lose()) {
         inPlay = [newBall()];
-        stage.ticker(`A ball got past Chunk! ${balls} ${balls === 1 ? 'ball' : 'balls'} left.`);
+        stage.ticker(`A ball got past Chunk! ${S.lives} ${S.lives === 1 ? 'ball' : 'balls'} left.`);
       }
     }
     sync_hud();
   };
 
   const sync_hud = () => {
-    stage.set('score', pad4(score));
-    stage.set('best', pad4(best));
+    S.hud();
     stage.set('bricks', wall.length ? `${brokenNow}/${target}` : '—');
-    stage.level(`LVL ${level} • BREAK ${target}`);
-    stage.pips(balls, `BALLS (${balls})`);
+    stage.level(`LVL ${S.level} • BREAK ${target}`);
     const on = [wideFor > 0 ? `WIDE ${Math.ceil(wideFor)}s` : '', slowFor > 0 ? `SLOW ${Math.ceil(slowFor)}s` : '', combo > 1 ? `×${Math.min(5, 1 + combo * 0.25).toFixed(2).replace(/\.?0+$/, '')}` : ''].filter(Boolean);
     stage.bonus(on.length > 0, on.length ? '★' : '☆', on.length ? on.join(' · ') : 'POWER');
   };
@@ -394,7 +347,7 @@ export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameI
     const bump = bumpFor > 0 ? Math.sin((bumpFor / 0.18) * Math.PI) * 4 : 0;
     // Chunk under his pipe: the mouth opens as the nearest ball comes down at him.
     const near = inPlay.filter((b) => !b.held && b.vy > 0).reduce((m, b) => Math.min(m, Math.abs(py - b.y)), Infinity);
-    const mouth = phase === 'playing' && near < 220 ? Math.min(1, (220 - near) / 160) : 0.1;
+    const mouth = S.playing && near < 220 ? Math.min(1, (220 - near) / 160) : 0.1;
     const mood: ChunkMood = oopsFor > 0 ? 'oops' : happyFor > 0 ? 'cheer' : 'idle';
     const k = chunkK();
     drawChunk(ctx, px, py + 10 + 86 * k + bump, k, mouth, mood, t);
@@ -469,12 +422,7 @@ export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameI
   };
 
   const draw = () => {
-    if (phase === 'dance') {
-      drawIntermission(ctx, W(), H(), icons, danceT, INTERMISSION_SECONDS, {
-        kicker: `★ LEVEL ${level} CLEAR! ★`, title: "WALL DOWN! CHUNK'S HAPPY DANCE", dance: `+${levelBonus.toLocaleString('en-US')} LEVEL BONUS & AN EXTRA BALL!`, next: `GET READY FOR LEVEL ${level + 1}!`,
-      });
-      return;
-    }
+    if (S.drawDance(ctx, icons)) return;
     const [ox, oy] = fx.offset();
     ctx.save();
     ctx.translate(ox, oy);
@@ -493,15 +441,15 @@ export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameI
     drawPaddle();
     inPlay.forEach(drawBall);
     fx.draw(ctx);
-    if (phase === 'playing' && inPlay.some((b) => b.held)) label('SPACE OR CLICK TO LAUNCH', paddle * W(), padY() - 26, '#fcd34d', 'center');
-    if (storm && phase === 'playing') label('STORM: THE RUN IS SLOWING ITSELF DOWN', W() - 14, top() - 10, '#fbbf24', 'right');
+    if (S.playing && inPlay.some((b) => b.held)) label('SPACE OR CLICK TO LAUNCH', paddle * W(), padY() - 26, '#fcd34d', 'center');
+    if (storm && S.playing) label('STORM: THE RUN IS SLOWING ITSELF DOWN', W() - 14, top() - 10, '#fbbf24', 'right');
     if (!list.length) {
       ctx.font = '800 14px "Courier New", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#7dd3fc';
       ctx.fillText('READING THE RUN…', W() / 2, H() * 0.3);
     }
-    drawLevelBanner(ctx, W(), H(), levelBannerFor, `LEVEL ${level}: BREAK ${target}!`, level === 1 ? 'GOLD BRICKS ARE FINISHED CHUNKS' : 'FASTER BALL, TOUGHER BRICKS');
+    drawLevelBanner(ctx, W(), H(), levelBannerFor, `LEVEL ${S.level}: BREAK ${target}!`, S.level === 1 ? 'GOLD BRICKS ARE FINISHED CHUNKS' : 'FASTER BALL, TOUGHER BRICKS');
     ctx.restore();
   };
 
@@ -511,9 +459,8 @@ export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameI
     if (tg !== root && tg.closest?.('button,input,textarea')) return;
     if (['ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'ArrowUp'].includes(e.code)) e.preventDefault();
     audio.wake();
+    if (S.key(e)) return;
     const go = (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowUp' || e.code === 'KeyW') && !e.repeat;
-    if (phase === 'ready' || phase === 'over') { if (go && e.code !== 'ArrowUp' && e.code !== 'KeyW') start(); return; }
-    if (phase === 'dance') { if (go && danceT >= SKIP_AFTER) { level++; startLevel(); } return; }
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') dir = -1;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') dir = 1;
     if (go) inPlay.forEach(launch);
@@ -534,11 +481,9 @@ export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameI
     if (e.button !== 0) return;
     audio.wake();
     root.focus({ preventScroll: true });
-    if (phase === 'dance') { if (danceT >= SKIP_AFTER) { level++; startLevel(); } return; }
-    if (phase === 'playing') inPlay.forEach(launch);
+    if (S.phase === 'dance') { S.skip(); return; }
+    if (S.playing) inPlay.forEach(launch);
   });
-  stage.onStart(start);
-  stage.onNewGame(() => { phase = 'ready'; newGame(); });
 
   sync_hud();
   stage.loop(update, draw, paused);
@@ -546,11 +491,11 @@ export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameI
   return {
     chunks(next) {
       list = next;
-      if (!wall.length && phase === 'playing') build();
+      if (!wall.length && S.playing) build();
       sync();
     },
     feed(changes) {
-      if (phase !== 'playing') return;
+      if (!S.playing) return;
       for (const ch of changes) {
         const i = wall.findIndex((b) => !b.broken && b.ids.includes(ch.id));
         if (i < 0) continue;
@@ -567,10 +512,10 @@ export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameI
         else if (ch.kind === 'split') {
           // A halved chunk: rebuild the wall's layout from the new chunk list, keeping what's broken.
           const broken = new Set(wall.filter((b) => b.broken).map((b) => b.key));
-          const plan = brickPlan(list, level);
+          const plan = brickPlan(list, S.level);
           cols = plan.cols;
           wall = plan.bricks.map((b) => ({ ...b, broken: broken.has(b.key), flash: b.ids.includes(ch.id) ? 1 : 0, shake: 0 }));
-          target = Math.min(levelTarget(wall.length, level), wall.length);
+          target = Math.min(levelTarget(wall.length, S.level), wall.length);
           stage.ticker(`${ch.id} was halved in the run: its brick splits in two.`);
         }
       }
@@ -578,9 +523,9 @@ export function mountBreaker(root: HTMLElement, capraIcons: Record<string, GameI
     status(s) {
       const was = storm;
       storm = !!s.storm;
-      if (storm && !was && phase === 'playing') stage.ticker('STORM in the run: Stream is backing up and the run slows itself down.');
+      if (storm && !was && S.playing) stage.ticker('STORM in the run: Stream is backing up and the run slows itself down.');
     },
-    setBest(n) { if (n > best) best = n; },
+    setBest(n) { S.setBest(n); },
     stop: () => stage.destroy(),
   };
 }

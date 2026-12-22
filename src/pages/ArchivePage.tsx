@@ -36,6 +36,7 @@ import { confirmDanger } from '../lib/confirm';
 import { currentUser } from '../lib/env';
 import { fmtNum, fmtTime } from '../lib/format';
 import { runAgainState } from '../lib/templates';
+import { saveFile } from '../lib/download';
 
 type Row = { id: string; name: string; status: string; range: string; events: string; chunks: string; deleted: string; r: ArchivedRun };
 
@@ -53,13 +54,7 @@ function toRow(r: ArchivedRun): Row {
   };
 }
 
-function download(name: string, text: string, type: string) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-}
+const download = (name: string, text: string, type: string) => saveFile(name, text, type);
 
 const safeName = (s: string) => s.replace(/[^A-Za-z0-9_.-]+/g, '_').slice(0, 60) || 'run';
 

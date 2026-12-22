@@ -333,7 +333,7 @@ export const OPS_TOOLS: AgentTool[] = [
       },
     },
     async run(ctx, args) {
-      if (ctx.where === 'backend') return fail('run_search works in Ask Billy in the app. From outside, use the Cribl MCP server\'s search tool.');
+      if (ctx.where === 'backend') return fail('run_search works in Ask Chunker in the app. From outside, use the Cribl MCP server\'s search tool.');
       const q = str(args.query)?.trim();
       if (!q) return fail('Give query.');
       const { query, removed } = readOnlyQuery(q);

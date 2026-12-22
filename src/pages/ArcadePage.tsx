@@ -7,7 +7,7 @@ import { Alert, Breadcrumb, Breadcrumbs, Button, Card, PageHeader, Pill, RadioGr
 import { Pause, Play, Reload } from '@capra/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { arcadeChunks, arcadeStatus, chunkChanges, GAMES, type ArcadeChange, type ArcadeChunk, type ArcadeStatus, type GameId } from '../../shared/arcade';
+import { arcadeChunks, arcadeStatus, chunkChanges, GAMES, type ArcadeChange, type ArcadeChunk, type ArcadeStatus, type GameId, type KitGameId } from '../../shared/arcade';
 import { SIM_SPEEDS, type SimCommand } from '../../shared/arcadeSim';
 import { modelFromRun, flowLabels } from '../../shared/flowModel';
 import { errMsg } from '../../shared/text';
@@ -15,7 +15,10 @@ import type { CommandType, Run } from '../../shared/types';
 import { rerunAdvice } from '../../shared/validate';
 import { HighScores, HowToPlay, ScoreEntry, type PendingScore } from '../components/arcade/ArcadeChrome';
 import { mountBreaker } from '../components/arcade/breaker';
+import { mountChunkaga } from '../components/arcade/chunkaga';
 import { mountChunkalicious } from '../components/arcade/chunkalicious';
+import { mountChunkeroids } from '../components/arcade/chunkeroids';
+import { mountChunkman } from '../components/arcade/chunkman';
 import { IconHolder, readIcons } from '../components/arcade/kit/GameIcons';
 import { ReplayChallenge } from '../components/arcade/ReplayChallenge';
 import { PageCrumbs } from '../components/ChunkMascot';
@@ -37,11 +40,11 @@ interface RunNews { list: ArcadeChunk[]; changes: ArcadeChange[]; status: Arcade
 type NewsHub = { latest?: RunNews; subs: Set<(n: RunNews) => void> };
 
 /**
- * 1.3.131: Chunkalicious and Chunk Breaker, both on the arcade kit (src/components/arcade/kit): each
- * builds its own arcade screen in `host` and is fed the run's chunks, what changed and the status. The
- * BEST box shows the top of the game's high-score table.
+ * 1.3.131: the canvas games on the arcade kit (src/components/arcade/kit; 1.3.133 adds Chunkman,
+ * Chunkeroids and Chunkaga): each builds its own arcade screen in `host` and is fed the run's chunks, what
+ * changed and the status. The BEST box shows the top of the game's high-score table.
  */
-function KitGame({ game, hub, dataset, hold, best, onOver }: { game: 'chunkalicious' | 'bricks'; hub: NewsHub; dataset: string; hold: boolean; best?: number; onOver: (points: number, level: number) => void }) {
+function KitGame({ game, hub, dataset, hold, best, onOver }: { game: KitGameId; hub: NewsHub; dataset: string; hold: boolean; best?: number; onOver: (points: number, level: number) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const icons = useRef<HTMLDivElement>(null);
   const paused = useRef(hold);
@@ -53,9 +56,12 @@ function KitGame({ game, hub, dataset, hold, best, onOver }: { game: 'chunkalici
     if (!host.current) return undefined;
     const ic = readIcons(icons.current);
     const end = (p: number, l: number) => over.current(p, l);
-    const g = game === 'chunkalicious'
-      ? mountChunkalicious(host.current, ic, { dataset: () => dataset, onOver: end }, () => paused.current)
-      : mountBreaker(host.current, ic, { onOver: end }, () => paused.current);
+    const hold = () => paused.current;
+    const g = game === 'chunkalicious' ? mountChunkalicious(host.current, ic, { dataset: () => dataset, onOver: end }, hold)
+      : game === 'chunkman' ? mountChunkman(host.current, ic, { dataset: () => dataset, onOver: end }, hold)
+      : game === 'chunkeroids' ? mountChunkeroids(host.current, ic, { onOver: end }, hold)
+      : game === 'chunkaga' ? mountChunkaga(host.current, ic, { onOver: end }, hold)
+      : mountBreaker(host.current, ic, { onOver: end }, hold);
     handle.current = g;
     const take = (n: RunNews) => {
       g.chunks(n.list);
@@ -308,7 +314,7 @@ export function Arcade({ run, refresh, setData, pretend }: { run: Run; refresh: 
         </Card.Header>
         <Card.Content>
           <div className="stack-md">
-            {(game === 'chunkalicious' || game === 'bricks') && (
+            {game !== 'replay' && (
               <KitGame key={`kit-${game}`} game={game} hub={hub} dataset={sourceName} hold={hold} {...(best !== undefined ? { best } : {})} onOver={ended(game)} />
             )}
             {game === 'replay' && <ReplayChallenge run={run} label={(c) => chunkText(c, tz)} onFinish={(n) => ended('replay')(n, 1)} />}

@@ -14,6 +14,7 @@ import { rangeText } from '../lib/timeRange';
 import { datasetsSource, settledQuickRange, TimeZoneToggle } from '../lib/useAllTime';
 import { useSourceRange } from '../lib/useSourceRange';
 import { TimeRangePicker } from './TimeRangePicker';
+import { writeClipboard } from '../lib/clipboard';
 
 export interface QueryRange {
   id: string;
@@ -109,7 +110,7 @@ export default function QueryPanel({
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(query);
+      await writeClipboard(query);
       Toast.success('Query copied.');
     } catch {
       Toast.info('Select the query and copy it.');

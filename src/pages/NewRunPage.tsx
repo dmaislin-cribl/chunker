@@ -46,7 +46,7 @@ import { LATE_RECOUNT_MAX_MINUTES } from '../../shared/countCheck';
 import { LAKE_ARRIVAL_MAX_SECONDS, LAKE_ARRIVAL_MIN_SECONDS, arrivalDelayText, arrivalWaitSeconds, stagedLakeOutputs, waitText } from '../../shared/arrival';
 import { rowLimitApplies } from '../../shared/limits';
 import { suggestKeyField, validateKeyField } from '../../shared/resume';
-import { lakeNameConflict } from '../../shared/datasets';
+import { datasetIdFromName, lakeNameConflict } from '../../shared/datasets';
 import { newRunId, validateSetup, withDatasetSuffix, type SetupIssue } from '../../shared/runs';
 import { DEFAULT_SETTINGS, ENGINE_SIZE_INFO, type AlertEvent, type CacheDestination, type CollectConfig, type ChunkOrder, type EngineSize, type DeliveryMode, type EngineKind, type ExportKind, type EventTimeUnit, type ExtraField, type LakeFormat, type LakeSearchVersion, type HistorySource, type NotifyTarget, type RunAlert, type RunConfig, type StreamRouting, type TimeZoneMode } from '../../shared/types';
 import { listedDataset } from '../../shared/ids';
@@ -207,6 +207,9 @@ export default function NewRunPage() {
   const [exportSuffix, setExportSuffix] = useState(from?.export?.create ? !!from.export.create.suffix : true);
   const repartition = initial.template === 'repartition';
   const [exportCreate, setExportCreate] = useState(repartition);
+  // 1.3.133: a new dataset starts named after the run (Easy never shows an empty box), until the user types one.
+  const datasetTyped = useRef(!!exportDataset);
+  const typeDataset = useCallback((v: string) => { datasetTyped.current = true; setExportDataset(v); }, []);
   const [exportRetention, setExportRetention] = useState(from?.export?.create?.retentionDays ?? 30);
   const [exportTag, setExportTag] = useState(from?.export?.tag ?? true);
   // tee=true by default so each chunk's events show in its search job; older runs without it were off.
@@ -241,6 +244,8 @@ export default function NewRunPage() {
   // Generic HTTP API sources: most events the API returns per call (Exabeam: 3,000, no paging). 0 = none.
   const [sourceLimit, setSourceLimit] = useState(from?.sourceLimit ?? 0);
   const [autoSplit, setAutoSplit] = useState(from?.autoSplit ?? true);
+  // 1.3.133: Expert can set how small a split goes (was always one minute).
+  const [minChunkSec, setMinChunkSec] = useState(from?.minChunkSeconds ?? 60);
   const [retries, setRetries] = useState(from?.retries ?? settings.retries);
   const [timeoutMin, setTimeoutMin] = useState(from?.jobTimeoutMinutes ?? settings.jobTimeoutMinutes);
   const [verifyCounts, setVerifyCounts] = useState(!!from?.verifyCounts);
@@ -526,12 +531,18 @@ export default function NewRunPage() {
   const keySuggestion = useMemo(() => (test?.state === 'done' && test.rows?.length ? suggestKeyField([...new Set(test.rows.slice(0, 50).flatMap((r) => Object.keys(r)))]) : undefined), [test]);
   const keyField = (keyPick ?? keySuggestion ?? '').trim();
   const keyProblem = keyField ? validateKeyField(keyField) : undefined;
+  const creatingDataset = delivery === 'export' && (exportKind === 'lake' ? exportCreate : lhMode === 'new');
+  useEffect(() => {
+    if (datasetTyped.current || !creatingDataset) return;
+    const id = datasetIdFromName(name);
+    if (id) setExportDataset(id);
+  }, [creatingDataset, name]);
   const collecting = delivery === 'collect';
   const baseConfig: RunConfig = buildRunConfig({
     name, collecting, query, earliest, latest, chunkSeconds, chunkAmount, unit, order, concurrency, delivery, group, url, tee, routing, collect,
     exportKind, exportDataset, settings, exportCreate, exportRetention, lakeVersion, exportSuffix, lakeFormat, lhMode, engineChoice, newEngineId,
     newEngineSize, exportTag, exportTee, keyField, runIdPreview, deleteAfter, autoSend, destinations, rowLimit, httpSource, splunkPaged, sourceLimit,
-    splunkCfg, vendorParts, autoSplit, retries, timeoutMin, tz, fields, tagsOn, tagTemplates, tagField, eventTimeOn, eventField, eventUnit, eventZone,
+    splunkCfg, vendorParts, autoSplit, minChunkSeconds: minChunkSec, retries, timeoutMin, tz, fields, tagsOn, tagTemplates, tagField, eventTimeOn, eventField, eventUnit, eventZone,
     eventKeepSource, maxResults, sizeBy, targetEvents, adaptive, stallMin, tune, noSharing, streamPressure, launchGap, waitForEach, pauseSeconds,
     alertEvs, alertNotify, alertCadence, stageMsgs, verifyCounts, lateRecount,
   });
@@ -583,7 +594,6 @@ export default function NewRunPage() {
   if (latest === undefined && !hist) setupIssues.unshift({ step: 1, message: 'Enter a valid end date and time.' });
   // The name the new dataset gets if the run starts now (with the suffix, the current UTC hour).
   const newDatasetName = withDatasetSuffix(config, Date.now()).export?.datasetId ?? exportDataset.trim();
-  const creatingDataset = delivery === 'export' && (exportKind === 'lake' ? exportCreate : lhMode === 'new');
   const nameConflict =
     delivery === 'export' && exportKind === 'lake' && exportCreate && lakeDatasets && exportDataset.trim()
       ? lakeNameConflict(newDatasetName, lakeDatasets)
@@ -1770,7 +1780,7 @@ export default function NewRunPage() {
                     engineChoice={engineChoice} setEngineChoice={setEngineChoice}
                     newEngineId={newEngineId} setNewEngineId={setNewEngineId}
                     newEngineSize={newEngineSize} setNewEngineSize={setNewEngineSize}
-                    dataset={exportDataset} setDataset={setExportDataset} createName={newDatasetName}
+                    dataset={exportDataset} setDataset={typeDataset} createName={newDatasetName}
                     retention={exportRetention} setRetention={setExportRetention}
                     showErr={showErr}
                     onReload={() => { setEngines(undefined); setEnginesError(undefined); setSearchDatasets(undefined); }}
@@ -1783,7 +1793,7 @@ export default function NewRunPage() {
                   )}
                   {exportKind === 'lake' && exportCreate ? (
                     <div className="field-pair">
-                      <TextField label="New dataset ID" required value={exportDataset} onChange={setExportDataset} placeholder="firewall_backfill"
+                      <TextField label="New dataset ID" required value={exportDataset} onChange={typeDataset} placeholder="firewall_backfill"
                         appearance={nameConflict || showErr(!exportDataset.trim()) ? 'danger' : 'default'}
                         helperText={nameConflict ?? `Created in Lake ${settings.lakeId}. If it already exists, the run exports into it.`} />
                       {targetMode === 'expert' && <NumberField label="Retention (days)" min={1} max={3650} value={exportRetention} onChange={(v) => setExportRetention(Number.isFinite(v) ? v : 30)} />}
@@ -2087,13 +2097,16 @@ export default function NewRunPage() {
                     </Checkbox>
                     <Text variant="body-sm-normal" color="subtle">
                       {delivery === 'search'
-                        ? 'Down to one-minute chunks.'
+                        ? `Down to ${minChunkSec >= 60 && minChunkSec % 60 === 0 ? `${minChunkSec / 60}-minute` : `${minChunkSec}-second`} chunks.`
                         : delivery === 'direct'
                           ? 'Not available when sending directly: the truncated chunk has already sent its events.'
                           : 'Not needed: export writes every event. The row limit only caps the results a search job keeps.'}
                     </Text>
                   </div>
                 </div>
+                <NumberField label="Smallest chunk a split makes (seconds)" min={1} max={86400} value={minChunkSec}
+                  onChange={(v) => setMinChunkSec(Number.isFinite(v) && v >= 1 ? Math.round(v) : 60)}
+                  helperText="Chunks that hit the row limit, run out of memory or time out are halved, but never below this. 60 (one minute) unless you change it." />
                 <div className="field-pair">
                   <div className="stack-sm">
                     <Checkbox checked={adaptive} onChange={(e) => setAdaptive(e.target.checked)}>Adaptive chunk sizing</Checkbox>
@@ -2479,7 +2492,7 @@ export default function NewRunPage() {
                 if (t.id === 'repartition' || t.id === 'migrate' || t.id === 'copy') setWantAllTime(true);
                 if (t.query && !query.trim()) setQuery(t.query);
               }} /></div>
-              {goal && !goal.migrate && <DeliveryExplainer method={goal.delivery} goal={goal} />}
+              {goal && !goal.migrate && deliveryMode === 'expert' && <DeliveryExplainer method={goal.delivery} goal={goal} />}
               <div className="row">
                 <WithHelp label="Start from a template" help="Templates you saved with Save as template. Picking one fills in every setting; the range becomes the same length of time, ending now. Manage templates imports, exports and deletes them."><Text variant="body-sm-semibold" color="subtle">Start from a template</Text></WithHelp>
                 {saved.slice(0, 8).map((t) => (

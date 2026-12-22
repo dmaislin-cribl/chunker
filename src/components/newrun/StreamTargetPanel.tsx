@@ -8,6 +8,7 @@ import { api } from '../../lib/clients';
 import { HelpHeading } from '../HelpTip';
 import LakeRouteTargets from './LakeRouteTargets';
 import { errMsg } from '../../../shared/text';
+import { writeClipboard } from '../../lib/clipboard';
 
 export { DEFAULT_ROUTING, loadedRouting } from '../../../shared/streamRouting';
 
@@ -333,7 +334,7 @@ export default function StreamTargetPanel({ group, routing, onChange, runId, tar
               size="sm"
               variant="tertiary"
               leadingIcon={Copy}
-              onClick={() => void navigator.clipboard.writeText(filter).then(() => Toast.success('Filter copied.'), () => Toast.error('Could not copy; select the text instead.'))}
+              onClick={() => void writeClipboard(filter).then(() => Toast.success('Filter copied.'), () => Toast.error('Could not copy; select the text instead.'))}
             >
               Copy
             </Button>

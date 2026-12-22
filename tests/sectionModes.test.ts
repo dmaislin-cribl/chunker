@@ -65,3 +65,17 @@ describe('section modes', () => {
     expect(pages['../src/components/TimeRangePicker.tsx']).toMatch(/const easy = p\.mode === 'easy'/);
   });
 });
+
+import { datasetIdFromName } from '../shared/datasets.ts';
+describe('1.3.133 dataset IDs from the run name', () => {
+  it('makes a valid ID', () => {
+    expect(datasetIdFromName('Firewall backfill (May)')).toBe('firewall_backfill_may');
+    expect(datasetIdFromName('2026 copy')).toBe('run_2026_copy');
+    expect(datasetIdFromName('Export_to_a_Lake_dataset_okta_auth_202612212202')).toBe('export_to_a_lake_dataset_okta_auth');
+    expect(datasetIdFromName('  ')).toBe('');
+    expect(datasetIdFromName('x'.repeat(80))).toHaveLength(48);
+  });
+  it('lists a changed smallest split in Easy', () => {
+    expect(easyLines('limits', { minChunkSeconds: 300 }, D)).toEqual(['splits stop at 300 s chunks']);
+  });
+});

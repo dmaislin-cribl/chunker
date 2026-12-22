@@ -19,6 +19,7 @@ import { currentUser } from '../lib/env';
 import { fmtAgo } from '../lib/format';
 import { usePolled } from '../lib/hooks';
 import { errMsg } from '../../shared/text';
+import { saveFile } from '../lib/download';
 
 const TABS = [
   { key: 'map', name: 'Map' },
@@ -166,12 +167,7 @@ export default function StreamMapPage() {
 
   const download = () => {
     if (!data) return;
-    const url = URL.createObjectURL(new Blob([inventoryCsv(data.items)], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `chunker-stream-objects-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveFile(`chunker-stream-objects-${new Date().toISOString().slice(0, 10)}.csv`, inventoryCsv(data.items), 'text/csv;charset=utf-8');
   };
 
   const pickedItems = (data?.items ?? []).filter((i) => selected.has(itemKey(i)));

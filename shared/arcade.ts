@@ -1,7 +1,8 @@
 // Run Arcade (1.3.125): games played on a real run while it runs. Everything a game shows comes from
 // the run as the page reads it: its chunks (started, done with their events, failed, retried, split),
-// its status (progress, events, time left, what it waits for). 1.3.131: three games, all on the arcade
-// kit's quality bar: Chunkalicious and Chunk Breaker (src/components/arcade/kit) and the Replay challenge.
+// its status (progress, events, time left, what it waits for). 1.3.131: Chunkalicious, Chunk Breaker and
+// the Replay challenge on the arcade kit (src/components/arcade/kit); 1.3.133 adds Chunkman (a maze chase),
+// Chunkeroids (a rock shooter) and Chunkaga (a formation shooter).
 // The games never change the run; the arcade page has the run's own Pause, Stop and Retry.
 // Pure: the page feeds it the run as it changes, the games draw what comes back.
 import { runHighlights } from './runHighlights.js';
@@ -13,7 +14,9 @@ import type { Chunk, Run } from './types.js';
 
 // ------------------------------------------------------------------ the games
 
-export type GameId = 'chunkalicious' | 'bricks' | 'replay';
+export type GameId = 'chunkalicious' | 'bricks' | 'chunkman' | 'chunkeroids' | 'chunkaga' | 'replay';
+/** The canvas games on the arcade kit (every game but the Replay challenge). */
+export type KitGameId = Exclude<GameId, 'replay'>;
 
 export interface GameInfo {
   id: GameId;
@@ -46,6 +49,30 @@ export const GAMES: GameInfo[] = [
     how: ['Move Chunk with the mouse, the arrow keys, or A and D.', 'Press Space, Enter or click to launch the ball.', 'Where the ball hits the pipe sets its angle: the ends send it wide.', 'Catch the power-ups that fall from gold bricks and from chunks that finish in the run: W (a wider pipe), M (multi-ball) and S (a slower ball). M turns the sound on and off.'],
     levels: 'Each level asks you to break a number of bricks before you run out of balls. Clearing it brings Chunk\'s happy dance and an extra ball (5 at most). Later levels have more of the wall to break, a faster ball and tougher bricks.',
     scoring: ['Gold (finished) brick: 30 points, more for chunks with more events.', 'Grey (waiting) brick: 10. Glowing (running) brick: 20. Armoured (failed) brick: 50, after 3 hits.', 'Hits in a row without touching the pipe multiply the points, up to ×5.', 'Clearing a level adds 200 × the level, plus 100 for every ball left.'],
+  },
+  {
+    id: 'chunkman', title: 'Chunkman', kind: 'Maze chase',
+    blurb: 'Chunk runs the aisles of a data centre eating events while four bugs hunt him. Golden chunks let him fix them; chunks that finish in the run drop more.',
+    summary: 'A maze chase between server racks. Chunk eats every event in the aisles while four bugs hunt him, each named after a way a chunk goes wrong and each hunting its own way. A golden chunk lets Chunk fix the bugs for a few seconds; fixed bugs fly back to the repair bay. The run plays along: a chunk that finishes drops a golden chunk into the maze with its id on it, a failed chunk makes a bug angry and faster, and a storm in the run speeds every bug up.',
+    how: ['Steer with the arrow keys or W A S D. Chunk keeps going until a rack stops him, and turns at the next opening you asked for.', 'With a mouse or a touch screen, click or swipe toward where Chunk should go.', 'Eat a golden chunk (the four in the corners, and the ones the run drops) to turn the bugs blue, then catch them.', 'The cable tunnels on the left and right wrap around. Bugs slow down in them. M turns the sound on and off.'],
+    levels: 'Eat every event to clear the maze. Two mazes take turns (Server room, Cold aisle). Each level the bugs are faster, they chase longer and the golden chunks last less.',
+    scoring: ['An event: 10. A golden chunk: 50; one the run dropped: 150.', 'Fixing bugs in a row while one golden chunk lasts: 200, 400, 800, 1,600.', 'A dataset snack appears twice a level, worth 100 points or more.', 'Clearing a maze: 500 × the level and an extra life (5 at most). An extra life every 10,000 points; 3 lives to start.'],
+  },
+  {
+    id: 'chunkeroids', title: 'Chunkeroids', kind: 'Rock shooter',
+    blurb: 'Chunk flies a little pod through space; the rocks are the run\'s chunks. A hit splits a rock in two, the way the app halves a chunk.',
+    summary: 'A rock shooter. Every rock is one of the run\'s chunks with its id on it: gold if it finished, glowing blue if it is running, grey if it waits, red if it failed (two hits). A hit splits a rock in two, the way the app halves a chunk (c4 becomes c4a and c4b), and the smallest ones break. A throttle saucer crosses now and then and fires at Chunk. The run plays along: a chunk that finishes turns its rock gold, a failed one armours it, a halved one splits by itself, and a storm in the run sends the saucer more often.',
+    how: ['Turn with the left and right arrow keys (or A and D), thrust with the up arrow (or W), fire with Space.', 'Or point with the mouse to turn, hold the left button to fire and the right button to thrust.', 'Shift (or H) reroutes: Chunk jumps to the quietest spot on screen.', 'After a crash or a reroute Chunk is shielded for a moment. Space wraps around at the edges. M turns the sound on and off.'],
+    levels: 'Break every rock to clear the wave. Each wave brings one more big rock (up to 11), faster rocks and a saucer that comes sooner.',
+    scoring: ['Big rock: 20. Middle: 50. Small: 100.', 'Gold (finished) rocks are worth 3 times as much, more for busy chunks; red (failed) 2 times; running 1.5 times.', 'The throttle saucer: 500.', 'Clearing a wave: 300 × the wave plus up to 600 for a fast clear, and an extra pod. An extra pod every 10,000 points; 3 to start.'],
+  },
+  {
+    id: 'chunkaga', title: 'Chunkaga', kind: 'Formation shooter',
+    blurb: 'The run\'s chunks fly in as winged blocks, settle into a formation and dive at Chunk. A gold one can drop a power-up for two shots at once.',
+    summary: 'A formation shooter. The run\'s chunks fly in, in time order, as winged blocks with their ids and settle into a formation, the earliest on top. A few at a time peel off and dive at Chunk, firing error packets. Chunk stands on the floor with a pipeline cannon on his head. The run plays along: a chunk that finishes turns its flyer gold, and a gold flyer you shoot can drop a PARALLEL power-up; a failed chunk armours its flyer; a storm in the run sends more divers.',
+    how: ['Move Chunk with the mouse, the arrow keys, or A and D.', 'Fire with Space or a click; hold it to keep firing. Two shots can be in the air at once (four with PARALLEL).', 'Catch the P a gold flyer may drop: two shots at once for 12 seconds.', 'Divers fire error packets and can ram Chunk. M turns the sound on and off.'],
+    levels: 'Shoot down the whole formation to clear the wave. Formations grow from 3 rows of 6 to 5 rows of 8, and more flyers dive at once.',
+    scoring: ['Grey (waiting) flyer: 50. Running: 80. Gold (finished): 150. Red (failed, two hits): 200.', 'A diving flyer is worth double.', 'Clearing a wave: 400 × the wave, plus 1,000 for a wave with no missed shot, and an extra life.', 'An extra life every 15,000 points; 3 lives to start.'],
   },
   {
     id: 'replay', title: 'Replay challenge', kind: 'Quiz',
@@ -103,7 +130,7 @@ export function waitKind(run: Run, now: number): WaitKind | undefined {
   return undefined;
 }
 
-/** Something that slows the run by itself right now, in words (a storm in Tycoon, a boss in Defend). */
+/** Something that slows the run by itself right now, in words (a storm in the games). */
 export function stormOf(run: Run): string | undefined {
   if (run.status !== 'running') return undefined;
   if (run.stream?.limit !== undefined && run.stream.limit < run.config.concurrency) return `Stream is backing up (${run.stream.reason ?? 'a Destination'}): ${run.stream.limit} of ${run.config.concurrency} at a time.`;

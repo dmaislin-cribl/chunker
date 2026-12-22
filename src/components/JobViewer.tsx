@@ -33,6 +33,7 @@ import { confirmWarning, confirmDanger } from '../lib/confirm';
 import ExportResultsModal from './ExportResultsModal';
 import { epochSeconds, type ExportCandidate } from '../../shared/resultsExport';
 import { errMsg } from '../../shared/text';
+import { writeClipboard } from '../lib/clipboard';
 
 const PAGE_SIZE = 50;
 const DEFAULT_COLUMNS = 12;
@@ -276,7 +277,7 @@ function JobViewer({ jobId, typicalMs, canGoBack, onBack, onOpen, onClose, onDel
 
   const copy = async (text: string, what: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboard(text);
       Toast.success(`${what} copied.`);
     } catch {
       Toast.info(`Select the ${what.toLowerCase()} and copy it.`);

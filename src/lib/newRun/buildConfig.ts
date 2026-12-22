@@ -52,6 +52,8 @@ export interface RunConfigInputs {
   splunkCfg: SplunkConfig | undefined;
   vendorParts: { config: VendorConfig } | undefined;
   autoSplit: boolean;
+  /** 1.3.133: the smallest chunk a split may make, in seconds (Expert, Limits). */
+  minChunkSeconds?: number;
   retries: number;
   timeoutMin: number;
   tz: TimeZoneMode;
@@ -89,7 +91,7 @@ export function buildRunConfig(i: RunConfigInputs): RunConfig {
     name, collecting, query, earliest, latest, chunkSeconds, chunkAmount, unit, order, concurrency, delivery, group, url, tee, routing, collect,
     exportKind, exportDataset, settings, exportCreate, exportRetention, lakeVersion, exportSuffix, lakeFormat, lhMode, engineChoice, newEngineId,
     newEngineSize, exportTag, exportTee, keyField, runIdPreview, deleteAfter, autoSend, destinations, rowLimit, httpSource, splunkPaged, sourceLimit,
-    splunkCfg, vendorParts, autoSplit, retries, timeoutMin, tz, fields, tagsOn, tagTemplates, tagField, eventTimeOn, eventField, eventUnit, eventZone,
+    splunkCfg, vendorParts, autoSplit, minChunkSeconds, retries, timeoutMin, tz, fields, tagsOn, tagTemplates, tagField, eventTimeOn, eventField, eventUnit, eventZone,
     eventKeepSource, maxResults, sizeBy, targetEvents, adaptive, stallMin, tune, noSharing, streamPressure, launchGap, waitForEach, pauseSeconds,
     alertEvs, alertNotify, alertCadence, stageMsgs, verifyCounts, lateRecount,
   } = i;
@@ -149,7 +151,7 @@ export function buildRunConfig(i: RunConfigInputs): RunConfig {
     ...(splunkCfg ? { splunk: splunkCfg } : {}),
     ...(vendorParts ? { vendor: vendorParts.config } : {}),
     autoSplit: autoSplit && delivery === 'search',
-    minChunkSeconds: 60,
+    minChunkSeconds: Math.max(1, Math.round(minChunkSeconds ?? 60)),
     retries,
     jobTimeoutMinutes: timeoutMin,
     timeZone: tz,

@@ -1,7 +1,7 @@
 // 1.3.130: the Arcade's high-score tables. Pure. One table per game in the app's KV store
 // (`arcade/scores/<game>`), shared by everyone who uses the app, like an arcade cabinet: the ten best
 // scores with three-letter initials, the level reached, when, and whether it was on a pretend run.
-export type ScoreGame = 'chunkalicious' | 'bricks' | 'replay';
+export type ScoreGame = 'chunkalicious' | 'bricks' | 'chunkman' | 'chunkeroids' | 'chunkaga' | 'replay';
 
 export interface HighScore {
   initials: string;
