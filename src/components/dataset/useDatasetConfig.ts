@@ -8,6 +8,8 @@ import { quiet } from '../../../shared/app/bestEffort';
 import { errMsg } from '../../../shared/text';
 import type { Rec } from '../../../shared/sources/datasetConfig';
 import { SEARCH_APP_RULESETS, type RulesetWrite } from '../../../shared/sources/searchRulesets';
+import { BenchStore, benchActive } from '../../../shared/bench/benchStore';
+import { benchDatasetUse } from '../../../shared/bench/benchModel';
 import { api, store } from '../../lib/clients';
 
 const ids = (items: Record<string, unknown>[]) => items.map((x) => (typeof x.id === 'string' ? x.id : '')).filter(Boolean);
@@ -60,14 +62,22 @@ export function useDatasetConfig(id: string, on = true): DatasetConfigData {
   return { raw, error, loading, datatypes, rulesets, rulesetItems, reload };
 }
 
-/** The app's runs (going) and schedules (on) that read or write `datasetId`, as plain lines. */
+/** The app's runs (going), benchmarks (going), schedules and Continuous Copies (on) that read or write `datasetId`, as plain lines. */
 export async function datasetUsers(datasetId: string): Promise<string[]> {
-  const [runs, schedules] = await Promise.all([store.summaries().catch(quiet('datasetConfig', [])), store.schedules().catch(quiet('datasetConfig', []))]);
+  const [runs, schedules, benches] = await Promise.all([
+    store.summaries().catch(quiet('datasetConfig', [])),
+    store.schedules().catch(quiet('datasetConfig', [])),
+    new BenchStore(store.kv).list().catch(quiet('datasetConfig', [])),
+  ]);
   const out: string[] = [];
   for (const r of runs) {
     if (!WRITING_STATUSES.has(r.status)) continue;
     const writes = (r.writesTo ?? []).includes(datasetId);
     if (writes || datasetsInQuery(r.query ?? '').includes(datasetId)) out.push(`Run "${r.name}" ${writes ? 'writes to' : 'reads'} it`);
+  }
+  for (const b of benches) {
+    const use = benchActive(b) ? benchDatasetUse(b, datasetId) : undefined;
+    if (use) out.push(`Benchmark "${b.name}" ${use === 'writes' ? 'writes to' : 'reads'} it`);
   }
   for (const s of schedules) {
     if (s.enabled && datasetsInQuery(s.config.query ?? '').includes(datasetId)) out.push(`${s.copy ? 'Continuous Copy' : 'Schedule'} "${s.name}" reads it`);

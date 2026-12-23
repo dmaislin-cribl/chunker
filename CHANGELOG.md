@@ -3,6 +3,11 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.154
+
+- **Datasets rows: Settings and Duplicate as… are buttons.** Each row now has a Settings button (cog) and a Duplicate as… button (copy) instead of a ⋯ menu. The menu could close by itself when opened while the list was still loading.
+- **The warning before a dataset's settings change names benchmarks too.** Besides going runs, schedules and Continuous Copies, a running benchmark that reads the dataset or writes a copy of it is listed.
+
 ## 1.3.153
 
 - **Dataset settings in the app.** A dataset's new *Settings* tab changes its settings in Cribl Search as Data > Datasets does, without leaving the app: Search version, bucket or container path, region, partitioning scheme (Defined in Path, Splunk DDSS, Splunk SmartStore), path filters and their datatypes, More paths, storage classes and the rest. S3, Azure Blob, Google Cloud Storage, Amazon Security Lake, Cribl Lake and Lakehouse datasets get a form; every type can be edited as JSON. *Review changes* lists every change first, saving stops if the dataset changed in Cribl since you opened it, and *Earlier settings* keeps the last 10 for 90 days with *Put back*. Settings is also in each row's menu on Datasets.

@@ -66,16 +66,17 @@ test('Duplicate as v1 from a v2 dataset, and the copy is in the Benchmarks picke
   await expect(page.getByRole('option', { name: /cloudtrail_v2_v1/ })).toBeVisible();
 });
 
-test('Datasets: the row menu opens Settings', async ({ page }) => {
+test('Datasets: each row opens Settings and Duplicate as…', async ({ page }) => {
   await page.goto('/explore');
-  // The table re-renders once its in-use and Lake lists arrive, which closes a menu opened before that.
-  await expect(async () => {
-    if (!(await page.getByRole('menuitem', { name: 'Settings' }).isVisible())) await page.getByRole('button', { name: 'More for vpc_flows' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await page.getByRole('menuitem', { name: 'Settings' }).click();
+  // Pressed as soon as the row shows, while the in-use and Lake lists still arrive (a row menu closed then in 1.3.153).
+  await page.getByRole('button', { name: 'Settings for vpc_flows' }).click();
   await expect(page).toHaveURL(/\/explore\/vpc_flows\/settings$/);
   await expect(page.locator('[data-config-form]')).toBeVisible();
+  await page.goto('/explore');
+  await page.getByRole('button', { name: 'Duplicate as… vpc_flows' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Duplicate vpc_flows');
+  await page.waitForTimeout(2500);
+  await expect(page.getByRole('dialog')).toContainText('Duplicate vpc_flows');
 });
 
 test('Settings: a type with no form is edited as JSON', async ({ page }) => {

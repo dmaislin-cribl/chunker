@@ -831,7 +831,7 @@ names the Lakehouse datasets its query reads: that's where acceleration goes.
 #### Dataset settings {#dataset-settings}
 
 A dataset's *Settings* tab changes its settings in Cribl Search without leaving the app, as Data > Datasets does
-in Cribl Search (1.3.153). Open a dataset on Datasets and choose *Settings*, or use *Settings* in its row's menu.
+in Cribl Search (1.3.153). Open a dataset on Datasets and choose *Settings*, or use the Settings (cog) button on its row; the copy button beside it is *Duplicate as…*.
 
 - S3, Azure Blob, Google Cloud Storage, Amazon Security Lake, Cribl Lake and Lakehouse datasets get a full form:
   the description, the Search version, the bucket or container path with its time tokens, region, partitioning
@@ -839,7 +839,7 @@ in Cribl Search (1.3.153). Open a dataset on Datasets and choose *Settings*, or 
   paths and datatypes (v1), storage classes and the other settings. Every other type, and Expert mode for every
   type, has the settings as JSON. The ID, provider and type can't be changed; Cribl refuses that.
 - *Review changes* lists every change before anything is written, with any problem to fix first, and warns when
-  runs, schedules or Continuous Copies in the app read the dataset. Saving reads the dataset again and stops if
+  runs, benchmarks, schedules or Continuous Copies in the app use the dataset. Saving reads the dataset again and stops if
   someone changed it in Cribl since you opened it (*Reload*).
 - *Earlier settings* keeps the settings as they were before each save, the newest 10 for 90 days, with *Put
   back*. A dataset's settings hold no credentials (its provider does); anything that looks like one is never

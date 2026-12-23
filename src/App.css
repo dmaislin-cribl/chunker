@@ -487,7 +487,7 @@ body:not(.dark) .wizard-bar { background: token('color.background.neutral.defaul
 .flow-steps-n.status-extra { background: token('color.background.neutral.subtle'); color: token('color.foreground.default'); }
 
 /* Table action cells: one line, a main action then an icon slot, aligned on every row. */
-.table-actions { display: grid; grid-template-columns: auto 68px; align-items: center; justify-content: end; gap: token('spacing.xs'); white-space: nowrap; }
+.table-actions { display: grid; grid-template-columns: auto 112px; align-items: center; justify-content: end; gap: token('spacing.xs'); white-space: nowrap; }
 .table-actions-main { display: flex; justify-content: flex-end; }
 .table-actions-icon { display: flex; justify-content: flex-end; gap: token('spacing.xs'); }
 

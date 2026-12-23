@@ -1,11 +1,11 @@
-import { Alert, BooleanPillter, Breadcrumb, Breadcrumbs, Button, FilterToolbar, IconButton, Link, Menu, PageHeader, Pill, Table, Text, defineColumns, Spinner } from '@capra/core';
+import { Alert, BooleanPillter, Breadcrumb, Breadcrumbs, Button, FilterToolbar, IconButton, Link, PageHeader, Pill, Table, Text, defineColumns, Spinner } from '@capra/core';
 import type { Selection } from 'react-aria-components';
 import { MAX_SUMMARY } from '../../shared/sources/datasetSummary';
 import { fmtNum } from '../lib/format';
 import { WithHelp } from '../components/HelpTip';
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
-import { Bolt, Ellipsis, Lakehouse, PartitionOutlined, Reload, Table as TableIcon, Trash } from '@capra/icons';
+import { Bolt, Cog, CopyOutlined, Lakehouse, PartitionOutlined, Reload, Table as TableIcon, Trash } from '@capra/icons';
 import { MAX_ACCEL_DATASETS } from '../../shared/sources/acceleration';
 import { partitionAdvice, partitionLabel } from '../../shared/sources/partitions';
 import { datasetKind, kindCounts } from '../../shared/sources/datasetKinds';
@@ -186,15 +186,12 @@ export default function ExplorePage() {
                         </span>
                         <span className="table-actions-icon">
                           {ds && !ds.view && (
-                            // The row takes pointer presses for selection; keep them for the menu's button.
-                            <span onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-                            <Menu trigger={<IconButton icon={Ellipsis} size="sm" variant="tertiary" aria-label={`More for ${r.id}`} />}>
-                              {[
-                                <Menu.Item key="settings" label="Settings" onPress={() => navigate(`/explore/${encodeURIComponent(r.id)}/settings`)} />,
-                                ...(duplicable(ds) ? [<Menu.Item key="duplicate" label="Duplicate as…" onPress={() => setDuplicate(r.id)} />] : []),
-                              ]}
-                            </Menu>
-                            </span>
+                            // Plain buttons, not a menu: Capra's Table rebuilds its cells when the page re-renders,
+                            // which closed a row menu opened while the list was still loading (1.3.153).
+                            <IconButton icon={Cog} size="sm" variant="tertiary" aria-label={`Settings for ${r.id}`} onClick={() => navigate(`/explore/${encodeURIComponent(r.id)}/settings`)} />
+                          )}
+                          {ds && duplicable(ds) && (
+                            <IconButton icon={CopyOutlined} size="sm" variant="tertiary" aria-label={`Duplicate as… ${r.id}`} onClick={() => setDuplicate(r.id)} />
                           )}
                           {ds && can?.ok && (
                             <IconButton icon={Trash} size="sm" variant="tertiary" aria-label={`Delete dataset ${r.id}`} onClick={() => void del.ask(ds)} />

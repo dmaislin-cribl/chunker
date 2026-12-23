@@ -345,3 +345,13 @@ export interface BenchSummary {
   total: number;
   headline?: string;
 }
+
+/**
+ * 1.3.154: how a benchmark uses a dataset: `writes` for a copy it makes, `reads` for its source or a dataset
+ * searched as it is. For the warning before a dataset's settings change.
+ */
+export function benchDatasetUse(s: Pick<BenchSummary, 'source' | 'copies' | 'others'>, datasetId: string): 'reads' | 'writes' | undefined {
+  if (s.copies.some((c) => c.datasetId === datasetId)) return 'writes';
+  if (s.source === datasetId || (s.others ?? []).includes(datasetId)) return 'reads';
+  return undefined;
+}

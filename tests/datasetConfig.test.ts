@@ -328,3 +328,14 @@ describe('guessV2Datatype on a real datatype list', () => {
     expect(guessV2Datatype(raw, ['cloudtrail_digest', 'generic_ndjson'])).toBe('generic_ndjson');
   });
 });
+
+describe('benchDatasetUse (the in-use warning before a save, 1.3.154)', () => {
+  it('names a benchmark that reads the dataset or writes a copy of it', async () => {
+    const { benchDatasetUse } = await import('../shared/bench/benchModel.ts');
+    const b = { source: 'CloudTrail_V2', copies: [{ datasetId: 'chunker_bench_ct_flat', shape: 'flat', dest: 'lake' }], others: ['CloudTrail_V2_v1'] } as never;
+    expect(benchDatasetUse(b, 'CloudTrail_V2')).toBe('reads');
+    expect(benchDatasetUse(b, 'CloudTrail_V2_v1')).toBe('reads');
+    expect(benchDatasetUse(b, 'chunker_bench_ct_flat')).toBe('writes');
+    expect(benchDatasetUse(b, 'vpc_flows')).toBeUndefined();
+  });
+});
