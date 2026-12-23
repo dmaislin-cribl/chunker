@@ -11,6 +11,8 @@ import { errMsg } from '../../../shared/text';
 import { writeClipboard } from '../../lib/clipboard';
 import { useSectionMode } from '../../lib/mode';
 import { quiet } from '../../../shared/app/bestEffort';
+import { cached, reads } from '../../lib/criblData';
+import { useResource } from '../../lib/useResource';
 
 export { DEFAULT_ROUTING, loadedRouting } from '../../../shared/stream/streamRouting';
 
@@ -36,19 +38,11 @@ interface GroupInfo {
   error?: string;
 }
 
-const cache = new Map<string, Promise<GroupInfo>>();
-
-/** The group's Cribl HTTP Source and Destinations, read once per group per page load (Reload re-reads). */
-function loadGroup(group: string, fresh = false): Promise<GroupInfo> {
-  if (fresh) cache.delete(group);
-  let p = cache.get(group);
-  if (!p) {
-    p = Promise.all([api.streamInput(group, CRIBL_HTTP_ID), api.streamOutputs(group), readPreflight(api, group).catch(quiet('StreamTargetPanel')), api.streamPipelines(group).catch(quiet('StreamTargetPanel')), api.routesTable(group).catch(quiet('StreamTargetPanel'))])
-      .then(([input, outputs, preflight, pipelines, routes]) => ({ check: checkCriblHttp(input), outputs: pickableOutputs(outputs), preflight, pipelines, routes }))
-      .catch((e: unknown) => ({ error: errMsg(e) }));
-    cache.set(group, p);
-  }
-  return p;
+/** The group's Cribl HTTP Source and Destinations (1.3.146: shared for 30 s, read again on Check again or after an app write). */
+function loadGroup(group: string, force: boolean): Promise<GroupInfo> {
+  return cached(`streamTarget:${group}`, () => Promise.all([api.streamInput(group, CRIBL_HTTP_ID), reads.streamOutputs(group, force), readPreflight(api, group).catch(quiet('StreamTargetPanel')), reads.streamPipelines(group, force).catch(quiet('StreamTargetPanel')), api.routesTable(group).catch(quiet('StreamTargetPanel'))])
+    .then(([input, outputs, preflight, pipelines, routes]): GroupInfo => ({ check: checkCriblHttp(input), outputs: pickableOutputs(outputs), preflight, pipelines, routes }))
+    .catch((e: unknown): GroupInfo => ({ error: errMsg(e) })), force);
 }
 
 /**
@@ -62,18 +56,7 @@ export default function StreamTargetPanel({ group, routing, onChange, runId, tar
   // (passthru, a reusable Route, kept for later runs) and is set in Expert.
   const [mode] = useSectionMode('target');
   const expert = mode === 'expert';
-  const [info, setInfo] = useState<GroupInfo>();
-  const [gen, setGen] = useState(0);
-
-  useEffect(() => {
-    if (custom) return;
-    let live = true;
-    setInfo(undefined);
-    void loadGroup(group || 'default', gen > 0).then((i) => live && setInfo(i));
-    return () => {
-      live = false;
-    };
-  }, [group, custom, gen]);
+  const { data: info, refresh: recheck } = useResource((force) => loadGroup(group || 'default', force), [group], { on: !custom, reset: true });
 
   // A custom URL can't be routed by the app: Stream behind it is the user's to configure.
   useEffect(() => {
@@ -158,7 +141,7 @@ export default function StreamTargetPanel({ group, routing, onChange, runId, tar
           Stream delivery
         </HelpHeading>
         {!custom && (
-          <Button size="sm" variant="tertiary" leadingIcon={Reload} onClick={() => setGen((g) => g + 1)}>Check again</Button>
+          <Button size="sm" variant="tertiary" leadingIcon={Reload} onClick={() => void recheck(true)}>Check again</Button>
         )}
       </div>
       {status}

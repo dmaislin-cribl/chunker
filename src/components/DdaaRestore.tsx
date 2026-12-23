@@ -3,10 +3,11 @@
 // Restore) through the app's Splunk connection, or lets the user restore in Splunk Web. The run then
 // waits for the data (shared/engine/restore.ts). The Splunk calls are unverified: shared/sources/ddaa.ts.
 import { Alert, Button, Checkbox, NumberField, Radio, RadioGroup, Text, TextField } from '@capra/core';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResource } from '../lib/useResource';
 import {
   RESTORE_KEEP_DAYS, RESTORE_TYPICAL_HOURS, ddaaQuery, formatBytes, isSplunkCloudHost, overlappingRestores, readRestoreSize, readRestores, restoreCountQuery,
-  splunkWebIndexesUrl, type RestoreOverlap, type RestoreSize, type RestoreStatus,
+  splunkWebIndexesUrl, type RestoreSize, type RestoreStatus,
 } from '../../shared/sources/ddaa';
 import { splunkDatasetId } from '../../shared/sources/splunkSetup';
 import { api, store } from '../lib/clients';
@@ -56,15 +57,8 @@ export default function DdaaRestore({ draft, onChange, indexes, range, host, con
   const [size, setSize] = useState<{ loading?: boolean; byIndex?: Record<string, RestoreSize | string> }>({});
   const [result, setResult] = useState<{ loading?: boolean; byIndex?: Record<string, string> }>({});
   const [status, setStatus] = useState<{ loading?: boolean; byIndex?: Record<string, RestoreStatus | string> }>({});
-  const [overlaps, setOverlaps] = useState<RestoreOverlap[]>([]);
+  const { data: overlaps = [] } = useResource(async () => overlappingRestores(await store.summaries(), indexes, earliest!, latest!, Date.now()), [indexes, earliest, latest], { on: !!rangeOk && indexes.length > 0, reset: true });
   const [baselineNote, setBaselineNote] = useState<string>();
-
-  useEffect(() => {
-    if (!rangeOk || !indexes.length) { setOverlaps([]); return; }
-    let live = true;
-    store.summaries().then((all) => { if (live) setOverlaps(overlappingRestores(all, indexes, earliest!, latest!, Date.now())); }, () => undefined);
-    return () => { live = false; };
-  }, [indexes.join(','), earliest, latest]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** One call per index, through the DDAA dataset for the step. */
   async function perIndex<T>(role: 'ddaa_size' | 'ddaa_restore' | 'ddaa_status', read: (rows: Record<string, unknown>[]) => T): Promise<Record<string, T | string>> {

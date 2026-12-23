@@ -3,6 +3,7 @@
 // results it was written from, and says so when removed jobs, new rounds or re-runs changed them.
 import { Alert, Button, Text, TextArea } from '@capra/core';
 import { useEffect, useRef, useState } from 'react';
+import { Paragraphs, useTextDraft } from './textDraft';
 import { MAX_BENCH_NOTE, noteByline, type BenchNote } from '../../../shared/bench/benchmark';
 import type { DraftedSummary } from '../../../shared/bench/benchSummaryAi';
 
@@ -21,10 +22,9 @@ interface Props {
 const byline = (n: BenchNote) => (n.from === 'ai' ? `Drafted by Ask Chunker. ${noteByline(n).replace(/^Written/, 'Saved')}` : n.from === 'numbers' ? `Drafted from the numbers. ${noteByline(n).replace(/^Written/, 'Saved')}` : noteByline(n));
 
 export default function SummaryEditor({ note, basis, ask = 0, onSave, onDraft }: Props) {
-  const [draft, setDraft] = useState<string>();
   const [how, setHow] = useState<SaveHow>({});
   const [why, setWhy] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const { draft, setDraft, busy, save, cancel, remove } = useTextDraft(onSave && ((text) => onSave(text, { ...how, basis })));
   const [drafting, setDrafting] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const stale = !!note?.basis && note.basis !== basis;
@@ -50,12 +50,6 @@ export default function SummaryEditor({ note, basis, ask = 0, onSave, onDraft }:
       setDrafting(false);
     }
   };
-  const save = async (text: string) => {
-    if (!onSave) return;
-    setBusy(true);
-    if (await onSave(text, { ...how, basis })) setDraft(undefined);
-    setBusy(false);
-  };
   const draftButton = onDraft && (
     <Button variant="secondary" size="sm" pending={drafting} disabled={busy} onClick={() => void generate()}>{note || draft !== undefined ? 'Regenerate with Ask Chunker' : 'Write it with Ask Chunker'}</Button>
   );
@@ -78,8 +72,8 @@ export default function SummaryEditor({ note, basis, ask = 0, onSave, onDraft }:
         <div className="row-tight">
           <Button variant="primary" size="sm" pending={busy} disabled={drafting} onClick={() => void save(draft)}>Save summary</Button>
           {draftButton}
-          <Button variant="secondary" size="sm" disabled={busy || drafting} onClick={() => setDraft(undefined)}>Cancel</Button>
-          {note && <Button variant="tertiary" size="sm" disabled={busy || drafting} onClick={() => void save('')}>Remove it</Button>}
+          <Button variant="secondary" size="sm" disabled={busy || drafting} onClick={cancel}>Cancel</Button>
+          {note && <Button variant="tertiary" size="sm" disabled={busy || drafting} onClick={() => void remove()}>Remove it</Button>}
         </div>
       </> : note ? <>
         {stale && (
@@ -87,7 +81,7 @@ export default function SummaryEditor({ note, basis, ask = 0, onSave, onDraft }:
             Searches or jobs were removed, re-run or added. Regenerate with Ask Chunker, or edit it, so it matches the numbers below.
           </Alert></div>
         )}
-        {note.text.split(/\n+/).map((x, i) => <Text key={i}>{x}</Text>)}
+        <Paragraphs text={note.text} />
         <Text variant="body-sm-normal" color="subtle">{byline(note)}</Text>
       </> : (
         <Text variant="body-sm-normal" color="subtle">{onSave ? 'Write it with Ask Chunker drafts a few lines from this report for you to check, or write your own. They come first, above the numbers, in the report and in every export.' : 'No summary written.'}</Text>

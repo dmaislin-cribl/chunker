@@ -52,7 +52,7 @@ import { datasetPickerItems } from '../../../shared/sources/datasetPicker';
 import { providerAdvice, stampedWithWindowEnd } from '../../../shared/sources/httpProvider';
 import { startPartRuns, startRun } from '../../lib/actions';
 import { api, store } from '../../lib/clients';
-import { announce, firstProblem, focusQuietly, revealAtTop, stepAnnouncement } from '../../lib/stepFlow';
+import { useWizardSteps } from '../../lib/useWizardSteps';
 import { approachAdvice, replaySourceOf, type Advice } from '../../../shared/plan/advice';
 import { DEFAULT_LAUNCH_GAP_SECONDS, DEFAULT_STALL_MINUTES, flowStartLimit } from '../../../shared/app/flow';
 import { floorToHour, fmtDuration, fmtNum, fmtTime, fromInputValue, isNowText, parseEnd, toInputSeconds, toInputValue, tzLabel } from '../../lib/format';
@@ -84,6 +84,9 @@ import { buildRunConfig } from '../../lib/newRun/buildConfig';
 import { estimateRange, startListing } from '../../lib/newRun/estimate';
 import { quiet } from '../../../shared/app/bestEffort';
 import { reads } from '../../lib/criblData';
+
+/** The wizard's steps (their intros depend on the source: WIZARD in useNewRun). */
+const WIZARD_TITLES = ['Sources', 'Processing', 'Destinations'] as const;
 
 export const ALL_TIME_WAITING = new Set(['Pick a dataset first.', 'Loading datasets…', 'Choose the Collector first.', 'Loading the Collector…', 'Enter the bucket first.', 'Choose the dataset first.']);
 
@@ -248,8 +251,6 @@ export function useNewRun() {
   // Runs always execute on Cribl (server-side). The browser engine only finishes older runs.
   const engine: EngineKind = 'backend';
   const [submitted, setSubmitted] = useState(false);
-  /** Next was pressed on this step while it still had problems: show them as errors there. */
-  const [triedStep, setTriedStep] = useState<number>();
   /** Entries filled in but not added (PendingEntries): block Next until added or cleared. */
   const [pendingEntries, setPendingEntries] = useState<Record<string, string>>({});
   const reportPending = useCallback((key: string, message: string | undefined) => {
@@ -296,13 +297,11 @@ export function useNewRun() {
   const [rangeMode] = useSectionMode('range');
   const [renaming, setRenaming] = useState(false);
   const modePrefs = useModePrefs();
-  const [wstep, setWstep] = useState(() => Math.min(2, Math.max(0, Math.round(initial.step ?? 0))));
-  // The furthest wizard step reached: the preview draws later steps as not chosen yet.
-  const [reached, setReached] = useState(0);
-  useEffect(() => setReached((r) => Math.max(r, wstep)), [wstep]);
-  const wizardTop = useRef<HTMLDivElement>(null);
-  /** The step's own header (title, what it decides, what's chosen so far): where every step change lands. */
-  const stepHead = useRef<HTMLDivElement>(null);
+  // The step flow (src/lib/useWizardSteps.ts, shared with New benchmark): the step, the furthest one
+  // reached (the preview draws later steps as not chosen yet), the step Next was refused on, and where
+  // a step change lands (stepHead: the step's title, what it decides, what's chosen so far).
+  const steps = useWizardSteps({ titles: WIZARD_TITLES, initial: initial.step ?? 0, blocked: (k) => stepBlocked(k), problemCount: (k) => stepIssues(k).length });
+  const { step: wstep, setStep: setWstep, reached, tried: triedStep, top: wizardTop, head: stepHead, goStep } = steps;
   // The page header (and, step by step, the stepper) stay pinned at the top; its height places the
   // pinned Summary column below it and gives each step at least the window's height, so the step's
   // button bar (pinned at the bottom) sits in the same place on every step (1.3.60).
@@ -1179,46 +1178,11 @@ export function useNewRun() {
 
   // ---- Step-by-step wizard (Capra Setup template: Stepper, then one section per step).
   const WIZARD: Array<{ title: string; flow: FlowStepId; intro: string }> = [
-    { title: 'Sources', flow: 'data', intro: collecting ? 'Where the data comes from: the Worker Group, the Collector that reads it in Stream, and the time range. Each chunk is one Collector run over its own window.' : splunkOn ? 'Where the data comes from: connect to Splunk once, pick the indexes to copy and the time range, then check it with Test query.' : vendorOn ? `Where the data comes from: connect to ${vendorName ?? 'the tool'} once, write the query in its own language and pick the time range, then check it with Test query.` : 'Where the data comes from: the datasets, the time range and the query each chunk runs. Check it with Test query.' },
-    { title: 'Processing', flow: 'plan', intro: collecting ? 'How the replay is split: one Collector run per chunk of time, how many run at once, and how the app checks what each run sent.' : hist ? 'How the saved searches are run: how many at once, retries and limits.' : 'How the work is split and checked: the chunks, how many searches run at once, when it starts, and how the app proves every event arrived.' },
-    { title: 'Destinations', flow: 'deliver', intro: collecting ? 'Where the Worker Group sends the events (into a Lakehouse or Cribl Lake dataset, one Destination, or the group\'s own Routes) and who hears about it. Then review everything and start.' : 'Where the events go and who hears about it. Then review everything and start.' },
+    { title: WIZARD_TITLES[0], flow: 'data', intro: collecting ? 'Where the data comes from: the Worker Group, the Collector that reads it in Stream, and the time range. Each chunk is one Collector run over its own window.' : splunkOn ? 'Where the data comes from: connect to Splunk once, pick the indexes to copy and the time range, then check it with Test query.' : vendorOn ? `Where the data comes from: connect to ${vendorName ?? 'the tool'} once, write the query in its own language and pick the time range, then check it with Test query.` : 'Where the data comes from: the datasets, the time range and the query each chunk runs. Check it with Test query.' },
+    { title: WIZARD_TITLES[1], flow: 'plan', intro: collecting ? 'How the replay is split: one Collector run per chunk of time, how many run at once, and how the app checks what each run sent.' : hist ? 'How the saved searches are run: how many at once, retries and limits.' : 'How the work is split and checked: the chunks, how many searches run at once, when it starts, and how the app proves every event arrived.' },
+    { title: WIZARD_TITLES[2], flow: 'deliver', intro: collecting ? 'Where the Worker Group sends the events (into a Lakehouse or Cribl Lake dataset, one Destination, or the group\'s own Routes) and who hears about it. Then review everything and start.' : 'Where the events go and who hears about it. Then review everything and start.' },
   ];
   const stepOfFlow: Record<FlowStepId, number> = { data: 0, plan: 1, run: 1, check: 1, deliver: 2, notify: 2 };
-  /**
-   * 1.3.115: every step change lands the same way: the step's header just below the pinned header,
-   * focus on it, and the live region says where you are. A blocked Next shows why inside the step
-   * and focuses the first thing to fix, instead of looking dead.
-   */
-  const placeStep = (problem: boolean) => requestAnimationFrame(() => requestAnimationFrame(() => {
-    const p = problem ? firstProblem(wizardTop.current) : undefined;
-    if (p) {
-      // Show why (the step's list) with the field under it when both fit; else the field itself.
-      const list = wizardTop.current?.querySelector('[data-step-problems]');
-      const fits = list && p.getBoundingClientRect().bottom - list.getBoundingClientRect().top < window.innerHeight - 260;
-      revealAtTop(fits ? list : p, 16);
-      focusQuietly(p);
-      return;
-    }
-    revealAtTop(stepHead.current);
-    focusQuietly(stepHead.current);
-  }));
-  const goStep = (i: number) => {
-    // Forward only past steps that are filled in properly: stop at the first one that isn't.
-    if (i > wstep) {
-      const stuck = Array.from({ length: i - wstep }, (_, k) => wstep + k).find((k) => stepBlocked(k));
-      if (stuck !== undefined) {
-        setWstep(stuck);
-        setTriedStep(stuck);
-        announce(stepAnnouncement(stuck, WIZARD.length, WIZARD[stuck].title, Math.max(1, stepIssues(stuck).length)));
-        placeStep(true);
-        return;
-      }
-    }
-    const to = Math.max(0, Math.min(WIZARD.length - 1, i));
-    setWstep(to);
-    announce(stepAnnouncement(to, WIZARD.length, WIZARD[to].title));
-    placeStep(false);
-  };
   // The Tour shows a step without checking it (it only looks; nothing is tried or marked to fix).
   useEffect(() => {
     const on = (e: Event) => { const n = Number((e as CustomEvent).detail); if (n >= 0 && n < WIZARD.length) { setView('wizard'); setWstep(n); } };

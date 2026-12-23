@@ -1,7 +1,8 @@
 // 1.3.138: a benchmark's Search jobs, like Cribl Search's History: every count and search it started,
 // newest first, with its live status while it runs, and Open to see its results (or a preview of a
 // running job) in the app's job viewer.
-import { Button, Link, Pill, Table, Text, Toast, ToggleButtonGroup, defineColumns } from '@capra/core';
+import { JobStatusPill } from '../common';
+import { Button, Link, Table, Text, Toast, ToggleButtonGroup, defineColumns } from '@capra/core';
 import { useCallback, useMemo, useState } from 'react';
 import { isTerminalJobStatus } from '../../../shared/api';
 import { benchJobs, benchTargets, canceledJobIds, testOf, type BenchJob, type Benchmark } from '../../../shared/bench/benchmark';
@@ -31,10 +32,6 @@ const LIVE_MAX = 50;
 const SHOWN_MAX = 300;
 
 type Row = { id: string; j: BenchJob; at: string; what: string; dataset: string; window: string; status: string; ran: string; found: string; open: string };
-
-const APPEARANCE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'default'> = {
-  completed: 'success', done: 'success', failed: 'danger', timeout: 'danger', canceled: 'warning', running: 'info', queued: 'info', new: 'info',
-};
 
 export default function BenchJobsCard({ b, tz, active, sample, onChanged }: { b: Benchmark; tz: TimeZoneMode; active: boolean; sample?: boolean; onChanged?: () => void }) {
   const openJob = useOpenJob();
@@ -103,7 +100,7 @@ export default function BenchJobsCard({ b, tz, active, sample, onChanged }: { b:
     { id: 'what', label: 'What', render: (v, r) => <div className="stack-xs"><span>{String(v)}</span><span className="bench-job-query" title={r.j.query}>{r.j.query}</span></div> },
     { id: 'dataset', label: 'Dataset' },
     { id: 'window', label: 'Window' },
-    { id: 'status', label: 'Status', render: (v) => <Pill appearance={APPEARANCE[String(v).split(':')[0]!] ?? 'default'}>{String(v)}</Pill> },
+    { id: 'status', label: 'Status', render: (v) => <JobStatusPill status={String(v)} /> },
     { id: 'ran', label: 'Search time' },
     { id: 'found', label: 'Events or results' },
     {

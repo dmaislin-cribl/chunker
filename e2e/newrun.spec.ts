@@ -49,3 +49,21 @@ test('Stream Replay says for every source whether the app creates the Collector'
   await page.getByRole('option').first().click();
   await expect(note).toContainText(/at Start it saves Collector chunker_\S+ in default/);
 });
+
+test('Direct to Stream checks the Worker Group and can check again', async ({ page }) => {
+  await page.goto('/runs/new');
+  await page.getByRole('textbox', { name: /KQL query/ }).fill('dataset="web_logs" | where status >= 500');
+  const next = page.locator('.wizard-bar').getByRole('button', { name: /Next/ });
+  await next.click();
+  await next.click();
+  // Direct to Stream is New run's default delivery.
+  await expect(page.getByText('Direct to Stream').first()).toBeVisible();
+  // The group's check loads, and Check again reads it again (useResource, 1.3.146).
+  const checking = page.getByText(/Checking the Cribl HTTP Source in/);
+  const again = page.getByRole('button', { name: 'Check again' });
+  await expect(again).toBeVisible({ timeout: 20_000 });
+  await expect(checking).toHaveCount(0);
+  await again.click();
+  await expect(again).toBeVisible({ timeout: 20_000 });
+  await expect(checking).toHaveCount(0);
+});

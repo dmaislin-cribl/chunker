@@ -20,7 +20,8 @@ import SectionHead from './SectionHead';
 import LandTargetPanel, { type LandOutputs } from './LandTargetPanel';
 import { errMsg } from '../../../shared/text';
 import { quiet } from '../../../shared/app/bestEffort';
-import { reads } from '../../lib/criblData';
+import { cached, reads } from '../../lib/criblData';
+import { useResource } from '../../lib/useResource';
 import DatasetPicker from '../DatasetPicker';
 
 /** Starts on Straight to a Destination, with none chosen yet (the replay is usually for one place). */
@@ -42,31 +43,16 @@ function landOutputs(raw: Array<Record<string, unknown>>): LandOutputs {
   };
 }
 
-const cache = new Map<string, Promise<GroupInfo>>();
-function loadGroup(group: string, fresh = false): Promise<GroupInfo> {
-  if (fresh) cache.delete(group);
-  let p = cache.get(group);
-  if (!p) {
-    p = Promise.all([api.savedCollectors(group), api.streamOutputs(group).catch(quiet('CollectPanel')), api.streamPipelines(group).catch(quiet('CollectPanel'))])
-      .then(([collectors, outputs, pipelines]) => ({ collectors, outputs: outputs ? pickableOutputs(outputs) : undefined, land: outputs ? landOutputs(outputs) : undefined, pipelines }))
-      .catch((e: unknown) => ({ error: errMsg(e) }));
-    cache.set(group, p);
-  }
-  return p;
+/** The group's Collectors, Destinations and Pipelines (1.3.146: shared for 30 s, read again on Reload or after an app write). */
+function loadGroup(group: string, force: boolean): Promise<GroupInfo> {
+  return cached(`collectGroup:${group}`, () => Promise.all([api.savedCollectors(group), reads.streamOutputs(group, force).catch(quiet('CollectPanel')), reads.streamPipelines(group, force).catch(quiet('CollectPanel'))])
+    .then(([collectors, outputs, pipelines]): GroupInfo => ({ collectors, outputs: outputs ? pickableOutputs(outputs) : undefined, land: outputs ? landOutputs(outputs) : undefined, pipelines }))
+    .catch((e: unknown): GroupInfo => ({ error: errMsg(e) })), force);
 }
 
 function useGroup(group: string): [GroupInfo | undefined, () => void] {
-  const [info, setInfo] = useState<GroupInfo>();
-  const [gen, setGen] = useState(0);
-  useEffect(() => {
-    let live = true;
-    setInfo(undefined);
-    void loadGroup(group, gen > 0).then((i) => live && setInfo(i));
-    return () => {
-      live = false;
-    };
-  }, [group, gen]);
-  return [info, () => setGen((g) => g + 1)];
+  const { data, refresh } = useResource((force) => loadGroup(group, force), [group], { reset: true });
+  return [data, () => void refresh(true)];
 }
 
 interface SourceProps {

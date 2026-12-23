@@ -48,6 +48,21 @@ export function StepPill({ status }: { status: StepStatus }) {
   return <Pill variant="muted" appearance={appearance}>{label}</Pill>;
 }
 
+/** 1.3.146: a Cribl Search job's status (or a benchmark search's), one colour per state everywhere. */
+const JOB: Record<string, Appearance> = {
+  completed: 'success', done: 'success',
+  failed: 'danger', timeout: 'danger',
+  canceled: 'warning', cancelled: 'warning',
+  running: 'info', queued: 'info', new: 'info',
+};
+/** The colour of a job status; text after a colon ("failed: …") is ignored. */
+export const jobAppearance = (status: string): Appearance => JOB[status.split(':')[0]!.trim()] ?? 'default';
+
+/** A job status as Cribl writes it (`label` to word it differently, e.g. "timed out"). */
+export function JobStatusPill({ status, label }: { status: string; label?: string }) {
+  return <Pill appearance={jobAppearance(status)}>{label ?? status}</Pill>;
+}
+
 export function EnginePill({ engine }: { engine: 'backend' | 'browser' }) {
   return engine === 'backend' ? (
     <Pill variant="outline" appearance="success">Server-side</Pill>

@@ -3,16 +3,16 @@
 // (or the same request still in flight); a failed read is never kept; `force` reads again (after
 // creating or deleting something, or a Reload button). `useCribl` and the named hooks give a component
 // {data, error, loading, reload}; code that keeps its own state calls `reads.*` instead of `api.*`.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useResource } from './useResource';
 import type { LakeDataset, LakehouseEngine, SearchDataset, WorkerGroup } from '../../shared/api';
 import type { UsageGroup } from '../../shared/sources/usageGroups';
-import { errMsg } from '../../shared/text';
 import { api, onCriblWrite } from './clients';
 
 export const CACHE_MS = 30_000;
 const cache = new Map<string, { at: number; p: Promise<unknown> }>();
 
-function cached<T>(key: string, read: () => Promise<T>, force = false, now = Date.now()): Promise<T> {
+/** Shares one read per `key` for CACHE_MS (1.3.146: exported for loaders that combine several reads). */
+export function cached<T>(key: string, read: () => Promise<T>, force = false, now = Date.now()): Promise<T> {
   const hit = cache.get(key);
   if (hit && !force && now - hit.at < CACHE_MS) return hit.p as Promise<T>;
   const p = read();
@@ -36,6 +36,9 @@ export const reads = {
   engines: (force = false) => cached<LakehouseEngine[]>('engines', () => api.listEngines(), force),
   workerGroups: (force = false) => cached<WorkerGroup[]>('workerGroups', () => api.workerGroups(), force),
   usageGroups: (force = false) => cached<UsageGroup[]>('usageGroups', () => api.listUsageGroups(), force),
+  /** 1.3.146: a Worker Group's Destinations (raw) and Pipeline ids, shared by Stream Replay and Route to Destinations. */
+  streamOutputs: (group: string, force = false) => cached(`streamOutputs:${group}`, () => api.streamOutputs(group), force),
+  streamPipelines: (group: string, force = false) => cached(`streamPipelines:${group}`, () => api.streamPipelines(group), force),
 };
 
 export interface CriblData<T> {
@@ -46,24 +49,10 @@ export interface CriblData<T> {
   reload: () => void;
 }
 
-/** One read for a component, while `on`; again when `deps` change. A newer read wins over an older one. */
+/** One read for a component, while `on`; again when `deps` change. A newer read wins over an older one (1.3.146: on useResource). */
 export function useCribl<T>(read: (force: boolean) => Promise<T>, deps: unknown[], on = true): CriblData<T> {
-  const [s, setS] = useState<{ data?: T; error?: string; loading: boolean }>({ loading: on });
-  const gen = useRef(0);
-  const ref = useRef(read);
-  ref.current = read;
-  const key = JSON.stringify(deps);
-  const load = useCallback((force: boolean) => {
-    if (!on) return;
-    const g = ++gen.current;
-    setS((x) => ({ ...x, loading: true }));
-    ref.current(force).then(
-      (data) => { if (g === gen.current) setS({ data, loading: false }); },
-      (e: unknown) => { if (g === gen.current) setS((x) => ({ data: x.data, error: errMsg(e), loading: false })); },
-    );
-  }, [on, key]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => load(false), [load]);
-  return { ...s, reload: () => load(true) };
+  const r = useResource(read, deps, { on });
+  return { data: r.data, error: r.error, loading: r.loading, reload: () => void r.refresh(true) };
 }
 
 export const useSearchDatasets = (on = true) => useCribl((f) => reads.searchDatasets(f), [], on);

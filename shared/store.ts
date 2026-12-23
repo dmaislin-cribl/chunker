@@ -17,11 +17,12 @@
 //   archive/sum/<runId>              ArchivedRun: a deleted run's row (shared/run/archive.ts, 1.3.111)
 //   archive/doc/<runId>, archive/part/<runId>/<gen>/<n>   the deleted run's document, packed as runs/doc
 
-import { ARCHIVE_DOC, ARCHIVE_SUM, archivePartKey, archivePartPrefix, archiveRow, archiveSettings, prunable, restoredRun, type ArchiveSettings, type ArchivedRun } from './run/archive.js';
+import { ARCHIVE_DOC, ARCHIVE_SUM, archivePartPrefix, archiveRow, archiveSettings, prunable, restoredRun, type ArchiveSettings, type ArchivedRun } from './run/archive.js';
 import { lineageEntries, lineageKey, lineagePrefix, type LineageEntry } from './run/lineage.js';
-import { isPacked, packDoc, partKey, partPrefix, unpackDoc } from './run/runDoc.js';
+import { partPrefix } from './run/runDoc.js';
+import { PackedDocs } from './store/packedDocs.js';
+import { CommandQueue } from './store/commandQueue.js';
 import type { Diagnosis } from './app/flow.js';
-import { ApiError } from './api.js';
 import { errMsg } from './text.js';
 import type { AuditEntry } from './run/audit.js';
 import { migrateRun } from './run/migrate.js';
@@ -35,7 +36,7 @@ import {
   type RunSummary,
   type Settings,
 } from './types.js';
-import { quiet, noteQuiet } from './app/bestEffort.js';
+import { quiet } from './app/bestEffort.js';
 export * from './store/kv.js';
 export * from './store/summary.js';
 export * from './store/prefs.js';
@@ -45,8 +46,15 @@ import { prefsKey, type TrackedJob, type UserPrefs } from './store/prefs.js';
 
 export class RunStore {
   readonly kv: KvStore;
+  /** 1.3.146: run documents (runs/doc, runs/part), archived ones (archive/doc, archive/part) and the command queue. */
+  private readonly runDocs: PackedDocs<Run>;
+  private readonly archiveDocs: PackedDocs<Run>;
+  private readonly commands: CommandQueue<Command>;
   constructor(kv: KvStore) {
     this.kv = kv;
+    this.runDocs = new PackedDocs<Run>(kv, { doc: (id) => `runs/doc/${id}`, parts: partPrefix }, 'Run', 'tracked');
+    this.archiveDocs = new PackedDocs<Run>(kv, { doc: (id) => `${ARCHIVE_DOC}${id}`, parts: archivePartPrefix }, 'Archived run', 'list');
+    this.commands = new CommandQueue<Command>(kv, (runId) => `cmd/${runId}/`, 'store');
   }
 
   // Reads within a few seconds share one request (start-up, StrictMode, the assistant's tool calls).
@@ -99,44 +107,17 @@ export class RunStore {
     return raw && migrateRun(raw).doc;
   }
 
-  /** Last stored generation of a split run, so the next save can delete its parts. */
-  private readonly runParts = new Map<string, { gen: string; parts: number }>();
-
-  /** Reads `runs/doc/<id>`: plain JSON, or packed and possibly split (shared/run/runDoc.ts). */
-  private async readRunDoc(id: string, again = true): Promise<Run | undefined> {
-    const head = await this.kv.get<unknown>(`runs/doc/${id}`);
-    if (!isPacked(head)) return head as Run | undefined;
-    const rest: string[] = [];
-    if (head.parts > 1 && head.gen) {
-      for (let n = 1; n < head.parts; n++) {
-        const part = await this.kv.get<string>(partKey(id, head.gen, n));
-        // A save replaced this generation while we read it: read the new one.
-        if (typeof part !== 'string') {
-          if (again) return this.readRunDoc(id, false);
-          throw new ApiError(500, `Run "${id}" is stored in parts and part ${n} is missing.`);
-        }
-        rest.push(part);
-      }
-      this.runParts.set(id, { gen: head.gen, parts: head.parts });
-    } else this.runParts.delete(id);
-    return unpackDoc<Run>(head, rest);
+  /** Reads `runs/doc/<id>`: plain JSON, or packed and possibly split (shared/run/runDoc.ts, shared/store/packedDocs.ts). */
+  private readRunDoc(id: string): Promise<Run | undefined> {
+    return this.runDocs.read(id);
   }
 
   /**
    * Writes `runs/doc/<id>`. A run too big for one value (Cribl's 100 KiB) is gzipped, and split
    * when still too big: new parts first, then the envelope, then the old generation's parts.
    */
-  async putRunDoc(run: Run): Promise<void> {
-    const prev = this.runParts.get(run.id);
-    const gen = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    const { head, parts } = packDoc(run, gen);
-    for (const [i, part] of parts.entries()) await this.kv.put(partKey(run.id, gen, i + 1), part);
-    await this.kv.put(`runs/doc/${run.id}`, head);
-    if (parts.length) this.runParts.set(run.id, { gen, parts: parts.length + 1 });
-    else this.runParts.delete(run.id);
-    if (prev && prev.gen !== gen) {
-      for (let n = 1; n < prev.parts; n++) await this.kv.delete(partKey(run.id, prev.gen, n)).catch(quiet('store'));
-    }
+  putRunDoc(run: Run): Promise<void> {
+    return this.runDocs.write(run.id, run);
   }
 
   /**
@@ -255,15 +236,13 @@ export class RunStore {
   }
 
   private async removeRun(id: string): Promise<void> {
-    for (const c of await this.kv.keys(`cmd/${id}/`)) await this.kv.delete(c);
+    await this.commands.clear(id, true);
     for (const k of await this.kv.keys(`${ALERT_LEDGER_PREFIX}${id}/`).catch(quiet('store', [] as string[]))) await this.kv.delete(k).catch(quiet('store'));
     await this.kv.delete(`${SAVE_ERROR_PREFIX}${id}`).catch(quiet('store'));
     await this.kv.delete(`active/backend/${id}`);
     await this.kv.delete(`active/browser/${id}`);
     await this.kv.delete(`runs/sum/${id}`);
-    await this.kv.delete(`runs/doc/${id}`);
-    for (const k of await this.kv.keys(partPrefix(id)).catch(quiet('store', [] as string[]))) await this.kv.delete(k).catch(quiet('store'));
-    this.runParts.delete(id);
+    await this.runDocs.remove(id);
     await this.kv.delete(`diag/${id}`);
   }
 
@@ -272,13 +251,8 @@ export class RunStore {
   /** Keeps a copy of the run: the whole document, packed as runs are, and a row for the list. */
   async archiveRun(run: Run, p: { by?: string; why?: ArchivedRun['why']; now?: number } = {}): Promise<void> {
     const now = p.now ?? Date.now();
-    const gen = `${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    const { head, parts } = packDoc(run, gen);
-    const old = await this.kv.keys(archivePartPrefix(run.id)).catch(quiet('store', [] as string[]));
-    for (const [i, part] of parts.entries()) await this.kv.put(archivePartKey(run.id, gen, i + 1), part);
-    await this.kv.put(`${ARCHIVE_DOC}${run.id}`, head);
+    await this.archiveDocs.write(run.id, run, now);
     await this.kv.put(`${ARCHIVE_SUM}${run.id}`, archiveRow(summarize(run), { at: now, by: p.by, why: p.why ?? 'deleted', chunks: run.chunks.length }));
-    for (const k of old) if (!k.startsWith(`${archivePartPrefix(run.id)}${gen}/`)) await this.kv.delete(k).catch(quiet('store'));
   }
 
   /** The archive's rows, newest first. */
@@ -299,24 +273,13 @@ export class RunStore {
 
   /** An archived run's whole document. */
   async getArchived(id: string): Promise<Run | undefined> {
-    const head = await this.kv.get<unknown>(`${ARCHIVE_DOC}${id}`);
-    if (!head) return undefined;
-    if (!isPacked(head)) return migrateRun(head as Run).doc;
-    const rest: string[] = [];
-    if (head.parts > 1 && head.gen) {
-      for (let n = 1; n < head.parts; n++) {
-        const part = await this.kv.get<string>(archivePartKey(id, head.gen, n));
-        if (typeof part !== 'string') throw new ApiError(500, `Archived run "${id}" is stored in parts and part ${n} is missing.`);
-        rest.push(part);
-      }
-    }
-    return migrateRun(unpackDoc<Run>(head, rest)).doc;
+    const doc = await this.archiveDocs.read(id);
+    return doc ? migrateRun(doc).doc : undefined;
   }
 
   async deleteArchived(id: string): Promise<void> {
     await this.kv.delete(`${ARCHIVE_SUM}${id}`);
-    await this.kv.delete(`${ARCHIVE_DOC}${id}`);
-    for (const k of await this.kv.keys(archivePartPrefix(id)).catch(quiet('store', [] as string[]))) await this.kv.delete(k).catch(quiet('store'));
+    await this.archiveDocs.remove(id);
   }
 
   /** Drops archived runs past the limits (Settings > Run archive). Returns how many. */
@@ -363,7 +326,7 @@ export class RunStore {
   }
 
   async queueCommand(cmd: Command): Promise<void> {
-    await this.kv.put(`cmd/${cmd.runId}/${cmd.id}`, cmd);
+    await this.commands.put(cmd.runId, cmd.id, cmd);
   }
 
   /**
@@ -372,21 +335,10 @@ export class RunStore {
    * A command that could not be read stays queued for the next pass.
    */
   async peekCommands(runId: string): Promise<{ commands: Command[]; keys: string[] }> {
-    const keys = await this.kv.keys(`cmd/${runId}/`);
-    const read: { c: Command; k: string }[] = [];
-    for (const k of keys) {
-      try {
-        const c = await this.kv.get<Command>(k);
-        if (c) read.push({ c, k });
-        else read.push({ c: undefined as never, k }); // gone or empty: safe to remove
-      } catch (quietErr) {
-        noteQuiet('store', quietErr);
-        /* read failed: leave it for the next pass */
-      }
-    }
-    const ok = read.filter((r) => r.c);
-    return { commands: ok.map((r) => r.c).sort((a, b) => a.at - b.at), keys: read.map((r) => r.k) };
+    const { commands, keys } = await this.commands.peek(runId);
+    return { commands: commands.map((c) => c.command), keys };
   }
+
 
   /**
    * The alert ledger, kept apart from the run so it holds even when the run can't be saved:
@@ -443,7 +395,7 @@ export class RunStore {
   }
 
   async ackCommands(keys: string[]): Promise<void> {
-    for (const k of keys) await this.kv.delete(k).catch(quiet('store'));
+    await this.commands.ack(keys);
   }
 
   /** Reads and removes queued commands, oldest first. */

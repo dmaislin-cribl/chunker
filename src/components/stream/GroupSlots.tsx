@@ -2,13 +2,13 @@
 // Collector runs at a time fill them, every managed size with its slots, and (New run) Scale up for
 // this run. Read-only here; the engine makes the one write (shared/engine/scale.ts).
 import { Alert, Button, Checkbox, NumberField, Pill, SelectField, Table, Text, defineColumns, type Key } from '@capra/core';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { JOB_LIMIT_DEFAULTS, SCALE_MAX_HOURS, biggerSizes, mbpsOf, processesFor, saturationOf, saturationText, sizeOptions, type JobLimits } from '../../../shared/stream/groupScale';
 import type { GroupSize } from '../../../shared/stream/streamLoad';
 import type { CollectConfig } from '../../../shared/types';
 import { fmtDuration } from '../../lib/format';
 import { api } from '../../lib/clients';
-import { appInterval, appVisible } from '../../lib/popout';
+import { useResource } from '../../lib/useResource';
 import { errMsg } from '../../../shared/text';
 import { quiet } from '../../../shared/app/bestEffort';
 
@@ -57,18 +57,8 @@ export default function GroupSlots(p: {
   /** Read again this often (run page); New run reads once. */
   refreshMs?: number;
 }) {
-  const [info, setInfo] = useState<Info>();
+  const { data: info } = useResource(() => readSlots(p.group), [p.group], { every: p.refreshMs });
   const [showSizes, setShowSizes] = useState(false);
-  useEffect(() => {
-    let live = true;
-    const read = () => void readSlots(p.group).then((i) => live && setInfo(i));
-    read();
-    const stop = p.refreshMs ? appInterval(() => appVisible() && read(), p.refreshMs) : undefined;
-    return () => {
-      live = false;
-      stop?.();
-    };
-  }, [p.group, p.refreshMs]);
 
   if (!info) return <Text variant="body-sm-normal" color="subtle">{`Reading ${p.group}'s Collector task slots…`}</Text>;
   if (info.error || !info.size) return <Text variant="body-sm-normal" color="subtle">{`Couldn't read ${p.group}'s Collector task slots${info.error ? ` (${info.error})` : ''}.`}</Text>;

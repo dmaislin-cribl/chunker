@@ -16,6 +16,7 @@ import {
   ToggleButtonGroup,
   type Key,
 } from '@capra/core';
+import { JobStatusPill } from './common';
 import { EventList } from './EventList';
 import { chunkPercent, percentText } from '../../shared/run/chunkProgress';
 import { aggregated } from '../lib/events';
@@ -99,16 +100,6 @@ function fmtBound(v?: number | string): string {
   const n = Number(v);
   return fmtStamp(n < 1e11 ? n * 1000 : n);
 }
-
-const STATUS_APPEARANCE: Record<string, 'success' | 'danger' | 'info' | 'warning' | 'default'> = {
-  completed: 'success',
-  failed: 'danger',
-  canceled: 'warning',
-  cancelled: 'warning',
-  running: 'info',
-  queued: 'info',
-  new: 'info',
-};
 
 function JobViewer({ jobId, typicalMs, canGoBack, onBack, onOpen, onClose, onDeleted }: { jobId: string; typicalMs?: number; canGoBack: boolean; onBack: () => void; onOpen: (id: string) => void; onClose: () => void; onDeleted?: (id: string) => void }) {
   const [info, setInfo] = useState<SearchJobInfo>();
@@ -309,7 +300,7 @@ function JobViewer({ jobId, typicalMs, canGoBack, onBack, onOpen, onClose, onDel
           <Modal.Heading>{`Search job ${jobId}`}</Modal.Heading>
           {info && (problem?.stale
             ? <Pill appearance="default">{`last seen ${info.status}`}</Pill>
-            : <Pill appearance={STATUS_APPEARANCE[info.status] ?? 'default'}>{info.status}</Pill>)}
+            : <JobStatusPill status={info.status} />)}
         </div>
       }
       footer={footer}

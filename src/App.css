@@ -906,8 +906,8 @@ body.dark .chunk { --chunk-edge: #FFE9C7; --chunk-shadow: rgb(255 255 255 / 12%)
 html { scroll-padding-top: calc(var(--pinned-top, 0px) + token('spacing.sm')); }
 .visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .step-head { display: flex; flex-direction: column; gap: token('spacing.xs'); }
-.step-head:focus { outline: none; }
-.step-head:focus-visible { outline: 2px solid token('color.border.focus'); outline-offset: 4px; border-radius: token('radius.md'); }
+.step-head:focus, .step-focus:focus { outline: none; }
+.step-head:focus-visible, .step-focus:focus-visible { outline: 2px solid token('color.border.focus'); outline-offset: 4px; border-radius: token('radius.md'); }
 .step-sofar { display: flex; flex-wrap: wrap; gap: token('spacing.xs') token('spacing.md'); }
 .wizard-where { display: flex; align-items: center; gap: token('spacing.sm'); }
 

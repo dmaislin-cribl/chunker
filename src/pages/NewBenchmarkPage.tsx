@@ -4,6 +4,7 @@ import {
 import { ArrowDown, ArrowUp, EditOutlined, Plus, Trash } from '@capra/icons';
 import type { Key } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useWizardSteps } from '../lib/useWizardSteps';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { LakehouseEngine, SearchDataset } from '../../shared/api';
 import {
@@ -61,11 +62,11 @@ export default function NewBenchmarkPage() {
   const [params] = useSearchParams();
   const runIds = useMemo(() => (params.get('runs') ?? '').split(',').map((x) => x.trim()).filter(Boolean), [params]);
   const { settings } = useAppState();
-  const [step, setStep] = useState(0);
+  // The step flow New run uses too (src/lib/useWizardSteps.ts): a step change lands on the step's header.
+  const { step, setStep, tried, setTried, top: stepTop, head: stepHead, goStep } = useWizardSteps({ titles: STEPS, blocked: (k) => stepProblems(k).length > 0, problemCount: (k) => stepProblems(k).length });
   // 1.3.134: Easy keeps the picks and the recommended searches; Expert adds the fields, N, rounds, timeout and format.
   const [benchMode] = useSectionMode('benchmark');
   const expert = benchMode === 'expert';
-  const [tried, setTried] = useState<number>();
   const [tz, setTz] = useState<TimeZoneMode>(settings.defaultTimeZone ?? 'utc');
   const [datasets, setDatasets] = useState<SearchDataset[]>();
   const [listError, setListError] = useState<string>();
@@ -458,15 +459,12 @@ export default function NewBenchmarkPage() {
   const goTo = (k: number) => {
     if (k < 0 || k >= step) return;
     setTried(undefined);
-    setStep(k);
-    window.scrollTo({ top: 0 });
+    goStep(k);
   };
+  /** On when the step is filled in; else it stays, shows why and focuses the first thing to fix. */
   const next = () => {
-    const p = stepProblems(step);
-    if (p.length) return setTried(step);
-    setTried(undefined);
-    setStep((s) => Math.min(STEPS.length - 1, s + 1));
-    window.scrollTo({ top: 0 });
+    if (!stepProblems(step).length) setTried(undefined);
+    goStep(step + 1);
   };
 
   function start() {
@@ -812,8 +810,8 @@ export default function NewBenchmarkPage() {
               {STEPS.slice(0, step).map((t, i) => <Link key={t} as="button" type="button" onClick={() => goTo(i)}>{`${i + 1}. ${t}`}</Link>)}
             </div>
           )}
-          <div className="panel stack-md">
-            <div className="row-between">
+          <div className="panel stack-md" ref={stepTop}>
+            <div className="row-between step-focus" ref={stepHead} tabIndex={-1} aria-label={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}>
               <Text as="h2" variant="heading-sm">{`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}</Text>
               <ModeSwitch id="benchmark" label="New benchmark: Easy or Expert" />
             </div>

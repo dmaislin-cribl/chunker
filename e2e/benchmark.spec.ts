@@ -58,17 +58,17 @@ test('templates, Previous and Back to, then Edit searches and Search jobs on a b
   await page.getByRole('button', { name: 'Save template' }).click();
 
   await page.locator('[data-bench-back]').getByRole('button', { name: /1\. Datasets and time/ }).click();
-  await expect(page.getByText('Step 1 of 4')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Step 1 of 4/ })).toBeVisible();
   const tpl = page.locator('[data-bench-template="e2e-cloudtrail"]');
   await expect(tpl).toContainText('the newest 24h');
 
   // A fresh page, started from the template: it checks the datasets and opens at Searches, as saved.
   await page.goto('/benchmarks/new?template=e2e-cloudtrail');
-  await expect(page.getByText('Step 2 of 4')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: /^Step 2 of 4/ })).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-bench-picked="count"]')).toHaveCount(0);
   await expect(page.locator('[data-bench-picked="groupBy"]')).toBeVisible();
   await page.getByRole('button', { name: 'Previous' }).click();
-  await expect(page.getByText('Step 1 of 4')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Step 1 of 4/ })).toBeVisible();
 
   // A finished benchmark: Search jobs, and Edit searches drops only what changes.
   await page.goto('/benchmarks/previewbench1');
@@ -172,4 +172,26 @@ test('drafted summary, stale notice, canceled jobs and the report title', async 
   await page.getByLabel('Benchmark name').fill('Q4 search review');
   await page.getByRole('button', { name: /^(Save|Rename)/ }).last().click();
   await expect(page.locator('[data-bench-title] h1')).toHaveText('Q4 search review');
+});
+
+// 1.3.146: New benchmark uses New run's step flow (src/lib/useWizardSteps.ts): a refused Next stays,
+// says why inside the step and announces it; a step change lands on the step's header.
+test('New benchmark: a refused Next says why, and a step change lands on its header', async ({ page }) => {
+  await page.goto('/benchmarks/new');
+  await page.getByRole('button', { name: /^Next/ }).first().click();
+  await expect(page.locator('[data-step-problems]')).toContainText('Choose the datasets to compare.');
+  await expect(page.locator('#step-live')).toContainText(/Step 1 of 4: Datasets and time\. \d+ things? to fix/);
+  await expect(page.getByRole('heading', { name: /^Step 1 of 4/ })).toBeVisible();
+
+  await page.getByLabel('Datasets to compare').first().click();
+  for (const id of ['cloudtrail_archive', 'cloudtrail_lh']) await page.getByRole('option', { name: new RegExp(id) }).first().click();
+  await page.keyboard.press('Escape');
+  await page.getByText('24h', { exact: true }).first().click();
+  await page.getByRole('button', { name: 'Check the datasets' }).click();
+  await expect(page.locator('[data-bench-look]')).toContainText('Records', { timeout: 15_000 });
+  await page.getByRole('button', { name: /^Next/ }).first().click();
+  await expect(page.getByRole('heading', { name: /^Step 2 of 4/ })).toBeVisible();
+  await expect(page.locator('#step-live')).toHaveText('Step 2 of 4: Searches.');
+  await expect(page.locator('[data-step-problems]')).toHaveCount(0);
+  await expect(page.locator('.step-focus')).toBeFocused();
 });

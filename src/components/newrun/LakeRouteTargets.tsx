@@ -1,6 +1,6 @@
 import { Alert, Button, Checkbox, IconButton, NumberField, Text, TextField } from '@capra/core';
 import { Plus, Trash } from '@capra/icons';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { DATASET_ID, lakeOutputId, MAX_ROUTED_OUTPUTS } from '../../../shared/plan/query';
 import { type LakeFormat, type LakeOutputPlan, type StreamRouting } from '../../../shared/types';
@@ -8,6 +8,7 @@ import { listedDataset } from '../../../shared/ids';
 import LakeLayoutFields from './LakeLayoutFields';
 import { usePendingEntry } from './pending';
 import { api } from '../../lib/clients';
+import { useResource } from '../../lib/useResource';
 import { errMsg } from '../../../shared/text';
 import DatasetPicker from '../DatasetPicker';
 import type { PickerDataset } from '../../../shared/sources/datasetPicker';
@@ -31,21 +32,13 @@ function loadLake(): Promise<string[] | string> {
  * (cribl_search_engine) Destination, picked in the list above.
  */
 export default function LakeRouteTargets({ group, routing, onChange, inStream }: { group: string; routing: StreamRouting; onChange: (r: StreamRouting) => void; inStream?: string[] }) {
-  const [lake, setLake] = useState<string[] | string>();
+  const { data: lake } = useResource(() => loadLake(), []);
   const [pick, setPick] = useState<string | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [name, setName] = useState('');
   const [days, setDays] = useState(30);
   const [format, setFormat] = useState<LakeFormat>('json');
   const [adding, setAdding] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    void loadLake().then((l) => live && setLake(l));
-    return () => {
-      live = false;
-    };
-  }, []);
 
   const plans = routing.lakeOutputs ?? [];
   const full = routing.outputs.length >= MAX_ROUTED_OUTPUTS;

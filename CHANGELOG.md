@@ -3,6 +3,16 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.146
+
+- **Under the hood: one way to load data.** Pages and panels that read from Cribl or the app's store now load through one shared helper. It always shows the newest answer, never one that arrived late for something you had already moved away from, keeps what it had when a re-read fails, and pauses polling while the app isn't showing. Route to Destinations and Stream Replay share one cached read of a Worker Group's Destinations and Pipelines, which is read again after the app changes something in Stream or when you press *Check again* or *Reload*.
+
+- **Benchmarks: a report read while it saves.** A large benchmark is stored in several parts. If you opened it at the very moment the engine was saving it, the read could fail with "stored in parts and part N is missing". It now reads the new save instead, as runs already did. Runs, archived runs and benchmarks now share one way of storing large documents and one queue for the changes you ask for.
+
+- **New benchmark moves between steps like New run.** Each step change puts the step's header in view with the keyboard focus on it, and a screen reader hears "Step 2 of 4: Searches". A refused *Next* says why at the top of the step, puts you on the first thing to fix and tells a screen reader how many things there are. Both wizards now share one step flow.
+
+- **Under the hood: smaller files, shared parts.** The benchmark engine's edits and the benchmark page's report views and dialogs moved into their own files. The executive summary and test comments share one editor core, and every Search job status uses one set of colours. Nothing you see changes.
+
 ## 1.3.145
 
 - **Benchmarks: a change you ask for is applied exactly once.** If Cribl's key-value store failed to read a change you asked for while a benchmark was running (stop, add a round, edit, a comment or the summary), the change could be lost. If the store failed to clear the change after it was applied, it could be applied twice, for example adding two rounds of searches instead of one. Each change is now kept until it has been read and applied, and the benchmark records which changes it has applied, so a repeat is skipped.

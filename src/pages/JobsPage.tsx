@@ -1,21 +1,5 @@
-import {
-  Alert,
-  Breadcrumb,
-  Breadcrumbs,
-  Button,
-  EmptyState,
-  IconButton,
-  Link,
-  PageHeader,
-  Pagination,
-  Pill,
-  Spinner,
-  Table,
-  Text,
-  Toast,
-  ToggleButtonGroup,
-  defineColumns,
-} from '@capra/core';
+import { Alert, Breadcrumb, Breadcrumbs, Button, EmptyState, IconButton, Link, PageHeader, Pagination, Spinner, Table, Text, Toast, ToggleButtonGroup, defineColumns } from '@capra/core';
+import { JobStatusPill } from '../components/common';
 import { ChunkEmpty, PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
 import JobsLogsTabs from '../components/JobsLogsTabs';
@@ -27,9 +11,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, isTerminalJobStatus, type SearchJobInfo } from '../../shared/api';
 import { removeJob, stopJob } from '../lib/jobControl';
 import { APP_JOBS_SCAN, APP_JOBS_SCAN_PAGE, appIdsOf, appJobs, jobOwner, jobSource, writesData, type JobRunInfo } from '../../shared/app/jobs';
-import { runsForJobs } from '../lib/jobRuns';
-
 const APP_ID = appIdsOf(window.CRIBL_APP_ID);
+import { runsForJobs } from '../lib/jobRuns';
 import type { TrackedJob } from '../../shared/store';
 import { JobLink, useOpenJob } from '../components/JobViewer';
 import { api, store } from '../lib/clients';
@@ -67,19 +50,9 @@ type Row = {
   durationMs?: number;
 };
 
-const APPEARANCE: Record<string, 'success' | 'danger' | 'info' | 'warning' | 'default'> = {
-  completed: 'success',
-  failed: 'danger',
-  canceled: 'warning',
-  cancelled: 'warning',
-  running: 'info',
-  queued: 'info',
-  new: 'info',
-};
-
 const columns = defineColumns<Row>([
   { id: 'id', label: 'Search job', allowsHiding: false, allowsSorting: true, render: (v) => <JobLink jobId={String(v)} /> },
-  { id: 'status', label: 'Status', allowsSorting: true, render: (v) => <Pill appearance={APPEARANCE[String(v)] ?? 'default'}>{String(v)}</Pill> },
+  { id: 'status', label: 'Status', allowsSorting: true, render: (v) => <JobStatusPill status={String(v)} /> },
   { id: 'query', label: 'Query', allowsSorting: true, render: (v) => <span className="clip-2">{String(v)}</span> },
   { id: 'source', label: 'Started from', allowsSorting: true },
   { id: 'owner', label: 'Owner', allowsSorting: true },

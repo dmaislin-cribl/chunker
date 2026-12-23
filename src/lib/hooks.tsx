@@ -1,10 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { DEFAULT_SETTINGS, type EngineKind, type Run, type RunSummary, type Settings } from '../../shared/types';
 import { probeBackend, type BackendState } from './backend';
 import { browserEngine } from './browserEngine';
 import { api, store } from './clients';
 import { errMsg } from '../../shared/text';
-import { appInterval, appVisible } from './popout';
+import { useResource } from './useResource';
 import { currentUser } from './env';
 import { quiet } from '../../shared/app/bestEffort';
 
@@ -84,51 +84,9 @@ export function useAppState(): AppState {
 
 // ---- Polling -------------------------------------------------------------------------------------
 
-/** Calls `load` now and every `ms`, and whenever the browser engine finishes a pass. */
+/** Calls `load` now and every `ms`, and whenever the browser engine finishes a pass (1.3.146: on useResource). */
 export function usePolled<T>(load: () => Promise<T>, ms: number, key: unknown[] = []) {
-  const [data, setData] = useState<T>();
-  const [error, setError] = useState<string>();
-  const [loading, setLoading] = useState(true);
-  const loadRef = useRef(load);
-  loadRef.current = load;
-  // 1.3.108: only the latest load writes, so a slow answer for an earlier key (another run) can't
-  // overwrite a newer one, and nothing writes after unmount.
-  const seq = useRef(0);
-
-  const refresh = useCallback(async () => {
-    const my = ++seq.current;
-    try {
-      const v = await loadRef.current();
-      if (my !== seq.current) return;
-      setData(v);
-      setError(undefined);
-    } catch (e) {
-      if (my !== seq.current) return;
-      setError(errMsg(e));
-    } finally {
-      if (my === seq.current) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    setLoading(true);
-    void refresh();
-    // 1.3.124: keeps polling while this tab is hidden behind an open pop-out (src/lib/popout.ts).
-    const stop = appInterval(() => {
-      if (appVisible()) void refresh();
-    }, ms);
-    const unsub = browserEngine.subscribe(() => void refresh());
-    return () => {
-      stop();
-      unsub();
-      // Bumping it on purpose: any load still in flight is stale now.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      seq.current++;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ms, refresh, ...key]);
-
-  return { data, error, loading, refresh, setData };
+  return useResource(() => load(), key, { every: ms, subscribe: (again) => browserEngine.subscribe(again) });
 }
 
 export const useRuns = (ms = 5000) => usePolled<RunSummary[]>(() => store.summaries(), ms);

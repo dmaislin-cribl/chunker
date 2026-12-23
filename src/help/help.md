@@ -339,6 +339,9 @@ copy's runs are one row (see Runs).
   kept. *Start from a template* on step 1 checks the datasets again and opens at the step it was saved at.
   *Previous* is always shown and *Back to:* jumps to any earlier step. *Edit as new benchmark…* opens New
   benchmark with a benchmark's choices. Everyone who uses the app sees the templates.
+- Moving between steps (1.3.146) works as in New run: each move puts the step's header in view with the
+  keyboard focus on it, and a screen reader hears where you are. A refused *Next* stays on the step, says why
+  at its top and puts you on the first thing to fix.
 - *Search jobs* (1.3.138) on a benchmark's page lists every Cribl Search job it started (counts, timed searches,
   searches started again after spin-up), newest first, with its query, live status and time. *Open* shows its
   results, or a preview while it runs; *In Cribl* opens it in Cribl Search. The Benchmarks list's row menu
