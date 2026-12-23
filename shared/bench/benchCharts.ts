@@ -1,7 +1,9 @@
 // 1.3.128: the report's comparison charts as data (the page draws them with ECharts) and as plain SVG
 // (the HTML and PDF exports, which carry no script). Pure. One axis per chart, a fixed colour per
 // dataset (benchColors), a legend naming each colour, and the values written beside the bars.
-import { fmtMs, fmtTimes, type ReportModel } from './benchmark.js';
+import { htmlEscape, mdCell } from '../report/escape.js';
+import { fmtMs, fmtTimes } from './benchWords.js';
+import type { ReportModel } from './benchReport.js';
 
 export interface ChartSeries {
   key: string;
@@ -43,7 +45,7 @@ function niceMax(x: number): number {
   return f * p;
 }
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const esc = htmlEscape;
 
 interface BarGroup {
   title: string;
@@ -133,7 +135,7 @@ export function totalChartSvg(d: ChartData, color: (key: string) => string): str
 
 /** 1.3.143: the three Performance at a glance views as Markdown tables, for the Markdown export. */
 export function glanceMarkdown(d: ChartData): string[] {
-  const cell = (s: string) => s.replace(/\|/g, '\\|');
+  const cell = mdCell;
   const out: string[] = [];
   out.push('### Search time', '', 'Median search time for each test, one column per dataset. Shorter is faster.', '');
   out.push(`| Test | ${d.series.map((s) => cell(s.label)).join(' | ')} |`, `|---|${d.series.map(() => '---').join('|')}|`);

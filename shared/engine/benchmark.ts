@@ -12,10 +12,10 @@
 // 1.3.127: with no copies (every dataset already where it should be) copy and wait pass straight through.
 import { configFromSpec, type RunSpec } from '../agent/spec.js';
 import { PROVISIONING_GRACE_MS, isTerminalJobStatus, type CriblApi } from '../api.js';
-import { benchActive, type BenchCommand, type BenchStore } from '../bench/benchStore.js';
+import { BENCH_ACTIVE, benchActive, type BenchCommand, type BenchStore } from '../bench/benchStore.js';
 import {
   autoWindows, countsRecords, recordJob, recordTotal, type BenchJob, answerOf, benchCopies, benchQuery, otherKey, benchTargets, builtTargets, checkQuery, isLibTest, libTestId, testOf, BENCH_TESTS, copyChunk, copyLabel, copyQuery, gradeChecks, isCanceled, benchJobs, canceledJobIds, missingExecs, readCheck, schedule, targetWindow,
-  COUNT_UNFINISHED, MAX_BENCH_NOTE, MAX_TEST_NOTE, MAX_TIMEOUT_MINUTES, type BenchCopy, type BenchDest, type BenchExec, type BenchOther, type BenchmarkSpec, type BenchTestId, type Benchmark, type CountCheck, type LibSearch,
+  COUNT_UNFINISHED, MAX_APPLIED_COMMANDS, MAX_BENCH_NOTE, MAX_TEST_NOTE, MAX_TIMEOUT_MINUTES, type BenchCopy, type BenchDest, type BenchExec, type BenchOther, type BenchmarkSpec, type BenchTestId, type Benchmark, type CountCheck, type LibSearch,
 } from '../bench/benchmark.js';
 import { saveNewRun } from '../app/commands.js';
 import { objectsQuery, parseObjects } from '../sources/objects.js';
@@ -779,13 +779,18 @@ export async function driveBenchmarks(d: BenchDeps, opts: { ids?: string[]; cach
     try {
       // Only the engine writes an active benchmark, so within one tick its last save is still current.
       const cur = opts.cache?.get(id) ?? (await d.bench.get(id));
-      if (!cur) { await d.bench.kv.delete(`bench/active/${id}`).catch(quiet('engine/benchmark')); continue; }
-      const { commands, keys } = await d.bench.peekCommands(id);
+      if (!cur) { await d.bench.kv.delete(`${BENCH_ACTIVE}${id}`).catch(quiet('engine/benchmark')); continue; }
+      const { keys, byKey } = await d.bench.peekCommands(id);
       let b = cur;
       let changed = false;
-      if (commands.length) {
+      // 1.3.145: a command is applied once. Its key is recorded with the save, so a command whose
+      // removal failed after the save is only removed on the next pass, not applied again.
+      const done = new Set(cur.appliedCommands ?? []);
+      const fresh = [...byKey].filter(([k]) => !done.has(k));
+      if (fresh.length) {
         b = structuredClone(cur);
-        for (const c of commands) applyCommand(b, c, d.now());
+        for (const [, c] of fresh) applyCommand(b, c, d.now());
+        b.appliedCommands = [...(cur.appliedCommands ?? []), ...fresh.map(([k]) => k)].slice(-MAX_APPLIED_COMMANDS);
         b.updatedAt = d.now();
         changed = true;
       }

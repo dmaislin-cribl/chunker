@@ -59,16 +59,8 @@ export function pickedByDefault(c: ExportCandidate, historyStatus?: string): boo
   return c.chunkStatus === undefined || c.chunkStatus === 'completed';
 }
 
-const RISKY_START = /^[=+@\t\r]|^-(?![\d.])/;
-
-/** One CSV cell: objects as JSON, quoted when needed. Text that a spreadsheet would run as a formula
- * (starting with =, +, @, or - not followed by a number) gets a leading ' so opening the file is safe. */
-export function csvCell(v: unknown): string {
-  if (v === undefined || v === null) return '';
-  let s = typeof v === 'object' ? JSON.stringify(v) : String(v);
-  if (typeof v === 'string' && RISKY_START.test(s)) s = `'${s}`;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
+export { csvCell } from '../report/escape.js';
+import { csvCell } from '../report/escape.js';
 
 /** Epoch seconds or ms as ISO 8601 UTC, '' when it isn't a time. */
 export function isoTime(v: unknown): string {

@@ -17,6 +17,7 @@
 //
 // Pure except readGroup, cleanupGroup, restoreObject, noteObjects and sweepStreamObjects.
 
+import { csvCell } from '../report/escape.js';
 import type { CriblApi } from '../api.js';
 import { collectorRulesets, isBreakersFile } from './breakers.js';
 import { isJobsFile } from './collect.js';
@@ -811,10 +812,7 @@ export function groupMap(snap: GroupSnapshot, opts: { onlyMine?: boolean; cap?: 
 
 /** CSV of the inventory (Inventory > Export CSV). */
 export function inventoryCsv(items: ObjItem[]): string {
-  const cell = (v: unknown) => {
-    const s = v === undefined || v === null ? '' : String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
+  const cell = csvCell;
   const head = ['worker_group', 'type', 'id', 'status', 'file', 'last_run', 'last_used_utc', 'first_seen_utc', 'uncommitted', 'edited_in_stream', 'keep', 'due', 'why', 'detail'];
   const iso = (n?: number) => (n ? new Date(n).toISOString() : '');
   const rows = items.map((i) => [i.group, KIND_LABEL[i.kind], i.id, i.status, KIND_FILE[i.kind], i.lastRun?.name, iso(i.lastUsed), iso(i.firstSeen), i.uncommitted ? 'yes' : '', i.edited ? 'yes' : '', i.keep ? 'yes' : '', i.due ? 'yes' : '', i.dueWhy, i.detail].map(cell).join(','));

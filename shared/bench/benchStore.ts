@@ -9,7 +9,7 @@
 import { benchSummary, type BenchPhase, type BenchSummary, type BenchTestId, type Benchmark, type LibSearch } from './benchmark.js';
 import { isPacked, packDoc, unpackDoc } from '../run/runDoc.js';
 import type { KvStore } from '../store.js';
-import { quiet } from '../app/bestEffort.js';
+import { noteQuiet, quiet } from '../app/bestEffort.js';
 
 export const BENCH_DOC = 'bench/doc/';
 export const BENCH_SUM = 'bench/sum/';
@@ -101,17 +101,28 @@ export class BenchStore {
     await this.kv.put(`${BENCH_CMD}${id}/${cmd.at}${Math.random().toString(36).slice(2, 5)}`, cmd);
   }
 
-  /** Commands waiting for the benchmark, oldest first, with their keys (deleted once applied and saved). */
-  async peekCommands(id: string): Promise<{ commands: BenchCommand[]; keys: string[] }> {
+  /**
+   * Commands waiting for the benchmark, oldest first, with their keys (deleted once applied and saved).
+   * 1.3.145: a command that could not be read stays queued for the next pass (its key isn't returned,
+   * so it is never acknowledged unread); a key that reads as nothing is returned so it is removed.
+   */
+  async peekCommands(id: string): Promise<{ commands: BenchCommand[]; keys: string[]; byKey: Map<string, BenchCommand> }> {
     const keys = (await this.kv.keys(`${BENCH_CMD}${id}/`)).sort();
     const commands: BenchCommand[] = [];
     const kept: string[] = [];
+    const byKey = new Map<string, BenchCommand>();
     for (const k of keys) {
-      const c = await this.kv.get<BenchCommand>(k).catch(quiet('benchStore'));
+      let c: BenchCommand | undefined;
+      try {
+        c = await this.kv.get<BenchCommand>(k);
+      } catch (e) {
+        noteQuiet('benchStore', e);
+        continue;
+      }
       kept.push(k);
-      if (c) commands.push(c);
+      if (c) { commands.push(c); byKey.set(k, c); }
     }
-    return { commands, keys: kept };
+    return { commands, keys: kept, byKey };
   }
 
   async ackCommands(keys: string[]): Promise<void> {

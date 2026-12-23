@@ -1,5 +1,6 @@
 // A run report (Markdown) and the exact query each chunk runs, for review and sharing.
 
+import { mdCell } from '../report/escape.js';
 import { leafChunks } from './chunking.js';
 import { chunkQuery } from '../plan/query.js';
 import { runStats } from './stats.js';
@@ -30,7 +31,7 @@ export function chunkQueries(config: RunConfig, runId: string, chunks: Pick<Chun
 const iso = (sec: number) => new Date(sec * 1000).toISOString().replace('.000Z', 'Z');
 const isoMs = (ms?: number) => (ms ? new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z') : '—');
 const dur = (ms?: number) => durationText(ms, 'units');
-const cell = (v: unknown) => String(v ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+const cell = mdCell;
 
 /** Markdown report of a run: settings, outcome, counts, problems and every chunk. */
 export function runReport(run: Run, now = Date.now()): string {

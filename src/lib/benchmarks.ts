@@ -50,6 +50,30 @@ export async function deleteBenchmark(id: string, by?: string, onStatus?: (text:
   await benches.delete(id);
 }
 
+/**
+ * 1.3.145: one rule for every change to a benchmark. While it is active the engine owns the document,
+ * so the change is queued as `cmd` and the engine applies it (undefined comes back). Idle, `apply`
+ * makes it here on a fresh copy; the copy is saved, with `updatedAt`, when `changed(result)` says it
+ * changed something, and the backend is kicked when `kick(result)` says there are searches to run.
+ */
+async function changeBench<R>(b: Benchmark, cmd: BenchCommand, apply: (next: Benchmark, now: number) => R, opts: { changed?: (r: R) => boolean; kick?: (r: R) => boolean } = {}): Promise<R | undefined> {
+  const fresh = (await benches.get(b.id)) ?? b;
+  if (benchActive(fresh)) {
+    await benchCommand(fresh, cmd);
+    return undefined;
+  }
+  const next = structuredClone(fresh);
+  const now = Date.now();
+  const r = apply(next, now);
+  if (opts.changed && !opts.changed(r)) return r;
+  next.updatedAt = now;
+  await benches.save(next);
+  if (opts.kick?.(r)) kickBackend();
+  return r;
+}
+
+const byOf = (by?: string) => (by ? { by } : {});
+
 /** Run the searches again: new rounds on the same copies (a finished or stopped benchmark only). */
 export async function runAgain(b: Benchmark, repeats: number, by?: string): Promise<void> {
   const fresh = (await benches.get(b.id)) ?? b;
@@ -66,46 +90,18 @@ export async function runAgain(b: Benchmark, repeats: number, by?: string): Prom
  * engine owns it then), else applied here and saved. Returns how many searches will run (idle only).
  */
 export async function fillIn(b: Benchmark, kind: 'runMissing' | 'retryFailed', by?: string, only?: { test: BenchTestId; target: string }): Promise<number | undefined> {
-  const fresh = (await benches.get(b.id)) ?? b;
-  if (benchActive(fresh)) {
-    await benchCommand(fresh, kind === 'runMissing' ? { kind, at: Date.now(), ...(by ? { by } : {}), ...only } : { kind, at: Date.now(), ...(by ? { by } : {}) });
-    return undefined;
-  }
-  const next = structuredClone(fresh);
-  const n = kind === 'runMissing' ? runMissing(next, Date.now(), by, only) : retryFailed(next, Date.now(), by);
-  if (!n) return 0;
-  next.updatedAt = Date.now();
-  await benches.save(next);
-  kickBackend();
-  return n;
+  const cmd: BenchCommand = kind === 'runMissing' ? { kind, at: Date.now(), ...byOf(by), ...only } : { kind, at: Date.now(), ...byOf(by) };
+  return changeBench(b, cmd, (next, now) => (kind === 'runMissing' ? runMissing(next, now, by, only) : retryFailed(next, now, by)), { changed: (n) => n > 0, kick: (n) => n > 0 });
 }
 
 /** Renames the benchmark and its datasets' labels (1.3.130). Active: a command; idle: written directly. */
 export async function renameBenchmark(b: Benchmark, change: { name?: string; labels?: Record<string, string> }, by?: string): Promise<void> {
-  const fresh = (await benches.get(b.id)) ?? b;
-  if (benchActive(fresh)) {
-    await benchCommand(fresh, { kind: 'rename', at: Date.now(), ...(by ? { by } : {}), ...change });
-    return;
-  }
-  const next = structuredClone(fresh);
-  renameBench(next, Date.now(), change, by);
-  next.updatedAt = Date.now();
-  await benches.save(next);
+  await changeBench(b, { kind: 'rename', at: Date.now(), ...byOf(by), ...change }, (next, now) => renameBench(next, now, change, by));
 }
 
 /** Adds searches to a benchmark (1.3.130): they run on every dataset, on the same copies. Returns how many searches were queued (undefined when the engine takes it). */
 export async function addSearches(b: Benchmark, tests: BenchTestId[], searches: LibSearch[], by?: string): Promise<number | undefined> {
-  const fresh = (await benches.get(b.id)) ?? b;
-  if (benchActive(fresh)) {
-    await benchCommand(fresh, { kind: 'addTests', at: Date.now(), ...(by ? { by } : {}), tests, ...(searches.length ? { searches } : {}) });
-    return undefined;
-  }
-  const next = structuredClone(fresh);
-  const n = addTests(next, Date.now(), tests, searches, by);
-  next.updatedAt = Date.now();
-  await benches.save(next);
-  if (n) kickBackend();
-  return n;
+  return changeBench(b, { kind: 'addTests', at: Date.now(), ...byOf(by), tests, ...(searches.length ? { searches } : {}) }, (next, now) => addTests(next, now, tests, searches, by), { kick: (n) => n > 0 });
 }
 
 /** 1.3.138: Edit searches on a stopped or finished benchmark; `run` then times what the edit left empty. */
@@ -124,52 +120,22 @@ export async function editBenchSearches(b: Benchmark, edits: TestEdits, run: boo
  * here and saved. Returns how many were removed (idle only).
  */
 export async function removeCanceledSearches(b: Benchmark, by?: string): Promise<number | undefined> {
-  const fresh = (await benches.get(b.id)) ?? b;
-  if (benchActive(fresh)) {
-    await benchCommand(fresh, { kind: 'removeCanceled', at: Date.now(), ...(by ? { by } : {}) });
-    return undefined;
-  }
-  const next = structuredClone(fresh);
-  const n = removeCanceled(next, Date.now(), by);
-  if (n) await benches.save(next);
-  return n;
+  return changeBench(b, { kind: 'removeCanceled', at: Date.now(), ...byOf(by) }, (next, now) => removeCanceled(next, now, by), { changed: (n) => n > 0 });
 }
 
 /** 1.3.144: Remove canceled jobs from the benchmark's Search jobs. Active: a command; idle: written directly. */
 export async function removeCanceledBenchJobs(b: Benchmark, by?: string): Promise<number | undefined> {
-  const fresh = (await benches.get(b.id)) ?? b;
-  if (benchActive(fresh)) {
-    await benchCommand(fresh, { kind: 'removeCanceledJobs', at: Date.now(), ...(by ? { by } : {}) });
-    return undefined;
-  }
-  const next = structuredClone(fresh);
-  const n = removeCanceledJobs(next, Date.now(), by);
-  if (n) await benches.save(next);
-  return n;
+  return changeBench(b, { kind: 'removeCanceledJobs', at: Date.now(), ...byOf(by) }, (next, now) => removeCanceledJobs(next, now, by), { changed: (n) => n > 0 });
 }
 
 /** 1.3.143: the timeout per search from the Settings card. Active: a command; idle: written directly. */
 export async function saveBenchTimeout(b: Benchmark, minutes: number, by?: string): Promise<void> {
-  const fresh = (await benches.get(b.id)) ?? b;
-  if (benchActive(fresh)) {
-    await benchCommand(fresh, { kind: 'timeout', minutes, at: Date.now(), ...(by ? { by } : {}) });
-    return;
-  }
-  const next = structuredClone(fresh);
-  editTests(next, Date.now(), { timeoutMinutes: minutes }, by);
-  next.updatedAt = Date.now();
-  await benches.save(next);
+  await changeBench(b, { kind: 'timeout', minutes, at: Date.now(), ...byOf(by) }, (next, now) => editTests(next, now, { timeoutMinutes: minutes }, by));
 }
 
 /** 1.3.139: the executive summary someone writes for the report. Active: a command; idle: written directly. */
 export async function saveBenchNote(b: Benchmark, text: string, by?: string, how: { from?: 'ai' | 'numbers'; basis?: string } = {}): Promise<void> {
-  const fresh = (await benches.get(b.id)) ?? b;
-  if (benchActive(fresh)) {
-    await benchCommand(fresh, { kind: 'note', at: Date.now(), text, ...(by ? { by } : {}), ...how });
-    return;
-  }
-  const next = structuredClone(fresh);
-  if (setNote(next, Date.now(), text, by, how)) await benches.save(next);
+  await changeBench(b, { kind: 'note', at: Date.now(), text, ...byOf(by), ...how }, (next, now) => setNote(next, now, text, by, how), { changed: (c) => c });
 }
 
 /** 1.3.144: Ask Chunker drafts the executive summary (Cribl AI's chat agent, no tools); else the numbers do. */
@@ -180,13 +146,7 @@ export async function draftBenchSummary(b: Benchmark): Promise<DraftedSummary> {
 
 /** 1.3.143: a comment on one test's results. Active: a command; idle: written directly. */
 export async function saveTestNote(b: Benchmark, test: BenchTestId, text: string, by?: string): Promise<void> {
-  const fresh = (await benches.get(b.id)) ?? b;
-  if (benchActive(fresh)) {
-    await benchCommand(fresh, { kind: 'testNote', at: Date.now(), test, text, ...(by ? { by } : {}) });
-    return;
-  }
-  const next = structuredClone(fresh);
-  if (setTestNote(next, Date.now(), test, text, by)) await benches.save(next);
+  await changeBench(b, { kind: 'testNote', at: Date.now(), test, text, ...byOf(by) }, (next, now) => setTestNote(next, now, test, text, by), { changed: (c) => c });
 }
 
 /** 1.3.138: a stopped benchmark goes on where it stopped (written directly: a stopped benchmark has no engine). */

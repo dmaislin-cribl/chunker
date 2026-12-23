@@ -1,6 +1,7 @@
 // Live run statistics for the UI: progress, throughput, ETA, a time-range timeline and grouped
 // failures. Pure functions of a run document, so they are tested without a browser.
 
+import { median } from '../math.js';
 import { leafChunks, chunkTries } from './chunking.js';
 import type { Chunk, ChunkStatus, Run } from '../types.js';
 
@@ -30,12 +31,6 @@ export interface RunStats {
   totalMs?: number;
 }
 
-const median = (xs: number[]): number | undefined => {
-  if (!xs.length) return undefined;
-  const s = [...xs].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-};
 
 export function chunkEvents(c: Chunk): number | undefined {
   return c.sentCount ?? c.eventCount;

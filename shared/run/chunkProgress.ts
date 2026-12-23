@@ -3,6 +3,7 @@
 // 2026-12-19: 300, 2,204, 10,730 … 34,964 files while one search ran), so done/total stays near 100%
 // and says nothing. The time this run's finished chunks took is a fair guide instead: the elapsed time
 // against their median, never 100% until the chunk ends, and "longer than usual" past it.
+import { median as medianOf } from '../math.js';
 import type { Chunk } from '../types.js';
 
 /** Finished chunks needed before a typical time is worth showing. */
@@ -15,11 +16,7 @@ export const MAX_PERCENT = 95;
 const spanOf = (c: Pick<Chunk, 'earliest' | 'latest'>) => c.latest - c.earliest;
 const tookMs = (c: Pick<Chunk, 'criblMs' | 'startedAt' | 'completedAt'>) => c.criblMs ?? (c.startedAt !== undefined && c.completedAt !== undefined ? c.completedAt - c.startedAt : undefined);
 
-function median(xs: number[]): number {
-  const s = [...xs].sort((a, b) => a - b);
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
+const median = (xs: number[]): number => medianOf(xs) ?? NaN;
 
 /** The usual search time of a chunk this long: the median over the latest completed chunks with the
  * same window length, or over all completed ones scaled by length when too few match. */

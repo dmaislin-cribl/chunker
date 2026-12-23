@@ -3,6 +3,12 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.145
+
+- **Benchmarks: a change you ask for is applied exactly once.** If Cribl's key-value store failed to read a change you asked for while a benchmark was running (stop, add a round, edit, a comment or the summary), the change could be lost. If the store failed to clear the change after it was applied, it could be applied twice, for example adding two rounds of searches instead of one. Each change is now kept until it has been read and applied, and the benchmark records which changes it has applied, so a repeat is skipped.
+- **Safer CSV exports.** The benchmark CSV and the Stream map's inventory CSV now protect against spreadsheet formulas the same way the results export does: a cell that starts with `=`, `+`, `@` or a `-` that isn't a number gets a leading `'`, so opening the file can't run it. Markdown tables in benchmark exports also keep each cell on one line.
+- **Under the hood: the benchmark code is split by area.** The benchmark rules, which were one 2,000-line file, are now ten smaller modules: settings and limits, dataset names, looking at the source, the searches, copies, results, jobs, wording, the report and the exports. Nothing you see changes. This is the first step of a wider tidy-up that makes the app easier to extend to more of Cribl.
+
 ## 1.3.144
 
 - **Benchmarks: Ask Chunker writes the executive summary.** *Write it with Ask Chunker* (or *Regenerate with Ask Chunker*) on the Executive report drafts the summary from the report's own numbers: the ranking, every test's times, the copies, your test comments and the caveats. The draft goes into the editor, and nothing is kept until you press *Save summary*. Without Cribl AI the button drafts the summary from the numbers alone and says why. The saved summary says how it was drafted.
