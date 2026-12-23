@@ -43,7 +43,7 @@ export default function SettingsPage() {
   const [prefs, setPrefs] = useState<UserPrefs>();
   useEffect(() => { void currentUserKey().then((u) => store.userPrefs(u)).then(setPrefs, () => undefined); }, []);
   const panelReset = (panel: SettingsPanel, title: string) => (
-    <Button size="sm" variant="tertiary" disabled={panelIsDefault(s, panel)} aria-label={`Reset ${title} to defaults`}
+    <Button size="sm" variant="tertiary" disabled={panelIsDefault(s, panel)} aria-label={`Reset to defaults: ${title}`}
       onClick={() => { setS((p) => resetPanel(p, panel)); Toast.info(`${title}: back to the defaults. Save to keep them.`); }}>
       Reset to defaults
     </Button>
@@ -94,7 +94,7 @@ export default function SettingsPage() {
         <div className="span-12 panel stack-md">
           <div className="row-between">
             <HelpHeading help="Every section of New run has its own Easy | Expert switch, remembered for you only (not for everyone using the app). This is the default for every section you haven't switched; New run's All sections switch sets it too.">Easy or Expert mode</HelpHeading>
-            <Button size="sm" variant="tertiary" disabled={mode === 'easy' && !apart.length} aria-label="Reset Easy or Expert mode to defaults" onClick={() => { setMode('easy'); resetSections(); Toast.info('Every section back to Easy (saved for you).'); }}>Reset to defaults</Button>
+            <Button size="sm" variant="tertiary" disabled={mode === 'easy' && !apart.length} aria-label="Reset to defaults: Easy or Expert mode" onClick={() => { setMode('easy'); resetSections(); Toast.info('Every section back to Easy (saved for you).'); }}>Reset to defaults</Button>
           </div>
           <RadioGroup name="mode" aria-label="Mode" layout="horizontal" FORCE__className="tile-grid" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
             <RadioTile value="easy" description="Each section shows what most runs need: New run measures your data and picks the chunks, parallel searches and safeguards, then shows what it chose and why. Anything set in Expert is still listed." FORCE__className="tile-even">Easy (recommended)</RadioTile>
@@ -111,7 +111,7 @@ export default function SettingsPage() {
                   <li key={section.id} className="row-tight">
                     <Text variant="body-sm-normal">{`${['Sources', 'Processing', 'Destinations'][section.step]}: ${section.title}`}</Text>
                     <Pill variant="muted" appearance="info">{m === 'easy' ? 'Easy' : 'Expert'}</Pill>
-                    <Button size="sm" variant="tertiary" aria-label={`${section.title}: follow the default`} onClick={() => setSectionMode(section.id, mode)}>Follow the default</Button>
+                    <Button size="sm" variant="tertiary" aria-label={`Follow the default: ${section.title}`} onClick={() => setSectionMode(section.id, mode)}>Follow the default</Button>
                   </li>
                 ))}
               </ul>

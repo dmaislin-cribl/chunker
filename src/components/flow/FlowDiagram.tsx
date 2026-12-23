@@ -417,9 +417,11 @@ export function StageTrack({ model, selected, onSelect }: { model: FlowModel; se
       {model.stages.map((s, i) => {
         const body = (
           <>
+            <span className="visually-hidden">{`${i + 1}. `}</span>
             <span className={`stage-mark is-${s.state}`} aria-hidden="true">{STAGE_MARK[s.state]}</span>
             <span className="stage-text">
               <span className="stage-title">{s.title}</span>
+              <span className="visually-hidden">: </span>
               <span className="stage-state">{STATE_WORD[s.state]}{s.needsPerson && s.state !== 'done' && s.state !== 'skipped' ? ' · needs you' : ''}</span>
             </span>
           </>
@@ -428,7 +430,8 @@ export function StageTrack({ model, selected, onSelect }: { model: FlowModel; se
         return (
           <li key={s.id} className={`stage-item is-${s.state}${selected === s.step ? ' is-selected' : ''}`}>
             {onSelect
-              ? <button type="button" className="stage-chip" title={s.detail} aria-label={label} onClick={() => onSelect(s.step)}>{body}</button>
+              // 1.3.147: the button's name is its visible text (number, title, state); the detail is its description.
+              ? <button type="button" className="stage-chip" title={s.detail} onClick={() => onSelect(s.step)}>{body}</button>
               : <div className="stage-chip" title={s.detail} aria-label={label} role="group">{body}</div>}
           </li>
         );

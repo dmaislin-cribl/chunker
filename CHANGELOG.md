@@ -3,6 +3,12 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.147
+
+- **Accessibility checked on every page.** Every page now passes the automated WCAG 2.1 AA checks (axe) in light and dark. The fixes: the Flow diagram's stage chips and the Stream map's boxes are named by the text they show, so voice control finds them by what you see; the Settings reset buttons and the Arcade's Pop out and Back buttons say their visible words first; links inside Help's text are underlined; skipped steps in a run's status tiles are drawn with a dashed edge instead of faded text; the Arcade's locked Bonus badge is easier to read. A few colour pairs come from the design system itself (white on the blue primary button and on bold Pills, links on tinted table rows, field placeholders) and are left as they are.
+
+- **Under the hood: smaller files.** New benchmark's four steps, and the app's Stream calls (Worker Groups, Stream Replay, Routes and commits), moved into their own files. Every CSV and Markdown table the app exports is now written one way; the files are the same as before, byte for byte. Nothing you see changes.
+
 ## 1.3.146
 
 - **Under the hood: one way to load data.** Pages and panels that read from Cribl or the app's store now load through one shared helper. It always shows the newest answer, never one that arrived late for something you had already moved away from, keeps what it had when a re-read fails, and pauses polling while the app isn't showing. Route to Destinations and Stream Replay share one cached read of a Worker Group's Destinations and Pipelines, which is read again after the app changes something in Stream or when you press *Check again* or *Reload*.

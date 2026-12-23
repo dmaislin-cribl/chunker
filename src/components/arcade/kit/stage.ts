@@ -226,7 +226,9 @@ export function addHeaderButton(root: HTMLElement, o: { text: string; title: str
   b.type = 'button';
   b.className = 'btn-icon btn-pop font-mono-retro';
   b.title = o.title;
-  b.setAttribute('aria-label', o.title);
+  // 1.3.147: the name starts with the words shown (POP OUT, BACK), so speech input matches what is seen.
+  const shown = o.text.replace(/^[^\p{L}\p{N}]+/u, '').toLowerCase();
+  b.setAttribute('aria-label', shown ? `${shown.charAt(0).toUpperCase()}${shown.slice(1)}: ${o.title}` : o.title);
   if (o.data) b.setAttribute('data-cg-pop', o.data);
   b.textContent = o.text;
   b.addEventListener('click', (e) => { e.stopPropagation(); o.onClick(); });

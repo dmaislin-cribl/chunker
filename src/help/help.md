@@ -15,7 +15,9 @@ step opens its page, dims the rest around what it points at and puts a short car
 *Skip tour*; Esc ends it). In preview mode it fills in a Stream Replay run and opens a made-up run's page.
 Moving between New run's steps always puts the step's header just below the pinned bar, with the keyboard
 focus on it; a blocked *Next* shows why at the top of the step and puts you on the first field to fix. Point
-at any small **?** in the app to see what that area does.
+at any small **?** in the app to see what that area does. Every page is checked against the WCAG 2.1 AA
+accessibility rules in light and dark (1.3.147): buttons and diagram boxes are named by the words they show,
+and links in this Help are underlined.
 
 ## What you can do
 

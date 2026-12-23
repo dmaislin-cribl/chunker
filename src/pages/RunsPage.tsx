@@ -1,32 +1,11 @@
 import { useWidth } from '../lib/useWidth';
 import { ChunkEmpty, PageCrumbs } from '../components/ChunkMascot';
-import {
-  Alert,
-  BooleanPillter,
-  Breadcrumb,
-  Breadcrumbs,
-  Button,
-  ButtonLink,
-  Card,
-  Checkbox,
-  EMPTY_CELL_PLACEHOLDER,
-  FilterToolbar,
-  Link,
-  Modal,
-  PageHeader,
-  Pill,
-  Table,
-  Text,
-  Toast,
-  defineColumns,
-  Spinner,
-  IconButton,
-} from '@capra/core';
+import { Alert, BooleanPillter, Breadcrumb, Breadcrumbs, Button, ButtonLink, Card, EMPTY_CELL_PLACEHOLDER, FilterToolbar, Link, PageHeader, Pill, Table, Text, Toast, defineColumns, Spinner, IconButton } from '@capra/core';
 import { BellOutlined, BoxArchive, Copy, Database, Lakehouse, PartitionOutlined, Play, Plus, Search, Stream, Trash, Upload } from '@capra/icons';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Selection } from 'react-aria-components';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { groupRuns, recentStatuses, type RunGroup } from '../../shared/run/runGroups';
+import { groupRuns, type RunGroup } from '../../shared/run/runGroups';
 import { isCopy, windowLabel } from '../../shared/schedule/copies';
 import type { Schedule } from '../../shared/schedule/schedules';
 import PageIntro from '../components/PageIntro';
@@ -38,19 +17,20 @@ import { leafChunks } from '../../shared/run/chunking';
 import { EnginePill, Metric, RunProgress, RunStatusPill } from '../components/common';
 import EngineBanner from '../components/EngineBanner';
 import RunTotals from '../components/RunTotals';
-import { sendCommand, streamLeftoverText } from '../lib/actions';
-import { streamLeftovers } from '../../shared/stream/streamRouting';
-import { api, store } from '../lib/clients';
-import { currentUser, currentUserKey } from '../lib/env';
+import { sendCommand } from '../lib/actions';
+import { store } from '../lib/clients';
+import { currentUserKey } from '../lib/env';
 import { fmtAgo, fmtNum, fmtTime } from '../lib/format';
 import { useCurrentUser, useRuns } from '../lib/hooks';
-import { othersRunsNote, startedByText } from '../../shared/run/ownership';
+import { startedByText } from '../../shared/run/ownership';
 import { TEMPLATES, runAgainState, type TemplateId } from '../lib/templates';
 import { DELIVERY_GUIDE } from '../../shared/plan/deliveryGuide';
 import HelpTip, { WithHelp } from '../components/HelpTip';
 import { confirmWarning } from '../lib/confirm';
 import { errMsg } from '../../shared/text';
 import { noteQuiet } from '../../shared/app/bestEffort';
+import { ResultStrip, GroupCounts, groupHref, groupKindText, GroupActions, GroupHeader } from '../components/runs/RunGroups';
+import DeleteRunsModal, { ENGINE_GONE_MS } from '../components/runs/DeleteRunsModal';
 
 const FINISHED_RUN = new Set<RunStatus>(['completed', 'completed_with_errors', 'failed', 'canceled']);
 
@@ -99,91 +79,6 @@ const FILTERS: { id: Filter; label: string; test: (s: RunSummary) => boolean }[]
   { id: 'ready', label: 'Ready to send', test: (s) => s.status === 'waiting_to_send' },
   { id: 'done', label: 'Completed', test: (s) => s.status === 'completed' || s.status === 'canceled' },
 ];
-
-const STRIP_CLASS: Partial<Record<RunStatus, string>> = { completed: 'ok', completed_with_errors: 'bad', failed: 'bad', canceled: 'off', running: 'run', paused: 'off' };
-
-/** The newest runs of a group as small squares, oldest to newest: green done, red failed, blue running. */
-function ResultStrip({ group }: { group: RunGroup }) {
-  const st = recentStatuses(group);
-  return (
-    <div className="run-strip" role="img" aria-label={`Last ${st.length} runs: ${group.counts.completed} completed, ${group.counts.failed} failed, ${group.counts.running} running`}>
-      {st.map((x, i) => <span key={i} className={`run-strip-cell is-${STRIP_CLASS[x] ?? 'off'}`} title={x.replaceAll('_', ' ')} />)}
-    </div>
-  );
-}
-
-function GroupCounts({ group }: { group: RunGroup }) {
-  const c = group.counts;
-  return (
-    <div className="row-tight">
-      {c.running > 0 && <Pill appearance="info" inline>{`${fmtNum(c.running)} running`}</Pill>}
-      {c.completed > 0 && <Pill appearance="success" inline>{`${fmtNum(c.completed)} completed`}</Pill>}
-      {c.failed > 0 && <Pill appearance="danger" inline>{`${fmtNum(c.failed)} failed`}</Pill>}
-      {c.canceled > 0 && <Pill inline>{`${fmtNum(c.canceled)} stopped`}</Pill>}
-      {c.other > 0 && <Pill appearance="warning" inline>{`${fmtNum(c.other)} other`}</Pill>}
-    </div>
-  );
-}
-
-const groupHref = (g: RunGroup) => `/?group=${encodeURIComponent(g.key)}`;
-const groupKindText = (g: RunGroup) => (g.kind === 'copy' ? 'Continuous copy' : 'Schedule');
-
-/** Pause or resume the copy or schedule behind a group, and open its runs. */
-function GroupActions({ group, onChanged }: { group: RunGroup; onChanged: () => void }) {
-  const sch = group.schedule;
-  const toggle = async () => {
-    if (!sch) return;
-    const next: Schedule = sch.enabled ? { ...sch, enabled: false } : { ...sch, enabled: true, lastError: undefined, nextAt: Math.max(sch.nextAt ?? 0, Math.floor(Date.now() / 1000)) };
-    try {
-      await store.saveSchedule({ ...next, updatedAt: Date.now() }, sch);
-      Toast.success(sch.enabled ? `"${sch.name}" is paused. A run already going finishes; nothing new starts.` : `"${sch.name}" is on again.`);
-    } catch (e) {
-      Toast.error(`Could not update "${sch.name}": ${errMsg(e)}`);
-    }
-    onChanged();
-  };
-  return (
-    <div className="row-tight">
-      <ButtonLink size="sm" variant="tertiary" href={groupHref(group)}>{`${fmtNum(group.counts.total)} ${group.counts.total === 1 ? 'run' : 'runs'}`}</ButtonLink>
-      {sch && <Button size="sm" variant="tertiary" onClick={() => void toggle()}>{sch.enabled ? 'Pause' : 'Resume'}</Button>}
-    </div>
-  );
-}
-
-/** The top of a group's own list: back, what it is, and its runs by status. */
-function GroupHeader({ group, onBack }: { group: RunGroup; onBack: () => void }) {
-  const c = group.counts;
-  const sch = group.schedule;
-  const copy = sch && isCopy(sch) ? sch.copy : undefined;
-  const tz = group.runs[0]?.timeZone;
-  const facts = [
-    copy ? `Copies every ${windowLabel(copy.windowSeconds)}` : undefined,
-    copy && group.copiedUntil !== undefined ? `copied up to ${fmtTime(group.copiedUntil, tz)}` : undefined,
-    copy && group.waiting ? `${fmtNum(group.waiting)} ${group.waiting === 1 ? 'window' : 'windows'} waiting` : undefined,
-    group.events !== undefined ? `${fmtNum(group.events)} events` : undefined,
-    sch ? (sch.enabled ? (sch.nextAt ? `next check ${fmtTime(sch.nextAt, tz)}` : 'on') : 'paused') : 'deleted; its runs are kept',
-  ].filter(Boolean).join(' · ');
-  return (
-    <div className="span-12 stack-sm group-head">
-      <div><Button size="sm" variant="tertiary" onClick={onBack}>← Back to all runs</Button></div>
-      <div className="row-between">
-        <div className="stack-xs">
-          <div className="row-tight"><Text variant="body-lg-semibold">{group.name}</Text><Pill variant="muted" inline>{groupKindText(group)}</Pill></div>
-          {group.query && <Text variant="body-sm-normal" color="subtle" FORCE__className="mono-line">{group.query}</Text>}
-          <Text variant="body-sm-normal" color="subtle">{facts}</Text>
-        </div>
-        {copy && <ButtonLink size="sm" variant="secondary" href="/copies">Open in Continuous Copy</ButtonLink>}
-        {sch && !copy && <ButtonLink size="sm" variant="secondary" href="/schedules">Open in Schedules</ButtonLink>}
-      </div>
-      <div className="group-counts" aria-label="Runs by status">
-        {([['Failed', c.failed, 'bad'], ['Stopped', c.canceled, 'off'], ['Running', c.running, 'run'], ['Completed', c.completed, 'ok'], ['Total', c.total, '']] as const).map(([l, n, k]) => (
-          <div key={l} className={`group-count${k ? ` is-${k}` : ''}`}><Text variant="body-lg-semibold">{fmtNum(n)}</Text><Text variant="body-sm-normal" color="subtle">{l}</Text></div>
-        ))}
-        <ResultStrip group={group} />
-      </div>
-    </div>
-  );
-}
 
 const columns = defineColumns<Row>([
   { id: 'name', label: 'Name', allowsHiding: false, allowsSorting: true, render: (v, r) => (r.group ? (
@@ -237,8 +132,6 @@ function runColumnsFor(width?: number): Array<'name' | 'status' | 'progress' | '
   return all.filter((c) => !drop.has(c));
 }
 
-/** No save for this long while it should be running: the engine can't drive it (1.3.82). */
-const ENGINE_GONE_MS = 10 * 60_000;
 const engineGone = (r: Pick<RunSummary, 'status' | 'updatedAt'>) => (r.status === 'running' || r.status === 'waiting_to_send') && Date.now() - r.updatedAt > ENGINE_GONE_MS;
 
 export default function RunsPage() {
@@ -588,88 +481,5 @@ export default function RunsPage() {
         )}
       </div>
     </>
-  );
-}
-
-/** Search job IDs a run created (latest attempt of each chunk, plus Lake verify/send jobs). */
-function runJobIds(run: { chunks: { jobId?: string; lastJobId?: string }[]; cache?: { verifyJobId?: string; sendJobId?: string } }): string[] {
-  return [...new Set([...run.chunks.flatMap((c) => [c.jobId, c.lastJobId]), run.cache?.verifyJobId, run.cache?.sendJobId].filter((x): x is string => !!x))];
-}
-
-function DeleteRunsModal({ runs, onClose, onDone }: { runs: RunSummary[]; onClose: () => void; onDone: () => void }) {
-  const othersNote = othersRunsNote(runs.map((r) => r.createdBy), useCurrentUser(), 'Deleting them');
-  const [alsoJobs, setAlsoJobs] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState<string>();
-  const names = runs.slice(0, 8).map((r) => `"${r.name}"`).join(', ') + (runs.length > 8 ? ` and ${runs.length - 8} more` : '');
-
-  async function go() {
-    setBusy(true);
-    let deleted = 0;
-    let archived = 0;
-    let jobs = 0;
-    const by = (await currentUser()) ?? undefined;
-    const failures: string[] = [];
-    for (const [i, r] of runs.entries()) {
-      setProgress(`Deleting ${i + 1} of ${runs.length}…`);
-      try {
-        const full = await store.getRun(r.id);
-        // Re-check: a run may have been retried since the list was loaded.
-        if (full && (full.status === 'running' || full.status === 'waiting_to_send') && Date.now() - Math.max(full.updatedAt, full.heartbeat?.at ?? 0) <= ENGINE_GONE_MS) {
-          failures.push(`"${r.name}" is still running (stop it first)`);
-          continue;
-        }
-        // 1.3.76: never delete a run whose Stream cleanup isn't done (it would leave its Route in Stream).
-        const left = full ? streamLeftovers(full) : [];
-        if (left.length) {
-          failures.push(`"${r.name}": ${streamLeftoverText(left)}`);
-          continue;
-        }
-        if (alsoJobs && full) {
-          for (const id of runJobIds(full)) {
-            try {
-              await api.deleteJob(id);
-              jobs++;
-            } catch (quietErr) {
-              noteQuiet('RunsPage', quietErr);
-              /* search history may already have expired it */
-            }
-          }
-        }
-        if ((await store.deleteRun(r.id, { by })).archived) archived++;
-        deleted++;
-      } catch (e) {
-        failures.push(`"${r.name}": ${errMsg(e)}`);
-      }
-    }
-    setBusy(false);
-    if (deleted) Toast.success(`Deleted ${deleted} ${deleted === 1 ? 'run' : 'runs'}${alsoJobs ? ` and ${jobs} search ${jobs === 1 ? 'job' : 'jobs'}` : ''}.${archived ? ` ${archived === deleted ? (deleted === 1 ? 'A copy is' : 'Copies are') : `Copies of ${archived} are`} in the run archive.` : ''}`);
-    if (failures.length) Toast.error(`Not deleted: ${failures.join('; ')}`);
-    onDone();
-  }
-
-  return (
-    <Modal
-      isOpen
-      size="md"
-      title={runs.length === 1 ? 'Delete this run?' : `Delete ${runs.length} runs?`}
-      onClose={onClose}
-      onIsOpenChange={(o) => !o && !busy && onClose()}
-      footer={
-        <Modal.FooterActions>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button appearance="danger" onClick={() => void go()} pending={busy}>{runs.length === 1 ? 'Delete run' : `Delete ${runs.length} runs`}</Button>
-        </Modal.FooterActions>
-      }
-    >
-      <div className="stack-md">
-        <Text>{`${names} will be removed from the app: their chunks, activity and results summary. Data they already wrote to Lake, Lakehouse or Stream is not touched, and Lake cache datasets stay listed under Cache datasets. A copy of each is kept in the run archive (Archive, at the top of Runs) unless Settings turn it off, so you can restore it or run it again.`}</Text>
-        {othersNote && <Alert appearance="warning" layout="inline" title="Not all of these are yours">{othersNote}</Alert>}
-        <Checkbox checked={alsoJobs} onChange={(e) => setAlsoJobs(e.target.checked)}>
-          Also delete their search jobs from Cribl Search history (the last attempt of each chunk)
-        </Checkbox>
-        {progress && <Text variant="body-sm-normal" color="subtle">{progress}</Text>}
-      </div>
-    </Modal>
   );
 }

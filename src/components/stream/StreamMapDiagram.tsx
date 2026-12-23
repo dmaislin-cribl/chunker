@@ -84,13 +84,14 @@ export default function StreamMapDiagram({ map, items, selected, open, onOpen }:
               key={n.key}
               className={cls}
               transform={`translate(${p.x},${p.y})`}
-              {...(n.item ? { role: 'button', tabIndex: 0, 'aria-label': `${label}. Open details`, onClick: () => onOpen(n.item!), onKeyDown: (e: KeyboardEvent) => key(e, n) } : { 'aria-label': label })}
+              {...(n.item ? { role: 'button', tabIndex: 0, onClick: () => onOpen(n.item!), onKeyDown: (e: KeyboardEvent) => key(e, n) } : { role: 'img' })}
             >
-              <title>{label}</title>
+              {/* 1.3.147: the node's name comes from its <title> (the whole text); the drawn text is cut to fit. */}
+              <title>{n.item ? `${label}. Open details` : label}</title>
               <rect className="smap-box" width={COL_W} height={NODE_H} rx={6} />
               {isSel && <rect className="smap-check" x={COL_W - 14} y={6} width={8} height={8} rx={2} />}
-              <text className="smap-label" x={10} y={18}>{clip(n.label, 25)}</text>
-              <text className="smap-sub" x={10} y={35}>{clip(b ? b.text : n.sub ?? '', b ? 27 : 31)}</text>
+              <text className="smap-label" x={10} y={18} aria-hidden="true">{clip(n.label, 25)}</text>
+              <text className="smap-sub" x={10} y={35} aria-hidden="true">{clip(b ? b.text : n.sub ?? '', b ? 27 : 31)}</text>
               {b && <circle className={`smap-dot smap-${b.tone}`} cx={COL_W - 10} cy={36} r={4} />}
             </g>
           );

@@ -1,5 +1,6 @@
 
 
+import { runningJobIds } from '../../shared/run/runJobs';
 import HeaderActions from '../components/HeaderActions';
 import TrialCard from '../components/run/TrialCard';
 import ScaleCard from '../components/run/ScaleCard';
@@ -42,7 +43,7 @@ import ValidationTab from '../components/ValidationTab';
 // The Flow tab carries three.js, ECharts and React Flow: loaded only when it is opened.
 const FlowTab = lazy(() => import('../components/run/FlowTab'));
 import { EnginePill, RunStatusPill } from '../components/common';
-import { deleteRun, driveAgain, forceStop, moveRun, runJobIds, runSaveError, sendCommand, streamLeftoverText } from '../lib/actions';
+import { deleteRun, driveAgain, forceStop, moveRun, runSaveError, sendCommand, streamLeftoverText } from '../lib/actions';
 import type { SaveError } from '../../shared/app/driver';
 import { TERMINAL as TERMINAL_RUN } from '../../shared/engine/chunks';
 import { browserEngine } from '../lib/browserEngine';
@@ -279,7 +280,7 @@ export default function RunDetailPage() {
       owner: TERMINAL_RUN.has(run.status) ? undefined : own('Force stopping it'),
       content: TERMINAL_RUN.has(run.status)
         ? `The run has finished (${run.status}), but Cribl hasn't canceled ${run.pendingCancels?.length ?? 0} of its searches. The app cancels them from here, as the app itself when your browser isn't allowed, and stops waiting. The run's result doesn't change.`
-        : `Use this only when Stop didn't work. The app cancels each search the run has running from here (${runJobIds(run).length} now), as the app itself when your browser isn't allowed, then marks the run stopped without waiting for the engine. Finished chunks are kept; Retry unfinished can carry on later.`,
+        : `Use this only when Stop didn't work. The app cancels each search the run has running from here (${runningJobIds(run).length} now), as the app itself when your browser isn't allowed, then marks the run stopped without waiting for the engine. Finished chunks are kept; Retry unfinished can carry on later.`,
       confirmButtonText: 'Force stop',
       onConfirm: () => act('Force stop', async () => {
         const out = await forceStop(run);

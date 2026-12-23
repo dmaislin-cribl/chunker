@@ -1,6 +1,7 @@
 // A run report (Markdown) and the exact query each chunk runs, for review and sharing.
 
 import { mdCell } from '../report/escape.js';
+import { mdTable } from '../report/tables.js';
 import { leafChunks } from './chunking.js';
 import { chunkQuery } from '../plan/query.js';
 import { runStats } from './stats.js';
@@ -78,11 +79,10 @@ export function runReport(run: Run, now = Date.now()): string {
     }
     lines.push('');
   }
-  lines.push('## Chunks', '', '| Chunk | From (UTC) | To (UTC) | Status | Attempts | Events | Took | Job |', '|---|---|---|---|---|---|---|---|');
-  for (const x of leaves) {
+  lines.push('## Chunks', '', ...mdTable(['Chunk', 'From (UTC)', 'To (UTC)', 'Status', 'Attempts', 'Events', 'Took', 'Job'], leaves.map((x) => {
     const took = x.startedAt && x.completedAt ? x.completedAt - x.startedAt : undefined;
-    lines.push(`| ${x.id} | ${iso(x.earliest)} | ${iso(x.latest)} | ${x.status} | ${x.attempts} | ${numText(x.sentCount ?? x.eventCount)} | ${dur(took)} | ${x.jobId ?? x.lastJobId ?? ''} |`);
-  }
+    return [x.id, iso(x.earliest), iso(x.latest), x.status, String(x.attempts), numText(x.sentCount ?? x.eventCount), dur(took), x.jobId ?? x.lastJobId ?? ''];
+  })));
   lines.push('', '## Activity', '');
   for (const l of run.log.slice(-100)) lines.push(`- ${isoMs(l.at)} ${l.level.toUpperCase()}${l.chunkId ? ` [${l.chunkId}]` : ''}: ${cell(l.message)}`);
   return `${lines.join('\n')}\n`;

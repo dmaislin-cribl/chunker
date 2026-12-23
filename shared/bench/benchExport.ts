@@ -1,6 +1,7 @@
 // Exports: CSV, Markdown and the self-contained HTML report.
 // Split out of shared/bench/benchmark.ts (1.3.145), which re-exports every module.
-import { csvCell, htmlEscape, mdCell } from '../report/escape.js';
+import { htmlEscape, mdCell } from '../report/escape.js';
+import { csvText, mdTable } from '../report/tables.js';
 import { chartData, glanceMarkdown, speedupChartSvg, timeChartSvg, totalChartSvg } from './benchCharts.js';
 import { fmtBytes, numText } from '../text.js';
 import { type Benchmark, noteByline } from './benchModel.js';
@@ -12,28 +13,27 @@ import { aboutBytes, label, reportModel, type ReportModel, SAMPLE_CAVEAT } from 
 
 // ---- Exports -------------------------------------------------------------------------------------
 
-const csv = csvCell;
 
 export const CSV_HEADER = ['test', 'title', 'dataset', 'dataset_id', 'stored', 'round', 'status', 'search_ms', 'wait_ms', 'total_ms', 'bytes_read', 'events_read', 'results', 'answer', 'other_searches', 'earliest', 'latest', 'job_id', 'error', 'query'];
 
 /** One row per search execution. */
 export function benchCsv(b: Benchmark): string {
   const targets = benchTargets(b);
-  const lines = [CSV_HEADER.join(',')];
+  const rows: unknown[][] = [CSV_HEADER];
   for (const e of b.execs) {
     const t = targets.find((x) => x.key === e.target);
     let q = '';
     try { q = benchQuery(b, e.test, e.target); } catch { /* a copy left out */ }
-    lines.push([e.test, testOf(e.test, b.spec).title, t?.label ?? e.target, t?.datasetId, t?.stored, e.round + 1, e.status, e.runMs, e.waitMs, e.totalMs, e.bytes, e.events, e.results, e.answer, e.others, new Date(e.earliest * 1000).toISOString(), new Date(e.latest * 1000).toISOString(), e.jobId, e.error, q].map(csv).join(','));
+    rows.push([e.test, testOf(e.test, b.spec).title, t?.label ?? e.target, t?.datasetId, t?.stored, e.round + 1, e.status, e.runMs, e.waitMs, e.totalMs, e.bytes, e.events, e.results, e.answer, e.others, new Date(e.earliest * 1000).toISOString(), new Date(e.latest * 1000).toISOString(), e.jobId, e.error, q]);
   }
-  return `${lines.join('\n')}\n`;
+  return csvText(rows);
 }
 
 
 /** 1.3.139: the datasets compared, one row each (Markdown). */
 function datasetsMd(m: ReportModel): string[] {
-  return ['| Dataset | Kind | Holds | Events in the window | Stored | One event |', '|---|---|---|---|---|---|',
-    ...m.datasets.map((f) => `| ${mdCell(f.label)} | ${mdCell(f.kind ?? '—')} | ${mdCell(f.shape)} | ${numText(f.events)} | ${f.storedBytes ? fmtBytes(f.storedBytes) : '—'} | ${f.bytesPerEvent ? aboutBytes(f) : '—'} |`)];
+  return mdTable(['Dataset', 'Kind', 'Holds', 'Events in the window', 'Stored', 'One event'],
+    m.datasets.map((f) => [mdCell(f.label), mdCell(f.kind ?? '—'), mdCell(f.shape), numText(f.events), f.storedBytes ? fmtBytes(f.storedBytes) : '—', f.bytesPerEvent ? aboutBytes(f) : '—']));
 }
 
 /** The whole report (three levels) as Markdown. */
@@ -62,16 +62,18 @@ export function benchMarkdown(b: Benchmark, m = reportModel(b)): string {
   out.push('## Test by test', '');
   for (const t of m.tests) {
     out.push(`### ${t.test.title}${t.test.records ? ' (record question)' : ''}`, '', t.test.what, '', `*Why:* ${t.test.why}`, '');
-    out.push(`| Dataset | Search time | Speedup vs source | Wait for compute |`, '|---|---|---|---|');
-    for (const c of t.row.cells) out.push(`| ${mdCell(label(targets, c.target))} | ${c.runMs !== undefined ? fmtMs(c.runMs) : mdCell(c.error ?? '—')} | ${c.target === 'source' ? 'baseline' : fmtTimes(c.speedup)} | ${fmtMs(c.waitMs)} |`);
+    out.push(...mdTable(['Dataset', 'Search time', 'Speedup vs source', 'Wait for compute'],
+      t.row.cells.map((c) => [mdCell(label(targets, c.target)), c.runMs !== undefined ? fmtMs(c.runMs) : mdCell(c.error ?? '—'), c.target === 'source' ? 'baseline' : fmtTimes(c.speedup), fmtMs(c.waitMs)])));
     out.push('', t.sentence, '');
     if (t.comment) out.push(`> **Comment:** ${t.comment.text.trim().split(/\n+/).join(' ')}`, `> *${noteByline(t.comment)}*`, '');
   }
-  if (m.copies.length) out.push('## Copies', '', '| Copy | Dataset | Events | Copy time | Stored | Check |', '|---|---|---|---|---|---|');
-  for (const c of m.copies) out.push(`| ${mdCell(c.label)} | ${c.datasetId} | ${numText(c.events)} | ${fmtMs(c.copyMs)} | ${c.bytes ? fmtBytes(c.bytes) : '—'} | ${c.check?.ok === undefined ? '—' : c.check.ok ? 'matches the source' : 'differs'} |`);
+  if (m.copies.length) {
+    out.push('## Copies', '', ...mdTable(['Copy', 'Dataset', 'Events', 'Copy time', 'Stored', 'Check'],
+      m.copies.map((c) => [mdCell(c.label), c.datasetId, numText(c.events), fmtMs(c.copyMs), c.bytes ? fmtBytes(c.bytes) : '—', c.check?.ok === undefined ? '—' : c.check.ok ? 'matches the source' : 'differs'])));
+  }
   out.push('', '## Expert detail', '', '### Method', '', ...m.method.map((x) => `- ${x}`), '', '### Environment', '', ...m.env.map((x) => `- ${x}`), '', '### Every search', '');
-  out.push('| Test | Dataset | Round | Status | Search | Wait | Bytes read | Events read | Results | Answer |', '|---|---|---|---|---|---|---|---|---|---|');
-  for (const e of b.execs) out.push(`| ${testOf(e.test, b.spec).title} | ${mdCell(label(targets, e.target))} | ${e.round + 1} | ${e.status}${e.error ? `: ${mdCell(e.error.slice(0, 120))}` : ''} | ${fmtMs(e.runMs)} | ${fmtMs(e.waitMs)} | ${e.bytes !== undefined ? fmtBytes(e.bytes) : '—'} | ${numText(e.events)} | ${numText(e.results)} | ${mdCell(e.answer ?? '—')} |`);
+  out.push(...mdTable(['Test', 'Dataset', 'Round', 'Status', 'Search', 'Wait', 'Bytes read', 'Events read', 'Results', 'Answer'],
+    b.execs.map((e) => [testOf(e.test, b.spec).title, mdCell(label(targets, e.target)), String(e.round + 1), `${e.status}${e.error ? `: ${mdCell(e.error.slice(0, 120))}` : ''}`, fmtMs(e.runMs), fmtMs(e.waitMs), e.bytes !== undefined ? fmtBytes(e.bytes) : '—', numText(e.events), numText(e.results), mdCell(e.answer ?? '—')])));
   out.push('', '### Queries', '');
   for (const t of m.tests) for (const x of targets) {
     try { out.push(`- ${t.test.title}, ${x.label}: \`${benchQuery(b, t.test.id, x.key).replace(/`/g, "'")}\``); } catch { /* left out */ }

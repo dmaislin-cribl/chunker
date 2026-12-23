@@ -11,7 +11,7 @@
 
 import type { SearchDataset } from '../api.js';
 import { kqlString } from '../plan/query.js';
-import { csvCell } from '../run/resultsExport.js';
+import { csvText } from '../report/tables.js';
 import { hourKeySeconds, LAKE_HOUR_RE, searchExtentQuery } from './dataExtent.js';
 import { datasetSource } from './datasetKinds.js';
 import { BUCKET_TYPES } from './objectsRange.js';
@@ -235,5 +235,5 @@ export function summaryCsv(list: DatasetSummary[], nowSec: number): string {
   };
   const t = totals(list);
   const total = ['Total', `${t.datasets} datasets`, '', iso(t.first), iso(t.last), '', t.events, '', t.objects, t.bytes];
-  return [head, ...list.map(row), total].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  return csvText([head, ...list.map(row), total], { eol: '\r\n' });
 }

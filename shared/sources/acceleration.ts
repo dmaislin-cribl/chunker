@@ -15,7 +15,7 @@
 import type { SearchDataset } from '../api';
 import { datasetsInQuery } from '../plan/query';
 import { profileFields, splitStages, type FieldProfile, type FieldType } from './schema';
-import { csvCell } from '../run/resultsExport';
+import { csvText } from '../report/tables';
 import { numText } from '../text';
 
 /** Cribl's own advice: "We recommend no more than 15 fields." */
@@ -303,11 +303,11 @@ export function storedFields(rows: Record<string, unknown>[]): Set<string> {
 
 export function accelCsv(scans: Array<{ id: string; stores: string[]; fields: AccelCandidate[] }>): string {
   const head = ['dataset', 'accelerate_on', 'rank', 'field', 'grade', 'score', 'accelerated', 'type', 'coverage', 'distinct', 'max_length', 'filters', 'groups', 'exact', 'why'];
-  const lines = [head.join(',')];
-  for (const s of scans) s.fields.forEach((f, i) => lines.push([
+  const rows: string[][] = [head];
+  for (const s of scans) s.fields.forEach((f, i) => rows.push([
     s.id, s.stores.join(' '), i + 1, f.name, GRADE_TEXT[f.grade], f.score, f.accelerated ? 'yes' : 'no', f.type, f.coverage.toFixed(3), `${f.distinct}${f.distinctMore ? '+' : ''}`, f.maxLen, f.use.filters, f.use.groups, f.exact ? 'yes' : 'no', f.blocker ?? f.reasons.join(' '),
-  ].map((v) => csvCell(String(v))).join(',')));
-  return `${lines.join('\n')}\n`;
+  ].map((v) => String(v))));
+  return csvText(rows);
 }
 
 // ---- Accelerate these (1.3.141): the change to a dataset's accelerated fields, shown before it's made

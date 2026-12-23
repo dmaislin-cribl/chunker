@@ -6,7 +6,7 @@ import { suggestEventTime } from '../../../shared/sources/eventTime';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { asHistoryRun, historyChunks } from '../../../shared/sources/historySource';
-import { ProvisioningError, type LakeDataset, type LakehouseEngine, type SearchDataset, type WorkerGroup } from '../../../shared/api';
+import { type LakeDataset, type LakehouseEngine, type SearchDataset, type WorkerGroup } from '../../../shared/api';
 import { countChunks, planChunks, toSeconds, type ChunkUnit } from '../../../shared/run/chunking';
 import { chunkLimit, TOO_MANY_CHUNKS } from '../../../shared/run/chunkLimit';
 import { CUSTOM_URL_GROUP, checkQuery, fillTimeTokens, hasTimeTokens, httpTimeAdvice, HTTP_DATASET_TYPE, previewQuery, trimTrailingPipe, validateExportTarget, validateSendTarget, withDatasets, datasetsInQuery } from '../../../shared/plan/query';
@@ -82,7 +82,7 @@ import { ALL_TIME_KEY, datasetsSource, useAllTime, type AllTimeSource } from '..
 import { useLineage } from '../../lib/newRun/useLineage';
 import { buildRunConfig } from '../../lib/newRun/buildConfig';
 import { estimateRange, startListing } from '../../lib/newRun/estimate';
-import { quiet } from '../../../shared/app/bestEffort';
+import { runTestSearch } from '../../lib/newRun/testSearch';
 import { reads } from '../../lib/criblData';
 
 /** The wizard's steps (their intros depend on the source: WIZARD in useNewRun). */
@@ -654,24 +654,13 @@ export function useNewRun() {
       const q = all ? allTimeQuery(query, trimTrailingPipe, testN) : previewQuery(query, 'first', testN);
       const filled = hasTimeTokens(q) ? fillTimeTokens(q, first.earliest, first.latest) : undefined;
       const window = all ? `all time, the first ${fmtNum(testN)} events Cribl finds (in no particular order)` : `${fmtTime(first.earliest, tz)} to ${fmtTime(first.latest, tz)} (${tzLabel(tz)})`;
-      let id = '';
-      // A test that failed because Cribl couldn't provision compute never read anything: run it once more.
-      for (let attempt = 1; ; attempt++) {
-        id = await api.createJob(q, first.earliest, first.latest);
-        await store.trackJob({ id, query: filled ?? q, source: 'New run · Test query', at: Date.now(), earliest: first.earliest, latest: first.latest }).catch(quiet('NewRunPage'));
-        try {
-          await api.waitForJob(id, {
-            timeoutMs: 120_000,
-            timeoutMessage: `The test search is taking longer than 2 minutes. It keeps running in the background as job ${id}; open it from Jobs and logs.`,
-            onProvisioning: (p) => setTest((t) => (t?.state === 'running' ? { state: 'running', provisioning: p } : t)),
-          });
-          break;
-        } catch (e) {
-          if (e instanceof ProvisioningError && attempt < 2) continue;
-          throw e;
-        }
-      }
-      const res = await api.results(id, testN);
+      const res = await runTestSearch(q, first.earliest, first.latest, testN, {
+        source: 'New run · Test query',
+        ...(filled ? { recorded: filled } : {}),
+        timeoutMs: 120_000,
+        timeoutMessage: (id) => `The test search is taking longer than 2 minutes. It keeps running in the background as job ${id}; open it from Jobs and logs.`,
+        onProvisioning: (p) => setTest((t) => (t?.state === 'running' ? { state: 'running', provisioning: p } : t)),
+      });
       const ds = datasetsInQuery(query);
       setTest({ state: 'done', all, rows: res.rows, total: res.total, ms: Date.now() - t0, window, range: { earliest: first.earliest, latest: first.latest }, ...(ds.length === 1 && !httpSource ? { dataset: ds[0] } : {}), ...(filled ? { filled } : {}), ...(httpSource && stampedWithWindowEnd(res.rows, first.latest) ? { stamped: true } : {}) });
     } catch (e) {

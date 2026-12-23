@@ -1,6 +1,7 @@
 // User actions. Rule: the UI writes a run document only while no engine owns it (the run is idle).
 // For an active run it queues a command, which the owning engine applies on its next pass.
 
+import { runningJobIds } from '../../shared/run/runJobs';
 import type { ToolContext } from '../../shared/agent/tools';
 import { issueCommand, saveNewPartRuns, saveNewRun, type CommandDeps, type CommandExtra, type StartExtras } from '../../shared/app/commands';
 import { newRunId } from '../../shared/run/runs';
@@ -67,18 +68,6 @@ export async function moveRun(run: Run, to: EngineKind): Promise<Run> {
   return next;
 }
 
-/** Every search a run may still have running: chunks, cache counts and sends, deliveries, failed cancels. */
-export function runJobIds(run: Run): string[] {
-  const ids = [
-    ...run.chunks.filter((c) => c.jobId && (c.status === 'running' || c.status === 'launching')).map((c) => c.jobId!),
-    ...(run.pendingCancels ?? []),
-    run.cache?.verifyJobId,
-    run.cache?.send === 'running' ? run.cache.sendJobId : undefined,
-    ...(run.cache?.deliveries ?? []).filter((b) => b.status === 'running').map((b) => b.jobId),
-  ];
-  return [...new Set(ids.filter((x): x is string => !!x))];
-}
-
 /**
  * Stops a run the engine isn't stopping (Stop was asked but nothing changed). Cancels each of its
  * searches from here (as the app when the browser isn't allowed), then applies Stop to the run
@@ -89,7 +78,7 @@ export async function forceStop(run: Run): Promise<{ run: Run; notStopped: strin
   const now = Date.now();
   const user = (await currentUser()) ?? 'user';
   const notStopped: string[] = [];
-  for (const id of runJobIds(run)) if (!(await stopJob(id)).stopped) notStopped.push(id);
+  for (const id of runningJobIds(run)) if (!(await stopJob(id)).stopped) notStopped.push(id);
   // The searches were canceled above, so Stop doesn't cancel them again.
   const quietApi = Object.assign(Object.create(api) as EngineDeps['api'], { cancelJob: async () => true });
   const engineDeps = { api: quietApi, now: () => now, engine: run.engine } as EngineDeps;

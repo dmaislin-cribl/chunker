@@ -67,3 +67,11 @@ test('Direct to Stream checks the Worker Group and can check again', async ({ pa
   await expect(again).toBeVisible({ timeout: 20_000 });
   await expect(checking).toHaveCount(0);
 });
+
+// 1.3.147: Test query's search (src/lib/newRun/testSearch.ts) runs, is recorded and shows its events.
+test('Test query runs the search and shows what it found', async ({ page }) => {
+  await page.goto('/runs/new');
+  await page.getByRole('textbox', { name: /KQL query/ }).fill('dataset="web_logs" | where status >= 500');
+  await page.getByRole('button', { name: 'Test query' }).click();
+  await expect(page.getByText(/(events|sample events)( \(.*\))? · /).first()).toBeVisible({ timeout: 20_000 });
+});

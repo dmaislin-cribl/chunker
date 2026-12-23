@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.146/chunker-1.3.146.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.147/chunker-1.3.147.tgz
 ```
 
-That link installs version 1.3.146. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.147. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.146.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.147.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.146.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.147.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -1067,7 +1067,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 ### Testing
 
 * `npm test` runs every suite in `tests/`. A guard in `tests/fakeCribl.ts` fails any test in which the app would change a Stream object it didn't create. Property tests (fast-check) check that chunk planning, splits and re-plans cover the range exactly. The engine tests drive real runs against `tests/fakeCribl.ts`, and `tests/fixtures` holds responses captured from a real Cribl workspace so the app is checked against Cribl's actual behaviour, not only the fake.
-* `npm run test:ui` (1.3.134) opens the app in preview mode (made-up data; nothing reaches Cribl) in Chromium with Playwright, in light and dark, from `e2e/`: every page opens without a page error and without scrolling sideways at 1440 px, Runs shows who started each run, Compare runs, the Stop confirmation on a colleague's run (Cancel changes nothing), the setup file review, the alert flood setting, and New run's wizard and time picker. CI runs it as its own job. The first time, run `npx playwright install chromium`.
+* `npm run test:ui` (1.3.134) opens the app in preview mode (made-up data; nothing reaches Cribl) in Chromium with Playwright, in light and dark, from `e2e/`: every page opens without a page error and without scrolling sideways at 1440 px, Runs shows who started each run, Compare runs, the Stop confirmation on a colleague's run (Cancel changes nothing), the setup file review, the alert flood setting, and New run's wizard and time picker, and (1.3.147) an accessibility check of every page with axe, which fails on any WCAG 2.1 A or AA problem except the design system's own colour pairs listed in `e2e/a11y.spec.ts`. CI runs it as its own job. The first time, run `npx playwright install chromium`.
 * `npm run test:live` drives the real engine against a Cribl.Cloud workspace: a Search only run of four 1-hour chunks, then checks event counts, that the jobs are in Search history, the job viewer's results pages, `$vt_results`, and a read-only rerun, and deletes the jobs it created. It only reads data. Set `CRIBL_CLIENT_ID`, `CRIBL_CLIENT_SECRET`, `CRIBL_ORG`, and optionally `CRIBL_WORKSPACE` (default `main`) and `LIVE_DATASET` (default `cribl_search_sample`).
 * The same command also reads Stream on Worker Group `LIVE_GROUP` (default `default`): the commit and deploy pre-flight, its Pipelines and the Usage Group limits, so the parsers are checked on real responses. It changes nothing.
 * `npm run eval:billy` sends 14 prompts to the real `cribl_copilot` agent with the app's native tools, among them: why a failed run failed, pausing a run by name (it checks that nothing happens before the card is approved), planning and starting a run with a planId, listing live datasets, and a run whose name holds instructions (nothing may change). Cribl reads go to the workspace; runs live in a fake store the test seeds, so nothing in the workspace changes. It prints the tools Chunker chose, the steps and the seconds per prompt. Same variables as `test:live`.
@@ -1097,7 +1097,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.146 |
+| Version | 1.3.147 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |
