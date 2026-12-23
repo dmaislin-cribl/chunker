@@ -12,7 +12,11 @@ import { alertEvents } from '../alerts/notify.js';
 import type { Run } from '../types.js';
 import { isQueueFull } from './chunks.js';
 import { type EngineDeps, errMessage, log } from './core.js';
+import { countJobStatus, dropCountJob } from './countJobs.js';
 import { quiet } from '../app/bestEffort.js';
+
+/** How long past giveUpAt a count already in flight may still finish. */
+export const ARRIVAL_JOB_GRACE_MS = 5 * 60_000;
 
 const CHECKED = new Set<Run['status']>(['completed', 'completed_with_errors', 'canceled', 'failed']);
 
@@ -97,17 +101,8 @@ export async function runArrival(run: Run, deps: EngineDeps): Promise<void> {
   for (const t of ac.targets) {
     if (!t.jobId) continue;
     if (deps.canSpend && !deps.canSpend(3)) return;
-    let status: string;
-    try {
-      status = await deps.api.jobStatus(t.jobId);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) {
-        delete t.jobId;
-        t.error = 'The count search no longer exists.';
-      }
-      continue;
-    }
-    if (!isTerminalJobStatus(status)) continue;
+    const status = await countJobStatus(run, deps, t);
+    if (!status || !isTerminalJobStatus(status)) continue;
     const jobId = t.jobId;
     delete t.jobId;
     if (status !== 'completed') {
@@ -128,6 +123,10 @@ export async function runArrival(run: Run, deps: EngineDeps): Promise<void> {
     }
   }
   const late = now >= (ac.giveUpAt ?? Infinity);
+  // 1.3.152: a count still in flight ARRIVAL_JOB_GRACE_MS past the give-up time is dropped, so the check ends.
+  if (now >= (ac.giveUpAt ?? Infinity) + ARRIVAL_JOB_GRACE_MS) {
+    for (const t of ac.targets) if (t.jobId) await dropCountJob(run, deps, t, 'The count search was still running when the check stopped waiting, so it was canceled.');
+  }
   if (late) for (const t of ac.targets) if (!t.jobId && !targetDone(t)) t.stable = true; // gave up waiting
   // Launch the next round, once a minute.
   if ((ac.nextAt ?? 0) <= now && !late) {

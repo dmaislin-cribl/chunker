@@ -18,7 +18,7 @@ import { failureGroups, runStats } from '../../run/stats.js';
 import { runOutlook } from '../../run/runOutlook.js';
 import { datasetKind } from '../../sources/datasetKinds.js';
 import { httpDatasetCheck } from '../httpCheck.js';
-import { fail, isOutcome, iso, loadRun, nowMs, ok, str } from '../kit.js';
+import { fail, isOutcome, iso, loadRun, nowMs, ok, str, UNTRUSTED } from '../kit.js';
 import { errMsg } from '../../text.js';
 import { type AgentTool, configSummary } from './types.js';
 import { scheduleView } from './schedules.js';
@@ -126,6 +126,7 @@ export const READ_TOOLS: AgentTool[] = [
         stalledChunks: run.chunks.filter((c) => c.stalls).length || undefined,
         log: run.log.slice(-10).map((l) => `${new Date(l.at).toISOString()} ${l.level}: ${l.message}`),
         report: args.report ? runReport(run, now) : undefined,
+        note: UNTRUSTED,
       });
     },
   },
@@ -179,6 +180,7 @@ export const READ_TOOLS: AgentTool[] = [
           ...(rows.some((r) => r.repartition) ? { repartition: 'suggest the Re-partition by hour goal (Export to Lake with the event time field, Parquet) and 1-day chunks.' } : {}),
         },
         datasets: rows,
+        note: UNTRUSTED,
       });
     },
   },

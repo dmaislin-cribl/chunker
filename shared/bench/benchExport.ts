@@ -73,7 +73,7 @@ export function benchMarkdown(b: Benchmark, m = reportModel(b)): string {
   }
   out.push('', '## Expert detail', '', '### Method', '', ...m.method.map((x) => `- ${x}`), '', '### Environment', '', ...m.env.map((x) => `- ${x}`), '', '### Every search', '');
   out.push(...mdTable(['Test', 'Dataset', 'Round', 'Status', 'Search', 'Wait', 'Bytes read', 'Events read', 'Results', 'Answer'],
-    b.execs.map((e) => [testOf(e.test, b.spec).title, mdCell(label(targets, e.target)), String(e.round + 1), `${e.status}${e.error ? `: ${mdCell(e.error.slice(0, 120))}` : ''}`, fmtMs(e.runMs), fmtMs(e.waitMs), e.bytes !== undefined ? fmtBytes(e.bytes) : '—', numText(e.events), numText(e.results), mdCell(e.answer ?? '—')])));
+    b.execs.map((e) => [mdCell(testOf(e.test, b.spec).title), mdCell(label(targets, e.target)), String(e.round + 1), `${e.status}${e.error ? `: ${mdCell(e.error.slice(0, 120))}` : ''}`, fmtMs(e.runMs), fmtMs(e.waitMs), e.bytes !== undefined ? fmtBytes(e.bytes) : '—', numText(e.events), numText(e.results), mdCell(e.answer ?? '—')])));
   out.push('', '### Queries', '');
   for (const t of m.tests) for (const x of targets) {
     try { out.push(`- ${t.test.title}, ${x.label}: \`${benchQuery(b, t.test.id, x.key).replace(/`/g, "'")}\``); } catch { /* left out */ }
@@ -154,8 +154,9 @@ export function benchHtml(b: Benchmark, m = reportModel(b)): string {
     body.push('<p class="cap">Average size of one event, per dataset (about: from what the searches read).</p>', htmlValueBars(m.datasets.map((f) => ({ name: f.label, value: f.bytesPerEvent, text: f.bytesPerEvent ? aboutBytes(f) : '—', color: color(f.key) }))));
   }
   if (m.sizes.length) body.push('<h3>One event with an array against unrolled events</h3><ul>', ...m.sizes.map((x) => `<li>${esc(x)}</li>`), '</ul>');
-  if (m.targets.some((r) => r.totalMs !== undefined)) {
-    body.push('<p class="cap">Sum of the median search time of every test, per dataset. Shorter is faster.</p>', htmlBars(m.targets.map((r) => ({ name: r.target.label, ms: r.totalMs, color: color(r.target.key) }))));
+  if (m.targets.some((r) => r.sharedMs !== undefined)) {
+    const n = m.targets.find((r) => r.sharedTests)?.sharedTests ?? 0;
+    body.push(`<p class="cap">Sum of the median search time of the ${n} ${n === 1 ? 'test' : 'tests'} every dataset finished, per dataset. Shorter is faster.</p>`, htmlBars(m.targets.map((r) => ({ name: r.target.label, ms: r.sharedMs, color: color(r.target.key) }))));
   }
   body.push(...m.caveats.map((c) => `<p class="note">${esc(c)}</p>`));
   if (sc.verdict) body.push(`<div class="verdict"><div class="vl">Verdict</div><p>${esc(sc.verdict)}</p>${sc.ranking.length ? `<ol class="rank">${sc.ranking.map((r) => `<li><span class="sw" style="background:${colors[r.key] ?? '#8a8a8a'}"></span><b>${esc(r.label)}</b> <span class="muted">${r.key === 'source' ? 'baseline' : esc(speedWords(r.speedup))} · fastest on ${r.wins} of ${sc.rows.length}</span></li>`).join('')}</ol>` : ''}</div>`);

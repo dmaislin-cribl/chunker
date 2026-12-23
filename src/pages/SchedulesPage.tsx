@@ -22,7 +22,7 @@ import PageIntro from '../components/PageIntro';
 import { Plus, Reload, Trash } from '@capra/icons';
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { describeSchedule, periodSeconds, type Schedule } from '../../shared/schedule/schedules';
+import { describeSchedule, missedStarts, periodSeconds, type Schedule } from '../../shared/schedule/schedules';
 import { isCopy } from '../../shared/schedule/copies';
 import HelpTip from '../components/HelpTip';
 import ScheduleModal from '../components/ScheduleModal';
@@ -65,11 +65,6 @@ function toRow(s: Schedule): Row {
 }
 
 /** Missed starts a repeat schedule would catch up if it were turned on now. */
-function missedStarts(s: Schedule, nowSec: number): number {
-  const p = periodSeconds(s);
-  if (s.mode !== 'repeat' || !p || s.nextAt === undefined || s.nextAt > nowSec) return 0;
-  return Math.floor((nowSec - s.nextAt) / p) + 1;
-}
 
 /**
  * Schedules page: every scheduled run, when it starts next, and what it last started. Turn a

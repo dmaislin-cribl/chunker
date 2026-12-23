@@ -6,6 +6,7 @@ import type { Run } from '../types.js';
 import { enterWaitingToSend } from './cache.js';
 import { isQueueFull } from './chunks.js';
 import { type EngineDeps, VERIFY_DEADLINE_MS, VERIFY_INTERVAL_MS, errMessage, log, noteCanceledOutside } from './core.js';
+import { countJobStatus } from './countJobs.js';
 import { verifyFailedOrWait } from './exports.js';
 import { setFinal } from './step.js';
 import { numText } from '../text.js';
@@ -21,17 +22,8 @@ export async function checkCounts(run: Run, deps: EngineDeps): Promise<void> {
     const k = c.check;
     if (!k?.jobId) continue;
     if (deps.canSpend && !deps.canSpend(3)) return;
-    let status: string;
-    try {
-      status = await deps.api.jobStatus(k.jobId);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) {
-        delete k.jobId;
-        k.error = 'The count search no longer exists.';
-      }
-      continue;
-    }
-    if (!isTerminalJobStatus(status)) continue;
+    const status = await countJobStatus(run, deps, k);
+    if (!status || !isTerminalJobStatus(status)) continue;
     const jobId = k.jobId;
     delete k.jobId;
     if (status !== 'completed') {

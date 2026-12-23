@@ -3,7 +3,7 @@ import { ALERT_FLOOD_DEFAULT, ALERT_FLOOD_RANGE, alertFloodLimit } from '../../s
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
 import { Alert, Breadcrumb, Breadcrumbs, Button, Checkbox, NumberField, PageHeader, Pill, Radio, RadioGroup, RadioTile, SelectField, Text, TextField, Toast, type Key } from '@capra/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_SETTINGS, type Settings } from '../../shared/types';
 import { chunkLimit, DEFAULT_HISTORY_MARGIN, MAX_CHUNKS_CAP } from '../../shared/run/chunkLimit';
 import { useAppState } from '../lib/hooks';
@@ -22,6 +22,7 @@ import type { UserPrefs } from '../../shared/store';
 import { useSearchCapacity } from '../lib/useSearchCapacity';
 import { errMsg } from '../../shared/text';
 import { fmtNum } from '../lib/format';
+import { rebaseSettings } from '../lib/settingsRebase';
 
 export default function SettingsPage() {
   const { settings, saveSettings, settingsError, backend, recheckBackend } = useAppState();
@@ -30,7 +31,20 @@ export default function SettingsPage() {
   const capacity = useSearchCapacity();
   const [s, setS] = useState<Settings>(settings);
   const [saving, setSaving] = useState(false);
-  useEffect(() => setS(settings), [settings]);
+  // 1.3.152: settings that arrive while the page is open fill only the fields the user hasn't edited
+  // (setting the whole form wiped edits in progress); an edited field that changed elsewhere is named.
+  const loaded = useRef(settings);
+  const [changedElsewhere, setChangedElsewhere] = useState<(keyof Settings)[]>([]);
+  useEffect(() => {
+    if (loaded.current === settings) return;
+    const base = loaded.current;
+    loaded.current = settings;
+    setS((form) => {
+      const { next, conflicts } = rebaseSettings(base, form, settings);
+      setChangedElsewhere(conflicts);
+      return next;
+    });
+  }, [settings]);
 
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((p) => ({ ...p, [k]: v }));
   const num = (k: keyof Settings, min: number, max: number) => (v: number) => set(k, (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : DEFAULT_SETTINGS[k]) as never);
@@ -90,6 +104,7 @@ export default function SettingsPage() {
       <div className="content">
         <PageIntro id="settings" />
         {settingsError && <div className="span-12"><Alert appearance="warning" title="Using default settings">{`Saved settings could not be read: ${settingsError}`}</Alert></div>}
+        {changedElsewhere.length > 0 && dirty && <div className="span-12" data-settings-changed-elsewhere><Alert appearance="warning" title="Settings changed elsewhere">{`Settings were saved or updated while you were editing. Fields you didn't edit now show the saved values. You edited ${changedElsewhere.join(', ')}, which also changed; Save keeps your values, Cancel takes the saved ones.`}</Alert></div>}
 
         <div className="span-12 panel stack-md">
           <div className="row-between">
@@ -271,7 +286,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="span-12 row-end">
-          <Button variant="secondary" disabled={!dirty} onClick={() => setS(settings)}>Cancel</Button>
+          <Button variant="secondary" disabled={!dirty} onClick={() => { setS(settings); setChangedElsewhere([]); }}>Cancel</Button>
           <Button variant="primary" disabled={!dirty || !!exportErr} pending={saving} onClick={save}>Save</Button>
         </div>
         <div className="span-12 panel stack-md" id="sharing">

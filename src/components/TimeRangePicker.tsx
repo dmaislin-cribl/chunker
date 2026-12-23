@@ -47,7 +47,7 @@ function DayButton({ label, current, tz, onPick }: { label: string; current: num
   const year = (n: number) => setFocused((f) => f.add({ years: n }));
   return (
     <Popover isOpen={open} onOpenChange={onOpen} placement="bottomRight" content={
-      <Calendar aria-label={`${label}: choose a day`} className="trp-cal" {...(value ? { value } : {})}
+      <Calendar autoFocus aria-label={`${label}: choose a day`} className="trp-cal" {...(value ? { value } : {})}
         focusedValue={focused} onFocusChange={setFocused}
         onChange={(d) => { onPick(withDay(d.toString(), current, tz)); setOpen(false); }}>
         <div className="trp-cal-head">

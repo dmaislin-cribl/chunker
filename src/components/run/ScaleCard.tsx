@@ -18,7 +18,7 @@ export function scaleTitle(run: Run): string | undefined {
     case 'ready': return s.timedOut ? `${s.group} at ${size(s.to)} (started before every Worker was ready)` : `${s.group} scaled up to ${size(s.to)} for this run`;
     case 'restoring': return `Putting ${s.group} back to ${size(s.from)}`;
     case 'restored': return `${s.group} is back to ${size(s.from)}`;
-    case 'kept': return `${s.group}'s size was changed by someone else`;
+    case 'kept': return s.handedTo?.length ? `${s.group} stays scaled up for ${s.handedTo.length === 1 ? 'another run' : 'other runs'}` : `${s.group}'s size was changed by someone else`;
     case 'skipped': return 'Scale up not needed';
     case 'failed': return s.applied ? `Couldn't put ${s.group} back to ${size(s.from)}` : `Couldn't scale ${s.group} up`;
   }
@@ -30,7 +30,7 @@ export default function ScaleCard({ run, onSkip, onRestore }: { run: Run; onSkip
   if (!title) return null;
   const running = run.status === 'running' || run.status === 'paused';
   const owed = restoreOwed(s) || (s?.state === 'failed' && s.applied);
-  const appearance = s?.state === 'failed' ? (s.applied ? 'danger' : 'warning') : s?.state === 'kept' || s?.timedOut ? 'warning' : s?.state === 'restored' || s?.state === 'ready' ? 'success' : 'info';
+  const appearance = s?.state === 'failed' ? (s.applied ? 'danger' : 'warning') : (s?.state === 'kept' && !s.handedTo?.length) || s?.timedOut ? 'warning' : s?.state === 'restored' || s?.state === 'ready' ? 'success' : 'info';
   const action = s?.state === 'waiting' ? { label: 'Start now', onClick: onSkip } : owed && s?.state !== 'pending' ? { label: 'Put size back', onClick: onRestore } : undefined;
   const lines: string[] = [];
   if (s?.state === 'waiting') lines.push(`${s.workers ?? '?'} healthy Workers, ${s.processes ?? '?'} Worker Processes${s.target ? ` of ${s.target}` : ''}. The first chunk starts once they are all healthy and settled (asked ${s.requestedAt ? fmtStamp(s.requestedAt) : ''}). Start now runs at what is there; more Workers keep joining.`);

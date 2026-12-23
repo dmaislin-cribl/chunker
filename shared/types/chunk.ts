@@ -121,6 +121,9 @@ export interface FlowState {
 
 export interface ChunkCheck {
   jobId?: string;
+  /** 1.3.152 (engine/countJobs.ts): when the app first saw the count search, and the first failed status read in a row. */
+  jobSeenAt?: number;
+  errorSince?: number;
   /** Events the query matches in the window. */
   source?: number;
   tries?: number;
@@ -161,6 +164,9 @@ export interface ArrivalTarget {
   found?: number;
   stable?: boolean;
   jobId?: string;
+  /** 1.3.152 (engine/countJobs.ts). */
+  jobSeenAt?: number;
+  errorSince?: number;
   tries?: number;
   error?: string;
 }

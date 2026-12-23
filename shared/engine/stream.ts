@@ -163,7 +163,9 @@ export async function setupStreamRouting(run: Run, deps: EngineDeps): Promise<bo
               ? `Worker Group ${s.group} has no ${PASSTHRU} Pipeline. Restore Stream's default passthru Pipeline, or set up Stream yourself.`
               : `Worker Group ${s.group} has no Pipeline ${pipeline}. Pick one the group has, or passthru.`);
           }
-          const files = configFiles(s.group, { router: touchesOutputs(s), input: enable || s.enabledSource });
+          // 1.3.152: outputs.yml only when the app writes it (an Output Router, or a Lake Destination it adds);
+          // an existing Lake Destination leaves it alone, so someone else's edit there isn't the run's to wait on.
+          const files = configFiles(s.group, { router: !!s.routerId || lakeMissing.length > 0, input: enable || s.enabledSource });
           if (s.shared && !enable && !s.written) {
             // A reusable Route: if it is already in place and committed, use it as it is.
             const table = await deps.api.routesTable(s.group);
@@ -171,6 +173,19 @@ export async function setupStreamRouting(run: Run, deps: EngineDeps): Promise<bo
             if (inPlace) {
               const pending = pendingConflicts(await deps.api.versionStatus(s.group), files);
               if (!pending.length) {
+                // 1.3.152: committed is not deployed. If the group's running version predates the Route's commit,
+                // wait for the deploy instead of sending into Workers that don't have the Route yet.
+                const live = await deps.api.groupConfigVersion(s.group).catch(quiet('engine/stream'));
+                const undeployed = live ? await deps.api.filesChangedSince(s.group, live).catch(quiet('engine/stream')) : undefined;
+                const waiting = undeployed?.filter((f) => files.includes(f)) ?? [];
+                if (live && waiting.length) {
+                  s.baseVersion = live;
+                  s.awaiting = 'deploy';
+                  s.commitFiles = waiting;
+                  s.retryAt = now + AWAIT_POLL_MS;
+                  log(run, now, 'warn', `On hold: the reusable Route ${s.routeId} is committed in Worker Group ${s.group} but not deployed yet (${shortFiles(waiting)}). Deploy ${s.group} in Stream; the run starts sending by itself once ${s.group} runs that version.`);
+                  continue;
+                }
                 s.state = 'ready';
                 delete s.broken;
                 delete s.error;
@@ -183,6 +198,7 @@ export async function setupStreamRouting(run: Run, deps: EngineDeps): Promise<bo
               // In place but not committed yet: committing is the user's job, so wait for it.
               s.baseVersion = await deps.api.groupConfigVersion(s.group);
               s.awaiting = 'commit';
+              s.commitFiles = pending;
               s.retryAt = now + AWAIT_POLL_MS;
               log(run, now, 'warn', `On hold: the reusable Route ${s.routeId} is in Worker Group ${s.group}, but ${shortFiles(pending)} ${pending.length === 1 ? 'is' : 'are'} not committed yet. Commit and deploy ${s.group} in Stream; the run starts sending by itself once ${s.group} runs that version.`);
               continue;
@@ -291,7 +307,8 @@ export async function setupStreamRouting(run: Run, deps: EngineDeps): Promise<bo
 async function checkAwaiting(run: Run, s: StreamSetup, deps: EngineDeps): Promise<void> {
   const now = deps.now();
   s.retryAt = now + AWAIT_POLL_MS;
-  const files = configFiles(s.group, { router: touchesOutputs(s), input: !!s.enabledSource });
+  // 1.3.152: the files this run asked to commit; older setups without the list fall back to every file it may touch.
+  const files = s.commitFiles?.length ? s.commitFiles : configFiles(s.group, { router: touchesOutputs(s), input: !!s.enabledSource });
   let pending: string[];
   let live: string | undefined;
   try {
@@ -395,6 +412,13 @@ export async function cleanupStreamRouting(run: Run, deps: EngineDeps): Promise<
       // 1.3.76: a reusable Route this run wrote itself (not reused) is cleaned up even when the run
       // failed or stopped before it was ready, so a half-done setup doesn't stay in Stream.
       const ours = s.state === 'ready' || (!!s.written && !s.reused);
+      // 1.3.152: a run that only reused the Route never removes one marked Keep on the Stream map.
+      const kept = want !== 'keep' && s.reused && deps.objectRecord ? (await deps.objectRecord(s.group, 'route', s.routeId).catch(quiet('engine/stream')))?.keep === true : false;
+      if (kept) {
+        s.cleanup = 'skipped';
+        log(run, now, 'info', `Kept the reusable Route ${s.routeId} in Worker Group ${s.group}: it is marked Keep on the Stream map, and this run only reused it.`);
+        continue;
+      }
       if (want === 'keep' || !deps.routeInUse || !users || users.length || !ours) {
         s.cleanup = 'skipped';
         if (s.state === 'ready') {
@@ -439,8 +463,13 @@ export async function cleanupStreamRouting(run: Run, deps: EngineDeps): Promise<
           s.othersInFiles = theirs.length ? theirs : undefined;
         }
         const table = await deps.api.routesTable(s.group);
+        let wrote = false;
         if (hasRoute(table, s.routeId, false)) {
-          await changeRoutingTable(deps, s.group, (t) => withoutRoute(t, s.routeId, mode), (t) => (mode === 'remove' ? !hasRoute(t, s.routeId, false) : hasRoute(t, s.routeId, false) && !hasRoute(t, s.routeId)));
+          const already = mode === 'remove' ? false : !hasRoute(table, s.routeId);
+          if (!already) {
+            await changeRoutingTable(deps, s.group, (t) => withoutRoute(t, s.routeId, mode), (t) => (mode === 'remove' ? !hasRoute(t, s.routeId, false) : hasRoute(t, s.routeId, false) && !hasRoute(t, s.routeId)));
+            wrote = true;
+          }
         }
         const removed: string[] = [];
         const keptLake: string[] = [];
@@ -453,8 +482,10 @@ export async function cleanupStreamRouting(run: Run, deps: EngineDeps): Promise<
           const lake = (s.createdOutputs ?? []).filter((id) => !s.removedOutputs?.includes(id));
           if (lake.length) {
             const [after, outputs] = await Promise.all([deps.api.routesTable(s.group), deps.api.streamOutputs(s.group)]);
+            // 1.3.152: Sources and saved Collectors can send to it too; unreadable = keep it (Stream map lists it).
+            const senders = await senderConfs(deps.api, s.group);
             for (const id of lake) {
-              if (outputUsed(id, after, outputs, s.routerId)) {
+              if (!senders || outputUsed(id, after, outputs, s.routerId, senders) || (await deps.outputInUse?.(s.group, id, run.id))?.length) {
                 keptLake.push(id);
                 continue;
               }
@@ -465,6 +496,18 @@ export async function cleanupStreamRouting(run: Run, deps: EngineDeps): Promise<
           }
         }
         const files = configFiles(s.group, { router: mode === 'remove' && (!!s.routerId || removed.length > 0) });
+        // 1.3.152: nothing written now (the Route was already gone or off) and none of its files uncommitted (an
+        // earlier pass's write would still show there): nothing to commit, so no commit to ask for or watch.
+        if (!wrote && !removed.length && st && !pendingConflicts(st, files).length) {
+          s.cleanup = 'completed';
+          s.written = mode === 'disable';
+          delete s.cleanupUncommitted;
+          delete s.commitFiles;
+          delete s.error;
+          routingRetryDone(s);
+          log(run, deps.now(), 'info', `Route ${s.routeId} was already ${mode === 'remove' ? 'gone from' : 'turned off in'} Worker Group ${s.group}, so there was nothing to clean up or commit.`);
+          continue;
+        }
         const verb = mode === 'remove' ? 'Removed' : 'Disabled';
         const what = `Route ${s.routeId}${removed.length ? `, ${removed.join(', ')}` : s.routerId && mode !== 'remove' ? ` (Output Router ${s.routerId} kept, unused)` : ''} in Worker Group ${s.group}`;
         s.cleanupUncommitted = true;
@@ -494,9 +537,24 @@ export async function cleanupStreamRouting(run: Run, deps: EngineDeps): Promise<
 }
 
 /** Whether a Route (other than one being removed) or another Output Router still sends to a Destination. */
-export function outputUsed(id: string, table: RoutesTable, outputs: Record<string, unknown>[], ownRouter?: string): boolean {
+export function outputUsed(id: string, table: RoutesTable, outputs: Record<string, unknown>[], ownRouter?: string, more?: { inputs?: Record<string, unknown>[]; jobs?: Record<string, unknown>[] }): boolean {
   if ((table.routes ?? []).some((r) => r.output === id)) return true;
-  return outputs.some((o) => o.id !== ownRouter && o.id !== id && JSON.stringify(o.rules ?? o.conf ?? '').includes(`"${id}"`));
+  // 1.3.152: also the Default Destination (`type: default`, `defaultId`) pointing at it.
+  if (outputs.some((o) => o.id !== ownRouter && o.id !== id && (o.defaultId === id || JSON.stringify(o.rules ?? o.conf ?? '').includes(`"${id}"`)))) return true;
+  // 1.3.152: QuickConnect Sources (`connections[].output`) and saved Collectors (`input.output`), when read.
+  if ((more?.inputs ?? []).some((i) => Array.isArray(i.connections) && (i.connections as Array<{ output?: unknown }>).some((c) => c?.output === id))) return true;
+  return (more?.jobs ?? []).some((j) => (j.input as { output?: unknown } | undefined)?.output === id);
+}
+
+/** Sources and saved Collectors for outputUsed; undefined when either can't be read (then nothing is removed). */
+export async function senderConfs(api: Pick<EngineDeps['api'], 'streamInputs' | 'streamJobs'>, group: string): Promise<{ inputs: Record<string, unknown>[]; jobs: Record<string, unknown>[] } | undefined> {
+  try {
+    const [inputs, jobs] = await Promise.all([api.streamInputs(group), api.streamJobs(group)]);
+    return { inputs, jobs };
+  } catch (e) {
+    noteQuiet('engine/stream', e);
+    return undefined;
+  }
 }
 
 /** A run that becomes active again (Retry, Deliver again) needs its Routes back. */

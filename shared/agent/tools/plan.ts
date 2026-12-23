@@ -471,7 +471,8 @@ export async function planRun(ctx: ToolContext, args: Json): Promise<Plan | Tool
   const runId = newRunId(nowMs(ctx));
   const built = configFromSpec({ ...spec, sourceLimit }, settings, { runId, nowSec, size });
   const plan = await assessPlan(ctx, settings, {
-    spec: { ...spec, chunk: spec.chunk ?? (size ? compactChunk(size.seconds) : undefined) },
+    // 1.3.152: the plan keeps the range as resolved now, so a start approved later covers what the card showed.
+    spec: { ...spec, ...(earliest !== undefined ? { earliest } : {}), ...(latest !== undefined ? { latest } : {}), chunk: spec.chunk ?? (size ? compactChunk(size.seconds) : undefined) },
     config: built.config,
     errors: built.errors,
     est,

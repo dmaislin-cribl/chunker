@@ -46,6 +46,12 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
   const wasActive = needsEngine(run);
   switch (cmd.type) {
     case 'stop': {
+      // 1.3.152: a Stop that arrives after the run finished (it stayed active for a chore) must not turn a
+      // completed or failed run into canceled.
+      if (TERMINAL.has(run.status)) {
+        log(run, now, 'info', `Ignored a stop by ${cmd.by ?? 'user'}: the run had already finished (${run.status.replace(/_/g, ' ')}).`);
+        break;
+      }
       await stopRun(run, deps, now, `Stopped by ${cmd.by ?? 'user'}.`);
       break;
     }
@@ -224,6 +230,15 @@ export async function applyCommand(input: Run, cmd: Command, deps: EngineDeps): 
       if (run.config.delivery === 'lake' && run.cache?.send === 'completed') {
         log(run, now, 'warn', `Re-run of ${pick.map((c) => c.id).join(', ')} refused: this run's cache was already sent, and sending again would send every chunk twice. Start a new run for the window instead.`);
         break;
+      }
+      // 1.3.152: delivery batches are planned with the chunks' cache tags. Once one has delivered, a re-run would
+      // deliver part of the run twice; before that, drop the plan so Deliver again plans it with the new tags.
+      if (run.config.delivery === 'lake' && run.cache?.deliveries?.length) {
+        if (run.cache.deliveries.some((b) => b.status === 'completed' || b.status === 'running')) {
+          log(run, now, 'warn', `Re-run of ${pick.map((c) => c.id).join(', ')} refused: part of this run's cache was already delivered, and delivering again would deliver those events twice. Start a new run for the window instead.`);
+          break;
+        }
+        delete run.cache.deliveries;
       }
       const unfinished: Chunk[] = [];
       for (const c of pick) {

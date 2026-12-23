@@ -3,6 +3,7 @@
 import { durationText } from '../text.js';
 import { BENCH_MAX_DATASETS, type Benchmark, type BenchmarkSpec, type BenchPhase, type BenchSummary, MAX_TIMEOUT_MINUTES } from './benchModel.js';
 import { sameWindow } from './benchNames.js';
+import { unusableFields } from './benchSource.js';
 import { isRecordSearch, testOf, testWindow, windowText } from './benchTests.js';
 import { targetResults } from './benchScore.js';
 
@@ -100,6 +101,8 @@ export function validateSpec(s: BenchmarkSpec, nowSec = Date.now() / 1000): stri
   if (!(s.repeats >= 1 && s.repeats <= 10)) out.push('Repeats must be from 1 to 10.');
   if (!(s.n >= 1 && s.n <= 10_000)) out.push('N must be from 1 to 10,000.');
   if (!(s.timeoutMinutes >= 1 && s.timeoutMinutes <= MAX_TIMEOUT_MINUTES)) out.push(`The timeout per search must be from 1 to ${MAX_TIMEOUT_MINUTES} minutes.`);
+  const odd = unusableFields(s.fields, s.source.array);
+  if (odd.length) out.push(`${odd.join(', ')} ${odd.length === 1 ? 'isn\'t a field' : 'aren\'t fields'} the copies can search: the records' fields are lifted only when their names are letters, digits and _. Pick another field.`);
   if (s.tests.includes('custom') && !s.custom?.trim()) out.push('Write your own search, or untick it.');
   if (s.custom && /\b(export|send|collect)\b/i.test(s.custom)) out.push('Your own search can\'t write anywhere (export, send or collect).');
   return out;

@@ -3,7 +3,7 @@
 // (indexes from Splunk's own list). How Splunk is read and hand-made datasets are under Advanced.
 // The page turns the draft into the run's query and RunConfig.splunk (shared/sources/splunk.ts).
 import { Alert, Button, Checkbox, Collapse, NumberField, PasswordField, Radio, RadioGroup, SelectField, Text, TextField, type Key } from '@capra/core';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SearchDataset } from '../../shared/api';
 import DatasetPicker from './DatasetPicker';
 import type { PickerDataset } from '../../shared/sources/datasetPicker';
@@ -154,7 +154,10 @@ const fmtDay = (s?: number) => (s === undefined ? '?' : new Date(s * 1000).toISO
 
 export default function SplunkPanel({ draft, onChange, datasets, showErrors, onDatasetsChanged, onUseRange, range, children }: Props) {
   const [mode] = useSectionMode('connection');
-  const set = (p: Partial<SplunkDraft>) => onChange({ ...draft, ...p });
+  // 1.3.152: children (DdaaRestore) call set after slow searches; build on the draft as it is then.
+  const latest = useRef(draft);
+  latest.current = draft;
+  const set = (p: Partial<SplunkDraft>) => onChange({ ...latest.current, ...p });
 
   // ---- the connection ----------------------------------------------------------------------------
   const appDatasets = useMemo(() => (datasets ?? []).filter((d) => d.id.startsWith(SPLUNK_DATASET_PREFIX)).map((d) => d.id), [datasets]);

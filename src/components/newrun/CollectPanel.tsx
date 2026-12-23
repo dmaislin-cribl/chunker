@@ -76,6 +76,16 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
   const [lakeError, setLakeError] = useState<string>();
   const s = value.source;
   const setSource = (source: CollectSource) => onChange({ ...value, source });
+  // 1.3.152: answers that arrive after an await change the source as it is then (an edit typed while the
+  // read ran is kept), through the latest value rather than the one from the render that started the read.
+  const latest = useRef(value);
+  latest.current = value;
+  const updateSource = (change: (cur: CollectSource) => CollectSource) => {
+    const cur = latest.current;
+    const next = change(cur.source);
+    if (next !== cur.source) onChange({ ...cur, source: next });
+  };
+  const pickGen = useRef(0);
   const [searchDs, setSearchDs] = useState<Array<Record<string, unknown>>>();
   const [searchDsError, setSearchDsError] = useState<string>();
   // Cribl Search's own S3 datasets (a Collector reads a bucket, so no Dataset views).
@@ -107,7 +117,10 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
     let live = true;
     void rulesFor(value.group).then((ids) => {
       const want = ids ? fromSearch.rulesets.filter((r) => ids.includes(r)) : [];
-      if (live && JSON.stringify(want) !== JSON.stringify(s.breakerRulesets ?? [])) setSource({ ...s, breakerRulesets: want.length ? want : undefined });
+      if (!live) return;
+      updateSource((cur) => cur.kind !== 's3' || cur.fromDataset !== fromSearch.datasetId || JSON.stringify(want) === JSON.stringify(cur.breakerRulesets ?? [])
+        ? cur
+        : { ...cur, breakerRulesets: want.length ? want : undefined });
     });
     return () => {
       live = false;
@@ -117,16 +130,19 @@ export function CollectSourcePanel({ value, onChange, groupItems, lakeId, showEr
   const chooseDataset = async (dsId: string) => {
     const ds = searchDs?.find((d) => d.id === dsId);
     if (!ds) return;
+    // Only the newest pick's answer is used: a slower read for an earlier pick is dropped.
+    const gen = ++pickGen.current;
     setReading(true);
     try {
       const src = await api.searchS3Source(ds);
-      const ids = src.rulesets.length ? await rulesFor(value.group) : undefined;
+      const ids = src.rulesets.length ? await rulesFor(latest.current.group) : undefined;
+      if (gen !== pickGen.current) return;
       setFromSearch(src);
-      setSource(src.locations[0] ? s3SourceFrom(src, src.locations[0], ids) : { kind: 's3', bucket: '', path: '', fromDataset: dsId });
+      updateSource(() => (src.locations[0] ? s3SourceFrom(src, src.locations[0], ids) : { kind: 's3', bucket: '', path: '', fromDataset: dsId }));
     } catch (e) {
-      setSearchDsError(errMsg(e));
+      if (gen === pickGen.current) setSearchDsError(errMsg(e));
     } finally {
-      setReading(false);
+      if (gen === pickGen.current) setReading(false);
     }
   };
   // 1.3.127: New run's "Use Stream Replay" sets only the dataset: read its bucket once the list is in.

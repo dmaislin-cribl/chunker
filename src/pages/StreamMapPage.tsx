@@ -142,10 +142,15 @@ export default function StreamMapPage() {
     return n;
   });
 
+  // The record as stored now, read right before a change: a failed read throws, so nothing is overwritten from the old snapshot.
+  const currentRecord = async (i: ObjItem): Promise<ObjRecord> =>
+    (await store.kv.get<ObjRecord>(recordKey(i.group, i.kind, i.id))) ?? data?.records.get(recordKey(i.group, i.kind, i.id)) ?? { group: i.group, kind: i.kind, id: i.id, firstSeen: Date.now() };
+
   const setKeep = async (i: ObjItem, keep: boolean) => {
     const key = recordKey(i.group, i.kind, i.id);
-    const rec = data?.records.get(key) ?? { group: i.group, kind: i.kind, id: i.id, firstSeen: Date.now() };
     try {
+      // 1.3.152: change only Keep on the record as it is now (the engine or someone else may have written it since the page read it).
+      const rec = await currentRecord(i);
       await store.kv.put(key, { ...rec, keep: keep || undefined });
       Toast.success(keep ? `${objLabel(i)} is kept: no cleanup rule removes it.` : `Cleanup rules apply to ${objLabel(i)} again.`);
       await refresh();
@@ -160,8 +165,7 @@ export default function StreamMapPage() {
       const me = (await currentUser()) ?? 'user';
       for (const i of list) {
         const key = recordKey(i.group, i.kind, i.id);
-        const rec = data?.records.get(key) ?? { group: i.group, kind: i.kind, id: i.id, firstSeen: Date.now() };
-        const next = { ...rec };
+        const next = { ...(await currentRecord(i)) };
         if (on) { next.approvedAt = Date.now(); next.approvedBy = me; } else { delete next.approvedAt; delete next.approvedBy; }
         if (next.hold === AWAITING_APPROVAL) { delete next.hold; delete next.holdSince; }
         await store.kv.put(key, next);
@@ -183,7 +187,7 @@ export default function StreamMapPage() {
       const r = await restoreObject(api, u, { kv: store.kv, by: (await currentUser()) ?? 'user', now: () => Date.now(), lock: async (name, ttl) => ((await store.acquireLease(name, holder, ttl)) ? () => store.releaseLease(name, holder) : undefined) });
       if (r.error) Toast.error(r.error);
       else if (r.hold) Toast.error(`On hold: ${r.hold}`);
-      else Toast.success(`Put back ${objLabel(u)}${r.deployed ? ', committed only its file and deployed' : ''}.`);
+      else Toast.success(`Put back ${objLabel(u)}${r.deployed ? ', committed only its file and deployed' : r.undeployedOthers?.length ? `, committed only its file; not deployed, because ${u.group} has other commits not deployed yet. Deploy it in Stream` : ''}.`);
       await refresh();
     },
   });
@@ -219,7 +223,12 @@ export default function StreamMapPage() {
             <div className="row">
               {selected.size > 0 && <Button variant="tertiary" onClick={() => setSelected(new Set())}>{`Clear selection (${selected.size})`}</Button>}
               {selected.size > 0 && <Button variant="primary" appearance="danger" onClick={() => setReview(pickedItems)}>{`Remove selected (${selected.size})`}</Button>}
-              {selected.size === 0 && awaiting.length > 0 && <Button variant="secondary" onClick={() => void approve(awaiting, true)}>{`Approve automatic cleanup (${awaiting.length})`}</Button>}
+              {selected.size === 0 && awaiting.length > 0 && <Button variant="secondary" onClick={() => void confirmDanger({
+                title: `Approve automatic cleanup of ${awaiting.length === 1 ? objLabel(awaiting[0]!) : `${awaiting.length} objects`}?`,
+                content: <div className="stack-sm"><Text variant="body-sm-normal">{`Once nothing uses them, the automatic cleanup removes these from Stream, commits only their files and deploys each Worker Group (${data?.cleanup.mode === 'press' ? 'when you press Clean up' : data?.cleanup.mode === 'quiet' ? 'in the quiet hours' : 'at its next pass'}):`}</Text><ul>{awaiting.slice(0, 20).map((i) => <li key={`${i.group}/${i.kind}/${i.id}`}><Text variant="body-sm-normal">{`${objLabel(i)} in ${i.group}`}</Text></li>)}{awaiting.length > 20 && <li><Text variant="body-sm-normal">{`and ${awaiting.length - 20} more`}</Text></li>}</ul></div>,
+                confirmButtonText: 'Approve',
+                onConfirm: () => approve(awaiting, true),
+              })}>{`Approve automatic cleanup (${awaiting.length})`}</Button>}
               {selected.size === 0 && <Button variant="secondary" disabled={!due.length} onClick={() => setReview(due)}>{due.length ? `Clean up what is due (${due.length})` : 'Nothing is due'}</Button>}
             </div>
           </div>

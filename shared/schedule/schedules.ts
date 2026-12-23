@@ -60,6 +60,13 @@ export interface Schedule {
 
 const UNIT_SECONDS: Record<RepeatUnit, number> = { hours: 3600, days: 86_400, weeks: 604_800 };
 
+/** 1.3.152 (moved from SchedulesPage): starts a repeating schedule missed while it was off (0 when none). */
+export function missedStarts(s: Pick<Schedule, 'mode' | 'every' | 'nextAt'>, nowSec: number): number {
+  const p = periodSeconds(s);
+  if (s.mode !== 'repeat' || !p || s.nextAt === undefined || s.nextAt > nowSec) return 0;
+  return Math.floor((nowSec - s.nextAt) / p) + 1;
+}
+
 export function periodSeconds(s: Pick<Schedule, 'every'>): number {
   return s.every ? s.every.amount * UNIT_SECONDS[s.every.unit] : 0;
 }

@@ -183,7 +183,7 @@ async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
     if (!spend(d, uncounted.length)) return false;
     for (const t of uncounted) {
       const w = targetWindow(s, t);
-      b.checks.push({ key: t.key, jobId: await startJob(b, d, now, { kind: 'count', target: t.key, query: checkQuery(t, s.source.array, { records: countsRecords(b, t.key) }), ...w }) });
+      b.checks.push({ key: t.key, jobId: await startJob(b, d, now, { kind: 'count', target: t.key, query: checkQuery(t, s.source.array, { records: countsRecords(b, t.key) }), ...w }), startedAt: now });
     }
     return true;
   }
@@ -194,12 +194,12 @@ async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
     for (const t of targets.filter((x) => !x.variantOf)) {
       const w = targetWindow(s, t);
       const jobId = await startJob(b, d, now, { kind: 'count', target: t.key, query: checkQuery(t, s.source.array, { records: countsRecords(b, t.key) }), ...w });
-      checks.push({ key: t.key, jobId });
+      checks.push({ key: t.key, jobId, startedAt: now });
     }
     // Stored sizes of the source and the Lake copies (Lakehouse doesn't list objects): best effort.
     const listable = [s.source.datasetId, ...b.copies.filter((c) => c.dest === 'lake' && !c.skipped).map((c) => c.datasetId)];
     const objects = await startJob(b, d, now, { kind: 'objects', query: objectsQuery(listable), earliest: s.earliest, latest: s.latest }).catch(quiet('engine/benchmark'));
-    if (objects) checks.push({ key: OBJECTS_KEY, jobId: objects });
+    if (objects) checks.push({ key: OBJECTS_KEY, jobId: objects, startedAt: now });
     b.checks = checks;
     return true;
   }
@@ -211,7 +211,10 @@ async function verify(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
     for (const c of pending) {
       const st = states.get(c.jobId!)?.status ?? (await d.api.jobStatus(c.jobId!).catch(quiet('engine/benchmark', 'unknown')));
       if (!isTerminalJobStatus(st)) {
-        if (now - (b.verifyStartedAt ?? now) > checkTimeoutMs(b) + VERIFY_SETTLE_MS) {
+        // 1.3.152: each count has its own full timeout from when it started (a recount while the copies
+        // settle used to share the first count's deadline). Checks saved before keep the old rule.
+        const late = c.startedAt !== undefined ? now - c.startedAt > checkTimeoutMs(b) : now - (b.verifyStartedAt ?? now) > checkTimeoutMs(b) + VERIFY_SETTLE_MS;
+        if (late) {
           c.error = COUNT_UNFINISHED;
           changed = true;
           await d.api.cancelJob(c.jobId!).catch(quiet('engine/benchmark', false));

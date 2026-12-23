@@ -1,4 +1,5 @@
-import { Alert, Button, Modal } from '@capra/core';
+import { Alert, Button, Modal, Toast } from '@capra/core';
+import { errMsg } from '../../shared/text';
 import { type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { othersRunNote } from '../../shared/run/ownership';
@@ -63,6 +64,9 @@ function open(tone: Tone, o: ConfirmOptions): { close: () => void } {
       setPending(true);
       try {
         await o.onConfirm?.();
+      } catch (e) {
+        // 1.3.152: an action that fails says so (it used to close silently with an unhandled rejection).
+        Toast.error(`${o.title.replace(/\?$/, '')} failed: ${errMsg(e)}`);
       } finally {
         setPending(false);
         close();

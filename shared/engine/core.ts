@@ -6,6 +6,7 @@ import { retrySafe } from '../plan/limits.js';
 import { resumable } from '../run/resume.js';
 import { splitChunk } from '../run/chunking.js';
 import { errMsg } from '../text.js';
+import type { ScaleHold } from '../types/stream.js';
 
 export interface EngineDeps {
   api: CriblApi;
@@ -27,6 +28,12 @@ export interface EngineDeps {
   /** Names of other active runs whose Stream setup uses this Route (a reusable one), so cleanup
    * never disables or removes it under them. Without it, a reusable Route is only kept. */
   routeInUse?: (routeId: string, exceptRunId: string) => Promise<string[]>;
+  /** 1.3.152: names of other active runs that send to a Destination (Stream Replay landings included). */
+  outputInUse?: (group: string, outputId: string, exceptRunId: string) => Promise<string[]>;
+  /** 1.3.152: the Stream map's record of one object (shared/stream/streamObjects.ts), for Keep. Best effort. */
+  objectRecord?: (group: string, kind: 'collector' | 'ruleset' | 'route' | 'router' | 'lake', id: string) => Promise<{ keep?: boolean } | undefined>;
+  /** 1.3.152: the per-group scale-up record (shared/engine/scale.ts ScaleHold), so overlapping runs share one scale-up. */
+  scaleHolds?: { get: (group: string) => Promise<ScaleHold | undefined>; put: (hold: ScaleHold) => Promise<void>; delete: (group: string) => Promise<void> };
   /** Records that the run uses these Stream objects (1.3.93, shared/stream/streamObjects.ts), `saved` when the app just wrote one. Best effort. */
   noteObjects?: (objs: Array<{ group: string; kind: 'collector' | 'ruleset' | 'route' | 'router' | 'lake'; id: string; saved?: boolean }>, run: Run) => Promise<unknown>;
   /** Records that an alert was queued for these saved searches, so idle ones can be deleted later. */

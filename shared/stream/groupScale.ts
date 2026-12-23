@@ -176,7 +176,7 @@ export function workersReady(ws: WorkerSnap[], target: number, before: number, v
 }
 
 /** Restore only when the group still has the size the app set: someone else's later change wins. */
-export function restorePlan(s: CollectScale, currentRate: number | undefined): 'restore' | 'changed' | 'done' {
+export function restorePlan(s: Pick<CollectScale, 'from' | 'to'>, currentRate: number | undefined): 'restore' | 'changed' | 'done' {
   if (currentRate === s.from) return 'done';
   if (currentRate !== s.to) return 'changed';
   return 'restore';

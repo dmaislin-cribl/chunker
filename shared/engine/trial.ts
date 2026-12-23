@@ -18,11 +18,27 @@ export function trialNeedsBaseline(run: Run): boolean {
   return !!land?.dataset && !land.create && !!run.trial && !run.trial.baseline;
 }
 
-/** Whether launchChunks may start this chunk now (only the trial chunk, once its baseline is read). */
+/** Whether `id` is the chunk or was split from it (directly or through other halves). */
+function derivedFrom(run: Run, id: string, root: string): boolean {
+  let x = run.chunks.find((c) => c.id === id);
+  for (let i = 0; x && i < 32; i++) {
+    if (x.id === root) return true;
+    const from = x.splitFrom;
+    x = from ? run.chunks.find((c) => c.id === from) : undefined;
+  }
+  return false;
+}
+
+/** 1.3.152: the trial window's chunks: the trial chunk, or the halves it was split into (heavy windows are halved). */
+export function trialChunks(run: Run, root: string): Run['chunks'] {
+  return run.chunks.filter((c) => c.status !== 'split' && derivedFrom(run, c.id, root));
+}
+
+/** Whether launchChunks may start this chunk now (only the trial chunk or its halves, once its baseline is read). */
 export function trialAllows(run: Run, chunkId: string): boolean {
   const t = run.trial;
   if (!t || t.state === 'done') return true;
-  return t.state === 'sending' && chunkId === t.chunkId && !trialNeedsBaseline(run);
+  return t.state === 'sending' && derivedFrom(run, chunkId, t.chunkId) && !trialNeedsBaseline(run);
 }
 
 type Searched = { rows: Array<Record<string, unknown>> } | { error: string } | undefined;
@@ -87,13 +103,15 @@ export async function stepTrial(run: Run, deps: EngineDeps): Promise<void> {
       }
       return;
     }
-    const chunk = run.chunks.find((x) => x.id === t.chunkId);
-    if (!chunk || !isChunkTerminal(chunk)) return;
+    // A tried window too heavy for one Collector run is halved: it is decided by its halves.
+    const parts = trialChunks(run, t.chunkId);
+    if (!parts.length || !parts.every(isChunkTerminal)) return;
     t.sentAt = now;
-    t.sent = chunk.sentCount ?? chunk.eventCount ?? 0;
-    if (chunk.status !== 'completed') {
+    t.sent = parts.reduce((a, x) => a + (x.sentCount ?? x.eventCount ?? 0), 0);
+    const bad = parts.find((x) => x.status !== 'completed');
+    if (bad) {
       t.verdict = 'failed';
-      t.why = `The tried window's Collector run ${chunk.status}${chunk.error ? `: ${chunk.error}` : ''}.`;
+      t.why = `The tried window's Collector run ${bad.status}${parts.length > 1 ? ` (${bad.id}, one of the ${parts.length} parts it was split into)` : ''}${bad.error ? `: ${bad.error}` : ''}.`;
       return pauseForUser(run, t, now);
     }
     if (!query || !land) {

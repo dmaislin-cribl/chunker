@@ -564,11 +564,35 @@ export function withDatasets(query: string, ids: string[]): string {
     const out = query.replace(existing, () => term);
     return term ? out : out.replace(/\s{2,}/g, ' ').trim();
   }
-  const q = query.trim();
-  if (!term) return q;
-  if (!q) return term;
-  if (q.startsWith('|')) return `${term} ${q}`;
-  return LEADING_OPERATOR.test(q) ? `${term} | ${q}` : `${term} ${q}`;
+  const all = query.trim();
+  if (!term) return all;
+  // 1.3.152: the term goes after any leading `let …;` / `set …;` statements, never before them.
+  const cut = leadingStatementsEnd(all);
+  const head = all.slice(0, cut).trim();
+  const q = all.slice(cut).trim();
+  const join = (body: string) => (head ? `${head} ${body}` : body);
+  if (!q) return join(term);
+  if (q.startsWith('|')) return join(`${term} ${q}`);
+  return join(LEADING_OPERATOR.test(q) ? `${term} | ${q}` : `${term} ${q}`);
+}
+
+/** Where the leading `let …;` and `set …;` statements end (0 when there are none); `;` inside quotes doesn't count. */
+export function leadingStatementsEnd(q: string): number {
+  let i = 0;
+  for (;;) {
+    const rest = q.slice(i);
+    const lead = rest.match(/^\s*/)![0].length;
+    if (!/^(let|set)\b/i.test(rest.slice(lead))) return i;
+    let j = i + lead, quote = '';
+    for (; j < q.length; j++) {
+      const c = q[j]!;
+      if (quote) { if (c === '\\') j++; else if (c === quote) quote = ''; }
+      else if (c === '"' || c === "'") quote = c;
+      else if (c === ';') break;
+    }
+    if (j >= q.length) return i;
+    i = j + 1;
+  }
 }
 
 export function withDataset(query: string, datasetId: string): string {

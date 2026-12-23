@@ -15,6 +15,7 @@ import type { SearchS3Source } from '../../../shared/stream/collectSetup';
 import type { AppRulesetSpec, CollectConfig, CollectSource } from '../../../shared/types';
 import { api, store } from '../../lib/clients';
 import { currentUser } from '../../lib/env';
+import { confirmDanger } from '../../lib/confirm';
 import { describeSampleRuleset, saveSampleRuleset, waitGroupLive } from '../../../shared/stream/sampleRuleset';
 import { cleanupGroup, type CleanupCtx } from '../../../shared/stream/streamObjects';
 import { streamGroupUrl } from '../../lib/criblLinks';
@@ -228,7 +229,15 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
     }
   };
   runRef.current = () => void runSample();
+  // 1.3.152: any throw (the user read, the lease) ends the check as failed instead of leaving it running.
   const testWithRuleset = async () => {
+    try {
+      await testWithRulesetSteps();
+    } catch (e) {
+      setSample({ state: 'failed', at: Date.now(), message: `Could not check with the ruleset: ${errMsg(e)}` });
+    }
+  };
+  const testWithRulesetSteps = async () => {
     if (!making) return;
     setConfirmTest(false);
     setSample({ state: 'running' });
@@ -443,7 +452,12 @@ export default function EventBreakers({ value, onSource, fromSearch, window: win
         <Alert appearance="info" layout="inline" title={`${tested.id} is in ${g}`}>
           <div className="stack-xs">
             <span>{`Saved for the sample check${tested.commit ? ` (commit ${tested.commit.slice(0, 7)})` : ''}. Keep it and Start uses it as it is, with nothing more to save for it; or remove it, which commits only breakers.yml and deploys ${g} again.`}</span>
-            <div><Button size="sm" variant="secondary" pending={removing} onClick={() => void removeTested()}>{`Remove ${tested.id}`}</Button></div>
+            <div><Button size="sm" variant="secondary" pending={removing} onClick={() => void confirmDanger({
+              title: `Remove ${tested.id}?`,
+              content: `The app removes Event Breaker ruleset ${tested.id} from Worker Group ${tested.group}, commits only breakers.yml and deploys ${tested.group}.`,
+              confirmButtonText: 'Remove',
+              onConfirm: removeTested,
+            })}>{`Remove ${tested.id}`}</Button></div>
           </div>
         </Alert>
       )}

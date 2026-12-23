@@ -176,7 +176,7 @@ describe('schedule and results', () => {
     expect(speedWords(0.5)).toBe('2.0× slower');
     const m = reportModel(b);
     expect(m.heroes[0]).toMatchObject({ label: 'Fastest copy', value: '16× faster' });
-    expect(m.executive.join(' ')).toMatch(/Splitting each Records array into one event per record made the record questions 2.0× faster/);
+    expect(m.executive.join(' ')).toMatch(/Splitting each Records array into one event per record made the searches every dataset finished 2.0× faster/);
     expect(m.method.join(' ')).toMatch(/Waiting for compute/);
     const md = benchMarkdown(b, m);
     expect(md).toContain('## Executive summary');

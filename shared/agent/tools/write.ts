@@ -4,7 +4,7 @@ import { describeTargetForm, TARGET_TYPE_INFO, targetBody, validateTargetForm, t
 import { isUnstarted, leafChunks, chunkLabel } from '../../run/chunking.js';
 import { issueCommand } from '../../app/commands.js';
 import { newRunId, validateConfig } from '../../run/runs.js';
-import { newScheduleId, type Schedule } from '../../schedule/schedules.js';
+import { missedStarts, newScheduleId, periodSeconds, type Schedule } from '../../schedule/schedules.js';
 import { copyConfig, copyTarget, describeCopy, firstCopyAt, newCopySpec, validateCopy } from '../../schedule/copies.js';
 import { waitsForEach } from '../../plan/pacing.js';
 import { capacityText, concurrencyMax, readCapacity } from '../../plan/searchCapacity.js';
@@ -374,6 +374,9 @@ export const WRITE_TOOLS: AgentTool[] = [
       if (isOutcome(args)) return args;
       const existing = (await ctx.store.schedules()).find((x) => x.id === args.scheduleId);
       if (!existing) return fail(`No schedule with id ${String(args.scheduleId)}. Use list_schedules.`);
+      // 1.3.152: a Continuous Copy is a schedule underneath, but rebuilding it as one drops what makes it a copy
+      // (one tagged dataset, its own timing). Copies are changed on the Continuous Copy page.
+      if (existing.copy) return fail(`"${existing.name}" is a Continuous Copy, not a schedule. Change it on the Continuous Copy page (/copies).`);
       const s = await buildSchedule(ctx, args, existing);
       if (isOutcome(s)) return s;
       if (!confirm) return confirmFirst(scheduleLines(s, 'Update'));
@@ -384,19 +387,26 @@ export const WRITE_TOOLS: AgentTool[] = [
   {
     name: 'set_schedule_enabled',
     title: 'Turn a schedule on or off',
-    description: 'Turn a schedule on or off. Turning it on again resumes from its next start.',
+    description: 'Turn a schedule on or off. Turning a repeating one on again keeps its time of day and skips the starts it missed while off; catchUp: true runs those missed starts instead, one a minute.',
     readOnly: false,
-    inputSchema: { type: 'object', required: ['scheduleId', 'enabled'], properties: { scheduleId: { type: 'string' }, enabled: { type: 'boolean' } } },
+    inputSchema: { type: 'object', required: ['scheduleId', 'enabled'], properties: { scheduleId: { type: 'string' }, enabled: { type: 'boolean' }, catchUp: { type: 'boolean' } } },
     async run(ctx, args, { confirm }) {
       const existing = (await ctx.store.schedules()).find((x) => x.id === args.scheduleId);
       if (!existing) return fail(`No schedule with id ${String(args.scheduleId)}. Use list_schedules.`);
       const enabled = !!args.enabled;
       if (existing.enabled === enabled) return ok(scheduleView(existing), `Already ${enabled ? 'on' : 'off'}.`);
       const nowSec = Math.floor(nowMs(ctx) / 1000);
-      const nextAt = enabled ? (existing.nextAt && existing.nextAt > nowSec - 60 ? existing.nextAt : existing.mode === 'once' ? undefined : nextHour(nowSec)) : existing.nextAt;
+      // 1.3.152: as the Schedules page: a repeating schedule keeps its phase (missed starts skipped by whole
+      // periods, or caught up when asked), instead of moving to the next hour.
+      const missed = enabled ? missedStarts(existing, nowSec) : 0;
+      const catchUp = missed > 0 && args.catchUp === true;
+      const nextAt = !enabled ? existing.nextAt
+        : missed > 0 ? (catchUp ? existing.nextAt : existing.nextAt! + missed * periodSeconds(existing))
+        : existing.nextAt && existing.nextAt > nowSec - 60 ? existing.nextAt : existing.mode === 'once' ? undefined : nextHour(nowSec);
       if (enabled && nextAt === undefined) return fail('That one-time schedule already ran or its time passed. Use update_schedule with a new startAt.');
       const s: Schedule = { ...existing, enabled, nextAt, lastError: enabled ? undefined : existing.lastError, updatedAt: nowMs(ctx) };
-      if (!confirm) return confirmFirst([`Turn schedule "${s.name}" ${enabled ? `on; next start ${iso(nextAt!)}` : 'off; nothing more starts until it is turned on'}.`]);
+      const missedLine = missed > 0 ? (catchUp ? ` It missed ${missed} ${missed === 1 ? 'start' : 'starts'} while off; they run first, one a minute.` : ` It missed ${missed} ${missed === 1 ? 'start' : 'starts'} while off; those windows are skipped (catchUp: true runs them).`) : '';
+      if (!confirm) return confirmFirst([`Turn schedule "${s.name}" ${enabled ? `on; next start ${iso(nextAt!)}.${missedLine}` : 'off; nothing more starts until it is turned on.'}`]);
       await ctx.store.saveSchedule(s, existing);
       return ok(scheduleView(s), `Schedule "${s.name}" is ${enabled ? 'on' : 'off'}.`);
     },
@@ -431,7 +441,14 @@ export const WRITE_TOOLS: AgentTool[] = [
         lines.push(`${k}: ${String(current[key])} → ${String(next[key])}`);
       }
       if (!lines.length) return fail(`Nothing to change.${ignored.length ? ` Not changeable here: ${ignored.join(', ')}.` : ''}`);
-      next.defaultConcurrency = Math.min(next.defaultConcurrency, next.maxConcurrency);
+      // 1.3.152: a lower maxConcurrency also lowers defaultConcurrency; the card says so.
+      const clamped = Math.min(next.defaultConcurrency, next.maxConcurrency);
+      if (clamped !== next.defaultConcurrency) {
+        const at = lines.findIndex((l) => l.startsWith('defaultConcurrency:'));
+        if (at >= 0) lines.splice(at, 1);
+        lines.push(`defaultConcurrency: ${String(current.defaultConcurrency)} → ${clamped} (it can't be above maxConcurrency)`);
+        next.defaultConcurrency = clamped;
+      }
       if (!confirm) return confirmFirst(['Change settings:', ...lines, ...(ignored.length ? [`Ignored (not changeable by the AI): ${ignored.join(', ')}`] : [])]);
       await ctx.store.saveSettings(next);
       return ok({ changed: lines, ignored }, 'Settings saved.');

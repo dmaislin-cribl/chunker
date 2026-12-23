@@ -2,7 +2,7 @@
 // and for Ask Chunker's `benchmarks {action: plan}`, so both suggest the same array, fields and tests.
 import type { CriblApi } from '../api.js';
 import {
-  benchCopies, checkQuery, recordTotal, defaultTests, findRecordArray, newBenchId, pickFields, readCheck, sampleRecords, schedule,
+  benchCopies, checkQuery, recordTotal, defaultTests, findRecordArray, newBenchId, pickFields, readCheck, sampleRecords, schedule, usableField,
   type BenchDest, type BenchFields, type BenchShape, type BenchTestId, type Benchmark, type BenchmarkSpec, type CountCheck, type RecordArray,
 } from './benchmark.js';
 import { profileFields, type FieldProfile } from '../sources/schema.js';
@@ -33,7 +33,7 @@ export async function inspectSource(api: CriblApi, datasetId: string, earliest: 
   const sample = await api.runAndWait(`dataset=${quote(datasetId)} | limit ${BENCH_SAMPLE}`, earliest, latest, BENCH_SAMPLE, 180_000, 1000, opts.signal);
   const array = findRecordArray(sample.rows);
   const profiles = profileFields(array ? sampleRecords(sample.rows, array.field) : sample.rows).filter((p) => !p.name.startsWith('_') || p.name === '_raw');
-  const fields = pickFields(profiles);
+  const fields = pickFields(profiles.filter((p) => usableField(p.name, array)));
   const look: SourceLook = { rows: sample.rows.length, ...(array ? { array } : {}), profiles, fields, tests: defaultTests(array, fields) };
   opts.onSample?.(look);
   if (!sample.rows.length) return look;

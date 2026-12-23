@@ -68,6 +68,9 @@ export default function ResizeModal({ run, isOpen, onClose, maxChunks, maxConcur
     setConcurrency(run.config.concurrency);
     setWait(waitsForEach(run.config));
     setPause(pauseAfterEach(run.config));
+    // 1.3.152: also size-by and target, so a cancelled suggestion doesn't come back next time.
+    setBy(run.config.targetEvents ? 'events' : 'time');
+    setTarget(run.config.targetEvents ?? 100_000);
     if (suggest) {
       const g = pacingSuggestion(run);
       if (g.targetEvents) {
@@ -82,7 +85,8 @@ export default function ResizeModal({ run, isOpen, onClose, maxChunks, maxConcur
       setWait(true);
       setPause(g.pauseSeconds);
     }
-  }, [isOpen, suggest, run.config.chunkSeconds, run.config.concurrency, run.config.waitForEach, run.config.pauseSeconds]); // eslint-disable-line react-hooks/exhaustive-deps
+    // 1.3.152: only when the dialog opens: a config change while it is open (Scale up, another user) kept wiping edits.
+  }, [isOpen, suggest]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const leaves = leafChunks(run.chunks);
   // Sizing by events uses what the finished chunks actually returned, else New run's estimate.

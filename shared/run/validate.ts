@@ -417,6 +417,9 @@ function rerunAdviceAt(run: Run, chunkIds: string[]): RerunAdvice {
   if (d === 'lake' && run.cache?.send === 'completed') {
     return { ids, allowed: false, duplicates: true, title: 'Can\'t re-run: the cache was already sent', text: `This run already sent its Lake cache. Re-running ${which} would need the whole cache sent again, which delivers every chunk a second time. Start a new run for just this window instead (Run this window again).` };
   }
+  if (d === 'lake' && run.cache?.deliveries?.some((b) => b.status === 'completed' || b.status === 'running')) {
+    return { ids, allowed: false, duplicates: true, title: 'Can\'t re-run: part of the cache was delivered', text: `Some of this run's Lake cache already reached its destinations. Re-running ${which} would mean delivering again, which sends those events a second time. Start a new run for just this window instead (Run this window again).` };
+  }
   if (d === 'search' || d === 'lake') {
     return {
       ids, allowed: true, duplicates: false,

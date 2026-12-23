@@ -8,8 +8,12 @@
 import { launchOrder, leafChunks } from '../run/chunking.js';
 import type { Chunk, Run, RunConfig } from '../types.js';
 import { errMessage, log, type EngineDeps } from './core.js';
+import { isTerminalJobStatus } from '../api/core.js';
+import { quiet } from '../app/bestEffort.js';
 
 export const EMPTY_STREAK = 3;
+/** 1.3.152: how long the older-data probe may run before the run gives up on it and searches every chunk. */
+export const PROBE_TIMEOUT_MS = 5 * 60_000;
 
 /** Runs this applies to: searches over data Cribl stores (not Splunk, history, Stream Replay). */
 export function probeable(cfg: RunConfig): boolean {
@@ -67,21 +71,41 @@ export async function skipBeforeData(run: Run, deps: EngineDeps): Promise<void> 
     const n = markNoData(run, Math.floor(first / 3600) * 3600, now);
     if (n) log(run, now, 'info', `Marked ${n} chunk${n === 1 ? '' : 's'} before the data's first event (${utc(first)}) as done with no data, without searching them.`);
   }
+  // 1.3.152: the probe never blocks a pass: it starts one search, then each pass reads its status once.
+  // (runAndWait here polled for up to 2 minutes inside a backend tick, past its call budget and time.)
+  const p = run.dataProbe;
+  if (p?.jobId && p.found === undefined) {
+    if (deps.canSpend && !deps.canSpend(2)) return;
+    try {
+      const status = await deps.api.jobStatus(p.jobId);
+      if (!isTerminalJobStatus(status)) {
+        if (now - p.at < PROBE_TIMEOUT_MS) return;
+        await deps.api.cancelJob(p.jobId).catch(quiet('engine/dataStart'));
+        throw new Error(`no answer in ${PROBE_TIMEOUT_MS / 60_000} minutes`);
+      }
+      if (status !== 'completed') throw new Error(`the search ${status}`);
+      const found = (await deps.api.results(p.jobId, 1)).rows.length > 0;
+      run.dataProbe = { at: p.at, before: p.before, found };
+      if (found) {
+        log(run, now, 'info', `The last ${EMPTY_STREAK} chunks found nothing, but there is older data before ${utc(p.before)}, so the run carries on.`);
+        return;
+      }
+      const n = markNoData(run, p.before, now);
+      log(run, now, 'info', `The last ${EMPTY_STREAK} chunks found nothing and one search found no data at all before ${utc(p.before)}, so ${n} older chunk${n === 1 ? ' was' : 's were'} marked done with no data instead of searched.`);
+    } catch (e) {
+      // Couldn't check: carry on searching every chunk (nothing is skipped on a guess).
+      run.dataProbe = { at: p.at, before: p.before, found: true };
+      log(run, now, 'warn', `Couldn't check for older data (${errMessage(e)}); searching every chunk.`);
+    }
+    return;
+  }
   const before = probeDue(run);
   if (before === undefined) return;
-  if (deps.canSpend && !deps.canSpend(4)) return;
+  if (deps.canSpend && !deps.canSpend(1)) return;
   try {
-    const r = await deps.api.runAndWait(`${firstStage(run.config.query)} | limit 1`, run.config.earliest, before, 1, 120_000);
-    const found = r.rows.length > 0;
-    run.dataProbe = { at: now, before, found };
-    if (found) {
-      log(run, now, 'info', `The last ${EMPTY_STREAK} chunks found nothing, but there is older data before ${utc(before)}, so the run carries on.`);
-      return;
-    }
-    const n = markNoData(run, before, now);
-    log(run, now, 'info', `The last ${EMPTY_STREAK} chunks found nothing and one search found no data at all before ${utc(before)}, so ${n} older chunk${n === 1 ? ' was' : 's were'} marked done with no data instead of searched.`);
+    const jobId = await deps.api.createJob(`${firstStage(run.config.query)} | limit 1`, run.config.earliest, before);
+    run.dataProbe = { at: now, before, jobId };
   } catch (e) {
-    // Couldn't check: carry on searching every chunk (nothing is skipped on a guess).
     run.dataProbe = { at: now, before, found: true };
     log(run, now, 'warn', `Couldn't check for older data (${errMessage(e)}); searching every chunk.`);
   }

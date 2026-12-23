@@ -23,7 +23,7 @@ import { aggregated } from '../lib/events';
 import { ArrowLeft, Copy, Download, Play, Reload, Search, Trash } from '@capra/icons';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError, isTerminalJobStatus, type SearchJobInfo } from '../../shared/api';
-import { destinationQuery, exportedDataset, jobReadProblem, readOnlyQuery, vtResultsQuery, writesData } from '../../shared/app/jobs';
+import { destinationQuery, exportedDataset, jobReadProblem, NESTED_WRITE_TEXT, readOnlyQuery, vtResultsQuery, writesData } from '../../shared/app/jobs';
 import { profileFields } from '../../shared/sources/schema';
 import { api, store } from '../lib/clients';
 import { removeJob, stopJob } from '../lib/jobControl';
@@ -207,6 +207,7 @@ function JobViewer({ jobId, typicalMs, canGoBack, onBack, onOpen, onClose, onDel
   const rerunReadOnly = () => {
     if (!info) return;
     const ro = readOnlyQuery(info.query);
+    if (ro.nested.length) return void Toast.error(NESTED_WRITE_TEXT);
     void startJob(ro.query, 'Read-only rerun');
   };
 
@@ -215,7 +216,7 @@ function JobViewer({ jobId, typicalMs, canGoBack, onBack, onOpen, onClose, onDel
     if (!writes) return void startJob(info.query, 'Rerun');
     confirmDanger({
       title: 'Rerun and write the events again?',
-      content: `This query ends with ${readOnlyQuery(info.query).removed.join(' | ')}. Rerunning it writes the same events to that destination a second time, so they are duplicated there. To only look at the events, choose Rerun read-only instead.`,
+      content: `This query ends with ${readOnlyQuery(info.query).removed.join(' | ') || 'a subquery that writes (export or send)'}. Rerunning it writes the same events to that destination a second time, so they are duplicated there. To only look at the events, choose Rerun read-only instead.`,
       confirmButtonText: 'Rerun and write again',
       onConfirm: () => startJob(info.query, 'Rerun'),
     });

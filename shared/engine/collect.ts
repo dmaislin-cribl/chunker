@@ -12,6 +12,7 @@ import type { CollectConfig, Run } from '../types.js';
 import { CREATE_RETRY_MS, type EngineDeps, backoffMs, createLakeDatasetLogged, errMessage, isTransient, log, permissionHint } from './core.js';
 import { setFinal } from './step.js';
 import { quiet } from '../app/bestEffort.js';
+import { confHash } from '../stream/streamObjModel.js';
 
 class Refused extends Error {}
 
@@ -60,6 +61,15 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
     if (!cfg) throw new Refused('This Stream Replay run has no Collector set.');
     const g = cfg.group;
     if (s.commit && !s.deployedAt) {
+      // 1.3.152: if someone deployed the group since the app committed, that newer version already holds the
+      // app's commit; deploying the app's older commit now would roll their change back.
+      const live = await deps.api.groupConfigVersion(g);
+      if (live && !sameVersion(live, s.commit) && (!s.baseVersion || !sameVersion(live, s.baseVersion))) {
+        log(run, deps.now(), 'info', `Worker Group ${g} was deployed since the app committed ${s.commit.slice(0, 7)} (it now runs ${live.slice(0, 7)}), so the app didn't deploy its older commit over it.`);
+        s.commit = live;
+        s.deployedAt = deps.now();
+        return false;
+      }
       // 1.3.76: committed in an earlier pass, but the deploy failed or never ran: deploy that commit.
       await deps.api.deployGroup(g, s.commit);
       s.deployedAt = deps.now();
@@ -135,6 +145,14 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
     }
     const want = cfg.source.kind === 'saved' ? undefined : buildCollector(cfg.source, `Saved by the Chunker app for Stream Replay (first used by run ${run.config.name}).`);
     const jobsSame = !want || (!!have && sameCollector(have, want));
+    // 1.3.152: a Collector someone keeps under this id (made with Create Collector, or marked Keep on the Stream
+    // map) is never changed to fit a run: names made before 1.3.152 could match the engine's own ids.
+    if (want && have && !jobsSame && !s.saved) {
+      const rec = await deps.objectRecord?.(g, 'collector', id).catch(quiet('engine/collect'));
+      if (rec?.keep || /^Made in Chunker/.test(String(have.description ?? ''))) {
+        return hold(run, s, now, `Worker Group ${g} already has a Collector ${id} that is kept (made with Create Collector, or marked Keep on the Stream map), and it reads something else, so the app won't change it. Rename or remove it in Stream, or pick it as A saved Collector, and the run carries on by itself.`, 'commit');
+      }
+    }
     // 1.3.76: saved in an earlier pass of this run (the commit failed or the engine stopped) still needs committing.
     const resumeCommit = (!!s.saved || !!s.rulesetSaved || !!s.outputSaved) && jobsSame && rsSame && outSame;
     // 1.3.93: the Stream map's record of what this run uses (and what the app just saved).
@@ -169,6 +187,12 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
     const changed = s.baseVersion ? await deps.api.filesChangedSince(g, s.baseVersion).catch(quiet('engine/collect')) : undefined;
     const others = undeployedChanges(g, changed, before);
     if (others.length) return hold(run, s, now, `Worker Group ${g} has changes committed but not deployed (${shortFiles(others, g)}). A deploy makes every commit up to it live, so deploying ${what} would make those live too. Deploy or revert them in Stream and the run carries on by itself.`, 'deploy');
+    if (resumeCommit && s.wroteDiffs) {
+      // 1.3.152: written in an earlier pass: commit only if each file still holds just what the app wrote then.
+      const now2 = await diffPrints(deps.api, g, Object.keys(s.wroteDiffs));
+      const edited = Object.keys(s.wroteDiffs).filter((f) => now2[f] !== s.wroteDiffs![f]);
+      if (edited.length) return hold(run, s, now, `${shortFiles(edited, g)} in Worker Group ${g} changed since the app wrote ${what} there, perhaps by someone else. Cribl commits whole files, so committing now would take that change along. Commit or undo it in Stream and the run carries on by itself.`, 'commit');
+    }
     if (s.hold) endHold(run, s, now);
     if (!resumeCommit) {
       // Recorded and saved first, so a crash after the write still commits it on the next pass.
@@ -194,6 +218,14 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
       await note(jobsNow, rulesNow);
     }
     const after = await deps.api.versionStatus(g);
+    if (!resumeCommit) {
+      // 1.3.152: what the app's write left in each file, kept so a commit resumed later can check it (above).
+      const files = (after ? statusPaths(after) : []).filter((p) => p.startsWith(`groups/${g}/`) && mine(p) && !theirs.includes(p));
+      if (files.length) {
+        s.wroteDiffs = await diffPrints(deps.api, g, files);
+        await deps.checkpoint?.(run);
+      }
+    }
     // Only the app's own files (1.3.76, 1.3.92): never anything else that changed in the group meanwhile.
     const ours = (after ? statusPaths(after) : []).filter((p) => p.startsWith(`groups/${g}/`) && mine(p) && (wroteBefore(p) || !theirs.includes(p)));
     const leftAlone = (after ? statusPaths(after) : []).filter((p) => p.startsWith(`groups/${g}/`) && !ours.includes(p));
@@ -202,6 +234,10 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
       ready(run, deps.now(), `Collector ${id} has nothing to commit in Worker Group ${g}; starting now.`);
       return true;
     }
+    // 1.3.152: someone may have committed in the group while the app wrote: deploying now would make that live too.
+    const since = s.baseVersion ? await deps.api.filesChangedSince(g, s.baseVersion).catch(quiet('engine/collect')) : undefined;
+    const lateOthers = undeployedChanges(g, since, after);
+    if (lateOthers.length) return hold(run, s, deps.now(), `Worker Group ${g} got changes committed but not deployed (${shortFiles(lateOthers, g)}) while the app saved ${what}. A deploy makes every commit up to it live, so the app waits. Deploy or revert them in Stream and the run carries on by itself.`, 'deploy');
     const named = [writesJobs ? `Collector ${id}` : '', wantRs && writesRules ? `Event Breaker ruleset ${String(wantRs.id)}` : '', writesOuts && wantOut ? `Lake Destination ${String(wantOut.id)}` : ''].filter(Boolean).join(' and ');
     const commit = await deps.api.commitFiles(g, ours, `Chunker: ${named} for Stream Replay run ${run.config.name}`);
     if (!commit) {
@@ -234,6 +270,13 @@ export async function setupCollect(run: Run, deps: EngineDeps): Promise<boolean>
     log(run, now, 'error', s.error);
     return false;
   }
+}
+
+/** A fingerprint of each file's uncommitted diff (undefined diffs fingerprint the same each time). */
+async function diffPrints(api: CriblApi, group: string, files: string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const f of files) out[f] = confHash((await api.versionDiff(group, f).catch(quiet('engine/collect'))) ?? null);
+  return out;
 }
 
 function target(cfg: CollectConfig): string {

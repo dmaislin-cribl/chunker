@@ -23,7 +23,9 @@ export const NAME_MAX = 60;
 /** chunker_<name> from what the user typed ('' when nothing usable is left). */
 export function namedCollectorId(name: string): string {
   const slug = name.trim().toLowerCase().replace(/^chunker_/, '').replace(/[^a-z0-9_-]+/g, '_').replace(/^[_-]+|[_-]+$/g, '').slice(0, NAME_MAX);
-  return slug ? `${NAMED_PREFIX}${slug}` : '';
+  // 1.3.152: chunker_lake_… and chunker_s3_… are the engine's own Collector ids (collectorId), so a name that
+  // starts that way gets c_ first: a Stream Replay run must never take a user's named Collector for its own.
+  return slug ? `${NAMED_PREFIX}${/^(lake|s3)_/.test(slug) ? 'c_' : ''}${slug}` : '';
 }
 
 /** How a provider signs in, in words; `usable` false when a Collector can't copy it. */

@@ -5,7 +5,7 @@ import { isUnstarted, launchOrder, leafChunks, splitChunk } from '../run/chunkin
 import { isStalled, launchAllowance, progressDue, recordProgress, tuneFlow } from '../app/flow.js';
 import { keptResultsCapCount, retrySafe, rowLimitApplies, sourceCapped } from '../plan/limits.js';
 import { chunkQuery, newCacheTag, writesAsItRuns } from '../plan/query.js';
-import { canResume } from '../run/resume.js';
+import { resumable } from '../run/resume.js';
 import { jobTool, readSid, readStatus, runPageSize } from '../sources/splunk.js';
 import type { Chunk, Run, RunStatus } from '../types.js';
 import { searchCapLimit } from './searchCap.js';
@@ -57,6 +57,10 @@ export async function pollChunks(run: Run, deps: EngineDeps): Promise<void> {
         // Search-only results are not delivered anywhere, and Lake reads only the tagged attempt
         // that completes, so relaunching cannot duplicate data.
         c.status = 'pending';
+        // 1.3.152: a Splunk page shares its attempt's Lake tag with the pages before it, so an interrupted page
+        // that may have run would be counted twice; start a new attempt (new tag) from the job instead.
+        const tagged = run.config.delivery === 'lake' || (run.config.delivery === 'export' && !!run.config.export?.tag);
+        if (tagged && c.splunk?.phase === 'page') delete c.splunk;
         log(run, now, 'warn', 'Launch was interrupted; launching again.', c.id);
       }
       continue;
@@ -181,7 +185,9 @@ async function handleStall(run: Run, c: PollErrors, now: number, deps: EngineDep
   c.stalls = (c.stalls ?? 0) + 1;
   const mins = run.config.stallMinutes!;
   const why = `Made no progress for ${mins} minutes, so its search was canceled${c.stalls > 1 ? ` (stall ${c.stalls})` : ''}.`;
-  if (canResume(run.config) && c.cacheTag) {
+  // 1.3.152: the same rule as a failed or timed-out attempt (resumable, also without an event ID field, which
+  // the resume then finds), so a stalled tagged export keeps what it wrote instead of writing it all again.
+  if (resumable(run.config) && c.cacheTag) {
     // A resumable export keeps what it wrote instead of splitting in half and writing it again.
     c.lastJobId = jobId;
     failMaybeWrote(run, c, now, why);
@@ -618,7 +624,9 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
       delete c.throttles;
       delete run.refusals;
     } catch (e) {
-      if (e instanceof ApiError && (e.status === 429 || e.status === 503)) {
+      // 1.3.152: a 503 can come after Cribl made the job, so it is throttling only where running the chunk again
+      // can't duplicate data; a direct send or untagged export that got one is handled like any 5xx below.
+      if (e instanceof ApiError && (e.status === 429 || (e.status === 503 && retrySafe(run)))) {
         // Cribl Search is limiting new searches. Not the chunk's fault: give the attempt back.
         giveBack(i + 1);
         if (continuing.has(c)) { c.attempts += 1; c.tries = (c.tries ?? 0) + 1; } // throttle gives back an attempt this launch didn't take
@@ -663,6 +671,8 @@ export async function launchChunks(run: Run, deps: EngineDeps): Promise<void> {
       } else if (!retrySafe(run) && !(e instanceof ApiError && e.status >= 400 && e.status < 500)) {
         // A network error or 5xx: the request may have reached Cribl and started a job that writes.
         failAttempt(run, c, now, `${msg} The search may have started anyway, so it was not run again automatically. Check the destination and Cribl Search's job list, then use Retry if needed.`, false);
+        // A 503 means Cribl is under strain: launch nothing more this pass.
+        if (e instanceof ApiError && e.status === 503) return giveBack(i + 1);
       } else {
         failAttempt(run, c, now, msg, true);
       }

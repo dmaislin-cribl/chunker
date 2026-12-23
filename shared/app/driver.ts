@@ -4,13 +4,16 @@
 import { passFloodGate } from '../alerts/flood.js';
 import type { CriblApi } from '../api.js';
 import { markAlertSearches } from '../alerts/alertCleanup.js';
-import { noteObjects } from '../stream/streamObjects.js';
+import { noteObjects, recordKey, type ObjRecord } from '../stream/streamObjects.js';
 import { applyCommand, stepRun, type EngineDeps } from '../engine.js';
 import { canDrive } from '../run/migrate.js';
 import { needsEngine, SAVE_ERROR_PREFIX, summarize, type RunStore } from '../store.js';
-import type { EngineKind, Run } from '../types.js';
+import type { EngineKind, Run, ScaleHold } from '../types.js';
 import { errMsg } from '../text.js';
 import { quiet, noteQuiet } from './bestEffort.js';
+
+/** KV key of a Worker Group's shared scale-up record. */
+export const scaleHoldKey = (group: string) => `scalehold/${group.replace(/[^A-Za-z0-9_.-]/g, '_')}`;
 
 /** Save a heartbeat at least this often even when nothing changed, so the UI can tell the engine is alive. */
 export const HEARTBEAT_MS = 60_000;
@@ -79,6 +82,14 @@ export async function driveRun(runId: string, opts: DriveOptions): Promise<Run |
     },
     floodGate: (at) => passFloodGate(opts.store, (m) => opts.api.postSystemMessage(m), at),
     routeInUse: (routeId, except) => opts.store.runsUsingRoute(routeId, except),
+    outputInUse: (group, outputId, except) => opts.store.runsUsingOutput(group, outputId, except),
+    objectRecord: (group, kind, id) => opts.store.kv.get<ObjRecord>(recordKey(group, kind, id)),
+    // 1.3.152: shared scale-ups (shared/engine/scale.ts), one record per Worker Group.
+    scaleHolds: {
+      get: (group) => opts.store.kv.get<ScaleHold>(scaleHoldKey(group)),
+      put: (hold) => opts.store.kv.put(scaleHoldKey(hold.group), hold),
+      delete: (group) => opts.store.kv.delete(scaleHoldKey(group)),
+    },
     lock: async (name, ttlMs) => {
       const holder = `${opts.engine}:${runId}:${now()}`;
       if (!(await opts.store.acquireLease(name, holder, ttlMs, now()))) return undefined;

@@ -5,7 +5,7 @@ import { lakeNameConflict } from '../sources/datasets.js';
 import { deliveryProgress, deliveryQuery, deliveryTag, describeDestination, newEngineDestinations, planDeliveries } from '../plan/deliver.js';
 import { finalSendQuery } from '../plan/query.js';
 import type { CacheDestination, DeliveryBatch, Run } from '../types.js';
-import { type EngineDeps, LAUNCH_GRACE_MS, createLakeDatasetLogged, errMessage, isTransient, log, noteCanceledOutside, permissionHint } from './core.js';
+import { CREATE_RETRY_MS, type EngineDeps, LAUNCH_GRACE_MS, createLakeDatasetLogged, errMessage, isTransient, log, noteCanceledOutside, permissionHint } from './core.js';
 import { ENGINE_DEAD, ENGINE_READY_TIMEOUT_MS } from './exports.js';
 import { cleanupAndFinish, setFinal } from './step.js';
 import { numText } from '../text.js';
@@ -22,7 +22,11 @@ export async function sendAndCleanup(run: Run, deps: EngineDeps): Promise<void> 
       const tags = leafChunks(run.chunks).map((c) => c.cacheTag).filter((t): t is string => !!t);
       cache.send = 'running';
       delete cache.sendJobId;
-      if (deps.checkpoint) await deps.checkpoint(run);
+      // 1.3.152: if the save fails, nothing was started: put the send back, so it isn't later reported as
+      // "may or may not have run".
+      if (deps.checkpoint) {
+        try { await deps.checkpoint(run); } catch (e) { cache.send = 'pending'; throw e; }
+      }
       try {
         cache.sendJobId = await deps.api.createJob(finalSendQuery(lake.datasetId, tags, target, run.config.maxResults, run.id), run.config.earliest, run.config.latest);
         cache.sendJobStatus = 'new';
@@ -148,11 +152,22 @@ async function prepareDestination(run: Run, d: CacheDestination, deps: EngineDep
       created = await createLakeDatasetLogged(run, deps, x.lakeId ?? 'default', x.datasetId, x.create, `Created by Chunker for run "${run.config.name}".`);
     }
     cache.destReady = [...(cache.destReady ?? []), d.id];
+    if (cache.destErrorSince) {
+      delete cache.destErrorSince[d.id];
+      if (!Object.keys(cache.destErrorSince).length) delete cache.destErrorSince;
+    }
     log(run, now, 'info', created ? `Created ${describeDestination(d)}.` : `${describeDestination(d)} already exists; delivering into it.`);
     return true;
   } catch (e) {
-    if (isTransient(e)) return false;
-    const reason = `Could not create ${describeDestination(d)}: ${permissionHint(errMessage(e)) ?? errMessage(e)}`;
+    // 1.3.152: transient errors are retried for CREATE_RETRY_MS, then the destination's batches fail (Deliver again retries).
+    const since = (cache.destErrorSince ??= {})[d.id] ??= now;
+    if (isTransient(e) && now - since <= CREATE_RETRY_MS) {
+      if (since === now) log(run, now, 'warn', `Could not create ${describeDestination(d)} yet (${errMessage(e)}). Trying again for up to ${CREATE_RETRY_MS / 60_000} minutes.`);
+      return false;
+    }
+    delete cache.destErrorSince[d.id];
+    if (!Object.keys(cache.destErrorSince).length) delete cache.destErrorSince;
+    const reason = `Could not create ${describeDestination(d)}${isTransient(e) ? ` after trying for ${CREATE_RETRY_MS / 60_000} minutes` : ''}: ${permissionHint(errMessage(e)) ?? errMessage(e)}`;
     for (const b of cache.deliveries ?? []) if (b.dest === d.id && b.status === 'pending') failBatch(b, now, reason);
     log(run, now, 'error', reason);
     return false;
@@ -244,7 +259,10 @@ export async function deliverAll(run: Run, deps: EngineDeps): Promise<void> {
     delete b.events;
     delete b.dropped;
     b.tryTag = d.kind !== 'stream' && d.export?.tag ? deliveryTag(run.id, b, b.tries) : undefined;
-    if (deps.checkpoint) await deps.checkpoint(run);
+    // 1.3.152: a failed save started nothing, so the batch goes back to pending with its try given back.
+    if (deps.checkpoint) {
+      try { await deps.checkpoint(run); } catch (e) { b.status = 'pending'; b.tries--; delete b.startedAt; delete b.tryTag; throw e; }
+    }
     try {
       b.jobId = await deps.api.createJob(deliveryQuery(lake.datasetId, run.id, b, d, run.config.maxResults, b.tryTag), b.earliest, b.latest);
       b.jobStatus = 'new';

@@ -369,7 +369,9 @@ export function configFromSpec(spec: RunSpec, settings: Settings, opts: { runId:
     targetEvents: spec.chunk ? undefined : spec.targetEvents,
     adaptive: spec.adaptive ?? true,
     stallMinutes: collecting ? undefined : (spec.stallMinutes ?? DEFAULT_STALL_MINUTES) || undefined,
-    tuneConcurrency: (spec.tuneConcurrency ?? true) || undefined,
+    // 1.3.152: as New run: the default follows Settings' Auto/Manual, and `control` is always set.
+    tuneConcurrency: (spec.tuneConcurrency ?? settings.runControl !== 'manual') || undefined,
+    control: (spec.tuneConcurrency ?? settings.runControl !== 'manual') ? 'auto' : 'manual',
     streamPressure: spec.streamPressure === false ? false : undefined,
     launchGapSeconds: (spec.launchGapSeconds ?? DEFAULT_LAUNCH_GAP_SECONDS) || undefined,
     ...((spec.waitForEach ?? (!!exportKind && settings.exportWaitForEach !== false))

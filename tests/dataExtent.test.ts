@@ -111,10 +111,21 @@ describe('the engine skips chunks before the data (1.3.83)', () => {
     const newest = [...run.chunks].sort((a, b) => b.earliest - a.earliest);
     for (const c of newest.slice(0, 3)) Object.assign(c, { status: 'completed', eventCount: 0, attempts: 1 });
     expect(probeDue(run)).toBe(7 * H);
-    const asked: Array<[string, number, number]> = [];
-    const deps = { now: () => T0, api: { runAndWait: async (q: string, e: number, l: number) => { asked.push([q, e, l]); return { rows: [] }; } } } as unknown as EngineDeps;
+    const asked: Array<[string, number | string, number | string]> = [];
+    let polls = 0;
+    // 1.3.152: one pass starts the probe, later passes read it once each (never a blocking wait).
+    const deps = { now: () => T0, api: {
+      createJob: async (q: string, e: number, l: number) => { asked.push([q, e, l]); return 'probe1'; },
+      jobStatus: async () => (++polls < 2 ? 'running' : 'completed'),
+      results: async () => ({ rows: [] }),
+    } } as unknown as EngineDeps;
     await skipBeforeData(run, deps);
     expect(asked).toEqual([['dataset="fw" | limit 1', 0, 7 * H]]);
+    expect(run.dataProbe).toMatchObject({ jobId: 'probe1' });
+    await skipBeforeData(run, deps);
+    expect(run.dataProbe?.found).toBeUndefined();
+    await skipBeforeData(run, deps);
+    expect(asked).toHaveLength(1);
     expect(run.chunks.filter((c) => c.noDataBefore === 7 * H)).toHaveLength(7);
     expect(run.dataProbe).toMatchObject({ before: 7 * H, found: false });
     // once per run
@@ -125,8 +136,10 @@ describe('the engine skips chunks before the data (1.3.83)', () => {
     const run = mk();
     const newest = [...run.chunks].sort((a, b) => b.earliest - a.earliest);
     for (const c of newest.slice(0, 3)) Object.assign(c, { status: 'completed', eventCount: 0, attempts: 1 });
-    const deps = { now: () => T0, api: { runAndWait: async () => ({ rows: [{ _time: 1 }] }) } } as unknown as EngineDeps;
+    const deps = { now: () => T0, api: { createJob: async () => 'probe1', jobStatus: async () => 'completed', results: async () => ({ rows: [{ _time: 1 }] }) } } as unknown as EngineDeps;
     await skipBeforeData(run, deps);
+    await skipBeforeData(run, deps);
+    expect(run.dataProbe).toMatchObject({ found: true });
     expect(run.chunks.some((c) => c.noDataBefore !== undefined)).toBe(false);
     expect(run.chunks.filter((c) => c.status === 'pending')).toHaveLength(7);
   });

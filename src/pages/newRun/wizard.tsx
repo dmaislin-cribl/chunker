@@ -105,7 +105,7 @@ export function wizardNavSection(v: View) {
 }
 
 export function pageSection(v: View) {
-  const { WIZARD, advice, alertPanel, approval, approve, approveCleanup, bannerH, bottomH, collectSourcePanel, collecting, concurrency, config, copyOpen, costLine, delivery, deliveryMode, deliveryPanel, doStart, editing, engineBlockers, estimateMs, eventTimeSource, extentNow, fresh, from, goStep, goal, goalOpen, goalPicked, hist, historyPanel, initial, keepCopy, keptAdvice, maxChunks, modeSwitch, n, navigate, onFirst, onPreviewSelect, onStart, parts, perChunkNow, pinRef, plan, previewPending, processingSections, projected, queriesOpen, query, queryOk, reportPending, reviewing, runIdPreview, safeguards, saved, scheduleOpen, searchPanel, setApprove, setApproveCleanup, setChoice, setCopyOpen, setDeliveryOpen, setEventTimeOn, setExportCreate, setGoalId, setGoalOpen, setLakeFormat, setQueriesOpen, setQuery, setScheduleOpen, setTemplateOpen, setView, setWantAllTime, settings, setupIssues, starting, stepDone, stepHead, stepSub, stepVariant, submitted, targetPanel, templateOpen, timeOk, topH, tz, view, wizardBody, wizardNav, wizardStepper, wizardTop, wstep } = v;
+  const { WIZARD, goalByKeys, advice, alertPanel, approval, approve, approveCleanup, bannerH, bottomH, collectSourcePanel, collecting, concurrency, config, copyOpen, costLine, delivery, deliveryMode, deliveryPanel, doStart, editing, engineBlockers, estimateMs, eventTimeSource, extentNow, fresh, from, goStep, goal, goalOpen, goalPicked, hist, historyPanel, initial, keepCopy, keptAdvice, maxChunks, modeSwitch, n, navigate, onFirst, onPreviewSelect, onStart, parts, perChunkNow, pinRef, plan, previewPending, processingSections, projected, queriesOpen, query, queryOk, reportPending, reviewing, runIdPreview, safeguards, saved, scheduleOpen, searchPanel, setApprove, setApproveCleanup, setChoice, setCopyOpen, setDeliveryOpen, setEventTimeOn, setExportCreate, setGoalId, setGoalOpen, setLakeFormat, setQueriesOpen, setQuery, setScheduleOpen, setTemplateOpen, setView, setWantAllTime, settings, setupIssues, starting, stepDone, stepHead, stepSub, stepVariant, submitted, targetPanel, templateOpen, timeOk, topH, tz, view, wizardBody, wizardNav, wizardStepper, wizardTop, wstep } = v;
   return <PendingEntries.Provider value={reportPending}>
       <div className="newrun-pin" ref={pinRef} style={{ top: bannerH }}>
       <PageHeader breadcrumbs={<PageCrumbs><Breadcrumbs><Breadcrumb href="/">Runs</Breadcrumb><Breadcrumb>New run</Breadcrumb></Breadcrumbs></PageCrumbs>} actions={
@@ -164,9 +164,12 @@ export function pageSection(v: View) {
               <div className="row">
                 <WithHelp label="Start from a goal" help="Pick a common job to choose its delivery for you. You can change anything afterwards."><Text variant="body-sm-semibold" color="subtle">Start from a goal</Text></WithHelp>
               </div>
-              <div data-tour="goals"><GoalTiles value={goal?.id ?? ''} startMigrating={!!initial.migrate} onChange={(t) => {
+              <div data-tour="goals"
+                onPointerDown={() => { goalByKeys.current = false; }}
+                onKeyDown={() => { goalByKeys.current = true; }}
+                onBlur={(e) => { if (goalByKeys.current && !e.currentTarget.contains(e.relatedTarget as Node | null)) { goalByKeys.current = false; setGoalOpen(false); } }}><GoalTiles value={goal?.id ?? ''} startMigrating={!!initial.migrate} onChange={(t) => {
                 setGoalId(t.id);
-                setGoalOpen(false);
+                setGoalOpen(goalByKeys.current);
                 setDeliveryOpen(false);
                 setChoice(t.delivery);
                 if (t.id === 'repartition') { setExportCreate(true); setEventTimeOn(true); setLakeFormat('parquet'); }

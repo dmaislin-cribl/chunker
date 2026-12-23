@@ -2,6 +2,8 @@
 // 1.3.134: the page is split. newRun/useNewRun.tsx holds the state and logic; newRun/sources.tsx,
 // processing.tsx, destinations.tsx and wizard.tsx build its sections from one View, in this order.
 
+import { Spinner } from '@capra/core';
+import { useAppState } from '../lib/hooks';
 import { useNewRun } from './newRun/useNewRun';
 import type { View } from './newRun/view';
 import { rangePickerSection, searchBodySection, collectSourcePanelSection, searchPanelSection, historyPanelSection, eventTimePanelSection, eventTimeSourceSection } from './newRun/sources';
@@ -10,7 +12,15 @@ import { safeguardsSection, deliveryPanelSection, targetPanelSection, tagsPanelS
 import { wizardStepperSection, wizardBodySection, wizardNavSection, pageSection } from './newRun/wizard';
 export type { NewRunState } from '../lib/templates';
 
+// 1.3.152: the form seeds its fields from Settings once, when it mounts, so it waits for Settings to load
+// (on a direct load or a reload it could otherwise start with the shipped defaults).
 export default function NewRunPage() {
+  const { settingsLoaded } = useAppState();
+  if (!settingsLoaded) return <div className="content"><Spinner title="Loading Settings" /></div>;
+  return <NewRunForm />;
+}
+
+function NewRunForm() {
   const v = { ...useNewRun() } as View;
   v.safeguards = safeguardsSection(v);
   v.rangePicker = rangePickerSection(v);

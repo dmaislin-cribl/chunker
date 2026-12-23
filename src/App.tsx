@@ -78,6 +78,17 @@ function RunDetailPageKeyed() {
   return <RunDetailPage key={id} />;
 }
 
+// 1.3.152: keyed like run pages, so moving from one dataset or benchmark to another never shows the last one's data.
+function DatasetDetailPageKeyed() {
+  const { id = '' } = useParams();
+  return <DatasetDetailPage key={id} />;
+}
+
+function BenchmarkPageKeyed() {
+  const { id = '' } = useParams();
+  return <BenchmarkPage key={id} />;
+}
+
 /**
  * 1.3.115: the document scrolls, so a route change kept the old page's scroll position. A new page
  * opens at its top; tabs inside a page (same pageKey: /runs/x and /runs/x/flow) and #hash links don't
@@ -180,14 +191,14 @@ export default function App() {
               <Route path="/explore" element={<ExplorePage />} />
               <Route path="/explore/summary" element={<DatasetSummaryPage />} />
               <Route path="/explore/accelerate" element={<AccelerationPage />} />
-              <Route path="/explore/:id/*" element={<DatasetDetailPage />} />
+              <Route path="/explore/:id/*" element={<DatasetDetailPageKeyed />} />
               <Route path="/jobs" element={<JobsPage />} />
               <Route path="/schedules" element={<SchedulesPage />} />
               <Route path="/copies" element={<CopiesPage />} />
               <Route path="/benchmarks" element={<BenchmarksPage />} />
               <Route path="/benchmarks/new" element={<NewBenchmarkPage />} />
               <Route path="/benchmarks/library" element={<BenchLibraryPage />} />
-              <Route path="/benchmarks/:id" element={<BenchmarkPage />} />
+              <Route path="/benchmarks/:id" element={<BenchmarkPageKeyed />} />
               <Route path="/templates" element={<TemplatesPage />} />
               <Route path="/archive" element={<ArchivePage />} />
               <Route path="/viz" element={<VizPage />} />

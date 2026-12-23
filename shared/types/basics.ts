@@ -48,4 +48,6 @@ export interface ResumeState {
   needKey?: boolean;
   /** The search that samples one event the failed attempt wrote, to pick the event ID field. */
   keyJobId?: string;
+  /** 1.3.152: the failed attempt's search whose cancel failed: counting waits until it has ended. */
+  waitJob?: string;
 }

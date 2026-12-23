@@ -113,3 +113,21 @@ export function pickFields(profiles: FieldProfile[]): BenchFields {
   const project = [groupBy, needle?.field, ...ok.map((p) => p.name)].filter((x, i, a): x is string => !!x && a.indexOf(x) === i).slice(0, 3);
   return { ...(groupBy ? { groupBy } : {}), ...(needle ? { needle } : {}), ...(timeBy ? { timeBy } : {}), ...(filter ? { filter } : {}), ...(project.length ? { project } : {}) };
 }
+
+/**
+ * 1.3.152: the record fields a benchmark can use when the source holds an array. The split copy lifts
+ * only the records' identifier-like keys (`keys`, at most RECORD_KEYS_MAX), and the unroll stage reads
+ * `_bench_r.<key>`; a name like `user-agent` would need `_bench_r.['user-agent']`, which hasn't been
+ * run on Cribl. So such a field isn't offered: the copy wouldn't hold it and answers would differ.
+ * Without an array (or an older array with no keys) every field can be used.
+ */
+export function usableField(name: string, array?: RecordArray): boolean {
+  if (!array?.keys.length) return true;
+  return name === '_time' || array.keys.includes(name);
+}
+
+/** The picked fields a copy with this array can't answer for (see usableField). */
+export function unusableFields(fields: BenchFields, array?: RecordArray): string[] {
+  const names = [fields.groupBy, fields.timeBy, fields.needle?.field, fields.filter?.field, ...(fields.project ?? [])].filter((x): x is string => !!x);
+  return [...new Set(names.filter((n) => !usableField(n, array)))];
+}

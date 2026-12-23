@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useWizardSteps } from '../../lib/useWizardSteps';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { LakehouseEngine, SearchDataset } from '../../../shared/api';
-import { BENCH_TESTS, WINDOW_CHOICES, autoWindows, availableTests, isRecordSearch, testOf, testWindow, benchQuery, benchTargets, builtinTemplate, cardinality, isLibTest, libNeeds, libTestId, newBenchId, runsOn, typeOf, searchCount, specWarnings, validateSpec, type ArrayMode, type BenchDest, type BenchFields, type BenchShape, type BenchTestId, type Benchmark, type BenchmarkSpec, type BuiltinTestId, type LibSearch } from '../../../shared/bench/benchmark';
+import { BENCH_TESTS, WINDOW_CHOICES, autoWindows, availableTests, isRecordSearch, testOf, testWindow, benchQuery, benchTargets, builtinTemplate, cardinality, isLibTest, libNeeds, libTestId, newBenchId, runsOn, typeOf, searchCount, specWarnings, usableField, validateSpec, type ArrayMode, type BenchDest, type BenchFields, type BenchShape, type BenchTestId, type Benchmark, type BenchmarkSpec, type BuiltinTestId, type LibSearch } from '../../../shared/bench/benchmark';
 import { editsOf } from '../../../shared/bench/benchLibrary';
 import { type LibDraft } from '../../components/bench/LibSearchModal';
 import { defaultSide, othersOf, picksFromRuns, runSides, sharedWindow, type BenchPick, type RunSide, type RunSides } from '../../../shared/bench/benchRuns';
@@ -499,7 +499,8 @@ export function useNewBenchmark() {
     });
   }
 
-  const profileItems = (look?.profiles ?? []).filter((p) => p.name !== '_raw' && p.types[0] !== 'object' && p.types[0] !== 'array').map((p) => ({ id: p.name, label: p.name, description: `${cardinality(p)} cardinality, ${p.distinctCapped ? `${p.distinct}+` : p.distinct} values` }));
+  // 1.3.152: with an array, only the record fields the copies lift (usableField).
+  const profileItems = (look?.profiles ?? []).filter((p) => p.name !== '_raw' && p.types[0] !== 'object' && p.types[0] !== 'array' && usableField(p.name, look?.array)).map((p) => ({ id: p.name, label: p.name, description: `${cardinality(p)} cardinality, ${p.distinctCapped ? `${p.distinct}+` : p.distinct} values` }));
   const top = (f: string) => look?.profiles.find((p) => p.name === f)?.top[0]?.value ?? '';
   const typeFor = (f: string) => { const p = look?.profiles.find((x) => x.name === f); return p ? typeOf(p) : {}; };
   const fieldRows: FieldRow[] = (look?.profiles ?? []).filter((p) => p.name !== '_raw').slice(0, 40).map((p) => ({

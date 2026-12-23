@@ -32,7 +32,7 @@ export function useDatasetDelete(onDeleted: (id: string) => void) {
       for (const id of r.writesTo ?? (r.datasetId ? [r.datasetId] : [])) if (!m.has(id)) m.set(id, { runId: r.id, name: r.name });
     }
     setInUse(m);
-    return m;
+    return { inUse: m, lake };
   }, [settings.lakeId]);
 
   // A run can start sending to the dataset while the page is open.
@@ -42,8 +42,9 @@ export function useDatasetDelete(onDeleted: (id: string) => void) {
 
   const ask = async (ds: SearchDataset) => {
     // Checked again now: a run may have started sending to it since the page loaded.
+    // 1.3.152: with the Lake list just read too (the state one could be old, or not loaded yet).
     const fresh = await reload();
-    const d = deletability(ds, { lakeDatasetIds: lakeIds, inUseBy: fresh.get(ds.id) });
+    const d = deletability(ds, { lakeDatasetIds: fresh.lake, inUseBy: fresh.inUse.get(ds.id) });
     if (d.ok) setTarget({ ds, d });
     else Toast.warning(d.reason);
   };

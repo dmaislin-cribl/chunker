@@ -234,6 +234,8 @@ export function runObjects(run: Run): Array<{ group: string; kind: ObjKind; id: 
   const c = run.config.collect;
   if (c && run.collect?.jobId) out.push({ group: c.group, kind: 'collector', id: run.collect.jobId });
   if (c) for (const r of collectorRulesets(c.source)) out.push({ group: c.group, kind: 'ruleset', id: r });
+  // 1.3.152: a Stream Replay landing sends through this Lake Destination, so it is in use while the run is.
+  if (c?.output && isAppLakeOutput(c.output)) out.push({ group: c.group, kind: 'lake', id: c.output });
   for (const s of run.streamSetup ?? []) {
     if (s.cleanup === 'completed' && !s.shared) continue;
     out.push({ group: s.group, kind: 'route', id: s.routeId });

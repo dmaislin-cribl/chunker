@@ -34,6 +34,8 @@ export class CriblCollect extends CriblGroups {
 
   /** Saves a Collector: creates it, or updates the one with the same id. */
   async saveCollector(group: string, job: Record<string, unknown>, exists: boolean): Promise<void> {
+    // 1.3.152: like every other Stream write, only the app's own ids (chunker_*).
+    assertAppId(job.id, 'Collector');
     const init = { headers: { 'content-type': 'application/json' }, body: JSON.stringify(job) };
     const res = exists
       ? await this.call(this.gp(group, `/lib/jobs/${encodeURIComponent(String(job.id))}`), { method: 'PATCH', ...init })

@@ -3,23 +3,48 @@ import { isTerminalJobStatus } from '../api.js';
 import type { SearchJobInfo } from '../api.js';
 import type { Run } from '../types.js';
 import { splitStages } from '../sources/schema.js';
+import { leadingStatementsEnd } from '../plan/query.js';
 
 const WRITE_STAGE = /^\s*(export|send)\b/i;
 
-/** True when the query writes somewhere (`| export …` or `| send …`). */
-export function writesData(query: string): boolean {
-  return splitStages(query).some((s, i) => i > 0 && WRITE_STAGE.test(s));
+/** The query with its string literals blanked out, so a stage named inside a string is not seen as a stage. */
+function withoutStrings(query: string): string {
+  return query.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, (m) => ' '.repeat(m.length));
 }
+
+/**
+ * 1.3.152: export/send stages that are not top-level stages: inside a subquery `(…)`, `[…]`, `{…}` or a
+ * `let` statement, which `readOnlyQuery` can't remove. A read-only search refuses a query that has any.
+ */
+export function nestedWrites(query: string): string[] {
+  const at = leadingStatementsEnd(query);
+  const writes = (q: string) => [...withoutStrings(q).matchAll(/\|\s*(export|send)\b/gi)].map((m) => m[1]!.toLowerCase());
+  const body = query.slice(at);
+  const top = splitStages(body).filter((s, i) => i > 0 && WRITE_STAGE.test(s)).length;
+  return [...writes(query.slice(0, at)), ...writes(body).slice(top)];
+}
+
+/** True when the query writes somewhere (`| export …` or `| send …`), also inside a subquery. */
+export function writesData(query: string): boolean {
+  return splitStages(query.slice(leadingStatementsEnd(query))).some((s, i) => i > 0 && WRITE_STAGE.test(s)) || nestedWrites(query).length > 0;
+}
+
+/** Why a read-only search refuses this query, when it writes from inside a subquery or let statement. */
+export const NESTED_WRITE_TEXT = 'This query writes data from inside a subquery or let statement (export or send), which can\'t be removed to make it read-only. Remove that stage first.';
 
 /**
  * The query without its export/send stages, so it can be rerun to look at the events without
  * writing them again. Returns the stages that were removed.
  */
-export function readOnlyQuery(query: string): { query: string; removed: string[] } {
-  const stages = splitStages(query);
+export function readOnlyQuery(query: string): { query: string; removed: string[]; nested: string[] } {
+  // Leading let/set statements are kept as they are (a write inside one is `nested`).
+  const at = leadingStatementsEnd(query);
+  const head = query.slice(0, at);
+  const stages = splitStages(query.slice(at));
   const removed = stages.filter((s, i) => i > 0 && WRITE_STAGE.test(s)).map((s) => s.trim());
   const kept = stages.filter((s, i) => i === 0 || !WRITE_STAGE.test(s)).map((s) => s.trim());
-  return { query: kept.join(' | '), removed };
+  const out = `${head}${head && !/\s$/.test(head) ? ' ' : ''}${kept.join(' | ')}`;
+  return { query: out, removed, nested: nestedWrites(out) };
 }
 
 /** The dataset a job's `| export to lake|search <name>` wrote to (the name bare or quoted), if it has one (1.3.80). */

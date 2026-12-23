@@ -258,8 +258,8 @@ export function reportModel(b: Benchmark, fmtTime: (sec: number) => string = (s)
   }
   const split = res.find((r) => r.target.stored === 'split');
   const whole = res.find((r) => r.target.stored === 'whole' && r.target.key !== 'source');
-  if (arr && split?.totalMs && whole?.totalMs) {
-    executive.push(`Splitting each ${arr.field} array into one event per record made the record questions ${speedWords(whole.totalMs / split.totalMs)} overall: whole events must be unrolled on every search.`);
+  if (arr && split?.sharedMs && whole?.sharedMs) {
+    executive.push(`Splitting each ${arr.field} array into one event per record made the searches every dataset finished ${speedWords(whole.sharedMs / split.sharedMs)} overall: whole events must be unrolled on every search.`);
   }
   for (const r of copies) if (r.target.key !== best?.target.key) executive.push(`${r.target.label}: ${speedWords(r.speedup)} than ${baseWord}.`);
 

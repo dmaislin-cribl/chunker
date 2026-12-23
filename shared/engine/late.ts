@@ -7,6 +7,7 @@ import { chunksToRecount, describeLate, lateBaseline, LATE_RECOUNT_MAX_MINUTES, 
 import type { Run, RunStatus } from '../types.js';
 import { isQueueFull } from './chunks.js';
 import { type EngineDeps, errMessage, log } from './core.js';
+import { countJobStatus } from './countJobs.js';
 import { quiet } from '../app/bestEffort.js';
 
 /** Called when a run takes its final status: schedules the recount if the run asked for one. */
@@ -38,17 +39,8 @@ export async function runLateRecount(run: Run, deps: EngineDeps): Promise<void> 
     const k = c.late;
     if (!k?.jobId) continue;
     if (deps.canSpend && !deps.canSpend(3)) return;
-    let status: string;
-    try {
-      status = await deps.api.jobStatus(k.jobId);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) {
-        delete k.jobId;
-        k.error = 'The count search no longer exists.';
-      }
-      continue;
-    }
-    if (!isTerminalJobStatus(status)) continue;
+    const status = await countJobStatus(run, deps, k);
+    if (!status || !isTerminalJobStatus(status)) continue;
     const jobId = k.jobId;
     delete k.jobId;
     if (status !== 'completed') {

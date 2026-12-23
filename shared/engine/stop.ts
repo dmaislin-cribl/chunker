@@ -51,11 +51,32 @@ export async function stopRun(run: Run, deps: EngineDeps, now: number, message: 
   }
   // Count checks in flight end with the run.
   for (const c of run.chunks) if (c.check?.jobId) { await cancel(c.check.jobId); delete c.check.jobId; }
+  // 1.3.152: and so does every side search: resume counts, the trial, the restore check, the late recount,
+  // the Lake arrival check and the data-start probe.
+  await cancelSideSearches(run.chunks, cancel);
+  if (run.trial?.jobId) { await cancel(run.trial.jobId); delete run.trial.jobId; }
+  if (run.restore) {
+    if (run.restore.countJob) { await cancel(run.restore.countJob); delete run.restore.countJob; }
+    for (const id of Object.values(run.restore.statusJobs ?? {})) await cancel(id);
+    delete run.restore.statusJobs;
+  }
+  for (const t of run.arrivalCheck?.targets ?? []) if (t.jobId) { await cancel(t.jobId); delete t.jobId; }
+  // An unanswered probe counts as "there may be older data", so nothing is skipped on a guess later.
+  if (run.dataProbe?.jobId) { await cancel(run.dataProbe.jobId); run.dataProbe = { at: run.dataProbe.at, before: run.dataProbe.before, found: true }; }
   if (run.countCheck && (run.countCheck.state === 'pending' || run.countCheck.state === 'running')) { run.countCheck.state = 'skipped'; run.countCheck.finishedAt = now; }
   run.status = 'canceled';
   run.finishedAt = now;
   const left = run.pendingCancels?.length ?? 0;
   log(run, now, 'info', `${message}${left ? ` ${left} ${left === 1 ? 'search' : 'searches'} could not be canceled yet; the engine keeps trying.` : ''}`);
+}
+
+/** Cancels the chunks' own side searches (resume count, event ID sample, late recount) and forgets them. */
+async function cancelSideSearches(chunks: Run['chunks'], cancel: (id: string) => Promise<void>): Promise<void> {
+  for (const c of chunks) {
+    if (c.resume?.jobId) { await cancel(c.resume.jobId); delete c.resume.jobId; }
+    if (c.resume?.keyJobId) { await cancel(c.resume.keyJobId); delete c.resume.keyJobId; }
+    if (c.late?.jobId) { await cancel(c.late.jobId); delete c.late.jobId; }
+  }
 }
 
 /**
@@ -68,11 +89,17 @@ export async function skipChunks(run: Run, deps: EngineDeps, now: number, ids: s
   const picked = leafChunks(run.chunks).filter((c) => want.has(c.id) && !isChunkTerminal(c));
   if (!picked.length) return;
   let stopped = 0;
+  const cancel = async (id: string) => {
+    if (deps.canSpend && !deps.canSpend(1)) rememberCancel(run, id, now);
+    else if (!(await deps.api.cancelJob(id))) rememberCancel(run, id, now);
+  };
+  // 1.3.152: a skipped chunk's resume count and count check stop too.
+  await cancelSideSearches(picked, cancel);
+  for (const c of picked) if (c.check?.jobId) { await cancel(c.check.jobId); delete c.check.jobId; }
   for (const c of picked) {
     if (c.status === 'running' || c.status === 'launching') {
       if (c.jobId) {
-        if (deps.canSpend && !deps.canSpend(1)) rememberCancel(run, c.jobId, now);
-        else if (!(await deps.api.cancelJob(c.jobId))) rememberCancel(run, c.jobId, now);
+        await cancel(c.jobId);
         c.lastJobId = c.jobId;
         delete c.jobId;
       }

@@ -132,6 +132,23 @@ export interface CollectScale {
   retryAt?: number;
   error?: string;
   note?: string;
+  /** 1.3.152: joined another run's scale-up (no resize of its own). */
+  joined?: boolean;
+  /** 1.3.152: ended while other runs still held the scale-up: they put the size back. */
+  handedTo?: string[];
+}
+
+/**
+ * 1.3.152: one Worker Group's scale-up, shared by the runs holding it (KV scalehold/<group>). `from` is the
+ * size before the first of them; `to` the size the app set last; `holders` each run's id → its restoreBy.
+ * The last holder to end puts `from` back.
+ */
+export interface ScaleHold {
+  group: string;
+  from: number;
+  to: number;
+  holders: Record<string, number>;
+  at: number;
 }
 
 export interface CollectSetup {
@@ -145,6 +162,8 @@ export interface CollectSetup {
   /** 1.3.116 landing: the app added the Lake Destination (outputs.yml, committed with the Collector),
    * and the datasets it created or widened. */
   outputSaved?: boolean;
+  /** 1.3.152: a fingerprint of each file's uncommitted diff right after the app wrote it, so a resumed commit can tell someone else's later edit. */
+  wroteDiffs?: Record<string, string>;
   createdOutputs?: string[];
   createdDatasets?: string[];
   widened?: string[];

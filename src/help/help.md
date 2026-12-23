@@ -17,7 +17,8 @@ Moving between New run's steps always puts the step's header just below the pinn
 focus on it; a blocked *Next* shows why at the top of the step and puts you on the first field to fix. Point
 at any small **?** in the app to see what that area does. Every page is checked against the WCAG 2.1 AA
 accessibility rules in light and dark (1.3.147): buttons and diagram boxes are named by the words they show,
-and links in this Help are underlined.
+and links in this Help are underlined. The goal tiles and the time fields' day calendar work from the keyboard:
+arrow keys move, Space or Enter picks (1.3.152).
 
 ## What you can do
 
@@ -1273,7 +1274,7 @@ with no browser open, and starts each as an ordinary run you can follow, pause o
   ends each run that many minutes before it starts. Each run begins exactly where the last one ended, so the
   destination gets every event once, with no gaps or overlaps.
 - If Cribl misses starts (the app was off, or the schedule was turned off), it catches up one run a minute.
-  Turning a schedule back on lets you catch up or skip the missed periods.
+  Turning a schedule back on keeps its timing and lets you catch up or skip the missed periods.
 - If a start would fail (for example, the query no longer passes the checks), the app turns the schedule off
   and shows why on the Schedules page instead of starting a broken run.
 - **Continue from the last good chunk:** when a run ends without completing every chunk, the next run starts
@@ -1687,7 +1688,8 @@ the new Workers are healthy, on the group's config version and steady for a minu
 anyway and says so, and *Start now* on the run page skips the wait. By default it then runs enough Collector
 runs at a time to fill the new slots. When the run ends (finished, failed or stopped), or at the safety limit,
 it puts the original size back, unless someone changed the size meanwhile: then it leaves their size and says
-so. *Put size back* does it at once. Cribl.Cloud bills the bigger size while it is set. From 1.3.134 the
+so. When two runs scale the same group (1.3.152), the second shares the scale-up (and only grows it if it needs
+more), and the original size comes back when the last of them ends. *Put size back* does it at once. Cribl.Cloud bills the bigger size while it is set. From 1.3.134 the
 put-back at the run's end is a cleanup task you approve, at Start or on the run page; the safety limit applies
 either way. On demo, 12 MB/s to 24 MB/s added a Worker about 4 minutes after the change; it left about 5.5
 minutes after the size was put back.
@@ -1800,7 +1802,8 @@ turned on can't be reached by `send` at all.
   schedules saved before 1.3.10 keep the Route they had). Its id and marker come from the Worker Group, the
   set of Destinations and the Pipeline (`chunker_shared_<hash>`), so every such run shares it. The first run
   adds it and waits for your commit and deploy; kept after a run, later runs find it in place and start at
-  once, with nothing to commit. If someone changed or disabled it, the next run puts it back. New run previews
+  once, with nothing to commit. If it was committed but not yet deployed, the run waits for the deploy, so
+  nothing is sent before the Workers have it. If someone changed or disabled it, the next run puts it back. New run previews
   the Route (position, id, name, filter, Pipeline, output, Final) and says whether it is already in Stream.
   *When the run ends* you choose *Remove everything the run added* (recommended and the default since 1.3.79),
   disable it, or keep it for later runs to the same Destinations (a schedule, say; a new Lake dataset is a new

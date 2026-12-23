@@ -197,6 +197,8 @@ export interface CountCheck {
   ok?: boolean;
   error?: string;
   jobId?: string;
+  /** 1.3.152: when this count's search started; its own deadline runs from here. */
+  startedAt?: number;
 }
 
 export type ExecStatus = 'pending' | 'running' | 'done' | 'failed' | 'timeout';

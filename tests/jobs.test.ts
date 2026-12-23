@@ -6,7 +6,7 @@ describe('job viewer helpers', () => {
   it('strips export and send stages, keeping pipes inside strings', () => {
     const q = 'dataset="fw" | where msg == "a | export b" | project _time, host | export to lake test1 tee=false';
     expect(writesData(q)).toBe(true);
-    expect(readOnlyQuery(q)).toEqual({ query: 'dataset="fw" | where msg == "a | export b" | project _time, host', removed: ['export to lake test1 tee=false'] });
+    expect(readOnlyQuery(q)).toEqual({ query: 'dataset="fw" | where msg == "a | export b" | project _time, host', removed: ['export to lake test1 tee=false'], nested: [] });
     expect(writesData('dataset="fw" | where x == "| send"')).toBe(false);
     expect(readOnlyQuery('dataset="fw" | send group=default').query).toBe('dataset="fw"');
   });

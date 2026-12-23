@@ -36,8 +36,11 @@ export function durationText(ms: number | undefined, style: DurationStyle = 'sho
   if (ms === undefined || (style === 'short' && ms < 0)) return '—';
   if (style === 'precise') {
     if (ms < 1000) return `${Math.round(ms)} ms`;
-    if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} s`;
-    return `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`;
+    // 1.3.152: round first, so 59,990 ms isn't "60.0 s" and 119,600 ms isn't "1 min 60 s".
+    if (ms < 9_995) return `${(ms / 1000).toFixed(2)} s`;
+    if (ms < 59_950) return `${(ms / 1000).toFixed(1)} s`;
+    const s = Math.round(ms / 1000);
+    return `${Math.floor(s / 60)} min ${s % 60} s`;
   }
   if (style === 'words') {
     const seconds = ms / 1000;

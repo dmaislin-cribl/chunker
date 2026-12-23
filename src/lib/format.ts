@@ -71,5 +71,13 @@ export function fromInputValue(value: string, tz: TimeZoneMode): number | undefi
   if (!m) return undefined;
   const [y, mo, d, h, mi, s] = m.slice(1).map((x) => Number(x ?? 0));
   const ms = tz === 'utc' ? Date.UTC(y, mo - 1, d, h, mi, s) : new Date(y, mo - 1, d, h, mi, s).getTime();
-  return Number.isFinite(ms) ? Math.floor(ms / 1000) : undefined;
+  if (!Number.isFinite(ms)) return undefined;
+  // 1.3.152: Date rolls over quietly (2026-02-31 is 3 March, 25:70 the next day); a typed time must read back
+  // as typed, else it isn't a real time (also a local time inside a DST gap).
+  const t = new Date(ms);
+  const back = tz === 'utc'
+    ? [t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate(), t.getUTCHours(), t.getUTCMinutes(), t.getUTCSeconds()]
+    : [t.getFullYear(), t.getMonth() + 1, t.getDate(), t.getHours(), t.getMinutes(), t.getSeconds()];
+  if (back.some((v, i) => v !== [y, mo, d, h, mi, s][i])) return undefined;
+  return Math.floor(ms / 1000);
 }

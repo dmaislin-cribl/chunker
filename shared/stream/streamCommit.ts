@@ -90,6 +90,12 @@ export async function commitAndDeploy(api: CriblApi, review: CommitReview, opts:
     if (JSON.stringify(d) !== JSON.stringify(review.diffs[f])) changedSince.push(f);
   }));
   if (changedSince.length) throw new Error(`${shortFiles(changedSince.sort(), review.group)} changed since you reviewed ${changedSince.length === 1 ? 'it' : 'them'}, perhaps by someone else. Nothing was committed. Review the commit again.`);
+  // 1.3.152: someone may have committed in the group since the review: the deploy would make that live too,
+  // and the confirmation only covered what the review listed.
+  const live = await api.groupConfigVersion(review.group).catch(quiet('streamCommit'));
+  const changed = live ? await api.filesChangedSince(review.group, live).catch(quiet('streamCommit')) : undefined;
+  const newer = undeployedChanges(review.group, changed, status).filter((f) => !review.undeployed.includes(f));
+  if (newer.length) throw new Error(`${shortFiles(newer, review.group)} ${newer.length === 1 ? 'was' : 'were'} committed in Worker Group ${review.group} since you reviewed, and not deployed: the deploy would make ${newer.length === 1 ? 'it' : 'them'} live too. Nothing was committed. Review the commit again.`);
   const commit = await api.commitFiles(review.group, now, opts.message.trim() || review.message);
   if (!commit) throw new Error('Cribl reported nothing to commit. Deploy the group in Stream if it is committed.');
   await api.deployGroup(review.group, commit);

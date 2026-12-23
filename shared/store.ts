@@ -194,6 +194,22 @@ export class RunStore {
     return names;
   }
 
+  /** 1.3.152: active runs (other than `exceptRunId`) that send to Destination `outputId` in `group`: a Stream Replay
+   * landing (`collect.output`) or a routed setup. Routes alone don't show the landing, which goes through the Collector. */
+  async runsUsingOutput(group: string, outputId: string, exceptRunId: string): Promise<string[]> {
+    const ids = [...new Set([...(await this.activeRunIds('browser')), ...(await this.activeRunIds('backend'))])].filter((id) => id !== exceptRunId);
+    const names: string[] = [];
+    for (const id of ids) {
+      const r = await this.getRun(id);
+      if (!r || !needsEngine(r)) continue;
+      const c = r.config.collect;
+      const landing = c?.group === group && c.output === outputId;
+      const routed = (r.streamSetup ?? []).some((s) => s.group === group && s.cleanup !== 'completed' && (s.outputs.includes(outputId) || s.createdOutputs?.includes(outputId)));
+      if (landing || routed) names.push(r.config.name);
+    }
+    return names;
+  }
+
   async summaries(): Promise<RunSummary[]> {
     const scanned = await this.kv.scan<RunSummary>('runs/sum/').catch(quiet('store'));
     if (scanned) return scanned.map((x) => x.value).filter((v): v is RunSummary => !!v && typeof v === 'object' && typeof v.createdAt === 'number').sort((a, b) => b.createdAt - a.createdAt);

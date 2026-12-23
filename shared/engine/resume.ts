@@ -58,6 +58,19 @@ function giveUp(run: Run, c: Chunk, now: number): void {
   log(run, now, 'error', `Failed: ${c.error}`, c.id);
 }
 
+/** The earlier attempt's search (this chunk's, or the chunk it was split from) whose cancel failed, if any. */
+function uncanceledJob(run: Run, c: Chunk): string | undefined {
+  const pending = new Set(run.pendingCancels ?? []);
+  if (!pending.size) return undefined;
+  let x: Chunk | undefined = c;
+  for (let i = 0; x && i < 32; i++) {
+    if (x.lastJobId && pending.has(x.lastJobId)) return x.lastJobId;
+    const from: string | undefined = x.splitFrom ?? x.partOf;
+    x = from ? run.chunks.find((y) => y.id === from) : undefined;
+  }
+  return undefined;
+}
+
 export async function countResumes(run: Run, deps: EngineDeps): Promise<void> {
   if (!resumable(run.config) || !run.chunks.some((c) => c.resume)) return;
   for (const c of [...run.chunks]) {
@@ -154,6 +167,20 @@ export async function countResumes(run: Run, deps: EngineDeps): Promise<void> {
       continue;
     }
     if ((c.notBefore ?? 0) > now) continue;
+    // 1.3.152: the failed attempt's search may still be writing when its cancel didn't go through: counting
+    // now could settle on a number that keeps growing, and the next attempt would write those events again.
+    const waiting = uncanceledJob(run, c);
+    if (waiting) {
+      if (deps.canSpend && !deps.canSpend(3)) return;
+      const ended = await deps.api.jobStatus(waiting).then(isTerminalJobStatus, (e) => e instanceof ApiError && e.status === 404);
+      if (!ended) {
+        if (r.waitJob !== waiting) log(run, now, 'info', `Waiting for the failed attempt's search ${waiting} to stop before counting what it wrote: its cancel hasn't gone through yet.`, c.id);
+        r.waitJob = waiting;
+        c.notBefore = now + 15_000;
+        continue;
+      }
+    }
+    delete r.waitJob;
     if ((r.tries ?? 0) >= RESUME_COUNT_TRIES) {
       giveUp(run, c, now);
       continue;

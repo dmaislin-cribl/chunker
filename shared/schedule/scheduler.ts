@@ -3,12 +3,12 @@
 
 import { lastGoodEnd, nextAfter, runFor, validateSchedule, type Schedule } from './schedules.js';
 import { maxChunksOf } from '../run/chunkLimit.js';
-import { behindMessage, copyRunFor, copyStep, isCopy, validateCopy, type CopySpec } from './copies.js';
+import { COPY_POLL_SECONDS, behindMessage, copyRunFor, copyStep, isCopy, validateCopy, type CopySpec } from './copies.js';
 import type { SystemMessage } from '../alerts/notify.js';
 import { validateConfig } from '../run/runs.js';
 import { LATE_WAKE_PREFIX, needsEngine, type RunStore } from '../store.js';
 import { errMsg } from '../text.js';
-import { quiet } from '../app/bestEffort.js';
+import { noteQuiet, quiet } from '../app/bestEffort.js';
 
 export interface FireResult {
   started: string[];
@@ -101,7 +101,18 @@ export async function fireDueSchedules(store: RunStore, opts: { now: number; hol
  */
 async function fireCopy(store: RunStore, s: Schedule & { copy: CopySpec }, at: number, prev: Pick<Schedule, 'nextAt' | 'enabled'>, opts: { now: number; notify?: (m: SystemMessage) => Promise<void> }, out: FireResult): Promise<void> {
   const settings = await store.settings();
-  const last = s.copy.runId ? await store.getRun(s.copy.runId).catch(quiet('scheduler')) : undefined;
+  // 1.3.152: a failed read of the run in flight is not "no run": starting another would copy the same windows
+  // twice. Check again in a minute instead; only a run that is really gone counts as none.
+  let last: Awaited<ReturnType<RunStore['getRun']>>;
+  if (s.copy.runId) {
+    try {
+      last = await store.getRun(s.copy.runId);
+    } catch (e) {
+      noteQuiet('scheduler', e);
+      await store.saveSchedule({ ...s, nextAt: at + COPY_POLL_SECONDS, updatedAt: opts.now }, prev);
+      return;
+    }
+  }
   const step = copyStep(s, at, last, opts.now, { maxBackfillSeconds: maxChunksOf(settings) * s.config.chunkSeconds });
   const next: Schedule & { copy: CopySpec } = { ...s, copy: step.spec, nextAt: step.nextAt, lastError: undefined, updatedAt: opts.now };
   if (step.range) {

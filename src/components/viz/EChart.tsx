@@ -33,9 +33,12 @@ export default function EChart({ option, label, className = 'viz-chart', onClick
     const c = echarts.init(el.current, dark ? 'capra-dark' : 'capra-light', { renderer: 'canvas' });
     chart.current = c;
     c.on('click', (p) => click.current?.(p as never));
-    const ro = new ResizeObserver(() => c.resize());
+    // 1.3.152: resize on the next frame (resizing inside the observer was a ResizeObserver loop warning).
+    let frame = 0;
+    const ro = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (!c.isDisposed()) c.resize(); }); });
     ro.observe(el.current);
     return () => {
+      cancelAnimationFrame(frame);
       ro.disconnect();
       c.dispose();
       chart.current = null;

@@ -24,6 +24,8 @@ export interface CleanupResult {
   files?: string[];
   /** Other uncommitted files in the group, left alone. */
   leftAlone?: string[];
+  /** 1.3.152: someone else's commits not deployed, found right before the commit: committed, not deployed. */
+  undeployedOthers?: string[];
   error?: string;
 }
 
@@ -146,13 +148,22 @@ async function removeOne(api: CriblApi, snap: GroupSnapshot, t: Pick<ObjItem, 'k
 }
 
 /** Commits only the files of these kinds that the app just changed (not `before`, which were clean), then deploys. */
-export async function commitOwn(api: CriblApi, group: string, kinds: ObjKind[], before: string[], message: string, deploy: boolean): Promise<Pick<CleanupResult, 'commit' | 'deployed' | 'files' | 'leftAlone'>> {
+export async function commitOwn(api: CriblApi, group: string, kinds: ObjKind[], before: string[], message: string, deploy: boolean): Promise<Pick<CleanupResult, 'commit' | 'deployed' | 'files' | 'leftAlone' | 'undeployedOthers'>> {
   const after = await api.versionStatus(group);
   const paths = (after ? statusPaths(after) : []).filter((p) => p.startsWith(`groups/${group}/`));
   const files = paths.filter((p) => kinds.some((k) => isKindFile(k, p)) && !before.includes(p));
   const leftAlone = paths.filter((p) => !files.includes(p));
   if (!files.length) return { files, leftAlone };
+  // 1.3.152: the guard ran before the write; someone may have committed meanwhile. The app's commit holds only
+  // its own files, but a deploy would make theirs live too, so then it commits without deploying.
+  let late: string[] = [];
+  if (deploy) {
+    const live = await api.groupConfigVersion(group).catch(quiet('streamObjects'));
+    const changed = live ? await api.filesChangedSince(group, live).catch(quiet('streamObjects')) : undefined;
+    late = undeployedChanges(group, changed, after);
+  }
   const commit = await api.commitFiles(group, files, message.slice(0, 200));
+  if (late.length) return { commit, files, leftAlone, deployed: false, undeployedOthers: late };
   if (!commit || !deploy) return { commit, files, leftAlone, deployed: false };
   await api.deployGroup(group, commit);
   return { commit, files, leftAlone, deployed: true };

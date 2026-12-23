@@ -43,6 +43,8 @@ export interface CacheState {
   deliveries?: DeliveryBatch[];
   /** Destinations whose dataset was created (or found) before their first batch. */
   destReady?: string[];
+  /** 1.3.152: per destination, when its dataset create first failed with a transient error (epoch ms). */
+  destErrorSince?: Record<string, number>;
   /** Lakehouse destinations that create their dataset: the engine the run asked for (at the start, so
    * it can provision while the chunks run) and its last status. */
   destEngines?: Record<string, { requestedAt?: number; waitSince?: number; status?: string; error?: string }>;
@@ -77,7 +79,8 @@ export interface SearchLoad {
 
 export interface Run {
   /** Newest-first runs (1.3.83): the one probe for older data after empty chunks (shared/engine/dataStart.ts). */
-  dataProbe?: { at: number; before: number; found: boolean };
+  /** 1.3.152: `jobId` while the probe search runs (checked once per pass); `found` once it answered. */
+  dataProbe?: { at: number; before: number; found?: boolean; jobId?: string };
   id: string;
   /** Schema version of this document (shared/run/migrate.ts RUN_SCHEMA_VERSION). */
   v: number;

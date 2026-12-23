@@ -49,15 +49,41 @@ export interface BenchTest {
   library?: LibSearch;
 }
 
-export const ref = (name: string) => (IDENT.test(name) ? name : `['${name.replace(/'/g, "\\'")}']`);
+// 1.3.152: a backslash is escaped too, or a name ending in one broke out of the quotes.
+export const ref = (name: string) => (IDENT.test(name) ? name : `['${name.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}']`);
 const ds = (c: QueryCtx) => `dataset=${kqlString(c.dataset)}`;
 const needleOf = (c: QueryCtx) => c.fields.needle!;
 /** A value as KQL: a boolean or number field compared with a string ("true") matches nothing. */
 export function kqlValue(v: { value: string; type?: ValueType }): string {
   const t = v.value.trim();
   if (v.type === 'boolean' && /^(true|false)$/i.test(t)) return t.toLowerCase();
-  if (v.type === 'number' && /^-?\d+(\.\d+)?(e-?\d+)?$/i.test(t)) return t;
+  if (v.type === 'number') { const n = plainNumber(t); if (n !== undefined) return n; }
   return kqlString(v.value);
+}
+
+/**
+ * 1.3.152: a number as a plain decimal literal, never an exponent (Cribl KQL refuses `1e-7` and `1e3`;
+ * JavaScript prints small and large numbers that way). Undefined when the text isn't a finite number
+ * or needs more than 20 decimals (the caller quotes it then).
+ */
+export function plainNumber(text: string): string | undefined {
+  const t = text.trim();
+  if (/^-?\d+(\.\d+)?$/.test(t)) return t;
+  if (!/^-?(\d+(\.\d*)?|\.\d+)e[+-]?\d+$/i.test(t)) return undefined;
+  const m = /^(-?)(\d*)\.?(\d*)e([+-]?\d+)$/i.exec(t)!;
+  const [, sign, int, frac, expText] = m;
+  const exp = Number(expText);
+  let digits = `${int}${frac}`.replace(/^0+(?=\d)/, '');
+  let point = int.replace(/^0+/, '').length + exp;
+  if (int.replace(/^0+/, '') === '') { const lead = frac.match(/^0*/)![0].length; digits = frac.slice(lead); point = exp - lead; }
+  if (!digits || /^0+$/.test(digits)) return '0';
+  if (point > 40 || -point > 20) return undefined;
+  let out: string;
+  if (point <= 0) out = `0.${'0'.repeat(-point)}${digits}`;
+  else if (point >= digits.length) out = digits + '0'.repeat(point - digits.length);
+  else out = `${digits.slice(0, point)}.${digits.slice(point)}`;
+  out = out.includes('.') ? out.replace(/0+$/, '').replace(/\.$/, '') : out;
+  return `${sign}${out}`;
 }
 
 /** The fields a record test reads, so the unroll stage extends only those. */

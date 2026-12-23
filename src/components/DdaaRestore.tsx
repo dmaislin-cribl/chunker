@@ -3,7 +3,7 @@
 // Restore) through the app's Splunk connection, or lets the user restore in Splunk Web. The run then
 // waits for the data (shared/engine/restore.ts). The Splunk calls are unverified: shared/sources/ddaa.ts.
 import { Alert, Button, Checkbox, NumberField, Radio, RadioGroup, Text, TextField } from '@capra/core';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useResource } from '../lib/useResource';
 import {
   RESTORE_KEEP_DAYS, RESTORE_TYPICAL_HOURS, ddaaQuery, formatBytes, isSplunkCloudHost, overlappingRestores, readRestoreSize, readRestores, restoreCountQuery,
@@ -47,7 +47,11 @@ const hostName = (h: string) => h.replace(/^https?:\/\//, '').replace(/:\d+$/, '
 const msg = (e: unknown) => (errMsg(e));
 
 export default function DdaaRestore({ draft, onChange, indexes, range, host, connected, ddaaConnected, canAddDatasets, onAddDatasets, showErrors }: Props) {
-  const set = (p: Partial<RestoreDraft>) => onChange({ ...draft, ...p });
+  // 1.3.152: answers arrive after slow searches; merge into the draft as it is then, not as it was at the press.
+  const current = useRef(draft);
+  current.current = draft;
+  const set = (p: Partial<RestoreDraft>) => onChange({ ...current.current, ...p });
+  const [counting, setCounting] = useState(false);
   const { earliest, latest } = range;
   const rangeOk = earliest !== undefined && latest !== undefined && latest > earliest;
   const inPast = rangeOk && latest! * 1000 <= Date.now();
@@ -128,8 +132,13 @@ export default function DdaaRestore({ draft, onChange, indexes, range, host, con
 
   async function iRequested(on: boolean) {
     if (!on) { set({ requestedAt: undefined, baseline: undefined }); return; }
-    const base = await baseline();
-    set({ requestedAt: Date.now(), baseline: base });
+    setCounting(true);
+    try {
+      const base = await baseline();
+      set({ requestedAt: Date.now(), baseline: base });
+    } finally {
+      setCounting(false);
+    }
   }
 
   const step = (n: number, title: string, body: React.ReactNode, done?: boolean) => (
@@ -206,7 +215,7 @@ export default function DdaaRestore({ draft, onChange, indexes, range, host, con
             {webUrl && <a href={webUrl} target="_blank" rel="noreferrer">Open Settings › Indexes</a>}
           </Text>
           <Text variant="body-sm-normal" color="subtle">{rangeOk ? `The range: ${fmtTime(earliest)} to ${fmtTime(latest)} UTC. Indexes: ${indexes.join(', ') || 'pick them in What to copy'}.` : 'Set the Time range at the top of this step first.'}</Text>
-          <Checkbox checked={!!draft.requestedAt} disabled={!ready} onChange={(e) => void iRequested(e.target.checked)}>I requested the restore in Splunk Web (or it is already restored)</Checkbox>
+          <Checkbox checked={!!draft.requestedAt} disabled={!ready || counting} onChange={(e) => void iRequested(e.target.checked)}>I requested the restore in Splunk Web (or it is already restored)</Checkbox>
         </div>
       )}
       {baselineNote && <Alert layout="inline" appearance="warning">{baselineNote}</Alert>}

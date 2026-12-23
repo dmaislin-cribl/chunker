@@ -172,7 +172,8 @@ export function suggestChunking(input: SuggestInput): Suggestion | undefined {
   let partitionNote: string | undefined;
   const part = input.partitionSeconds;
   if (part && pick.seconds < part && range >= part) {
-    const blocker = limits.find((l) => (l.by === 'rows' || l.by === 'source' || l.by === 'timeout') && l.seconds < part);
+    // 1.3.152: the events-per-chunk cap (retry, Settings' Most events per export chunk) holds here too.
+    const blocker = limits.find((l) => (l.by === 'rows' || l.by === 'source' || l.by === 'timeout' || l.by === 'retry') && l.seconds < part);
     const whole = NICE_SIZES.find((s) => s.seconds === part);
     if (!blocker && whole && countChunks(input.earliest, input.latest, whole.seconds) <= input.maxChunks) {
       pick = whole;

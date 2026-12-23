@@ -51,6 +51,8 @@ describe('Commit and deploy commits only what was reviewed', () => {
       api: {
         versionStatus: async () => status,
         versionDiff: async () => diff,
+        groupConfigVersion: async () => 'v1',
+        filesChangedSince: async () => [],
         commitFiles: async () => { calls.push('commit'); return 'abc'; },
         deployGroup: async () => { calls.push('deploy'); },
       } as never,

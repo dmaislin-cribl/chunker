@@ -130,7 +130,10 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
     const session = newUuid();
     const native = new CriblCopilotTransport((body, signal) => api.billyAgent('cribl_copilot', body, APP_ID, signal), session, newUuid, () => nativeTools(undefined, toolset.current));
     const text = new TextProtocolTransport((agent, messages, signal) => api.billyChat(agent, messages, session, APP_ID, signal), CHAT_AGENTS);
-    return new AgentLoop({
+    // 1.3.152: events from a loop New conversation replaced (an approved change still finishing) are dropped.
+    let loop: AgentLoop | undefined = undefined;
+    const stale = () => loop !== undefined && loopRef.current !== loop;
+    loop = new AgentLoop({
       transport: new FallbackTransport(native, text),
       readOnly: (name) => findTool(name)?.readOnly ?? true,
       runTool: async (name, args, confirm) => {
@@ -141,12 +144,14 @@ export default function AssistantDrawer({ isOpen, onClose }: { isOpen: boolean; 
         return callTool({ ...(await toolContext()), toolset: toolset.current, plans: plans.current, benchPlans: benchPlans.current, appId: APP_ID, ui: { openNewRun: (s) => navigate('/runs/new', { state: { from: s.from, step: s.step } satisfies NewRunState }) } }, name, args, confirm);
       },
       onEvent: (e) => {
+        if (stale()) return;
         if (e.type === 'status') setBusy(e.text);
         else if (e.type === 'turn' && e.calls.length) setBusy(`Running ${[...new Set(e.calls.map((c) => titleOf(c.name)))].join(', ')}…`);
         else if (e.type === 'turn') setBusy(undefined);
         setTurns((t) => applyEvent(t, e));
       },
     });
+    return loop;
   }
 
   /** Runs one step of the conversation (a message or an answer to a card) until Billy answers or waits. */

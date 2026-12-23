@@ -42,7 +42,10 @@ export function answerOf(test: BenchTestId, rows: Record<string, unknown>[], spe
   }
   if (test === 'groupBy' || test === 'top10') {
     const key = (r: Record<string, unknown>) => Object.entries(r).find(([k]) => k !== 'Count' && !k.startsWith('_'))?.[1];
-    return rows.slice(0, 5).map((r) => `${String(key(r))}=${num(r.Count) ?? '?'}`).join(', ');
+    // 1.3.152: ties come back in any order, so pairs are put in one order (count, then value) before comparing.
+    const pairs = rows.map((r) => ({ k: String(key(r)), n: num(r.Count) }));
+    pairs.sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
+    return pairs.slice(0, 5).map((p) => `${p.k}=${p.n ?? '?'}`).join(', ');
   }
   if (test === 'timechart') return `${rows.length} points`;
   const r = rows[0];
@@ -181,6 +184,10 @@ export interface TargetResult {
   speedup?: number;
   /** Sum of the per-test medians. */
   totalMs?: number;
+  /** 1.3.152: sum of the medians over only the tests every dataset finished (comparable across datasets). */
+  sharedMs?: number;
+  /** How many tests `sharedMs` covers. */
+  sharedTests?: number;
   /** Tests this dataset answered fastest. */
   wins: number;
   tests: number;
@@ -190,13 +197,17 @@ export interface TargetResult {
 }
 
 export function targetResults(b: Pick<Benchmark, 'spec' | 'copies' | 'execs'>, rows = testRows(b)): TargetResult[] {
-  return benchTargets(b).map((target) => {
+  const targets = benchTargets(b);
+  // Totals compare only over tests every dataset finished: a dataset whose slow search failed must not read as faster.
+  const shared = rows.filter((r) => targets.every((t) => r.cells.find((c) => c.target === t.key)?.runMs !== undefined));
+  return targets.map((target) => {
     const cells = rows.map((r) => r.cells.find((c) => c.target === target.key)!).filter(Boolean);
     const ok = cells.filter((c) => c.runMs !== undefined);
     return {
       target,
       speedup: target.key === 'source' ? 1 : geoMean(ok.map((c) => c.speedup ?? NaN)),
       totalMs: ok.length ? ok.reduce((a, c) => a + c.runMs!, 0) : undefined,
+      ...(shared.length ? { sharedMs: shared.reduce((a, r) => a + r.cells.find((c) => c.target === target.key)!.runMs!, 0), sharedTests: shared.length } : {}),
       wins: rows.filter((r) => r.fastest === target.key).length,
       tests: ok.length,
       failed: cells.filter((c) => c.failed > 0 && c.runMs === undefined).length,
