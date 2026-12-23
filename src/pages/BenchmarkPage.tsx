@@ -4,13 +4,13 @@ import {
 import DatasetPicker from '../components/DatasetPicker';
 import HeaderActions from '../components/HeaderActions';
 import { Ellipsis, Reload } from '@capra/icons';
-import { useCallback, useEffect, useMemo, useState, type Key } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Key } from 'react';
 import type { LakehouseEngine, SearchDataset } from '../../shared/api';
 import { inspectSource } from '../../shared/bench/benchInspect';
 import { datasetKind } from '../../shared/sources/datasetKinds';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  BENCH_PREFIX, COUNT_UNFINISHED, MAX_BENCH_NOTE, MAX_TIMEOUT_MINUTES, canUseSameSearch, missingCells, missingList, runPreview, PHASE_TEXT, availableTests, benchColors, benchQuery, benchTargets, builtTargets, isLibTest, libNeeds, libTestId, failedCount, fmtMs, missingCount, reportModel, speedWords, testOf,
+  BENCH_PREFIX, COUNT_UNFINISHED, MAX_BENCH_NOTE, MAX_TIMEOUT_MINUTES, canUseSameSearch, missingCells, missingList, runPreview, PHASE_TEXT, availableTests, benchColors, benchQuery, benchTargets, builtTargets, isLibTest, libNeeds, libTestId, failedCount, fmtMs, isCanceled, missingCount, reportModel, speedWords, testOf,
   type BenchExec, type BenchTestId, type Benchmark, type DatasetFact, type LibSearch, type ReportModel, type ScoreCell, type Scorecard,
 } from '../../shared/bench/benchmark';
 import { SAMPLE_BENCH_ID, sampleBenchmark } from '../../shared/bench/benchSample';
@@ -22,11 +22,13 @@ import { HelpHeading } from '../components/HelpTip';
 import BenchJobsCard from '../components/bench/BenchJobsCard';
 import SaveTemplateModal from '../components/bench/SaveTemplateModal';
 import EditSearchesModal from '../components/bench/EditSearchesModal';
+import BenchSettingsCard from '../components/bench/BenchSettingsCard';
+import TestComment from '../components/bench/TestComment';
 import { draftFromSpec } from '../../shared/bench/benchTemplates';
 import { JobLink } from '../components/JobViewer';
 import EChart from '../components/viz/EChart';
 import { useVizColors, type VizColors } from '../components/viz/vizTheme';
-import { addBenchDatasets, addSearches, benchCommand, benchLibrary, benches, deleteBenchmark, deleteCopies, editBenchSearches, exportBenchmark, fillIn, renameBenchmark, resumeBenchmark, runAgain, saveBenchNote, type ExportKind } from '../lib/benchmarks';
+import { addBenchDatasets, addSearches, benchCommand, benchLibrary, benches, deleteBenchmark, deleteCopies, editBenchSearches, exportBenchmark, fillIn, renameBenchmark, resumeBenchmark, runAgain, saveBenchNote, saveTestNote, type ExportKind } from '../lib/benchmarks';
 import { confirmDanger, confirmWarning } from '../lib/confirm';
 import { api } from '../lib/clients';
 import { currentUser } from '../lib/env';
@@ -54,7 +56,7 @@ const STEPS = ['Copy', 'Check the copies', 'Search', 'Report'] as const;
 const STEPS_NO_COPY = ['Count each dataset', 'Search', 'Report'] as const;
 const stepOf = (b: Benchmark) => (b.phase === 'copy' || b.phase === 'wait' ? 0 : b.phase === 'verify' ? 1 : b.phase === 'search' ? 2 : b.phase === 'done' ? 3 : b.execs.some((e) => e.status !== 'pending') ? 2 : b.checks.length ? 1 : 0);
 
-type ExecRow = { id: string; label: string; title: string; round: number; status: BenchExec['status']; error?: string; runMs?: number; waitMs?: number; spinupMs?: number; events?: number; results?: number; jobId?: string };
+type ExecRow = { id: string; label: string; title: string; round: number; status: BenchExec['status'] | 'canceled'; error?: string; runMs?: number; waitMs?: number; spinupMs?: number; events?: number; results?: number; jobId?: string };
 type CopyRow = { id: string; label: string; datasetId: string; runId: string; status: string; events: string; check: string; ok?: boolean };
 
 /** One benchmark (1.3.117): its progress, the report at three levels, exports and cleanup. */
@@ -78,6 +80,8 @@ export default function BenchmarkPage() {
   const [addDsOpen, setAddDsOpen] = useState(false);
   const [allOpen, setAllOpen] = useState(false);
   const [timeoutDraft, setTimeoutDraft] = useState(60);
+  // 1.3.143: the header's Executive summary… opens the editor (a new number each press).
+  const [noteAsk, setNoteAsk] = useState(0);
 
   const isSample = id === SAMPLE_BENCH_ID;
   const load = useCallback(async () => {
@@ -218,6 +222,20 @@ export default function BenchmarkPage() {
     }
   };
 
+  /** 1.3.143: a comment on one test's results; it shows under the test in every level and export. */
+  const saveComment = async (test: BenchTestId, text: string): Promise<boolean> => {
+    try {
+      await saveTestNote(b, test, text, await currentUser().catch(quiet('BenchmarkPage')));
+      Toast.success(text.trim() ? 'Comment saved: it shows under the test in the report and every export.' : 'Comment removed.');
+      setTimeout(() => void load(), active ? 1500 : 0);
+      return true;
+    } catch (e) {
+      Toast.error(errMsg(e));
+      return false;
+    }
+  };
+  const onComment = isSample ? {} : { onComment: saveComment };
+
   const doExport = (kind: ExportKind) => {
     try {
       const how = exportBenchmark(b, kind);
@@ -264,12 +282,12 @@ export default function BenchmarkPage() {
     { id: 'check', label: 'Check', render: (v, r) => <Text variant="body-sm-normal" color={r.ok === false ? 'attention' : undefined}>{String(v)}</Text> },
   ]);
 
-  const execRows: ExecRow[] = b.execs.map((e, i) => ({ id: String(i), label: labelOf(e.target), title: testOf(e.test).title, round: e.round, status: e.status, error: e.error, runMs: e.runMs, waitMs: e.waitMs, spinupMs: e.spinupMs, events: e.events, results: e.results, jobId: e.jobId }));
+  const execRows: ExecRow[] = b.execs.map((e, i) => ({ id: String(i), label: labelOf(e.target), title: testOf(e.test).title, round: e.round, status: e.status === 'failed' && isCanceled(e, b) ? 'canceled' : e.status, error: e.error, runMs: e.runMs, waitMs: e.waitMs, spinupMs: e.spinupMs, events: e.events, results: e.results, jobId: e.jobId }));
   const execColumns = defineColumns<ExecRow>([
     { id: 'title', label: 'Search', allowsHiding: false },
     { id: 'label', label: 'Dataset' },
     { id: 'round', label: 'Round', render: (v) => String(Number(v) + 1) },
-    { id: 'status', label: 'Status', render: (v) => <Pill appearance={v === 'done' ? 'success' : v === 'failed' || v === 'timeout' ? 'danger' : v === 'running' ? 'info' : 'default'}>{v === 'timeout' ? 'timed out' : String(v)}</Pill> },
+    { id: 'status', label: 'Status', render: (v) => <Pill appearance={v === 'done' ? 'success' : v === 'failed' || v === 'timeout' ? 'danger' : v === 'canceled' ? 'warning' : v === 'running' ? 'info' : 'default'}>{v === 'timeout' ? 'timed out' : String(v)}</Pill> },
     { id: 'runMs', label: 'Search time', render: (v) => fmtMs(v as number | undefined) },
     { id: 'waitMs', label: 'Wait for compute', render: (v) => fmtMs(v as number | undefined) },
     { id: 'spinupMs', label: 'Spin-up (not timed)', render: (v) => fmtMs(v as number | undefined) },
@@ -295,6 +313,7 @@ export default function BenchmarkPage() {
               <Menu.Item label="JSON (everything)" onPress={() => doExport('json')} />
             </Menu>
             {isSample && <Button variant="primary" onClick={() => navigate('/benchmarks/new')}>Start a benchmark</Button>}
+            {!isSample && <Button variant="secondary" onClick={() => { setLevel('executive'); setNoteAsk((x) => x + 1); }}>Executive summary…</Button>}
             {!isSample && <Button variant="secondary" onClick={() => setRenameOpen(true)}>Rename…</Button>}
             {!isSample && b.phase === 'stopped' && <Button variant="primary" onClick={() => void resume()}>Resume</Button>}
             {!isSample && (active
@@ -335,6 +354,7 @@ export default function BenchmarkPage() {
             <Pill appearance={b.hold ? 'warning' : b.phase === 'done' ? 'success' : active ? 'info' : 'default'}>{b.hold ? 'Waiting for you' : PHASE_TEXT[b.phase]}</Pill>
             {` ${b.execs.length ? `${done} of ${b.execs.length} searches.` : ''}`}
           </Text>
+          <BenchSettingsCard b={b} {...(isSample ? { sample: true } : {})} labelOf={labelOf} onRunAgain={() => setAgainOpen(true)} onChanged={() => void load()} />
           {b.hold && (
             <Alert appearance="warning" title={countUnfinished ? 'A count search ran out of time' : b.copies.length ? 'The copies don\'t match the source yet' : 'Not every dataset is ready to search'}>
               <div className="stack-sm">
@@ -397,9 +417,9 @@ export default function BenchmarkPage() {
               <HelpHeading as="h2" help="Executive: the summary, the datasets compared and what it means. Intermediate: each search, what it measures and why one dataset is faster. Expert: method, environment, every query and every execution.">Report</HelpHeading>
               <ToggleButtonGroup aria-label="Report level" size="sm" disallowEmptySelection selectedKeys={new Set([level])} onSelectionChange={(k) => setLevel(([...k][0] as Level) ?? level)} items={LEVELS} />
             </div>
-            {level === 'executive' && <Executive m={model} colors={colors} cmap={cmap} {...(isSample ? {} : { onNote: (text: string) => saveNote(text) })} />}
-            {level === 'intermediate' && <Intermediate m={model} cmap={cmap} labelOf={labelOf} />}
-            {level === 'expert' && <Expert b={b} m={model} labelOf={labelOf} />}
+            {level === 'executive' && <Executive m={model} colors={colors} cmap={cmap} ask={noteAsk} {...(isSample ? {} : { onNote: (text: string) => saveNote(text) })} />}
+            {level === 'intermediate' && <Intermediate m={model} cmap={cmap} labelOf={labelOf} {...onComment} />}
+            {level === 'expert' && <Expert b={b} m={model} labelOf={labelOf} {...onComment} />}
           </div>
           {b.execs.some((e) => e.status === 'done') && <Comparison sc={model.scorecard} cmap={cmap} {...(isSample ? {} : { onRename: () => setRenameOpen(true) })} {...(searchable && !isSample ? { onRun: (test: BenchTestId, target: string) => fill('runMissing', { test, target }) } : {})} />}
           {b.execs.some((e) => e.status === 'done') && <PerformanceCharts m={model} colors={colors} colorOf={(k) => colorOf(k, cmap)} />}
@@ -502,8 +522,16 @@ function Comparison({ sc, cmap, onRun, onRename }: { sc: Scorecard; cmap: ColorM
 }
 
 /** 1.3.139: the summary someone wrote, and Write or Edit it. */
-function NoteEditor({ m, onNote }: { m: ReportModel; onNote?: (text: string) => Promise<boolean> }) {
+function NoteEditor({ m, onNote, ask = 0 }: { m: ReportModel; onNote?: (text: string) => Promise<boolean>; ask?: number }) {
   const [draft, setDraft] = useState<string>();
+  const box = useRef<HTMLDivElement>(null);
+  // 1.3.143: the header's Executive summary… opens the editor here and brings it into view.
+  const noteText = m.note?.text ?? '';
+  useEffect(() => {
+    if (!ask || !onNote) return;
+    setDraft(noteText);
+    requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'center' }));
+  }, [ask]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false);
   const save = async (text: string) => {
     if (!onNote) return;
@@ -513,7 +541,7 @@ function NoteEditor({ m, onNote }: { m: ReportModel; onNote?: (text: string) => 
   };
   if (draft !== undefined) {
     return (
-      <div className="stack-xs" data-bench-note-edit>
+      <div className="stack-xs" data-bench-note-edit ref={box}>
         <TextArea label="Executive summary" helperText="Your own words for the readers: what was compared, what it showed and what you recommend. It comes first in the report and every export." autoSize={{ minRows: 4, maxRows: 16 }} maxLength={MAX_BENCH_NOTE} value={draft} onChange={setDraft} />
         <div className="row-tight">
           <Button variant="primary" size="sm" pending={busy} onClick={() => void save(draft)}>Save summary</Button>
@@ -583,7 +611,7 @@ function DatasetsCompared({ m, cmap }: { m: ReportModel; cmap: ColorMap }) {
   );
 }
 
-function Executive({ m, colors, cmap, onNote }: { m: ReportModel; colors: VizColors; cmap: ColorMap; onNote?: (text: string) => Promise<boolean> }) {
+function Executive({ m, colors, cmap, onNote, ask }: { m: ReportModel; colors: VizColors; cmap: ColorMap; onNote?: (text: string) => Promise<boolean>; ask?: number }) {
   const bars = m.targets.filter((t) => t.speedup !== undefined);
   const option = {
     grid: { left: 8, right: 56, top: 8, bottom: 8, containLabel: true },
@@ -598,7 +626,7 @@ function Executive({ m, colors, cmap, onNote }: { m: ReportModel; colors: VizCol
   };
   return (
     <div className="stack-md" data-level="executive">
-      <NoteEditor m={m} {...(onNote ? { onNote } : {})} />
+      <NoteEditor m={m} {...(ask ? { ask } : {})} {...(onNote ? { onNote } : {})} />
       {m.headline && <Text variant="heading-sm">{m.headline}</Text>}
       <div className="bench-heroes">
         {m.heroes.map((h) => (
@@ -622,10 +650,10 @@ function Executive({ m, colors, cmap, onNote }: { m: ReportModel; colors: VizCol
   );
 }
 
-function Intermediate({ m, cmap, labelOf }: { m: ReportModel; cmap: ColorMap; labelOf: (k: string) => string }) {
+function Intermediate({ m, cmap, labelOf, onComment }: { m: ReportModel; cmap: ColorMap; labelOf: (k: string) => string; onComment?: (test: BenchTestId, text: string) => Promise<boolean> }) {
   return (
     <div className="stack-md" data-level="intermediate">
-      {m.tests.map(({ test, row, sentence, agree }) => {
+      {m.tests.map(({ test, row, sentence, agree, comment }) => {
         const max = Math.max(1, ...row.cells.map((c) => c.runMs ?? 0));
         return (
           <Card key={test.id}>
@@ -648,6 +676,7 @@ function Intermediate({ m, cmap, labelOf }: { m: ReportModel; cmap: ColorMap; la
               <Text variant="body-sm-normal">{sentence}</Text>
               <Text variant="body-sm-normal" color="subtle">{`Why: ${test.why}`}</Text>
               {agree && !agree.agree && <Alert appearance="warning" layout="inline" title="The answers differed">{agree.note ?? agree.answers.map((a) => `${labelOf(a.target)}: ${a.answer ?? '—'}`).join('; ')}</Alert>}
+              <TestComment title={test.title} {...(comment ? { comment } : {})} {...(onComment ? { onSave: (text: string) => onComment(test.id, text) } : {})} />
             </div>
           </Card>
         );
@@ -662,16 +691,17 @@ function Intermediate({ m, cmap, labelOf }: { m: ReportModel; cmap: ColorMap; la
   );
 }
 
-function Expert({ b, m, labelOf }: { b: Benchmark; m: ReportModel; labelOf: (k: string) => string }) {
+function Expert({ b, m, labelOf, onComment }: { b: Benchmark; m: ReportModel; labelOf: (k: string) => string; onComment?: (test: BenchTestId, text: string) => Promise<boolean> }) {
   const targets = benchTargets(b);
   return (
     <div className="stack-md" data-level="expert">
       <div className="stack-xs"><Text variant="body-md-semibold">Method</Text><ul className="plain-list">{m.method.map((x) => <li key={x}>{x}</li>)}</ul></div>
       <div className="stack-xs"><Text variant="body-md-semibold">Environment</Text><ul className="plain-list">{m.env.map((x) => <li key={x}>{x}</li>)}</ul></div>
       <div className="stack-xs"><Text variant="body-md-semibold">Caveats</Text><ul className="plain-list">{m.caveats.map((x) => <li key={x}>{x}</li>)}</ul></div>
-      {m.tests.map(({ test, row, agree }) => (
+      {m.tests.map(({ test, row, agree, comment }) => (
         <div key={test.id} className="stack-xs bench-expert-test">
           <Text variant="body-md-semibold">{test.title}</Text>
+          <TestComment title={test.title} {...(comment ? { comment } : {})} {...(onComment ? { onSave: (text: string) => onComment(test.id, text) } : {})} />
           <div className="table-scroll">
             <table className="bench-table">
               <thead><tr><th>Dataset</th><th>Median</th><th>First round</th><th>Later rounds</th><th>Wait for compute</th><th>Events read</th><th>Speedup</th><th>Answer</th></tr></thead>

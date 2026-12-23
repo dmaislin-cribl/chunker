@@ -5,7 +5,7 @@ import { BENCH_PREFIX, benchCsv, benchHtml, benchMarkdown, reportModel, type Ben
 import { BenchLibrary } from '../../shared/bench/benchLibrary';
 import { BenchTemplates } from '../../shared/bench/benchTemplates';
 import { BenchStore, benchActive, type BenchCommand } from '../../shared/bench/benchStore';
-import { addDatasets, addTests, editTests, renameBench, resumeBench, type AddDatasets, type TestEdits, rerun, retryFailed, runMissing, setNote } from '../../shared/engine/benchmark';
+import { addDatasets, addTests, editTests, renameBench, resumeBench, type AddDatasets, type TestEdits, removeCanceled, rerun, retryFailed, runMissing, setNote, setTestNote } from '../../shared/engine/benchmark';
 import { fileStamp, safeFileName } from '../../shared/run/resultsExport';
 import { kickBackend } from './backend';
 import { api, store } from './clients';
@@ -118,6 +118,35 @@ export async function editBenchSearches(b: Benchmark, edits: TestEdits, run: boo
   return { ...out, queued };
 }
 
+/**
+ * 1.3.143: Remove canceled searches from the results. Active: a command (the engine owns it); idle: applied
+ * here and saved. Returns how many were removed (idle only).
+ */
+export async function removeCanceledSearches(b: Benchmark, by?: string): Promise<number | undefined> {
+  const fresh = (await benches.get(b.id)) ?? b;
+  if (benchActive(fresh)) {
+    await benchCommand(fresh, { kind: 'removeCanceled', at: Date.now(), ...(by ? { by } : {}) });
+    return undefined;
+  }
+  const next = structuredClone(fresh);
+  const n = removeCanceled(next, Date.now(), by);
+  if (n) await benches.save(next);
+  return n;
+}
+
+/** 1.3.143: the timeout per search from the Settings card. Active: a command; idle: written directly. */
+export async function saveBenchTimeout(b: Benchmark, minutes: number, by?: string): Promise<void> {
+  const fresh = (await benches.get(b.id)) ?? b;
+  if (benchActive(fresh)) {
+    await benchCommand(fresh, { kind: 'timeout', minutes, at: Date.now(), ...(by ? { by } : {}) });
+    return;
+  }
+  const next = structuredClone(fresh);
+  editTests(next, Date.now(), { timeoutMinutes: minutes }, by);
+  next.updatedAt = Date.now();
+  await benches.save(next);
+}
+
 /** 1.3.139: the executive summary someone writes for the report. Active: a command; idle: written directly. */
 export async function saveBenchNote(b: Benchmark, text: string, by?: string): Promise<void> {
   const fresh = (await benches.get(b.id)) ?? b;
@@ -127,6 +156,17 @@ export async function saveBenchNote(b: Benchmark, text: string, by?: string): Pr
   }
   const next = structuredClone(fresh);
   if (setNote(next, Date.now(), text, by)) await benches.save(next);
+}
+
+/** 1.3.143: a comment on one test's results. Active: a command; idle: written directly. */
+export async function saveTestNote(b: Benchmark, test: BenchTestId, text: string, by?: string): Promise<void> {
+  const fresh = (await benches.get(b.id)) ?? b;
+  if (benchActive(fresh)) {
+    await benchCommand(fresh, { kind: 'testNote', at: Date.now(), test, text, ...(by ? { by } : {}) });
+    return;
+  }
+  const next = structuredClone(fresh);
+  if (setTestNote(next, Date.now(), test, text, by)) await benches.save(next);
 }
 
 /** 1.3.138: a stopped benchmark goes on where it stopped (written directly: a stopped benchmark has no engine). */

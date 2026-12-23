@@ -117,3 +117,36 @@ export function speedupChartSvg(d: ChartData, color: (key: string) => string): s
     d.compared, color, { max, tick: (v) => `${+v.toFixed(1)}×`, ref: { at: 1, label: 'baseline (1×)' }, title: 'How many times faster than the baseline, per test (longer is faster)' },
   );
 }
+
+/** 1.3.143: All tests in a row: every test one after another (the sum of the medians), one bar per dataset. */
+export function totalChartSvg(d: ChartData, color: (key: string) => string): string {
+  if (!d.totalTests) return '';
+  const top = Math.max(1, ...d.totals.map((t) => t.ms));
+  // Whole minutes past two minutes, else whole seconds, so the axis reads 0, 5 min, 10 min….
+  const unit = top > 120_000 ? 60_000 : 1000;
+  const max = niceMax(top / unit) * unit;
+  return groupedBars(
+    d.totals.map((t) => ({ title: t.label, bars: [{ key: t.key, value: t.ms, text: fmtMs(t.ms) }] })),
+    [], color, { max, tick: (v) => `${+(v / unit).toFixed(1)} ${unit === 60_000 ? 'min' : 's'}`, title: `Every test run one after another, per dataset (shorter is faster)` },
+  );
+}
+
+/** 1.3.143: the three Performance at a glance views as Markdown tables, for the Markdown export. */
+export function glanceMarkdown(d: ChartData): string[] {
+  const cell = (s: string) => s.replace(/\|/g, '\\|');
+  const out: string[] = [];
+  out.push('### Search time', '', 'Median search time for each test, one column per dataset. Shorter is faster.', '');
+  out.push(`| Test | ${d.series.map((s) => cell(s.label)).join(' | ')} |`, `|---|${d.series.map(() => '---').join('|')}|`);
+  d.tests.forEach((t, i) => out.push(`| ${cell(t)} | ${d.series.map((_, j) => (d.ms[i]![j] === undefined ? 'no time' : fmtMs(d.ms[i]![j]))).join(' | ')} |`));
+  if (d.compared.length) {
+    out.push('', '### Times faster', '', 'How many times faster than the baseline each test ran. Above 1× is faster; below it, slower.', '');
+    out.push(`| Test | ${d.compared.map((s) => cell(s.label)).join(' | ')} |`, `|---|${d.compared.map(() => '---').join('|')}|`);
+    d.tests.forEach((t, i) => out.push(`| ${cell(t)} | ${d.compared.map((_, j) => (d.speedup[i]![j] === undefined ? 'not compared' : fmtTimes(d.speedup[i]![j]))).join(' | ')} |`));
+  }
+  if (d.totalTests) {
+    out.push('', '### All tests in a row', '', `Every test run one after another (the sum of the medians, over the ${d.totalTests} tests every dataset finished). Shorter is faster.`, '');
+    out.push('| Dataset | All tests |', '|---|---|', ...d.totals.map((t) => `| ${cell(t.label)} | ${fmtMs(t.ms)} |`));
+  }
+  out.push('');
+  return out;
+}

@@ -113,3 +113,34 @@ test('executive summary first, datasets compared, and the same search on an olde
   await expect(page.locator('[data-bench-comparison]')).not.toContainText('Records as arrays');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
 });
+
+// 1.3.143: the benchmark's settings in one card (rounds, rows, timeout, canceled searches with Remove),
+// Executive summary… in the header, and a comment on each test's results.
+test('settings card, remove canceled searches, summary from the header and test comments', async ({ page }) => {
+  await page.goto('/benchmarks/previewbench1');
+  const card = page.locator('[data-bench-settings]');
+  await expect(card.locator('[data-bench-setting="rounds"]')).toContainText('Run the searches again adds 1 round');
+  await expect(card.locator('[data-bench-setting="timeout"]')).toContainText('minutes');
+  await expect(card.locator('[data-bench-setting="canceled"]')).toContainText('1 in the results');
+  await card.locator('[data-bench-remove-canceled]').getByRole('button').click();
+  await expect(page.getByRole('dialog')).toContainText('Did not finish in');
+  await page.getByRole('button', { name: 'Remove them' }).click();
+  await expect(card.locator('[data-bench-setting="canceled"]')).toContainText('None.');
+
+  await page.getByRole('button', { name: 'Executive summary…' }).click();
+  await page.getByLabel('Executive summary').fill('Lakehouse is the one to keep.');
+  await page.getByRole('button', { name: 'Save summary' }).click();
+  await expect(page.locator('[data-bench-note]')).toContainText('Lakehouse is the one to keep.');
+
+  await page.getByRole('radio', { name: 'Intermediate' }).or(page.getByRole('button', { name: 'Intermediate' })).first().click();
+  const level = page.locator('[data-level="intermediate"]');
+  await level.locator('[data-bench-test-comment]').first().getByRole('button', { name: 'Add a comment' }).click();
+  await page.getByLabel(/^Comment on /).fill('Federated search reads every file here.');
+  await page.getByRole('button', { name: 'Save comment' }).click();
+  await expect(level.locator('[data-bench-test-comment]').first()).toContainText('Federated search reads every file here.');
+  await level.locator('[data-bench-test-comment]').first().getByRole('button', { name: 'Edit comment' }).click();
+  await page.getByLabel(/^Comment on /).fill('Edited.');
+  await page.getByRole('button', { name: 'Save comment' }).click();
+  await expect(level.locator('[data-bench-test-comment]').first()).toContainText('Edited.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+});

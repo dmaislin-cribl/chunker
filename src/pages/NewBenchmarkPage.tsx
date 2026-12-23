@@ -724,11 +724,12 @@ export default function NewBenchmarkPage() {
           ];
         })()}
       </div>
-      {expert ? <div className="grid-3">
+      <div className="grid-3" data-bench-new-settings>
         <NumberField label="N (rows to show)" min={1} max={10_000} value={n} onChange={(v) => setN(Number.isFinite(v) ? Math.round(v) : 100)} />
         <NumberField label="Rounds" min={1} max={10} value={repeats} onChange={(v) => setRepeats(Number.isFinite(v) ? Math.round(v) : 1)} helperText="1 to start. More rounds show warm versus cold, and you can add them later." />
         <NumberField label="Timeout per search (minutes)" min={1} max={MAX_TIMEOUT_MINUTES} value={timeout} onChange={(v) => setTimeoutMin(Number.isFinite(v) ? Math.round(v) : 10)} />
-      </div> : <Text variant="body-sm-normal">{`${repeats} ${repeats === 1 ? 'round' : 'rounds'}, ${n} rows where a search shows events, each search stopped after ${timeout} minutes.${library.some((l) => !l.basedOn) ? ` Your own library searches are picked in Expert.` : ''}`}</Text>}
+      </div>
+      {!expert && library.some((l) => !l.basedOn) && <Text variant="body-sm-normal" color="subtle">Your own library searches are picked in Expert.</Text>}
     </div>,
 
     // 3. Copies (optional)

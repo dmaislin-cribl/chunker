@@ -12,7 +12,7 @@
 //  - Times come from Cribl's own job timestamps: waiting for compute is kept apart from searching.
 //  - When the source holds arrays of records, the record questions are asked of every dataset: whole
 //    events unroll the array at search time, split copies already hold one record per event.
-import { chartData, speedupChartSvg, timeChartSvg } from './benchCharts.js';
+import { chartData, glanceMarkdown, speedupChartSvg, timeChartSvg, totalChartSvg } from './benchCharts.js';
 import { kqlString } from '../plan/query.js';
 import { eventTimeValue } from '../plan/query.js';
 import type { FieldProfile } from '../sources/schema.js';
@@ -243,6 +243,8 @@ export interface BenchExec {
   others?: number;
   /** 1.3.127: Cribl provisioned compute for this search (seen while it waited). */
   spinning?: boolean;
+  /** 1.3.143: the search was canceled (it timed out, or someone canceled it in Cribl) instead of failing. */
+  canceled?: true;
   /** Time spent spinning up before the search was stopped and started again (not counted). */
   spinupMs?: number;
   /** Times it was stopped after spinning up and started again. */
@@ -296,6 +298,8 @@ export interface Benchmark {
   jobs?: BenchJob[];
   /** 1.3.139: the executive summary someone wrote for the report (first in every level and export). */
   note?: BenchNote;
+  /** 1.3.143: a comment someone wrote on a test's results, by test id (shown under the test in every level and export). */
+  testNotes?: Record<string, BenchNote>;
 }
 
 export interface BenchNote {
@@ -305,6 +309,10 @@ export interface BenchNote {
 }
 /** The longest executive summary someone can write. */
 export const MAX_BENCH_NOTE = 5000;
+/** 1.3.143: "Written by alice, 2026-12-22." for a note or a test comment. */
+export const noteByline = (n: BenchNote) => `Written${n.by ? ` by ${n.by}` : ''}, ${new Date(n.at).toISOString().slice(0, 10)}.`;
+/** 1.3.143: the longest comment on one test's results. */
+export const MAX_TEST_NOTE = 2000;
 
 /** 1.3.138: one search job a benchmark started, for its Search jobs history. */
 export interface BenchJob {
@@ -1073,6 +1081,17 @@ export function canUseSameSearch(b: Pick<Benchmark, 'spec' | 'copies'>): boolean
   return targets.some((t) => t.arrays || t.stored === 'whole' && b.spec.tests.some((x) => testOf(x, b.spec).records));
 }
 
+/**
+ * 1.3.143: a search that was canceled rather than answered: it timed out (the app cancels it), it was
+ * canceled in Cribl, or the benchmark was stopped while it ran. Remove canceled searches drops them.
+ */
+export function isCanceled(e: BenchExec, b?: Pick<Benchmark, 'phase'>): boolean {
+  if (e.canceled || e.status === 'timeout') return true;
+  if (e.status === 'failed') return /\bcancel(?:l?ed)?\b/i.test(e.error ?? '');
+  return e.status === 'running' && b?.phase === 'stopped';
+}
+export const canceledCount = (b: Pick<Benchmark, 'execs' | 'phase'>) => b.execs.filter((e) => isCanceled(e, b)).length;
+
 export const failedCount = (b: Pick<Benchmark, 'execs'>) => b.execs.filter((e) => e.status === 'failed' || e.status === 'timeout').length;
 
 // ---- Copying -------------------------------------------------------------------------------------
@@ -1623,7 +1642,7 @@ export interface ReportModel {
   executive: string[];
   caveats: string[];
   targets: TargetResult[];
-  tests: Array<{ test: BenchTest; row: TestRow; sentence: string; agree?: AnswerCheck }>;
+  tests: Array<{ test: BenchTest; row: TestRow; sentence: string; agree?: AnswerCheck; comment?: BenchNote }>;
   copies: Array<{ label: string; datasetId: string; events?: number; copyMs?: number; bytes?: number; check?: CountCheck }>;
   method: string[];
   env: string[];
@@ -1825,7 +1844,8 @@ export function reportModel(b: Benchmark, fmtTime: (sec: number) => string = (s)
     targets: res,
     tests: rows.map((row) => {
       const t = testOf(row.test, s);
-      return { test: t, row, sentence: testSentence(row, targets), agree: agree.find((a) => a.test === row.test) };
+      const comment = b.testNotes?.[row.test];
+      return { test: t, row, sentence: testSentence(row, targets), agree: agree.find((a) => a.test === row.test), ...(comment?.text.trim() ? { comment } : {}) };
     }),
     copies: copyRows,
     method,
@@ -1885,12 +1905,15 @@ export function benchMarkdown(b: Benchmark, m = reportModel(b)): string {
   for (const r of sc.rows) out.push(`| ${mdCell(r.title)}${r.records ? ' (records)' : ''} | ${r.cells.map((c) => `${c.best ? '**' : ''}${mdCell(c.text)}${c.best ? '** (fastest)' : ''}${c.sub && c.sub !== 'baseline' ? `, ${c.sub}` : ''}`).join(' | ')} |`);
   for (const x of sc.summary) out.push(`| *${mdCell(x.label)}* | ${x.cells.map(mdCell).join(' | ')} |`);
   out.push('');
+  const glance = chartData(m);
+  if (glance.series.length > 1 && glance.tests.length) out.push('## Performance at a glance', '', ...glanceMarkdown(glance));
   out.push('## Test by test', '');
   for (const t of m.tests) {
     out.push(`### ${t.test.title}${t.test.records ? ' (record question)' : ''}`, '', t.test.what, '', `*Why:* ${t.test.why}`, '');
     out.push(`| Dataset | Search time | Speedup vs source | Wait for compute |`, '|---|---|---|---|');
     for (const c of t.row.cells) out.push(`| ${mdCell(label(targets, c.target))} | ${c.runMs !== undefined ? fmtMs(c.runMs) : mdCell(c.error ?? '—')} | ${c.target === 'source' ? 'baseline' : fmtTimes(c.speedup)} | ${fmtMs(c.waitMs)} |`);
     out.push('', t.sentence, '');
+    if (t.comment) out.push(`> **Comment:** ${t.comment.text.trim().split(/\n+/).join(' ')}`, `> *${noteByline(t.comment)}*`, '');
   }
   if (m.copies.length) out.push('## Copies', '', '| Copy | Dataset | Events | Copy time | Stored | Check |', '|---|---|---|---|---|---|');
   for (const c of m.copies) out.push(`| ${mdCell(c.label)} | ${c.datasetId} | ${numText(c.events)} | ${fmtMs(c.copyMs)} | ${c.bytes ? fmtBytes(c.bytes) : '—'} | ${c.check?.ok === undefined ? '—' : c.check.ok ? 'matches the source' : 'differs'} |`);
@@ -1988,14 +2011,18 @@ export function benchHtml(b: Benchmark, m = reportModel(b)): string {
   body.push(`</tbody><tfoot>${sc.summary.map((x) => `<tr><th>${esc(x.label)}</th>${x.cells.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tfoot></table></div>`);
   const cd = chartData(m);
   if (cd.series.length > 1 && cd.tests.length) {
-    body.push('<h2>Performance at a glance</h2><p class="cap">Median search time for every test on every dataset. Each dataset keeps its colour throughout the report.</p>', timeChartSvg(cd, color));
-    body.push('<p class="cap">How many times faster than the baseline each test ran. Past the dashed line is faster; short of it, slower.</p>', speedupChartSvg(cd, color));
+    body.push('<h2>Performance at a glance</h2><p class="cap">Each dataset keeps its colour throughout the report.</p>');
+    body.push('<h3>Search time</h3><p class="cap">Median search time for each test, one bar per dataset. Shorter is faster.</p>', timeChartSvg(cd, color));
+    const speed = speedupChartSvg(cd, color);
+    if (speed) body.push('<h3>Times faster</h3><p class="cap">How many times faster than the baseline each test ran. Past the dashed line is faster; short of it, slower.</p>', speed);
+    const total = totalChartSvg(cd, color);
+    if (total) body.push(`<h3>All tests in a row</h3><p class="cap">Every test run one after another (the sum of the medians, over the ${cd.totalTests} tests every dataset finished). Shorter is faster.</p>`, total, `<p class="small">${cd.totals.map((t) => `${esc(t.label)}: ${esc(fmtMs(t.ms))}`).join(' · ')}</p>`);
   }
   body.push('<h2>Test by test</h2>');
   for (const t of m.tests) {
     body.push(`<section class="test"><h3>${esc(t.test.title)}${t.test.records ? ' <span class="tag">record question</span>' : ''}</h3>${p(t.test.what)}<p class="why">${esc(t.test.why)}</p>`);
     body.push(htmlBars(t.row.cells.map((c) => ({ name: label(targets, c.target), ms: c.runMs, color: color(c.target), note: c.error }))));
-    body.push(`${p(t.sentence)}</section>`);
+    body.push(`${p(t.sentence)}${t.comment ? `<div class="mynote"><div class="vl">Comment</div>${t.comment.text.trim().split(/\n+/).map(p).join('')}<div class="cap">${esc(noteByline(t.comment))}</div></div>` : ''}</section>`);
   }
   if (m.copies.length) {
     body.push('<h2>Copies</h2><table class="grid"><tr><th>Copy</th><th>Dataset</th><th>Events</th><th>Copy time</th><th>Stored</th><th>Check</th></tr>');

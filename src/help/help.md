@@ -364,6 +364,22 @@ copy's runs are one row (see Runs).
   size stored and size of one event (*about* when worked out from what the searches read), with bar charts,
   and compares one event holding a `Records` array with the unrolled events.
 
+**Settings, canceled searches and comments (1.3.143).**
+
+- The *Settings* card under a benchmark's progress shows its rounds, rows shown and timeout per search, and
+  counts its canceled searches. *Run the searches again* adds 1 round unless you choose more. The timeout can be
+  changed and saved at any time; *Edit as new* changes the rows. On New benchmark, *N (rows to show)*, *Rounds*
+  (1 to start) and *Timeout per search* are fields in Easy and Expert.
+- A canceled search timed out, was canceled in Cribl, or was cut off by *Stop*. *Every search* marks it, and
+  *Remove* on the Settings card drops every canceled search from the results after one confirmation that lists
+  them. The report, its medians and the exports leave them out; their cells read *not run yet* when no other round
+  has a time, and *Run what wasn't run* times them again.
+- *Executive summary…* in the header opens the summary to write or edit. Under each test in the Intermediate and
+  Expert reports, *Add a comment* writes what you make of its results (*Edit comment*, *Remove it*). A comment shows
+  under its test in the report and in the HTML, PDF and Markdown exports.
+- The HTML and PDF export draws all three *Performance at a glance* views (*Search time*, *Times faster*, *All
+  tests in a row*), and the Markdown export gives them as tables.
+
 **Filling in, charts, a sample and your own searches (1.3.128).**
 
 - A cell reading *not run yet* has no time: the search was added or edited later, or the benchmark stopped.

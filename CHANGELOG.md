@@ -3,6 +3,14 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.143
+
+- **Benchmarks: a Settings card.** A benchmark's page shows its settings in one place under its progress. *Rounds* shows how many were planned, and *Run the searches again* adds 1 round unless you choose more. *Rows shown* has *Edit as new* to change it. *Timeout per search* can be changed and saved at any time. *Canceled searches* shows how many there are and has *Remove*.
+- **Benchmarks: remove canceled searches.** A search that timed out, was canceled in Cribl, or was cut off by Stop can be removed from the results, after a confirmation that lists each one. The report, its medians and the exports then leave it out, and *Run what wasn't run* can time it again. *Every search* marks canceled searches *canceled*.
+- **Benchmarks: one round by default.** *Run the searches again* adds one round unless you ask for more, whatever the benchmark started with. New benchmark shows *N (rows to show)*, *Rounds* (1 to start) and *Timeout per search* as fields in Easy too, not only in Expert.
+- **Benchmarks: executive summary and comments.** *Executive summary…* in a benchmark's header opens the summary to write or edit. Every test in the Intermediate and Expert reports has *Add a comment*, with *Edit comment* and *Remove it* once written. A comment shows under its test in the report and in the HTML, PDF and Markdown exports.
+- **Benchmarks: every Performance at a glance view in the exports.** The HTML and PDF report now carries all three charts, *Search time*, *Times faster* and *All tests in a row* (it had only the first two), each with its own heading. The Markdown export carries all three as tables (it had none).
+
 ## 1.3.142
 
 - **Arcade: the games fill the screen.** Chunkalicious, Chunk Breaker, Chunkman, Chunkeroids and Chunkaga now take their own shape (Chunkman 3:2, Chunkalicious 16:9, Chunkeroids 16:10, the others 4:3) at the largest size that fits the window, header and footer included, instead of a short, wide strip. The header and footer stay on one line at every size.

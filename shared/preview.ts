@@ -574,10 +574,14 @@ export function previewBenchmark(end: number): Benchmark {
       : shape === 'split' ? '48000' : e.test === 'narrow' ? '120' : '1200';
     return { ...e, status: 'done', jobId: `preview_bench_${i}`, createdAt, startedAt: createdAt + waitMs, completedAt: createdAt + waitMs + runMs, totalMs: waitMs + runMs, waitMs, runMs, events: shape === 'split' ? 48_000 : 1_200, bytes: e.target === 'source' ? 48_000_000 : 20_000_000, results: 1, answer, others: i % 9 === 4 ? 1 : 0 };
   });
+  // 1.3.143: one later-round search timed out, so the Settings card has a canceled search to remove.
+  const late = b.execs.at(-1)!;
+  Object.assign(late, { status: 'timeout', canceled: true, error: `Did not finish in ${spec.timeoutMinutes} minutes (canceled).` });
+  for (const k of ['runMs', 'totalMs', 'completedAt', 'answer', 'results', 'events', 'bytes'] as const) delete late[k];
   b.log = [
     { at: at, level: 'info', message: 'Started 4 copy runs.' },
     { at: at + 420_000, level: 'info', message: 'Every copy holds what the source holds.' },
-    { at: at + 1_800_000, level: 'info', message: `Done: ${b.execs.length} searches.` },
+    { at: at + 1_800_000, level: 'info', message: `Done: ${b.execs.length - 1} searches timed, 1 failed.` },
   ];
   return b;
 }

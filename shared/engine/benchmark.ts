@@ -14,8 +14,8 @@ import { configFromSpec, type RunSpec } from '../agent/spec.js';
 import { PROVISIONING_GRACE_MS, isTerminalJobStatus, type CriblApi } from '../api.js';
 import { benchActive, type BenchCommand, type BenchStore } from '../bench/benchStore.js';
 import {
-  autoWindows, countsRecords, recordJob, recordTotal, type BenchJob, answerOf, benchCopies, benchQuery, otherKey, benchTargets, builtTargets, checkQuery, isLibTest, libTestId, testOf, BENCH_TESTS, copyChunk, copyLabel, copyQuery, gradeChecks, missingExecs, readCheck, schedule, targetWindow,
-  COUNT_UNFINISHED, MAX_BENCH_NOTE, MAX_TIMEOUT_MINUTES, type BenchCopy, type BenchDest, type BenchExec, type BenchOther, type BenchmarkSpec, type BenchTestId, type Benchmark, type CountCheck, type LibSearch,
+  autoWindows, countsRecords, recordJob, recordTotal, type BenchJob, answerOf, benchCopies, benchQuery, otherKey, benchTargets, builtTargets, checkQuery, isLibTest, libTestId, testOf, BENCH_TESTS, copyChunk, copyLabel, copyQuery, gradeChecks, isCanceled, missingExecs, readCheck, schedule, targetWindow,
+  COUNT_UNFINISHED, MAX_BENCH_NOTE, MAX_TEST_NOTE, MAX_TIMEOUT_MINUTES, type BenchCopy, type BenchDest, type BenchExec, type BenchOther, type BenchmarkSpec, type BenchTestId, type Benchmark, type CountCheck, type LibSearch,
 } from '../bench/benchmark.js';
 import { saveNewRun } from '../app/commands.js';
 import { objectsQuery, parseObjects } from '../sources/objects.js';
@@ -110,6 +110,10 @@ function applyCommand(b: Benchmark, cmd: BenchCommand, now: number): void {
     addTests(b, now, cmd.tests, cmd.searches ?? [], cmd.by);
   } else if (cmd.kind === 'note') {
     setNote(b, now, cmd.text, cmd.by);
+  } else if (cmd.kind === 'testNote') {
+    setTestNote(b, now, cmd.test, cmd.text, cmd.by);
+  } else if (cmd.kind === 'removeCanceled') {
+    removeCanceled(b, now, cmd.by);
   }
 }
 
@@ -120,6 +124,20 @@ export function setNote(b: Benchmark, now: number, text: string, by?: string): b
   if (!t) delete b.note;
   else b.note = { text: t, at: now, ...(by ? { by } : {}) };
   log(b, now, 'info', `${t ? 'Executive summary written' : 'Executive summary removed'}${by ? ` by ${by}` : ''}.`);
+  b.updatedAt = now;
+  return true;
+}
+
+/** 1.3.143: a comment on one test's results; empty text removes it. Same text twice changes nothing. */
+export function setTestNote(b: Benchmark, now: number, test: BenchTestId, text: string, by?: string): boolean {
+  const t = text.trim().slice(0, MAX_TEST_NOTE);
+  if ((b.testNotes?.[test]?.text ?? '') === t) return false;
+  const notes = { ...b.testNotes };
+  if (!t) delete notes[test];
+  else notes[test] = { text: t, at: now, ...(by ? { by } : {}) };
+  if (Object.keys(notes).length) b.testNotes = notes;
+  else delete b.testNotes;
+  log(b, now, 'info', `${t ? 'Comment written' : 'Comment removed'} on ${testOf(test, b.spec).title}${by ? ` by ${by}` : ''}.`);
   b.updatedAt = now;
   return true;
 }
@@ -282,6 +300,21 @@ export function runMissing(b: Benchmark, now: number, by?: string, only?: { test
   return add.length + waiting;
 }
 
+/**
+ * 1.3.143: Remove canceled searches: drops every canceled search (isCanceled) from the results, so the
+ * report and its medians leave them out. A search still running is never touched. Their cells read as
+ * not run yet; Run what wasn't run times them again. Returns how many were removed; a second pass finds none.
+ */
+export function removeCanceled(b: Benchmark, now: number, by?: string): number {
+  const before = b.execs.length;
+  b.execs = b.execs.filter((e) => !isCanceled(e, b));
+  const n = before - b.execs.length;
+  if (!n) return 0;
+  log(b, now, 'info', `Removed ${n} canceled ${n === 1 ? 'search' : 'searches'} from the results${by ? ` (${by})` : ''}.`);
+  b.updatedAt = now;
+  return n;
+}
+
 /** 1.3.128: the failed and timed-out searches start again (same round, a new job). */
 export function retryFailed(b: Benchmark, now: number, by?: string): number {
   if (!canAddSearches(b)) return 0;
@@ -403,11 +436,11 @@ export function addDatasets(b: Benchmark, now: number, add: AddDatasets, by?: st
   return added;
 }
 
-/** Run the searches again on the same copies: new rounds after the last one. */
+/** Run the searches again on the same copies: new rounds after the last one (1.3.143: one round unless asked). */
 export function rerun(b: Benchmark, now: number, repeats?: number, by?: string): void {
   if (b.phase !== 'done' && b.phase !== 'stopped') return;
   const from = b.execs.reduce((m, e) => Math.max(m, e.round + 1), 0);
-  const spec = { ...b.spec, repeats: Math.max(1, Math.min(10, repeats ?? b.spec.repeats)) };
+  const spec = { ...b.spec, repeats: Math.max(1, Math.min(10, repeats ?? 1)) };
   b.execs.push(...schedule({ ...b, spec }, from));
   b.phase = 'search';
   b.finishedAt = undefined;
@@ -639,6 +672,7 @@ async function search(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
       if (now - (cur.submittedAt ?? now) <= timeoutMs) return false;
       await d.api.cancelJob(cur.jobId).catch(quiet('engine/benchmark', false));
       cur.status = 'timeout';
+      cur.canceled = true;
       cur.error = `Did not finish in ${b.spec.timeoutMinutes} minutes (canceled).`;
       log(b, now, 'warn', `${cur.test} on ${cur.target}: timed out.`);
       return true;
@@ -658,6 +692,7 @@ async function search(b: Benchmark, d: BenchDeps, now: number): Promise<boolean>
     }
     if (status !== 'completed') {
       cur.status = 'failed';
+      if (status === 'canceled') cur.canceled = true;
       cur.error = (await d.api.jobFailureReason(cur.jobId).catch(quiet('engine/benchmark'))) ?? `The search ${status}.`;
       cur.runMs = undefined;
       log(b, now, 'warn', `${cur.test} on ${cur.target}: ${cur.error}`);
