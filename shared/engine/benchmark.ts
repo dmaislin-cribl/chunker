@@ -14,7 +14,7 @@ import { configFromSpec, type RunSpec } from '../agent/spec.js';
 import { PROVISIONING_GRACE_MS, isTerminalJobStatus, type CriblApi } from '../api.js';
 import { benchActive, type BenchCommand, type BenchStore } from '../bench/benchStore.js';
 import {
-  autoWindows, countsRecords, recordJob, recordTotal, type BenchJob, answerOf, benchCopies, benchQuery, otherKey, benchTargets, builtTargets, checkQuery, isLibTest, libTestId, testOf, BENCH_TESTS, copyChunk, copyLabel, copyQuery, gradeChecks, isCanceled, missingExecs, readCheck, schedule, targetWindow,
+  autoWindows, countsRecords, recordJob, recordTotal, type BenchJob, answerOf, benchCopies, benchQuery, otherKey, benchTargets, builtTargets, checkQuery, isLibTest, libTestId, testOf, BENCH_TESTS, copyChunk, copyLabel, copyQuery, gradeChecks, isCanceled, benchJobs, canceledJobIds, missingExecs, readCheck, schedule, targetWindow,
   COUNT_UNFINISHED, MAX_BENCH_NOTE, MAX_TEST_NOTE, MAX_TIMEOUT_MINUTES, type BenchCopy, type BenchDest, type BenchExec, type BenchOther, type BenchmarkSpec, type BenchTestId, type Benchmark, type CountCheck, type LibSearch,
 } from '../bench/benchmark.js';
 import { saveNewRun } from '../app/commands.js';
@@ -109,21 +109,23 @@ function applyCommand(b: Benchmark, cmd: BenchCommand, now: number): void {
   } else if (cmd.kind === 'addTests') {
     addTests(b, now, cmd.tests, cmd.searches ?? [], cmd.by);
   } else if (cmd.kind === 'note') {
-    setNote(b, now, cmd.text, cmd.by);
+    setNote(b, now, cmd.text, cmd.by, { ...(cmd.from ? { from: cmd.from } : {}), ...(cmd.basis ? { basis: cmd.basis } : {}) });
   } else if (cmd.kind === 'testNote') {
     setTestNote(b, now, cmd.test, cmd.text, cmd.by);
+  } else if (cmd.kind === 'removeCanceledJobs') {
+    removeCanceledJobs(b, now, cmd.by);
   } else if (cmd.kind === 'removeCanceled') {
     removeCanceled(b, now, cmd.by);
   }
 }
 
 /** 1.3.139: the executive summary someone writes for the report; empty text removes it. Same text twice changes nothing. */
-export function setNote(b: Benchmark, now: number, text: string, by?: string): boolean {
+export function setNote(b: Benchmark, now: number, text: string, by?: string, how: { from?: 'ai' | 'numbers'; basis?: string } = {}): boolean {
   const t = text.trim().slice(0, MAX_BENCH_NOTE);
-  if ((b.note?.text ?? '') === t) return false;
+  if ((b.note?.text ?? '') === t && (b.note?.basis ?? '') === (how.basis ?? b.note?.basis ?? '')) return false;
   if (!t) delete b.note;
-  else b.note = { text: t, at: now, ...(by ? { by } : {}) };
-  log(b, now, 'info', `${t ? 'Executive summary written' : 'Executive summary removed'}${by ? ` by ${by}` : ''}.`);
+  else b.note = { text: t, at: now, ...(by ? { by } : {}), ...(how.from ? { from: how.from } : {}), ...(how.basis ? { basis: how.basis } : {}) };
+  log(b, now, 'info', `${t ? `Executive summary ${how.from === 'ai' ? 'drafted by Ask Chunker and saved' : how.from === 'numbers' ? 'drafted from the numbers and saved' : 'written'}` : 'Executive summary removed'}${by ? ` by ${by}` : ''}.`);
   b.updatedAt = now;
   return true;
 }
@@ -307,12 +309,28 @@ export function runMissing(b: Benchmark, now: number, by?: string, only?: { test
  */
 export function removeCanceled(b: Benchmark, now: number, by?: string): number {
   const before = b.execs.length;
+  const gone = new Set(b.execs.filter((e) => isCanceled(e, b) && e.jobId).map((e) => e.jobId!));
   b.execs = b.execs.filter((e) => !isCanceled(e, b));
+  if (gone.size && b.jobs) b.jobs = b.jobs.filter((j) => !gone.has(j.jobId));
   const n = before - b.execs.length;
   if (!n) return 0;
   log(b, now, 'info', `Removed ${n} canceled ${n === 1 ? 'search' : 'searches'} from the results${by ? ` (${by})` : ''}.`);
   b.updatedAt = now;
   return n;
+}
+
+/**
+ * 1.3.144: Remove canceled jobs from Search jobs (canceledJobIds): only the benchmark's own list changes;
+ * the results and Cribl Search's History keep theirs. Older benchmarks' lists (rebuilt from their counts
+ * and searches) are written out first. Returns how many were removed; a second pass finds none.
+ */
+export function removeCanceledJobs(b: Benchmark, now: number, by?: string): number {
+  const gone = new Set(canceledJobIds(b));
+  if (!gone.size) return 0;
+  b.jobs = (b.jobs ? [...b.jobs] : benchJobs(b).sort((x, y) => x.at - y.at)).filter((j) => !gone.has(j.jobId));
+  log(b, now, 'info', `Removed ${gone.size} canceled ${gone.size === 1 ? 'job' : 'jobs'} from Search jobs${by ? ` (${by})` : ''}.`);
+  b.updatedAt = now;
+  return gone.size;
 }
 
 /** 1.3.128: the failed and timed-out searches start again (same round, a new job). */

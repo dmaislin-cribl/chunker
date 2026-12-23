@@ -79,7 +79,7 @@ test('templates, Previous and Back to, then Edit searches and Search jobs on a b
   await first.getByRole('button', { name: /^Remove / }).click();
   await expect(first).toContainText('Removed');
   await expect(edit).toContainText(/Saving drops \d+ timed/);
-  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
 });
 
@@ -143,4 +143,33 @@ test('settings card, remove canceled searches, summary from the header and test 
   await page.getByRole('button', { name: 'Save comment' }).click();
   await expect(level.locator('[data-bench-test-comment]').first()).toContainText('Edited.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+});
+
+// 1.3.144: Ask Chunker drafts the executive summary (preview has no Cribl AI, so it's drafted from the
+// numbers), it says when the results changed, canceled jobs leave Search jobs, and the title is edited in place.
+test('drafted summary, stale notice, canceled jobs and the report title', async ({ page }) => {
+  await page.goto('/benchmarks/previewbench1');
+  const report = page.locator('[data-level="executive"]');
+  await report.getByRole('button', { name: 'Write it with Ask Chunker' }).click();
+  const edit = page.locator('[data-bench-note-edit]');
+  await expect(edit).toContainText('Drafted from the numbers');
+  await expect(page.getByLabel('Executive summary')).not.toHaveValue('');
+  await page.getByRole('button', { name: 'Save summary' }).click();
+  await expect(page.locator('[data-bench-note]')).toContainText('Drafted from the numbers. Saved');
+  await expect(page.locator('[data-bench-note-stale]')).toHaveCount(0);
+
+  const jobs = page.locator('[data-bench-jobs]');
+  await jobs.locator('[data-bench-jobs-canceled]').getByRole('button').click();
+  await page.getByRole('button', { name: 'Remove them' }).click();
+  await expect(jobs.locator('[data-bench-jobs-canceled]')).toHaveCount(0);
+
+  await page.locator('[data-bench-remove-canceled]').getByRole('button').click();
+  await page.getByRole('button', { name: 'Remove them' }).click();
+  await expect(page.locator('[data-bench-note-stale]')).toBeVisible();
+  await expect(report.getByRole('button', { name: 'Regenerate with Ask Chunker' })).toBeVisible();
+
+  await page.locator('[data-bench-title]').getByRole('button', { name: /Change the title/ }).click();
+  await page.getByLabel('Benchmark name').fill('Q4 search review');
+  await page.getByRole('button', { name: /^(Save|Rename)/ }).last().click();
+  await expect(page.locator('[data-bench-title] h1')).toHaveText('Q4 search review');
 });

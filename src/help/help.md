@@ -364,6 +364,20 @@ copy's runs are one row (see Runs).
   size stored and size of one event (*about* when worked out from what the searches read), with bar charts,
   and compares one event holding a `Records` array with the unrolled events.
 
+**Summaries written for you, canceled jobs and the title (1.3.144).**
+
+- *Write it with Ask Chunker* (*Regenerate with Ask Chunker* once there is one) on the Executive report sends the
+  report's own numbers (ranking, each test's times, copies, your comments, caveats) to Cribl AI and puts its
+  draft in the editor. Nothing is kept until *Save summary*. Without Cribl AI, the summary is drafted from
+  the numbers, and the editor says why. The saved summary says *Drafted by Ask Chunker* or *Drafted from the numbers*.
+- A summary remembers which results it was written from. After searches or jobs are removed, re-run or added, the
+  report says *The results changed since this summary was saved*; regenerate or edit it.
+- *Search jobs* has a *Canceled* filter and *Remove N canceled…*. It removes searches stopped and started again
+  after spin-up, searches that timed out or were canceled, and counts that ran out of time from this list only:
+  the report's times stay, and Cribl Search's History keeps the jobs.
+- The pencil beside the benchmark's title, or *Change the report title…* under *Export*, renames it. The name
+  is the title of the report and every export, and their file names.
+
 **Settings, canceled searches and comments (1.3.143).**
 
 - The *Settings* card under a benchmark's progress shows its rounds, rows shown and timeout per search, and

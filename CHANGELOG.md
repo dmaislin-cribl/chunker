@@ -3,6 +3,13 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.144
+
+- **Benchmarks: Ask Chunker writes the executive summary.** *Write it with Ask Chunker* (or *Regenerate with Ask Chunker*) on the Executive report drafts the summary from the report's own numbers: the ranking, every test's times, the copies, your test comments and the caveats. The draft goes into the editor, and nothing is kept until you press *Save summary*. Without Cribl AI the button drafts the summary from the numbers alone and says why. The saved summary says how it was drafted.
+- **Benchmarks: the summary knows when the results changed.** A saved summary records which results it was written from. If searches or jobs are removed, re-run or added afterwards, the report says so and offers *Regenerate with Ask Chunker*.
+- **Benchmarks: remove canceled jobs from Search jobs.** Search jobs has a *Canceled* filter and *Remove N canceled…*. It removes searches that were stopped and started again once compute spun up, searches that timed out or were canceled, and counts that ran out of time, after one confirmation. Only the benchmark's own list changes: the report's times stay, and Cribl Search's History still lists the jobs. *Remove* for canceled searches on the Settings card now takes their jobs off the list too.
+- **Benchmarks: change the report title in place.** A pencil beside the benchmark's title, and *Change the report title…* in the Export menu, rename it. The name is the title of the report and every export, and their file names.
+
 ## 1.3.143
 
 - **Benchmarks: a Settings card.** A benchmark's page shows its settings in one place under its progress. *Rounds* shows how many were planned, and *Run the searches again* adds 1 round unless you choose more. *Rows shown* has *Edit as new* to change it. *Timeout per search* can be changed and saved at any time. *Canceled searches* shows how many there are and has *Remove*.

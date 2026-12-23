@@ -306,6 +306,10 @@ export interface BenchNote {
   text: string;
   by?: string;
   at: number;
+  /** 1.3.144 (executive summary): drafted by Ask Chunker or from the numbers (absent = written by hand). */
+  from?: 'ai' | 'numbers';
+  /** 1.3.144: resultsKey of the results it was written from, so the page can say when they changed. */
+  basis?: string;
 }
 /** The longest executive summary someone can write. */
 export const MAX_BENCH_NOTE = 5000;
@@ -358,6 +362,21 @@ export function benchJobs(b: Pick<Benchmark, 'jobs' | 'checks' | 'execs' | 'spec
     out.push({ jobId: e.jobId, kind: 'search', target: e.target, test: e.test, round: e.round, earliest: e.earliest, latest: e.latest, query, at: e.submittedAt ?? e.createdAt ?? b.createdAt });
   }
   return out.sort((a, z) => z.at - a.at);
+}
+
+/**
+ * 1.3.144: the benchmark's jobs that were canceled: a search stopped and started again after spin-up (or
+ * whose search was removed), a search whose time is a cancel (isCanceled), and a count that ran out of
+ * time. A search still running on an active benchmark is never one.
+ */
+export function canceledJobIds(b: Pick<Benchmark, 'jobs' | 'checks' | 'execs' | 'spec' | 'copies' | 'createdAt' | 'phase'>): string[] {
+  return benchJobs(b).filter((j) => {
+    if (j.kind === 'search') {
+      const e = b.execs.find((x) => x.jobId === j.jobId);
+      return !e || isCanceled(e, b);
+    }
+    return b.checks.some((c) => c.jobId === j.jobId && c.error === COUNT_UNFINISHED);
+  }).map((j) => j.jobId);
 }
 
 export interface BenchSummary {

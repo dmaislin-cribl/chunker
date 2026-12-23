@@ -4,8 +4,9 @@
 import { BENCH_PREFIX, benchCsv, benchHtml, benchMarkdown, reportModel, type BenchTestId, type Benchmark, type LibSearch } from '../../shared/bench/benchmark';
 import { BenchLibrary } from '../../shared/bench/benchLibrary';
 import { BenchTemplates } from '../../shared/bench/benchTemplates';
+import { draftSummary, type DraftedSummary } from '../../shared/bench/benchSummaryAi';
 import { BenchStore, benchActive, type BenchCommand } from '../../shared/bench/benchStore';
-import { addDatasets, addTests, editTests, renameBench, resumeBench, type AddDatasets, type TestEdits, removeCanceled, rerun, retryFailed, runMissing, setNote, setTestNote } from '../../shared/engine/benchmark';
+import { addDatasets, addTests, editTests, renameBench, resumeBench, type AddDatasets, type TestEdits, removeCanceled, removeCanceledJobs, rerun, retryFailed, runMissing, setNote, setTestNote } from '../../shared/engine/benchmark';
 import { fileStamp, safeFileName } from '../../shared/run/resultsExport';
 import { kickBackend } from './backend';
 import { api, store } from './clients';
@@ -134,6 +135,19 @@ export async function removeCanceledSearches(b: Benchmark, by?: string): Promise
   return n;
 }
 
+/** 1.3.144: Remove canceled jobs from the benchmark's Search jobs. Active: a command; idle: written directly. */
+export async function removeCanceledBenchJobs(b: Benchmark, by?: string): Promise<number | undefined> {
+  const fresh = (await benches.get(b.id)) ?? b;
+  if (benchActive(fresh)) {
+    await benchCommand(fresh, { kind: 'removeCanceledJobs', at: Date.now(), ...(by ? { by } : {}) });
+    return undefined;
+  }
+  const next = structuredClone(fresh);
+  const n = removeCanceledJobs(next, Date.now(), by);
+  if (n) await benches.save(next);
+  return n;
+}
+
 /** 1.3.143: the timeout per search from the Settings card. Active: a command; idle: written directly. */
 export async function saveBenchTimeout(b: Benchmark, minutes: number, by?: string): Promise<void> {
   const fresh = (await benches.get(b.id)) ?? b;
@@ -148,14 +162,20 @@ export async function saveBenchTimeout(b: Benchmark, minutes: number, by?: strin
 }
 
 /** 1.3.139: the executive summary someone writes for the report. Active: a command; idle: written directly. */
-export async function saveBenchNote(b: Benchmark, text: string, by?: string): Promise<void> {
+export async function saveBenchNote(b: Benchmark, text: string, by?: string, how: { from?: 'ai' | 'numbers'; basis?: string } = {}): Promise<void> {
   const fresh = (await benches.get(b.id)) ?? b;
   if (benchActive(fresh)) {
-    await benchCommand(fresh, { kind: 'note', at: Date.now(), text, ...(by ? { by } : {}) });
+    await benchCommand(fresh, { kind: 'note', at: Date.now(), text, ...(by ? { by } : {}), ...how });
     return;
   }
   const next = structuredClone(fresh);
-  if (setNote(next, Date.now(), text, by)) await benches.save(next);
+  if (setNote(next, Date.now(), text, by, how)) await benches.save(next);
+}
+
+/** 1.3.144: Ask Chunker drafts the executive summary (Cribl AI's chat agent, no tools); else the numbers do. */
+export async function draftBenchSummary(b: Benchmark): Promise<DraftedSummary> {
+  const session = `bench-summary-${b.id}-${Date.now()}`;
+  return draftSummary(b, (agent, messages) => api.billyChat(agent, messages, session, window.CRIBL_APP_ID ?? 'chunker'));
 }
 
 /** 1.3.143: a comment on one test's results. Active: a command; idle: written directly. */

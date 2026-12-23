@@ -37,9 +37,11 @@ export type BenchCommand =
   /** 1.3.138: a stopped benchmark goes on where it stopped. */
   | { kind: 'resume'; at: number; by?: string }
   /** 1.3.139: the executive summary someone wrote (empty removes it). */
-  | { kind: 'note'; at: number; by?: string; text: string }
+  | { kind: 'note'; at: number; by?: string; text: string; from?: 'ai' | 'numbers'; basis?: string }
   /** 1.3.143: a comment on one test's results (empty removes it). */
   | { kind: 'testNote'; at: number; by?: string; test: BenchTestId; text: string }
+  /** 1.3.144: drop the canceled jobs from Search jobs. */
+  | { kind: 'removeCanceledJobs'; at: number; by?: string }
   /** 1.3.143: drop the canceled searches from the results. */
   | { kind: 'removeCanceled'; at: number; by?: string };
 
