@@ -18,7 +18,8 @@
 //   archive/doc/<runId>, archive/part/<runId>/<gen>/<n>   the deleted run's document, packed as runs/doc
 
 import { ARCHIVE_DOC, ARCHIVE_SUM, archivePartPrefix, archiveRow, archiveSettings, prunable, restoredRun, type ArchiveSettings, type ArchivedRun } from './run/archive.js';
-import { lineageEntries, lineageKey, lineagePrefix, type LineageEntry } from './run/lineage.js';
+import { lineageEntries, lineageKey, lineagePrefix, lineageSegment, type LineageEntry } from './run/lineage.js';
+import { changeLines, CONFIG_HISTORY_DAYS, CONFIG_HISTORY_KEEP, CONFIG_HISTORY_PREFIX, editable, keepable, type DatasetConfigVersion, type Rec } from './sources/datasetConfig.js';
 import { partPrefix } from './run/runDoc.js';
 import { PackedDocs } from './store/packedDocs.js';
 import { CommandQueue } from './store/commandQueue.js';
@@ -43,6 +44,9 @@ export * from './store/prefs.js';
 import { KvStore, pruneOld, ALERT_LEDGER_PREFIX, ALERT_GROUP_PREFIX, ALERT_FLOOD_PREFIX, ALERT_FLOOD_NOTICE_PREFIX, SAVE_ERROR_PREFIX, kvSafe } from './store/kv.js';
 import { summarize, needsEngine, lateWakeId } from './store/summary.js';
 import { prefsKey, type TrackedJob, type UserPrefs } from './store/prefs.js';
+
+/** KV prefix of a dataset's kept settings; ids with other characters are encoded (KV keys take only [A-Za-z0-9/_.-]). */
+export const datasetConfigPrefix = (datasetId: string): string => `${CONFIG_HISTORY_PREFIX}${lineageSegment(datasetId)}/`;
 
 export class RunStore {
   readonly kv: KvStore;
@@ -315,6 +319,59 @@ export class RunStore {
     await this.saveRun(back, { wasActive: false });
     await this.deleteArchived(id);
     return back;
+  }
+
+  // ---- Dataset settings history (1.3.153, Put back) -----------------------------------------------
+
+  /**
+   * Keeps a dataset's settings as they were before a save, at `dsconfig/<id>/<ms>`, then prunes to the
+   * newest CONFIG_HISTORY_KEEP within CONFIG_HISTORY_DAYS. A record that may hold a credential (or is
+   * too big for one KV value) is never kept: only what changed is.
+   */
+  async keepDatasetConfig(datasetId: string, before: Rec, after: Rec, p: { by?: string; via?: DatasetConfigVersion['via']; now?: number } = {}): Promise<DatasetConfigVersion> {
+    const now = p.now ?? Date.now();
+    const record = editable(before);
+    const ok = keepable(record);
+    const v: DatasetConfigVersion = {
+      datasetId, at: now, changes: changeLines(before, after),
+      ...(p.by ? { by: p.by } : {}), ...(p.via ? { via: p.via } : {}),
+      ...(ok.ok ? { record } : { notKept: ok.why }),
+    };
+    const key = `${datasetConfigPrefix(datasetId)}${now}`;
+    try {
+      await this.kv.put(key, v);
+    } catch (e) {
+      if (!v.record) throw e;
+      delete v.record;
+      v.notKept = `It was too big to keep (${errMsg(e)}), so the app keeps only what changed.`;
+      await this.kv.put(key, v);
+    }
+    await this.pruneDatasetConfigs(datasetId, now);
+    return v;
+  }
+
+  /** A dataset's kept earlier settings, newest first. */
+  async datasetConfigHistory(datasetId: string): Promise<Array<DatasetConfigVersion & { key: string }>> {
+    const prefix = datasetConfigPrefix(datasetId);
+    const keys = (await this.kv.keys(prefix)).filter((k) => /^\d+$/.test(k.slice(prefix.length)));
+    const out: Array<DatasetConfigVersion & { key: string }> = [];
+    for (const k of keys.sort((a, b) => Number(b.slice(prefix.length)) - Number(a.slice(prefix.length))).slice(0, CONFIG_HISTORY_KEEP * 2)) {
+      const v = await this.kv.get<DatasetConfigVersion>(k).catch(quiet('store'));
+      if (v && v.datasetId === datasetId) out.push({ ...v, key: k });
+    }
+    return out.sort((a, b) => b.at - a.at);
+  }
+
+  /** Drops kept settings beyond the newest CONFIG_HISTORY_KEEP or older than CONFIG_HISTORY_DAYS. */
+  async pruneDatasetConfigs(datasetId: string, now = Date.now()): Promise<number> {
+    const prefix = datasetConfigPrefix(datasetId);
+    const keys = (await this.kv.keys(prefix)).filter((k) => /^\d+$/.test(k.slice(prefix.length)));
+    const ms = (k: string) => Number(k.slice(prefix.length));
+    const sorted = keys.sort((a, b) => ms(b) - ms(a));
+    const old = now - CONFIG_HISTORY_DAYS * 86_400_000;
+    const gone = sorted.filter((k, i) => i >= CONFIG_HISTORY_KEEP || ms(k) < old);
+    for (const k of gone) await this.kv.delete(k).catch(quiet('store'));
+    return gone.length;
   }
 
   /** The latest Diagnose slowness result for a run (shared/app/flow.ts). */

@@ -11,6 +11,26 @@ import type { StoredNotification, SystemMessage } from '../alerts/notify.js';
 import { ApiError, SEARCH_GROUP, type LakeDataset, type LakehouseEngine, toEngine, type SearchDataset, DATASET_VIEW_TYPE, LAKEHOUSE_TYPES, MIGRATABLE_TYPES, toError } from './core.js';
 import { CriblStream } from './stream.js';
 import { quiet, noteQuiet } from '../app/bestEffort.js';
+import { configHash, configProblems, forSave, isLakehouseRecord, typeOf, type Rec } from '../sources/datasetConfig.js';
+import { editability } from '../sources/datasets.js';
+import { rulesetWrites, SEARCH_APP_RULESETS, type RulesetWrite } from '../sources/searchRulesets.js';
+import { assertAppId } from '../ids.js';
+import { sameRuleset } from '../stream/breakers.js';
+
+/** 1.3.153: Save stopped because the dataset changed in Cribl since the page read it. */
+export class ChangedSinceError extends Error {
+  readonly current: Rec;
+  constructor(id: string, current: Rec) {
+    super(`${id} changed in Cribl since you opened it. Reload to see its settings now, then make your change again.`);
+    this.name = 'ChangedSinceError';
+    this.current = current;
+  }
+}
+
+const editCheck = (raw: Rec, what: string) => {
+  const e = editability({ id: String(raw.id ?? ''), type: typeOf(raw) || undefined, provider: typeof raw.provider === 'string' ? raw.provider : undefined, lakehouse: isLakehouseRecord(raw) });
+  if (!e.ok) throw new Error(`Refusing to ${what} ${String(raw.id)}: ${e.reason}`);
+};
 
 export class CriblData extends CriblStream {
   // ---- Notification targets and saved searches (run alerts, shared/alerts/notify.ts) --------------------
@@ -464,6 +484,80 @@ export class CriblData extends CriblStream {
     const item = (await res.json().catch(() => undefined))?.items?.[0] as { acceleratedFields?: unknown } | undefined;
     const back = Array.isArray(item?.acceleratedFields) ? (item!.acceleratedFields as unknown[]).map((f) => (f && typeof f === 'object' ? String((f as { id?: unknown }).id ?? '') : String(f))).filter(Boolean) : undefined;
     return back ?? ids;
+  }
+
+  // ---- Dataset settings (1.3.153, shared/sources/datasetConfig.ts) ----------------------------------
+
+  /**
+   * Saves a dataset's settings. Reads it fresh first: when its hash isn't `expectedHash` (someone
+   * changed it since the page read it) nothing is written and ChangedSinceError carries the record
+   * now. Otherwise PATCHes the whole record (`forSave`: Cribl's PATCH replaces it), after
+   * `beforeWrite(fresh)` (the caller keeps the old settings for Put back there). Only on the user's
+   * confirmed Save, Put back or approved card. Returns the record before and as Cribl saved it.
+   */
+  async updateSearchDataset(id: string, next: Rec, expectedHash: string, beforeWrite?: (fresh: Rec) => Promise<void>): Promise<{ before: Rec; after: Rec }> {
+    const fresh = await this.searchDatasetConfig(id);
+    if (!fresh) throw new Error(`Dataset ${id} wasn't found in Cribl Search.`);
+    editCheck(fresh, 'change');
+    if (configHash(fresh) !== expectedHash) throw new ChangedSinceError(id, fresh);
+    const body = forSave(fresh, next);
+    const problems = configProblems(body, fresh);
+    if (problems.length) throw new Error(`Cribl would refuse these settings: ${problems.map((p) => p.text).join(' ')}`);
+    await beforeWrite?.(fresh);
+    const res = await this.call(`/m/${SEARCH_GROUP}/search/datasets/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (res.status === 403 && body.searchVersion === 'v2' && fresh.searchVersion !== 'v2') await this.v2Refused(res);
+    if (!res.ok) return toError(res);
+    const item = (await res.json().catch(quiet('api/data')))?.items?.[0];
+    return { before: fresh, after: item && typeof item === 'object' ? item : body };
+  }
+
+  /**
+   * Creates a Search dataset from a whole record (Duplicate as…). Returns false when the id is taken.
+   * Lakehouse datasets are refused (a copy would hold no data); Cribl's 403 to v2 gets the license reason.
+   */
+  async createSearchDatasetRaw(body: Rec): Promise<boolean> {
+    if (typeof body.id !== 'string' || !body.id) throw new Error('A new dataset needs an id.');
+    editCheck(body, 'create');
+    if (isLakehouseRecord(body)) throw new Error('Refusing to copy a Lakehouse dataset: a copy would hold no data.');
+    const problems = configProblems(body);
+    if (problems.length) throw new Error(`Cribl would refuse these settings: ${problems.map((p) => p.text).join(' ')}`);
+    const res = await this.call(`/m/${SEARCH_GROUP}/search/datasets`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (res.status === 409) return false;
+    if (res.status === 403 && body.searchVersion === 'v2') await this.v2Refused(res);
+    if (!res.ok) {
+      const text = await res.clone().text().catch(quiet('api/data', ''));
+      if (res.status === 400 && /already exists/i.test(text)) return false;
+      return toError(res);
+    }
+    return true;
+  }
+
+  /** Cribl's 403 to a Search v2 dataset: the license reason when it says so. Throws. */
+  private async v2Refused(res: Response): Promise<never> {
+    const body = await res.text().catch(quiet('api/data', ''));
+    if (/v2|licen/i.test(body)) throw new Error(`Cribl refused a Search v2 dataset (it needs an Enterprise license with Search v2 turned on). Use Search v1 instead. ${body.slice(0, 200)}`.trim());
+    throw new Error(`HTTP 403 Forbidden: ${body.slice(0, 300)}`);
+  }
+
+  /** The app's large-record rulesets (shared/sources/searchRulesets.ts) a dataset using `ids` still needs written. */
+  async searchRulesetWrites(ids: readonly string[]): Promise<RulesetWrite[]> {
+    if (!ids.some((r) => SEARCH_APP_RULESETS.includes(r))) return [];
+    return rulesetWrites(ids, await this.searchRulesets());
+  }
+
+  /**
+   * Saves one of the app's Search v1 rulesets: POST, or PATCH when it is there but different. Refuses
+   * any id not the app's. Returns what it did. Search has no commit or deploy step.
+   */
+  async saveSearchRuleset(body: Rec): Promise<'created' | 'updated' | 'same'> {
+    assertAppId(body.id, 'Event Breaker ruleset', 'change');
+    const id = body.id;
+    const have = (await this.searchRulesets()).find((r) => r.id === id);
+    if (have && sameRuleset(have, body)) return 'same';
+    const path = `/m/${SEARCH_GROUP}/lib/breakers${have ? `/${encodeURIComponent(id)}` : ''}`;
+    const res = await this.call(path, { method: have ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res.ok) return toError(res);
+    return have ? 'updated' : 'created';
   }
 
   /** Deletes a Search (Lakehouse) dataset with all of its data. Cannot be undone. */

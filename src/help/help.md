@@ -828,6 +828,39 @@ names the Lakehouse datasets its query reads: that's where acceleration goes.
 - Ask Chunker can do the same: it ranks a dataset's fields (`fields_to_accelerate`) and changes them
   (`accelerate_fields`) behind an approval card.
 
+#### Dataset settings {#dataset-settings}
+
+A dataset's *Settings* tab changes its settings in Cribl Search without leaving the app, as Data > Datasets does
+in Cribl Search (1.3.153). Open a dataset on Datasets and choose *Settings*, or use *Settings* in its row's menu.
+
+- S3, Azure Blob, Google Cloud Storage, Amazon Security Lake, Cribl Lake and Lakehouse datasets get a full form:
+  the description, the Search version, the bucket or container path with its time tokens, region, partitioning
+  scheme (*Defined in Path*, *Splunk DDSS*, *Splunk SmartStore*), path filters and their datatypes (v2), More
+  paths and datatypes (v1), storage classes and the other settings. Every other type, and Expert mode for every
+  type, has the settings as JSON. The ID, provider and type can't be changed; Cribl refuses that.
+- *Review changes* lists every change before anything is written, with any problem to fix first, and warns when
+  runs, schedules or Continuous Copies in the app read the dataset. Saving reads the dataset again and stops if
+  someone changed it in Cribl since you opened it (*Reload*).
+- *Earlier settings* keeps the settings as they were before each save, the newest 10 for 90 days, with *Put
+  back*. A dataset's settings hold no credentials (its provider does); anything that looks like one is never
+  kept, only described.
+- *Duplicate as…* makes a new dataset with the same provider and bucket, for example `CloudTrail_V2_v1` on Search
+  v1 beside `CloudTrail_V2` on v2. No data is copied and nothing is read until you search it. The copy is in
+  every dataset picker, so Benchmarks can time both. Lakehouse datasets hold their own data, so they can't be
+  duplicated.
+- Cribl Search never switches an existing dataset between v1 and v2. The app can, in Expert mode, after a warning:
+  v2's per-path datatypes don't exist on v1, which uses Event Breaker rulesets instead. *Duplicate as…* is the
+  safer way to try the other version.
+
+**Large records on v1.** On Search v1 a dataset's datatypes are Event Breaker rulesets. Cribl's *AWS Datatypes*
+cuts a CloudTrail record over 512,000 bytes, and nothing splits Event Hubs or Azure diagnostic files
+(`{"records": [...]}`). For that data the app uses its own rulesets, written in Cribl Search when you save:
+`chunker_search_aws_large` (a copy of *AWS Datatypes* with every rule at 134,217,728 bytes, the highest Cribl
+allows) and `chunker_search_records_large` (one event per record of a `records` or `Records` array, up to
+134,217,728 bytes). Converting a CloudTrail or Event Hubs dataset to v1 picks them; a v1 dataset still on Cribl's
+rulesets shows *Large records may be cut* with the change to make. Ask Chunker can read and change settings too
+(`get_dataset_config`, `update_dataset_config`, `duplicate_dataset`), each change behind an approval card.
+
 On Datasets, Search jobs, the Cleanup tabs and the Stream map's Inventory, type in the filter box to show
 matching rows, use the pills to show one kind or status, and select a column header to sort by it (again to
 reverse).

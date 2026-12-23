@@ -2,7 +2,7 @@
 // without Chunker, and what Chunker does about it. Plain data, tested in tests/pageIntros.test.ts.
 // Keep it honest: every claim here must match what the page and the engine really do.
 
-export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz' | 'arcade' | 'benchLibrary' | 'arcadeHome' | 'compareRuns' | 'newBenchmark' | 'datasetSummary' | 'accelerate';
+export type IntroId = 'runs' | 'newrun' | 'schedules' | 'copies' | 'benchmarks' | 'datasets' | 'jobs' | 'logs' | 'cleanup' | 'stream' | 'health' | 'settings' | 'templates' | 'archive' | 'help' | 'viz' | 'arcade' | 'benchLibrary' | 'arcadeHome' | 'compareRuns' | 'newBenchmark' | 'datasetSummary' | 'accelerate' | 'datasetSettings';
 
 export interface PageIntro {
   /** One line: the value of the page. */
@@ -18,6 +18,13 @@ export interface PageIntro {
 }
 
 export const PAGE_INTROS: Record<IntroId, PageIntro> = {
+  datasetSettings: {
+    title: 'Change a dataset, or test it on the other Search version',
+    value: 'Settings edits the dataset the way Cribl Search does: its location, path filters and datatypes, partitioning, storage classes and the rest. Duplicate as… makes a copy over the same data, on Search v1 or v2, to compare the two side by side.',
+    without: 'Trying a dataset on the other Search version means leaving for Cribl Search, making a new dataset by hand and copying every setting across, and an edit that goes wrong has no way back but memory.',
+    with: 'Every save lists what changes first and is refused if someone changed the dataset in Cribl meanwhile. The settings it replaced are kept, so Put back restores them in one step. On Search v1, CloudTrail and Event Hubs datasets get the app\'s large-record rulesets, which allow 134,217,728 bytes per record.',
+    how: 'The app keeps the 10 newest earlier settings of each dataset for 90 days. A copy reads the same bucket: no data is copied, and nothing is read until it is searched.',
+  },
   datasetSummary: {
     title: 'What your datasets hold, side by side',
     value: 'Summary shows, for each selected dataset, its first and last event, events, objects, size as stored, size per object and per day, the newest file written, how long it is kept and where it lives, with totals and a CSV.',

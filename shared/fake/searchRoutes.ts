@@ -1,6 +1,7 @@
 // FakeCribl: Search capacity, KV, search jobs, datasets, engines, notifications and saved searches.
 import type { FakeCribl } from '../fakeCribl.js';
 import type { FakeJob, JobPlan, FakeRoute } from './support.js';
+import { GUARD_VIOLATIONS } from './support.js';
 
 /** Returns undefined when the request is not one of these routes. */
 export async function searchRoutes(this: FakeCribl, { url, path, method, init, body, json }: FakeRoute): Promise<Response | undefined> {
@@ -173,20 +174,57 @@ export async function searchRoutes(this: FakeCribl, { url, path, method, init, b
   if (sp && method === 'GET' && this.searchProviders.has(decodeURIComponent(sp[1]))) return json({ items: [this.searchProviders.get(decodeURIComponent(sp[1]))] });
   if (path === '/m/default_search/search/datatypes' && method === 'GET') return json({ items: this.searchDatatypeList, count: this.searchDatatypeList.length });
   const sdm = path.match(/^\/m\/default_search\/search\/datasets\/([^/]+)$/);
-  if (sdm && (method === 'GET' || method === 'PATCH')) {
+  if (sdm && (method === 'GET' || method === 'PATCH' || method === 'DELETE')) {
     const id = decodeURIComponent(sdm[1]);
     const at = this.searchDatasetList.findIndex((d) => d.id === id);
     if (at < 0) return json({ message: 'not found' }, 404);
+    if (method === 'DELETE') {
+      const [gone] = this.searchDatasetList.splice(at, 1);
+      this.datasetDeletes.push(id);
+      return json({ count: 1, items: [gone] });
+    }
     if (method === 'PATCH') {
-      this.searchDatasetList[at] = { ...JSON.parse(body ?? '{}'), id };
+      const b = JSON.parse(body ?? '{}');
+      // Cribl refuses a v2 dataset with acceleration switched to v1, and (v2Forbidden) any switch to v2.
+      const was = this.searchDatasetList[at]!;
+      if (was.searchVersion === 'v2' && b.searchVersion !== 'v2' && (was.metadata as { enableAcceleration?: boolean } | undefined)?.enableAcceleration) return json({ status: 'error', message: 'searchVersion mismatch' }, 400);
+      if (this.v2Forbidden && b.searchVersion === 'v2' && was.searchVersion !== 'v2') return json({ status: 'error', message: 'Search v2 requires an Enterprise license' }, 403);
+      // PATCH replaces the whole record (fields left out are gone), as Cribl's does.
+      this.searchDatasetList[at] = { ...b, id };
       this.datasetPatches.push(id);
+      this.datasetPatchBodies.push(b);
     }
     return json({ count: 1, items: [this.searchDatasetList[at]] });
   }
   if (path === '/m/default_search/search/datasets' && method === 'POST') {
     const b = JSON.parse(body ?? '{}');
+    if (typeof b.id !== 'string' || !/^[A-Za-z0-9_-]{1,512}$/.test(b.id)) return json({ status: 'error', message: 'id must contain only letters, numbers, - and _' }, 400);
     if (this.searchDatasetList.some((d) => d.id === b.id)) return json({ message: `Dataset ${b.id} already exists` }, 409);
+    if (this.v2Forbidden && b.searchVersion === 'v2') return json({ status: 'error', message: 'Search v2 requires an Enterprise license' }, 403);
     this.searchDatasetList.push(b);
+    this.datasetPosts.push(b.id);
+    return json({ count: 1, items: [b] });
+  }
+  // 1.3.153: Search's v1 rulesets. Only the app's (chunker_) may be written; Search has no commit or deploy.
+  if (path === '/m/default_search/lib/breakers' && method === 'GET') return json({ count: this.searchBreakerList.length, items: this.searchBreakerList });
+  const sbr = path.match(/^\/m\/default_search\/lib\/breakers(?:\/([^/]+))?$/);
+  if (sbr && (method === 'POST' || method === 'PATCH' || method === 'DELETE')) {
+    const b = method === 'DELETE' ? {} : JSON.parse(body ?? '{}');
+    const id = sbr[1] ? decodeURIComponent(sbr[1]) : String(b.id ?? '');
+    if (!id.startsWith('chunker_')) {
+      GUARD_VIOLATIONS.push(`${method} ${path}: Search ruleset ${id} is not the app's`);
+      return json({ message: 'guard: not an app ruleset' }, 403);
+    }
+    const i = this.searchBreakerList.findIndex((r) => r.id === id);
+    if (method === 'POST') {
+      if (i >= 0) return json({ status: 'error', message: `Ruleset ${id} already exists` }, 409);
+      this.searchBreakerList.push(b);
+    } else {
+      if (i < 0) return json({ status: 'error', message: 'not found' }, 404);
+      if (method === 'DELETE') this.searchBreakerList.splice(i, 1);
+      else this.searchBreakerList[i] = { ...b, id };
+    }
+    this.searchRulesetWrites.push(`${method} ${id}`);
     return json({ count: 1, items: [b] });
   }
   const enginesBase = '/m/default_search/search/local_search/engines';

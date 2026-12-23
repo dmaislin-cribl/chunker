@@ -3,6 +3,13 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.153
+
+- **Dataset settings in the app.** A dataset's new *Settings* tab changes its settings in Cribl Search as Data > Datasets does, without leaving the app: Search version, bucket or container path, region, partitioning scheme (Defined in Path, Splunk DDSS, Splunk SmartStore), path filters and their datatypes, More paths, storage classes and the rest. S3, Azure Blob, Google Cloud Storage, Amazon Security Lake, Cribl Lake and Lakehouse datasets get a form; every type can be edited as JSON. *Review changes* lists every change first, saving stops if the dataset changed in Cribl since you opened it, and *Earlier settings* keeps the last 10 for 90 days with *Put back*. Settings is also in each row's menu on Datasets.
+- **Duplicate as…** makes a copy of a dataset on the same bucket, for example a Search v1 copy of a v2 dataset (`CloudTrail_V2_v1`), to compare the two in Benchmarks. No data is copied. Cribl Search never switches an existing dataset between v1 and v2; the app can, in Expert mode, after a warning.
+- **Large CloudTrail and Event Hubs records on Search v1.** On v1 a dataset's datatypes are Event Breaker rulesets, and Cribl's AWS CloudTrail rule cuts records over 512,000 bytes; nothing splits Event Hubs `records` arrays. The app now uses its own rulesets, `chunker_search_aws_large` and `chunker_search_records_large`, with every record up to 134,217,728 bytes, the same limit as its Stream Event Breakers. Converting or duplicating to v1 picks them, and a v1 dataset still on Cribl's rulesets is told how to change.
+- **Ask Chunker** reads, changes and duplicates dataset settings (`get_dataset_config`, `update_dataset_config`, `duplicate_dataset`), each change behind an approval card. There is no delete.
+
 ## 1.3.152
 
 - **Goal tiles work from the keyboard.** Arrow keys pick a goal as they move, and the tiles used to fold away at once, so the next arrow went nowhere. Picked from the keyboard, the tiles now stay open until you Tab out of them, then fold to one line as before. A click still folds them at once.

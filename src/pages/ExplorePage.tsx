@@ -1,16 +1,18 @@
-import { Alert, BooleanPillter, Breadcrumb, Breadcrumbs, Button, FilterToolbar, IconButton, Link, PageHeader, Pill, Table, Text, defineColumns, Spinner } from '@capra/core';
+import { Alert, BooleanPillter, Breadcrumb, Breadcrumbs, Button, FilterToolbar, IconButton, Link, Menu, PageHeader, Pill, Table, Text, defineColumns, Spinner } from '@capra/core';
 import type { Selection } from 'react-aria-components';
 import { MAX_SUMMARY } from '../../shared/sources/datasetSummary';
 import { fmtNum } from '../lib/format';
 import { WithHelp } from '../components/HelpTip';
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
-import { Bolt, Lakehouse, PartitionOutlined, Reload, Table as TableIcon, Trash } from '@capra/icons';
+import { Bolt, Ellipsis, Lakehouse, PartitionOutlined, Reload, Table as TableIcon, Trash } from '@capra/icons';
 import { MAX_ACCEL_DATASETS } from '../../shared/sources/acceleration';
 import { partitionAdvice, partitionLabel } from '../../shared/sources/partitions';
 import { datasetKind, kindCounts } from '../../shared/sources/datasetKinds';
 import { repartitionState } from '../lib/templates';
 import { useDatasetDelete } from '../components/DeleteDatasetModal';
+import DuplicateDatasetModal from '../components/dataset/DuplicateDatasetModal';
+import { editability } from '../../shared/sources/datasets';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { SearchDataset } from '../../shared/api';
@@ -57,10 +59,16 @@ const columns = defineColumns<Row>([
   { id: 'description', label: 'Description', allowsSorting: true },
 ]);
 
+const duplicable = (ds: SearchDataset) => {
+  const e = editability(ds);
+  return e.ok && e.duplicable;
+};
+
 export default function ExplorePage() {
   const navigate = useNavigate();
   const { data, error, loading, refresh } = usePolled(() => reads.searchDatasets(true), 60_000);
   const del = useDatasetDelete(() => void refresh());
+  const [duplicate, setDuplicate] = useState<string>();
 
   const rows: Row[] = useMemo(
     () =>
@@ -98,6 +106,7 @@ export default function ExplorePage() {
       />
       <CreateEngineModal isOpen={engineOpen} onClose={() => setEngineOpen(false)} />
       {del.modal}
+      {duplicate && <DuplicateDatasetModal id={duplicate} existing={(data ?? []).map((d) => d.id)} onClose={() => setDuplicate(undefined)} />}
       <div className="content">
         {error && <div className="span-12"><Alert appearance="danger" title="Could not list Search datasets">{error}</Alert></div>}
         <PageIntro id="datasets" />
@@ -176,6 +185,17 @@ export default function ExplorePage() {
                           )}
                         </span>
                         <span className="table-actions-icon">
+                          {ds && !ds.view && (
+                            // The row takes pointer presses for selection; keep them for the menu's button.
+                            <span onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+                            <Menu trigger={<IconButton icon={Ellipsis} size="sm" variant="tertiary" aria-label={`More for ${r.id}`} />}>
+                              {[
+                                <Menu.Item key="settings" label="Settings" onPress={() => navigate(`/explore/${encodeURIComponent(r.id)}/settings`)} />,
+                                ...(duplicable(ds) ? [<Menu.Item key="duplicate" label="Duplicate as…" onPress={() => setDuplicate(r.id)} />] : []),
+                              ]}
+                            </Menu>
+                            </span>
+                          )}
                           {ds && can?.ok && (
                             <IconButton icon={Trash} size="sm" variant="tertiary" aria-label={`Delete dataset ${r.id}`} onClick={() => void del.ask(ds)} />
                           )}

@@ -18,7 +18,7 @@ export * from './api/core.js';
 export * from './api/util.js';
 export { CriblBase } from './api/base.js';
 export { CriblStream } from './api/stream.js';
-export { CriblData } from './api/data.js';
+export { CriblData, ChangedSinceError } from './api/data.js';
 
 export class CriblApi extends CriblData {
   // ---- Billy (Cribl AI Copilot); see shared/app/billy.ts ---------------------------------------------

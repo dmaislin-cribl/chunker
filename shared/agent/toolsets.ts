@@ -84,10 +84,10 @@ export const TOOL_AREAS: Record<ToolArea, AreaDef> = {
     guide: 'Benchmarks: benchmarks {action: plan}, say what it found; if recordsArray is set, ask whole, split or both before benchmark_change start. Read results with benchmarks {action: get}.',
   },
   datasets: {
-    what: 'Lakehouse accelerated fields: rank which fields to accelerate, and change them',
-    tools: ['fields_to_accelerate', 'accelerate_fields'],
+    what: 'dataset settings (read, change, duplicate as v1/v2) and Lakehouse accelerated fields',
+    tools: ['fields_to_accelerate', 'accelerate_fields', 'get_dataset_config', 'update_dataset_config', 'duplicate_dataset'],
     pages: /^\/explore/,
-    guide: 'Accelerated fields: fields_to_accelerate ranks a Lakehouse dataset\'s (or a view\'s) fields from the searches people run and the data; recommend only Best and Good ones, at most 15 per dataset, and say what each costs. accelerate_fields changes them on the Lakehouse dataset (for a view, the dataset in accelerateOn).',
+    guide: 'Accelerated fields: fields_to_accelerate ranks a Lakehouse dataset\'s (or a view\'s) fields from the searches people run and the data; recommend only Best and Good ones, at most 15 per dataset, and say what each costs. accelerate_fields changes them on the Lakehouse dataset (for a view, the dataset in accelerateOn). Settings: get_dataset_config first (its hash goes to update_dataset_config); to test Search v1 against v2, duplicate_dataset {version} rather than switching in place.',
   },
   settings: {
     what: 'change the app\'s settings',

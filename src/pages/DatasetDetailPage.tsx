@@ -18,8 +18,8 @@ import {
 } from '@capra/core';
 import HeaderActions from '../components/HeaderActions';
 import { PageCrumbs } from '../components/ChunkMascot';
-import { Bolt, Lakehouse, PartitionOutlined, Play, Plus, Reload, Robot, Search, Trash } from '@capra/icons';
-import { useEffect, useMemo, useState } from 'react';
+import { Bolt, Copy, Lakehouse, PartitionOutlined, Play, Plus, Reload, Robot, Search, Trash } from '@capra/icons';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { DatasetIntelligence, SearchDataset } from '../../shared/api';
 import { kqlString } from '../../shared/plan/query';
@@ -39,6 +39,10 @@ import { confirmDanger } from '../lib/confirm';
 import { errMsg } from '../../shared/text';
 import { reads } from '../lib/criblData';
 import Empty from '../components/Empty';
+import SettingsTab from './dataset/SettingsTab';
+import DuplicateDatasetModal from '../components/dataset/DuplicateDatasetModal';
+import { editability } from '../../shared/sources/datasets';
+import type { SearchVersion } from '../../shared/sources/datasetConfig';
 
 const WINDOWS = [
   { id: '3600', label: 'Last hour' },
@@ -84,7 +88,7 @@ export default function DatasetDetailPage() {
   const id = decodeURIComponent(useParams().id ?? '');
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const tab = pathname.endsWith('/summarize') ? 'summarize' : pathname.endsWith('/intelligence') ? 'intelligence' : pathname.endsWith('/search') ? 'search' : 'fields';
+  const tab = pathname.endsWith('/settings') ? 'settings' : pathname.endsWith('/summarize') ? 'summarize' : pathname.endsWith('/intelligence') ? 'intelligence' : pathname.endsWith('/search') ? 'search' : 'fields';
   const base = `/explore/${encodeURIComponent(id)}`;
 
   const { data: datasets } = usePolled(() => reads.searchDatasets(), 120_000);
@@ -92,6 +96,8 @@ export default function DatasetDetailPage() {
   const parts = ds ? partitionAdvice(ds) : undefined;
   const del = useDatasetDelete(() => navigate('/explore'));
   const deletable = ds ? del.check(ds) : undefined;
+  const edit = ds ? editability(ds) : undefined;
+  const [duplicate, setDuplicate] = useState<{ version?: SearchVersion }>();
 
   const [windowSec, setWindowSec] = useState(86_400);
   const [sampleSize, setSampleSize] = useState(1_000);
@@ -113,18 +119,22 @@ export default function DatasetDetailPage() {
     }
   }
 
-  // Sample once on open so the Fields and Summarize tabs have something to show.
+  // Sample once on open so the Fields and Summarize tabs have something to show (Settings doesn't need it).
+  const sampledFor = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (id) void loadSample();
+    if (!id || tab === 'settings' || sampledFor.current === id) return;
+    sampledFor.current = id;
+    void loadSample();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, tab]);
 
   const tabs = [
     { key: 'fields', name: sample ? `Fields (${sample.fields.length})` : 'Fields', href: base },
     { key: 'search', name: 'Search', href: `${base}/search` },
     { key: 'summarize', name: 'Summarize', href: `${base}/summarize` },
     { key: 'intelligence', name: 'Dataset Intelligence', href: `${base}/intelligence` },
-  ].filter((t) => !(ds?.view && t.key === 'intelligence'));
+    { key: 'settings', name: 'Settings', href: `${base}/settings` },
+  ].filter((t) => !(ds?.view && (t.key === 'intelligence' || t.key === 'settings')));
 
   return (
     <>
@@ -138,6 +148,9 @@ export default function DatasetDetailPage() {
             </Button>
             {ds && (ds.lakehouse || ds.view) && (
               <Button variant="secondary" leadingIcon={Bolt} onClick={() => navigate(`/explore/accelerate?ids=${encodeURIComponent(id)}`)}>Fields to accelerate</Button>
+            )}
+            {ds && edit?.ok && edit.duplicable && (
+              <Button variant="secondary" leadingIcon={Copy} onClick={() => setDuplicate({})}>Duplicate as…</Button>
             )}
             {ds && deletable?.ok && (
               <Button appearance="danger" variant="secondary" leadingIcon={Trash} onClick={() => void del.ask(ds)}>Delete dataset</Button>
@@ -160,6 +173,9 @@ export default function DatasetDetailPage() {
         navigation={<TabNav aria-label="Dataset sections" activeKey={tab} items={tabs} />}
       />
       {del.modal}
+      {duplicate && ds && (
+        <DuplicateDatasetModal id={id} existing={(datasets ?? []).map((d) => d.id)} version={duplicate.version} onClose={() => setDuplicate(undefined)} />
+      )}
       <div className="content">
         {deletable && !deletable.ok && deletable.inUse && <div className="span-12"><DatasetInUse d={deletable} /></div>}
         <div className="span-3"><Metric help="Where the dataset lives or what it calls: Lakehouse, Cribl Lake, Amazon S3, a Generic HTTP API, Snowflake and so on. Generic HTTP API datasets also name the provider they call." label="Kind" value={ds ? kindOf(ds) : '—'} hint={ds && !ds.view ? [ds.type, ds.type === 'api_http' && ds.provider ? `provider ${ds.provider}` : ''].filter(Boolean).join(' · ') : undefined} /></div>
@@ -205,6 +221,7 @@ export default function DatasetDetailPage() {
         {tab === 'fields' && <FieldsTab sample={sample} loading={sampling} />}
         {tab === 'summarize' && <SummarizeTab datasetId={id} sample={sample} />}
         {tab === 'intelligence' && <IntelligenceTab datasetId={id} />}
+        {tab === 'settings' && ds && <SettingsTab key={id} ds={ds} onDuplicate={(version) => setDuplicate({ version })} />}
         {tab === 'search' && <SearchTab datasetId={id} sample={sample} sampling={sampling} datasets={datasets} />}
       </div>
     </>

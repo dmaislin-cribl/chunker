@@ -264,9 +264,13 @@ export function seedPreview(cribl: FakeCribl, providers: Providers, mem: Preview
     { id: 'okta_auth', type: 'cribl_lake', provider: 'cribl_lake', description: 'Sign-in events (made up)' },
     { id: 'cloudtrail_archive', type: 's3', provider: 's3', bucket: 'acme-cloudtrail-archive', path: '/AWSLogs/${accountId}/CloudTrail/${region}/${year}/${month}/${day}', description: 'CloudTrail archive in S3 (made up)' },
     { id: 'vpc_flows', type: 's3', provider: 's3_flows', searchVersion: 'v2', description: 'VPC flow logs, hourly folders (made up)', paths: [{ bucket: 'acme-vpc-flows/cribl/${_time:%Y}/${_time:%m}/${_time:%d}/${_time:%H}/', region: 'us-east-2', partitioningScheme: 'none', filters: [{ filter: '**', dataTypeId: 'aws_vpcflow' }] }] },
+    // 1.3.153 Dataset settings: the same CloudTrail bucket as a Search v1 dataset (rulesets, More paths) and a v2 one (paths, datatype).
+    { id: 'cloudtrail_v1_archive', type: 's3', provider: 's3', searchVersion: 'v1', description: 'CloudTrail on Search v1 (made up)', bucket: 'acme-cloudtrail-archive/AWSLogs/${accountId}/CloudTrail/${region}/${_time:%Y}/${_time:%m}/${_time:%d}/', filter: 'true', autoDetectRegion: true, partitioningScheme: 'none', breakerRulesets: ['AWS Datatypes', 'Cribl Search'], staleChannelFlushMs: 10000, storageClasses: ['STANDARD'], extraPaths: [{ bucket: 'acme-cloudtrail-dr/AWSLogs/${accountId}/CloudTrail/${region}/${_time:%Y}/${_time:%m}/${_time:%d}/', filter: "region == 'us-west-2'", autoDetectRegion: false, region: 'us-west-2', partitioningScheme: 'none' }], timeCreated: 1_765_000_000_000 },
+    { id: 'cloudtrail_v2', type: 's3', provider: 's3', searchVersion: 'v2', description: 'CloudTrail on Search v2 (made up)', paths: [{ bucket: 'acme-cloudtrail-archive/AWSLogs/${accountId}/CloudTrail/${region}/${_time:%Y}/${_time:%m}/${_time:%d}/', autoDetectRegion: true, partitioningScheme: 'none', filters: [{ filter: '**', dataTypeId: 'CloudTrail_NDJSON' }] }], storageClasses: ['STANDARD'], searchExecution: { backendId: 'dynamic' }, timeCreated: 1_765_000_000_000 },
     { id: 'legacy_archive', type: 's3', provider: 's3_keys', bucket: 'acme-legacy-archive', path: '/fw/', region: 'us-east-1', description: 'Older archive read with access keys (made up)' },
     ...http,
   ];
+  cribl.searchDatatypeList.push({ id: 'CloudTrail_NDJSON', lib: 'custom', description: 'CloudTrail files, one JSON object per file (made up)', maxEventBytes: 51_200 });
   cribl.datasetViewList = [
     // 1.3.141: a view over a Lakehouse dataset, for Fields to accelerate.
     { id: 'cloudtrail_lh_denied', description: 'CloudTrail calls that were denied (made up)', query: 'dataset="cloudtrail_lh" | where errorCode == "AccessDenied"' },

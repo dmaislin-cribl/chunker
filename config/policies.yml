@@ -218,6 +218,8 @@ policies:
   # ?datasetIntelligence=1); create a Lakehouse dataset on an engine (POST); the verify and
   # final-send searches read the cache; `export` writes to Lake and Search datasets; DELETE removes a
   # Lakehouse dataset the user picked on the Datasets page, after they type its name to confirm.
+  # Dataset settings (1.3.153): a dataset's Settings tab and Ask Chunker PATCH its whole record after the
+  # user reviews the changes, and Duplicate as… POSTs a copy on the same bucket.
   - object: '/m/default_search/search/datasets'
     actions: ['GET', 'POST']
   - object: '/m/default_search/search/datasets/*'

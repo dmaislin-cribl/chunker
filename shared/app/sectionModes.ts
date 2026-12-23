@@ -20,7 +20,9 @@ export type SectionId =
   | 'chunks' | 'howItRuns' | 'limits' | 'validate' | 'tags'
   | 'delivery' | 'target' | 'collectTarget' | 'notify'
   // 1.3.134: dialogs outside New run, with the same switch.
-  | 'copy' | 'schedule' | 'benchmark';
+  | 'copy' | 'schedule' | 'benchmark'
+  // 1.3.153: a dataset's Settings tab.
+  | 'datasetSettings';
 
 export interface Section {
   id: SectionId;
@@ -53,6 +55,7 @@ export const SECTIONS: readonly Section[] = [
   { id: 'notify', step: 2, title: 'Notify', easy: 'Tell me when it finishes or fails, and where.', expert: 'Every alert event, digests, stage messages and the alert limit.' },
   { id: 'copy', step: 3, title: 'Keep a copy', easy: 'The name, how often, and where to start: the defaults for everything else, as one line.', expert: 'Wait for late data, catch-up windows, the behind alert and the late recount.' },
   { id: 'schedule', step: 3, title: 'Schedule', easy: 'Once or repeating, when, and how often.', expert: 'Wait for late data, the random delay and the end date.' },
+  { id: 'datasetSettings', step: 3, title: 'Dataset settings', easy: 'Description, location, path filters and datatypes, partitioning, storage classes, Duplicate as… and Put back.', expert: 'Switching this dataset between Search v1 and v2 in place, the executor, acceleration and scan mode, the Event Breaker buffer timeout, tags and the JSON editor.' },
   { id: 'benchmark', step: 3, title: 'New benchmark', easy: 'The source, the time range, where to copy and the recommended searches.', expert: 'The picked fields, N, repeats, the timeout per search, engine and format choices.' },
 ];
 

@@ -175,9 +175,27 @@ export class FakeCribl {
   leaderCpus?: number;
   usageGroups?: Array<Record<string, unknown>>;
   /** Search datatypes (GET /search/datatypes): a few of Cribl's own. */
-  searchDatatypeList: Record<string, unknown>[] = ['cloudtrail_event', 'aws_vpc_v2', 'aws_alb_accesslog', 'aws_elb_accesslog', 'aws_cloudfront_accesslog', 'generic_ndjson', 'generic_csv', 'cribl_lake_parquet'].map((id) => ({ id, lib: 'cribl', description: `${id} (Cribl)` }));
+  searchDatatypeList: Record<string, unknown>[] = ['cloudtrail_event', 'aws_vpc_v2', 'aws_alb_accesslog', 'aws_elb_accesslog', 'aws_cloudfront_accesslog', 'generic_ndjson', 'generic_csv', 'cribl_lake_parquet', 'aws_vpcflow', 'splunk_journal'].map((id) => ({ id, lib: 'cribl', description: `${id} (Cribl)` }));
+  /** 1.3.153: Search v1 rulesets (GET /m/default_search/lib/breakers), shaped like Cribl's shipped ones (read live on demo). */
+  searchBreakerList: Array<Record<string, unknown>> = [
+    { id: 'Cribl Search', lib: 'cribl', rules: [{ name: 'Cribl Search', type: 'regex', condition: 'true', maxEventBytes: 51_200 }] },
+    { id: 'AWS Datatypes', lib: 'cribl', rules: [
+      { name: 'AWS CloudTrail', type: 'aws_cloudtrail', condition: '/CloudTrail/.test(source)', maxEventBytes: 512_000 },
+      { name: 'AWS WAF', type: 'json', condition: '/waf/i.test(source)', jsonArrayField: 'Records', maxEventBytes: 51_200 },
+    ] },
+    { id: 'Azure Datatypes', lib: 'cribl', rules: [{ name: 'Network Security Group', type: 'json_array', condition: '/NETWORKSECURITYGROUPS/i.test(source)', jsonArrayField: 'records', maxEventBytes: 51_200 }] },
+  ];
+  /** Search ruleset writes (`POST id` / `PATCH id`). */
+  searchRulesetWrites: string[] = [];
+  /** Search datasets POSTed and DELETEd (ids). */
+  datasetPosts: string[] = [];
+  datasetDeletes: string[] = [];
+  /** 1.3.153: answer 403 (license) to a Search v2 dataset create or switch. */
+  v2Forbidden = false;
   /** Ids of Search datasets PATCHed (1.3.116: widened for a landing). */
   datasetPatches: string[] = [];
+  /** The bodies of those PATCHes, in order. */
+  datasetPatchBodies: Array<Record<string, unknown>> = [];
   /** Search datasets returned by GET /search/datasets. */
   searchDatasetList: Record<string, unknown>[] = [];
   /** Dataset views returned by GET /search/dataset/views; undefined answers 404 (the feature is off). */

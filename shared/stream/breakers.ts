@@ -520,14 +520,19 @@ export function rulesetSpecProblem(spec: AppRulesetSpec): string | undefined {
   return undefined;
 }
 
-/** The ruleset body the app saves (POST/PATCH /m/<group>/lib/breakers). */
-export function buildAppRuleset(spec: AppRulesetSpec): Record<string, unknown> {
+/** Where an app ruleset is used: a Stream Collector (the default), or (1.3.153) a Search v1 dataset. */
+export type RulesetFor = 'stream' | 'search';
+const madeFor = (f: RulesetFor = 'stream') => (f === 'search' ? 'Made by the Chunker app for Search datasets' : 'Made by the Chunker app for Stream Replay');
+
+/** The ruleset body the app saves (POST/PATCH /m/<group>/lib/breakers). `opts.for` only changes the description. */
+export function buildAppRuleset(spec: AppRulesetSpec, opts: { for?: RulesetFor } = {}): Record<string, unknown> {
+  const made = madeFor(opts.for);
   if (spec.copyOf) {
     const c = spec.copyOf;
     return {
       id: appRulesetId(spec),
       lib: 'custom',
-      description: `Made by the Chunker app for Stream Replay: a copy of ${c.from} with every rule's Max event bytes at ${numText(RECORD_MAX_EVENT_BYTES)}${c.opened?.length ? ` and ${c.opened.join(', ')} applying to every file` : ''}.`,
+      description: `${made}: a copy of ${c.from} with every rule's Max event bytes at ${numText(RECORD_MAX_EVENT_BYTES)}${c.opened?.length ? ` and ${c.opened.join(', ')} applying to every file` : ''}.`,
       tags: 'chunker',
       // Cribl's own rules may leave `type` out (regex is the default), but Stream requires it on a custom ruleset (live, 2026-12-21).
       rules: c.rules.map((r) => ({ ...r, type: typeof r.type === 'string' && r.type ? r.type : 'regex', maxEventBytes: RECORD_MAX_EVENT_BYTES, ...(c.opened?.includes(String(r.name)) ? { condition: 'true' } : {}) })),
@@ -537,7 +542,7 @@ export function buildAppRuleset(spec: AppRulesetSpec): Record<string, unknown> {
     return {
       id: appRulesetId(spec),
       lib: 'custom',
-      description: `Made by the Chunker app for Stream Replay: one event per line, up to ${numText(RECORD_MAX_EVENT_BYTES)} bytes each.`,
+      description: `${made}: one event per line, up to ${numText(RECORD_MAX_EVENT_BYTES)} bytes each.`,
       tags: 'chunker',
       rules: [{
         name: 'Large lines',
@@ -555,7 +560,7 @@ export function buildAppRuleset(spec: AppRulesetSpec): Record<string, unknown> {
   return {
     id: appRulesetId(spec),
     lib: 'custom',
-    description: `Made by the Chunker app for Stream Replay: one event per item of ${spec.arrayField}.`,
+    description: `${made}: one event per item of ${spec.arrayField}.`,
     tags: 'chunker',
     rules: [{
       name: `JSON Array ${spec.arrayField}`,
@@ -689,7 +694,7 @@ export function copyRuleset(r: BreakerRuleset, opts: { where?: string; rule?: (x
   return { spec: { arrayField: '', copyOf: { from: r.id, rules: raw, ...(opened.length ? { opened } : {}) } }, changes };
 }
 
-const ruleLimitOf = (x: BreakerRule) => x.maxEventBytes ?? DEFAULT_MAX_EVENT_BYTES;
+export const ruleLimitOf = (x: BreakerRule) => x.maxEventBytes ?? DEFAULT_MAX_EVENT_BYTES;
 
 /**
  * 1.3.118: the ruleset the app uses by itself, so nobody needs to know Stream's limits up front.

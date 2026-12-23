@@ -23,12 +23,13 @@ import { READ_TOOLS } from './tools/read.js';
 import { WRITE_TOOLS } from './tools/write.js';
 import { BENCH_TOOLS } from './tools/bench.js';
 import { ACCEL_TOOLS } from './tools/accelerate.js';
+import { DATASET_CONFIG_TOOLS } from './tools/datasetConfig.js';
 import { META_TOOLS, setMetaCatalog } from './tools/meta.js';
 import type { AgentTool, Json, ToolContext, ToolOutcome } from './tools/types.js';
 
 export type { AgentTool, ToolContext, ToolOutcome } from './tools/types.js';
 
-export const AGENT_TOOLS: AgentTool[] = [...READ_TOOLS, ...WRITE_TOOLS, ...OPS_TOOLS, ...BENCH_TOOLS, ...ACCEL_TOOLS, ...META_TOOLS];
+export const AGENT_TOOLS: AgentTool[] = [...READ_TOOLS, ...WRITE_TOOLS, ...OPS_TOOLS, ...BENCH_TOOLS, ...ACCEL_TOOLS, ...DATASET_CONFIG_TOOLS, ...META_TOOLS];
 setMetaCatalog(() => AGENT_TOOLS);
 
 export function findTool(name: string): AgentTool | undefined {
