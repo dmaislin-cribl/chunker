@@ -41,20 +41,25 @@ export function accessState(status: number): AccessState {
   return 'error';
 }
 
-/** Reads the areas asked for (unknown ids are dropped), all at once. Never writes. */
+/**
+ * Reads the areas asked for (unknown ids are dropped), one after another. Never writes.
+ * 1.3.149: one at a time, and each body read and dropped: live, two or more areas in one backend call
+ * answered 502 when they ran together and each body was cancelled (one area alone answered 200).
+ */
 export async function runAccessCheck(fetchFn: (url: string, init?: RequestInit) => Promise<Response>, base: string, ids: readonly string[]): Promise<AccessResult[]> {
-  const probes = ACCESS_PROBES.filter((p) => ids.includes(p.id));
-  return Promise.all(probes.map(async (p): Promise<AccessResult> => {
+  const out: AccessResult[] = [];
+  for (const p of ACCESS_PROBES.filter((x) => ids.includes(x.id))) {
     try {
       const res = await fetchFn(`${base}${p.path}`, { method: 'GET' });
       const state = accessState(res.status);
-      // Only the status matters; the body is never kept (dataset and target lists stay out of the answer).
-      await res.body?.cancel().catch(() => undefined);
-      return state === 'ok' ? { id: p.id, state } : { id: p.id, state, status: res.status };
+      // Only the status matters; the body is read and dropped (dataset and target lists stay out of the answer).
+      await res.text().catch(() => undefined);
+      out.push(state === 'ok' ? { id: p.id, state } : { id: p.id, state, status: res.status });
     } catch (e) {
-      return { id: p.id, state: 'error', message: e instanceof Error ? e.message : String(e) };
+      out.push({ id: p.id, state: 'error', message: e instanceof Error ? e.message : String(e) });
     }
-  }));
+  }
+  return out;
 }
 
 /** Parses the backend's `?access=a,b` list. */

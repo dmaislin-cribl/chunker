@@ -1,6 +1,8 @@
 // 1.3.148: what the app can't reach, checked when a wizard opens (shared/app/accessCheck.ts). Silent while
 // it checks and when everything answered; one Alert listing each refusal and what it stops otherwise.
 import { Alert, Text } from '@capra/core';
+import { useEffect } from 'react';
+import { noteQuiet } from '../../shared/app/bestEffort';
 import { accessProblems, type AccessArea } from '../../shared/app/accessCheck';
 import { checkAccess } from '../lib/backend';
 import { useAppState } from '../lib/hooks';
@@ -12,6 +14,8 @@ export default function AccessCheck({ areas }: { areas: readonly AccessArea[] })
   const on = !!backend?.available;
   const r = useResource((force) => checkAccess(areas, force), [areas.join(','), on], { on });
   const problems = accessProblems(r.data ?? []);
+  // A check that couldn't run says nothing here (the wizard still works); Health lists it with the quiet failures.
+  useEffect(() => { if (r.error) noteQuiet('access-check', new Error(r.error)); }, [r.error]);
   if (!on || !problems.length) return null;
   const danger = problems.some((p) => p.tone === 'danger');
   return (

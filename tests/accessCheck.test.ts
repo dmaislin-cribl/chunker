@@ -23,6 +23,23 @@ describe('access check', () => {
     expect(accessAreasOf(null)).toEqual([]);
   });
 
+  it('reads one area at a time and reads each body (live: parallel calls with cancelled bodies were 502)', async () => {
+    const cribl = new FakeCribl();
+    let open = 0, most = 0, read = 0;
+    const f = async (u: string, i?: RequestInit) => {
+      open++; most = Math.max(most, open);
+      await new Promise((r) => setTimeout(r, 5));
+      const res = await cribl.fetch(u, i);
+      open--;
+      const text = res.text.bind(res);
+      return Object.assign(res, { text: () => { read++; return text(); } });
+    };
+    const r = await runAccessCheck(f, '/api/v1', ACCESS_AREAS);
+    expect(r).toHaveLength(ACCESS_AREAS.length);
+    expect(most).toBe(1);
+    expect(read).toBe(ACCESS_AREAS.length);
+  });
+
   it('names a refusal with what it stops, required ones first; absent areas are not problems', async () => {
     const cribl = new FakeCribl();
     cribl.refusePaths = /^\/(notification-targets|m\/default_search\/search\/jobs)$/;
