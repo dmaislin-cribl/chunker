@@ -119,7 +119,7 @@ describe('breakers: pure', () => {
     // Kept whole but cut at the limit: still a warning.
     expect(sampleVerdict([{ _raw: `{"Records":[{"a":1},${'x'.repeat(51_200)}`, __isBroken: true, __truncatedBytes: 10 }], { ...ctx, keepWhole: true }).level).toBe('warning');
     // The unroll query, checked live with print: parse _raw, take the array, mv-expand.
-    expect(unrollExample('Records', 'ct')).toBe('dataset="ct" | extend o=parse_json(_raw) | extend item=o.Records | mv-expand item | project-away o');
+    expect(unrollExample('Records', 'ct')).toBe('dataset="ct" | extend o=parse_json(_raw) | mv-expand item=o.Records | project-away o');
     expect(unrollExample('my-list')).toContain("o['my-list']");
   });
 

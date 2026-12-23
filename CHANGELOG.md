@@ -3,6 +3,11 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.150
+
+- **Benchmarks and Stream Replay: arrays are really unrolled.** A check against real CloudTrail data found that the app's way of writing `mv-expand` left each event whole: five events in, five out, each still holding its full `Records` array. It had passed a test on made-up data. This affected a benchmark's *one event per record* copies, its *mv-expand* searches of whole events, and the unroll query Stream Replay suggests when you keep arrays whole. All three now use the form that gives one row per record (five real events gave 98 to 436 records). The two benchmarks on the workspace this was found on used neither, so their results stand.
+- **Read-only live checks** of things that had only been confirmed in Cribl's source: event tags, field mapping across datasets, the results limit and its prefix, `timestats` by a field, and the app store's bulk read all work on Cribl Cloud.
+
 ## 1.3.149
 
 - **The access check works on Cribl.** In 1.3.148, Cribl's backend answered *Bad gateway* to the check of more than one area at once, so the card never showed even when something was refused (one area on its own worked). The areas are now read one after another, and the check was proven on the installed app. A check that can't run is listed on Health under quiet failures instead of saying nothing.

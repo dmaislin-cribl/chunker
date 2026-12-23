@@ -22,8 +22,8 @@ export function copyQuery(source: BenchSource, shape: BenchShape): string {
   return [
     base,
     'extend _bench_o=parse_json(_raw)',
-    `extend _bench_r=_bench_o.${ref(a.field)}`,
-    'mv-expand _bench_r',
+    // 1.3.150: the assignment form; `extend` then `mv-expand` left real events whole (see unrollStage).
+    `mv-expand _bench_r=_bench_o.${ref(a.field)}`,
     `extend _raw=tostring(_bench_r)${lift.length ? `, ${lift.join(', ')}` : ''}`,
     `project _time, _raw${keys.length ? `, ${keys.map(ref).join(', ')}` : ''}`,
   ].join(' | ');

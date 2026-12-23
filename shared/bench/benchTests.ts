@@ -77,7 +77,11 @@ function fieldsUsed(id: BenchTestId, f: BenchFields): string[] {
 /** Whole events with an array: one row per record, with the fields the test reads lifted to the top. */
 export function unrollStage(array: RecordArray, fields: string[]): string {
   const lift = fields.filter((x, i, a) => a.indexOf(x) === i).map((f) => `${ref(f)}=_bench_r.${ref(f)}`);
-  return `extend _bench_o=parse_json(_raw) | extend _bench_r=_bench_o.${ref(array.field)} | mv-expand _bench_r${lift.length ? ` | extend ${lift.join(', ')}` : ''} | project-away _bench_o, _bench_r`;
+  // 1.3.150: `mv-expand x=<path>`, never `extend x=<path> | mv-expand x`: live on real JSON events (CloudTrail_V2,
+  // 2026-12-23) the extended path is not unrolled (5 events in, 5 out, _raw still the array) unless
+  // something read it as an array first; the assignment form unrolls (5 events, 363 records). print literals
+  // unroll either way, which is why the earlier print check passed.
+  return `extend _bench_o=parse_json(_raw) | mv-expand _bench_r=_bench_o.${ref(array.field)}${lift.length ? ` | extend ${lift.join(', ')}` : ''} | project-away _bench_o, _bench_r`;
 }
 
 /** The start of a record test: the dataset, unrolled when it stores whole events. */

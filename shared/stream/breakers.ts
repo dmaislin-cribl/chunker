@@ -181,11 +181,12 @@ export interface AdviceInput extends DataHints {
 
 /**
  * The KQL that unrolls a kept-whole array in Cribl Search, one row per item. A whole event keeps the
- * object as text in _raw, so it is parsed first (checked live with print, 2026-12-19: one row per item).
+ * object as text in _raw, so it is parsed first. 1.3.150: `mv-expand item=o.<field>`; the older
+ * `extend item=… | mv-expand item` (checked only with print) left real CloudTrail events whole, live 2026-12-23.
  */
 export function unrollExample(field: string, dataset = '<dataset>'): string {
   const ref = /^[A-Za-z_]\w*$/.test(field) ? `o.${field}` : `o['${field.replace(/'/g, "\\'")}']`;
-  return `dataset="${dataset}" | extend o=parse_json(_raw) | extend item=${ref} | mv-expand item | project-away o`;
+  return `dataset="${dataset}" | extend o=parse_json(_raw) | mv-expand item=${ref} | project-away o`;
 }
 
 /** Why whole events are a fair choice, and the one thing to watch: Stream's default cut at 51,200 bytes. */
