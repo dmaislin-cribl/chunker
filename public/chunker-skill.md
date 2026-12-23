@@ -196,6 +196,8 @@ Stream Replay reads the data in Cribl Stream, not in Search: each chunk is one r
 
 **Summaries over months:** use `delivery: "search"`. Counts and sums add up across chunks; averages and distinct counts do not.
 
+**A wizard's access card** (1.3.148, New run / New benchmark): the app's engine read an area with the app's own grants and was refused. Each line names the area, what stops working and the GET path; the fix is an admin approving the app's policies (Permissions tab), not the user's own role. Search's runtime permissions (export, send) can't be checked ahead and still show on the first chunk.
+
 **"All the datasets addressed in this query are disallowed by permissions"** on a Dataset view: the app needs GET on the view itself (`/m/default_search/search/dataset/views/<id>`), included in 1.3.66's policies. Tell the user to update the app, have an admin approve the new policies, then start the run again. The run fails once (all chunks "Not started") rather than chunk by chunk.
 
 **"More than the N allowed per run"**: the most chunks per run is 10% under Cribl Search's Search history job limit (1,000 by default, so 900), because every chunk is a Search job and Cribl keeps only that many; a longer run pushes its own and others' jobs out of Search history. `plan_run`'s `limits` give `maxChunksPerRun` and `maxChunksWhy`. Suggest a larger chunk, a narrower range, or `splitParts: true`; for Search only runs, read each part's results before the next part. The user can change the margin or set a fixed number in Settings, or raise Cribl's limit (Cribl Search › Settings › Search › Limits).

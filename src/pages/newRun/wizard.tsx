@@ -2,6 +2,8 @@
 import HeaderActions from '../../components/HeaderActions';
 import { PageCrumbs } from '../../components/ChunkMascot';
 import PageIntro from '../../components/PageIntro';
+import AccessCheck from '../../components/AccessCheck';
+import { ACCESS_AREAS } from '../../../shared/app/accessCheck';
 import { Alert, Breadcrumb, Breadcrumbs, Button, Card, Collapse, IconButton, Modal, PageHeader, Step, Stepper, Text, TextField, Toast, Tooltip, ToggleButtonGroup } from '@capra/core';
 import { Bookmark, ClockOutlined, CopyOutlined, Play } from '@capra/icons';
 import { writeClipboard } from '../../lib/clipboard';
@@ -122,6 +124,7 @@ export function pageSection(v: View) {
       <div className="content">
         <div className="span-12"><EngineBanner /></div>
         <PageIntro id="newrun" />
+        <AccessCheck areas={ACCESS_AREAS} />
         <div className="span-12 panel stack-md">
           {view === 'form' && <div className="stepper-fit">{(
           <Stepper aria-label="Run setup">

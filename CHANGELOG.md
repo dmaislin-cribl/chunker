@@ -3,6 +3,10 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.148
+
+- **New run and New benchmark check the app's access when they open.** The app's engine makes one read-only call each to Cribl Search datasets and jobs, Cribl Lake, Lakehouse engines, Stream Worker Groups and notification targets, with the app's own permissions (the ones runs use). If any is refused, a card at the top says which one, what stops working (for example "Alerts when a run finishes won't be sent") and which permission to ask an admin about. You no longer find out from a failed chunk. When everything answers, nothing is shown. *Check again* reads again. New benchmark checks only what a benchmark uses.
+
 ## 1.3.147
 
 - **Accessibility checked on every page.** Every page now passes the automated WCAG 2.1 AA checks (axe) in light and dark. The fixes: the Flow diagram's stage chips and the Stream map's boxes are named by the text they show, so voice control finds them by what you see; the Settings reset buttons and the Arcade's Pop out and Back buttons say their visible words first; links inside Help's text are underlined; skipped steps in a run's status tiles are drawn with a dashed edge instead of faded text; the Arcade's locked Bonus badge is easier to read. A few colour pairs come from the design system itself (white on the blue primary button and on bold Pills, links on tinted table rows, field placeholders) and are left as they are.

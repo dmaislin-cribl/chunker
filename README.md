@@ -19,10 +19,10 @@ There are three ways to install. All three give you the same app, and upgrading 
 Choose **Import from URL** and paste:
 
 ```
-https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.147/chunker-1.3.147.tgz
+https://github.com/dmaislin-cribl/chunker/releases/download/v1.3.148/chunker-1.3.148.tgz
 ```
 
-That link installs version 1.3.147. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
+That link installs version 1.3.148. Every release on the [Releases](https://github.com/dmaislin-cribl/chunker/releases) page has its own link, under **Assets**.
 
 ### Option 2: Import from Git
 
@@ -37,10 +37,10 @@ Leave the branch or tag empty. [chunker-app](https://github.com/dmaislin-cribl/c
 ### Option 3: Download the release and import from file
 
 1. Open the [latest release](https://github.com/dmaislin-cribl/chunker/releases/latest).
-2. Under **Assets**, download `chunker-1.3.147.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
+2. Under **Assets**, download `chunker-1.3.148.tgz`. Don't use the "Source code" downloads: they aren't the packaged app.
 3. In Cribl, choose **Import from file** and select the downloaded `.tgz`.
 
-To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.147.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
+To check the download, get the `.sha256` file from the same release and run `shasum -a 256 -c chunker-1.3.148.tgz.sha256` in the folder that holds both files. It prints `OK` when the file is intact.
 
 ### After installing
 
@@ -708,7 +708,7 @@ These figures come from Cribl Search. They show nothing was lost between the que
 
 Strict mode is off. The package sets `cribl.appAuthMode` to `legacy` (shown as Open on the app's Permissions tab), and the build fails if it is anything else. In the app UI, calls use the signed-in user's own permissions plus the grants in `config/policies.yml`.
 
-Backend functions never act as a user, so the server-side engine has only the `policies.yml` grants. Runs always execute server-side. When a search, send or dataset create is refused for a permission (for example "not allowed to export"), the chunk or step fails and its error names the missing grant; it is not retried. The app's policies include the Search runtime permissions that `export` and `send` check (`exportToLake`, `exportToSearchEngine`, `sendToCustomWorkerGroup`, `sendToUrl`), so once an admin approves them, export and send runs work. (Older builds moved the run to the browser engine on a refusal.)
+Backend functions never act as a user, so the server-side engine has only the `policies.yml` grants. New run and New benchmark check them when they open (1.3.148): the engine reads Search datasets and jobs, Cribl Lake, Lakehouse engines, Stream Worker Groups and notification targets once (GET only, statuses kept, nothing else), and a card names any refusal with what it stops. Search's runtime permissions can't be checked ahead: Cribl has no call that answers them (`GET …/search/srr/<name>` is 404), so a missing one still shows on the first chunk. Runs always execute server-side. When a search, send or dataset create is refused for a permission (for example "not allowed to export"), the chunk or step fails and its error names the missing grant; it is not retried. The app's policies include the Search runtime permissions that `export` and `send` check (`exportToLake`, `exportToSearchEngine`, `sendToCustomWorkerGroup`, `sendToUrl`), so once an admin approves them, export and send runs work. (Older builds moved the run to the browser engine on a refusal.)
 
 Routing to Stream Destinations adds grants on each Worker Group:
 
@@ -1097,7 +1097,7 @@ npm run package    # build and pack build/chunker-<version>.tgz (bumps the patch
 |---|---|
 | App Name | Chunker |
 | App ID | chunker |
-| Version | 1.3.147 |
+| Version | 1.3.148 |
 | Author | David Maislin & Kevin Morris |
 | Support Model | community-built |
 | Support Label | Community Built |

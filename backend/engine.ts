@@ -23,6 +23,7 @@ import { KvStore, RunStore } from '../shared/store.js';
 import { BenchStore } from '../shared/bench/benchStore.js';
 import { driveBenchmarks } from '../shared/engine/benchmark.js';
 import type { Benchmark } from '../shared/bench/benchmark.js';
+import { accessAreasOf, runAccessCheck } from '../shared/app/accessCheck.js';
 import { API_BASE, APP_ID, CALL_BUDGET_PER_TICK, CALL_LIMIT_TTL_MS, callBudgetFor, ENGINE_VERSION, LEASE_TTL_MS, TICK_WORK_MS } from './env.js';
 import { errMsg } from '../shared/text.js';
 import { quiet, quietFailures } from '../shared/app/bestEffort.js';
@@ -63,7 +64,11 @@ async function applyWorkspaceLimit(api: CriblApi, budget: CallBudget, now: numbe
 
 export async function onRequest(request: Request, context: Context): Promise<Response> {
   if (request.method === 'GET') {
-    return json({ ok: true, app: APP_ID, engineVersion: ENGINE_VERSION, now: Date.now() });
+    // 1.3.148: `?access=datasets,jobs,…` adds the wizard's access check: one read-only GET per area, made
+    // with the app's own grants (what runs use). Statuses only; no bodies are returned.
+    const areas = accessAreasOf(new URL(request.url, 'https://leader.local').searchParams.get('access'));
+    const access = areas.length ? await runAccessCheck((u, i) => fetch(u, i), API_BASE, areas) : undefined;
+    return json({ ok: true, app: APP_ID, engineVersion: ENGINE_VERSION, now: Date.now(), ...(access ? { access } : {}) });
   }
 
   // The UI's job actions: cancel or delete the app's own searches (the server-side engine's, owned by

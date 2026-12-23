@@ -74,6 +74,8 @@ export class FakeCribl {
   /** Answer 400 to Lake datasets created with a format or Lake Partitions (acceleratedFields). */
   refuseLakeLayout = false;
   calls: string[] = [];
+  /** 1.3.148: answer 403 to any call whose path matches (an app without that grant). */
+  refusePaths?: RegExp;
   /** Respond 429 to the next N job creations. */
   throttleNext = 0;
   /** 1.3.99: the next N job creates are refused with 403, as Cribl Search did live while under strain. */
@@ -276,6 +278,7 @@ export class FakeCribl {
     }
     const body = typeof init.body === 'string' ? init.body : undefined;
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
+    if (this.refusePaths?.test(path)) return json({ message: 'Forbidden' }, 403);
     const route = { url, path, method, init, body, json };
     return (await searchRoutes.call(this, route)) ?? (await streamRoutes.call(this, route)) ?? json({ message: `fake: no route for ${method} ${path}` }, 501);
   };

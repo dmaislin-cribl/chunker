@@ -15,6 +15,7 @@ import { summarize } from './store.js';
 import { FakeCribl, newStreamGroup, type FakeJob, type JobPlan } from './fakeCribl.js';
 import { SPLUNK_PROVIDER_ID, connectionRoles, splunkDatasetBody, splunkDatasetId, splunkProviderBody } from './sources/splunkSetup.js';
 import { VENDORS, providerId, vendorDatasetBodies, vendorProviderBody } from './sources/vendors.js';
+import { accessAreasOf, runAccessCheck } from './app/accessCheck.js';
 
 export const PREVIEW_SPLUNK_HOST = 'https://preview-acme.splunkcloud.com:8089';
 export const PREVIEW_TEXT = 'Preview: nothing runs in Cribl or Splunk; results are made up.';
@@ -457,7 +458,10 @@ export function previewRouter(cribl: FakeCribl, providers: Providers, kick: () =
         return json({ ok: true, results });
       }
       if (method === 'POST') kick();
-      return json({ ok: true, preview: true });
+      // 1.3.148: the wizard's access check, answered by the made-up Cribl as the backend would.
+      const areas = accessAreasOf(url.searchParams.get('access'));
+      const access = areas.length ? await runAccessCheck(cribl.fetch, '/api/v1', areas) : undefined;
+      return json({ ok: true, preview: true, ...(access ? { access } : {}) });
     }
     if (/\/endpoints\/agent$/.test(path)) return json({ message: 'Not in preview mode.' }, 404);
     const pv = path.match(/^\/m\/default_search\/search\/dataset-providers(?:\/([^/]+))?$/);

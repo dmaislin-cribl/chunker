@@ -91,6 +91,11 @@ function simulator(): Sim {
   seedPreview(cribl, providers, mem);
   const saved = load();
   if (saved) restore(cribl, providers, mem, saved);
+  // 1.3.148: UI tests play an app without a grant: a path pattern the made-up Cribl answers 403 to.
+  try {
+    const refuse = localStorage.getItem('chunker-preview-refuse');
+    if (refuse) cribl.refusePaths = new RegExp(refuse);
+  } catch { /* storage blocked: nothing refused */ }
 
   let dirty = false;
   const save = () => {

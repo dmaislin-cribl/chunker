@@ -2440,7 +2440,10 @@ own *Reset* back to how the app ships; *Factory defaults* resets them all.
 ## Permissions
 
 The app's policies list every Cribl API path it uses; an admin approves them when installing. Runs search as
-the app, not as you, so a run can only do what those policies allow. Exports and sends also need Search
+the app, not as you, so a run can only do what those policies allow. New run and New benchmark check this
+when they open (1.3.148): the app's engine reads Search datasets and jobs, Cribl Lake, Lakehouse engines,
+Stream Worker Groups and notification targets once, and a card at the top names anything refused, what it
+stops, and the permission to ask an admin about (*Check again* reads again). Nothing shows when all answer. Exports and sends also need Search
 runtime permissions (export to Lake or Search, send to a Worker Group or URL). Creating a Lakehouse engine or
 dataset, deleting datasets and Dataset Intelligence each need their own grants. Routing to Stream Destinations
 reads each group's Sources, Destinations, the list of Pipelines, Routes, Git status and the files changed

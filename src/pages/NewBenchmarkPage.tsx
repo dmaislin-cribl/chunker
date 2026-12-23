@@ -3,11 +3,16 @@ import { libTestId } from '../../shared/bench/benchmark';
 import LibSearchModal from '../components/bench/LibSearchModal';
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
+import AccessCheck from '../components/AccessCheck';
+import type { AccessArea } from '../../shared/app/accessCheck';
 import HeaderActions from '../components/HeaderActions';
 import SaveTemplateModal from '../components/bench/SaveTemplateModal';
 import { ModeSwitch } from '../components/newrun/SectionHead';
 import { useNewBenchmark, STEPS } from './newBenchmark/useNewBenchmark';
 import { datasetsStep, searchesStep, copiesStep, reviewStep } from './newBenchmark/steps';
+
+/** 1.3.148: what a benchmark reads and writes: datasets, searches, Lake and Lakehouse copies. */
+const BENCH_AREAS: readonly AccessArea[] = ['datasets', 'jobs', 'lake', 'lakehouse'];
 
 /**
  * New benchmark (1.3.117): pick a source and a window, choose the copies and the searches, start.
@@ -25,6 +30,7 @@ export default function NewBenchmarkPage() {
         actions={<HeaderActions><Button size="sm" variant="tertiary" onClick={() => navigate('/benchmarks/sample')}>See the sample report</Button></HeaderActions>} />
       <div className="content">
         <PageIntro id="newBenchmark" />
+        <AccessCheck areas={BENCH_AREAS} />
         <div className="span-12 stack-md">
           <Stepper aria-label="Benchmark setup">
             {STEPS.map((t, i) => <Step key={t} title={t} variant={tried === i && i === step ? 'blocked' : stepVariant(i)} />)}
