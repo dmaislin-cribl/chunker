@@ -177,6 +177,11 @@ real runs and settings are untouched.
 
 ## Pages
 
+The menu has three groups (1.3.151): your runs (Welcome, Runs, New run, Schedules, Continuous Copy,
+Benchmarks), your data (Datasets, Jobs and logs, Stream map, Cleanup) and extras (Visualizations, Arcade),
+with Ask Chunker, Health, Settings, Help and Tour at the foot. An address the app doesn't know opens *Page not found* (1.3.151) with *Go to Runs* and *Open Help*;
+before, it showed the Runs page as if the link were right. `/runs` opens the Runs list.
+
 ### Runs {#page-runs}
 
 The home page. Cards show runs going now (and chunks left), runs that need attention, Lake cache runs ready to

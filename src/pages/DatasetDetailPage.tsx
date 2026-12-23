@@ -5,7 +5,6 @@ import {
   Button,
   Card,
   Checkbox,
-  EmptyState,
   NumberField,
   PageHeader,
   Pill,
@@ -39,6 +38,7 @@ import HelpTip, { HelpHeading } from '../components/HelpTip';
 import { confirmDanger } from '../lib/confirm';
 import { errMsg } from '../../shared/text';
 import { reads } from '../lib/criblData';
+import Empty from '../components/Empty';
 
 const WINDOWS = [
   { id: '3600', label: 'Last hour' },
@@ -234,7 +234,7 @@ function FieldsTab({ sample, loading }: { sample?: Sample; loading: boolean }) {
       </div>
       <div className="span-12">
         {!loading && sample && rows.length === 0 ? (
-          <EmptyState illustration="EmptyFolder" title="No events in this window" description="Choose a longer window and sample again." />
+          <Empty illustration="EmptyFolder" title="No events in this window" description="Choose a longer window and sample again." />
         ) : (
           <div className="table-scroll"><Table aria-label="Fields" columns={fieldColumns} items={rows} isLoading={loading && !sample} visibleColumns={['name', 'type', 'coverage', 'distinct', 'role', 'top']} density="compact" /></div>
         )}

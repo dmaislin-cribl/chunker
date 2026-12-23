@@ -1,4 +1,4 @@
-import { Alert, BooleanPillter, Breadcrumb, Breadcrumbs, Button, EmptyState, FilterToolbar, IconButton, Link, PageHeader, Pill, Table, Text, defineColumns, Spinner } from '@capra/core';
+import { Alert, BooleanPillter, Breadcrumb, Breadcrumbs, Button, FilterToolbar, IconButton, Link, PageHeader, Pill, Table, Text, defineColumns, Spinner } from '@capra/core';
 import type { Selection } from 'react-aria-components';
 import { MAX_SUMMARY } from '../../shared/sources/datasetSummary';
 import { fmtNum } from '../lib/format';
@@ -24,6 +24,7 @@ import HelpTip from '../components/HelpTip';
 import CreateEngineModal from '../components/CreateEngineModal';
 import { shownInPreview } from '../lib/preview';
 import { reads } from '../lib/criblData';
+import Empty from '../components/Empty';
 
 type Row = {
   id: string;
@@ -102,7 +103,7 @@ export default function ExplorePage() {
         <PageIntro id="datasets" />
         <div className="span-12">
           {!loading && !error && rows.length === 0 ? (
-            <EmptyState illustration="EmptyFolder" title="No datasets" description="You don't have read access to any Search datasets." />
+            <Empty illustration="EmptyFolder" title="No datasets" description="You don't have read access to any Search datasets." />
           ) : loading && !data ? (
             <Spinner title="Loading" />
           ) : (
@@ -143,7 +144,7 @@ export default function ExplorePage() {
                 )}
               />
               {view.items.length === 0 ? (
-                <EmptyState illustration="EmptyFolder" title="No datasets match" description="Change the filter or choose All." />
+                <Empty illustration="EmptyFolder" title="No datasets match" description="Change the filter or choose All." />
               ) : (
               <div className="table-scroll">
                 <Table

@@ -1,4 +1,4 @@
-import { RouterProvider, Toast, VerticalNavigation } from '@capra/core';
+import { Divider, RouterProvider, Toast, VerticalNavigation } from '@capra/core';
 import { ClockOutlined, Cog, Database, HomeOutlined, Lightbulb, Plus, CircleInfo, QuestionCircleOutlined, Search, Copilot, Table, MonitoringOutlined, CopyOutlined, DiagramSankey, Gauge, Palette, Trophy } from '@capra/icons';
 import { Suspense, forwardRef, lazy, useEffect, useRef, useState, type AnchorHTMLAttributes } from 'react';
 import { pageKey, pinnedOffset } from './lib/stepFlow';
@@ -14,6 +14,7 @@ import { TourProvider, useTour } from './components/Tour';
 import WelcomePage, { useWelcomeOnStart } from './pages/WelcomePage';
 import { AppStateProvider } from './lib/hooks';
 import RunsPage from './pages/RunsPage';
+import NotFoundPage from './pages/NotFoundPage';
 
 // Pages load on first visit (1.3.75), so the first load stays small (the build warned at 2.7 MB).
 const DatasetDetailPage = lazy(() => import('./pages/DatasetDetailPage'));
@@ -121,19 +122,26 @@ export default function App() {
           <div id="step-live" className="visually-hidden" aria-live="polite" aria-atomic="true" />
           <div className="shell-nav" data-tour="menu">
           <VerticalNavigation aria-label="Chunker navigation">
-            <VerticalNavigation.ItemList>
+            {/* 1.3.151: three groups split by dividers (Capra's navigation template), each list named for screen readers. */}
+            <VerticalNavigation.ItemList aria-label="Runs">
               <VerticalNavigation.Item as={NavLink} label="Welcome" icon={<CircleInfo />} href="/welcome" isActive={is('/welcome')} />
               <VerticalNavigation.Item as={NavLink} label="Runs" icon={<HomeOutlined />} href="/" isActive={is('/')} />
               <VerticalNavigation.Item as={NavLink} label="New run" icon={<Plus />} href="/runs/new" isActive={pathname === '/runs/new' || is('/templates')} />
               <VerticalNavigation.Item as={NavLink} label="Schedules" icon={<ClockOutlined />} href="/schedules" isActive={is('/schedules')} />
               <VerticalNavigation.Item as={NavLink} label="Continuous Copy" icon={<CopyOutlined />} href="/copies" isActive={is('/copies')} />
               <VerticalNavigation.Item as={NavLink} label="Benchmarks" icon={<Gauge />} href="/benchmarks" isActive={is('/benchmarks')} />
+            </VerticalNavigation.ItemList>
+            <Divider />
+            <VerticalNavigation.ItemList aria-label="Data">
               <VerticalNavigation.Item as={NavLink} label="Datasets" icon={<Table />} href="/explore" isActive={is('/explore')} />
               <VerticalNavigation.Item as={NavLink} label="Jobs and logs" icon={<Search />} href="/jobs" isActive={is('/jobs') || is('/logs')} />
               <VerticalNavigation.Item as={NavLink} label="Stream map" icon={<DiagramSankey />} href="/stream/map" isActive={is('/stream')} />
+              <VerticalNavigation.Item as={NavLink} label="Cleanup" icon={<Database />} href="/cleanup/lake" isActive={is('/cleanup')} />
+            </VerticalNavigation.ItemList>
+            <Divider />
+            <VerticalNavigation.ItemList aria-label="Extras">
               <VerticalNavigation.Item as={NavLink} label="Visualizations" icon={<Palette />} href="/viz" isActive={is('/viz')} />
               <VerticalNavigation.Item as={NavLink} label="Arcade" icon={<Trophy />} href="/arcade" isActive={is('/arcade')} />
-              <VerticalNavigation.Item as={NavLink} label="Cleanup" icon={<Database />} href="/cleanup/lake" isActive={is('/cleanup')} />
             </VerticalNavigation.ItemList>
             <VerticalNavigation.Footer>
               <VerticalNavigation.Item label="Ask Chunker" icon={<Copilot />} onClick={() => setAskOpen(true)} />
@@ -189,7 +197,8 @@ export default function App() {
               <Route path="/welcome" element={<WelcomePage onAsk={() => setAskOpen(true)} />} />
               <Route path="/docs" element={<DocsPage />} />
               <Route path="/help" element={<DocsPage />} />
-              <Route path="*" element={<RunsPage />} />
+              <Route path="/runs" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<NotFoundPage />} />
             </Routes>
             </Suspense>
             </ErrorBoundary>

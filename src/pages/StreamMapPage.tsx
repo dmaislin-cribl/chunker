@@ -1,4 +1,4 @@
-import { Alert, Breadcrumb, Breadcrumbs, Button, Checkbox, Drawer, EmptyState, IconButton, Link, PageHeader, Pill, SelectField, Spinner, TabNav, Table, Text, Toast, defineColumns, type Key } from '@capra/core';
+import { Alert, Breadcrumb, Breadcrumbs, Button, Checkbox, Drawer, IconButton, Link, PageHeader, Pill, SelectField, Spinner, TabNav, Table, Text, Toast, defineColumns, type Key } from '@capra/core';
 import HeaderActions from '../components/HeaderActions';
 import { Plus, Reload } from '@capra/icons';
 import { useMemo, useState } from 'react';
@@ -22,6 +22,7 @@ import { errMsg } from '../../shared/text';
 import { saveFile } from '../lib/download';
 import { quiet } from '../../shared/app/bestEffort';
 import { reads } from '../lib/criblData';
+import Empty from '../components/Empty';
 
 const TABS = [
   { key: 'map', name: 'Map' },
@@ -256,7 +257,7 @@ export default function StreamMapPage() {
             </div>
             <div className="span-12">
               {!rows.length ? (
-                <EmptyState illustration="EmptyFolder" title="Nothing here" description="No Worker Group has an app object (chunker_*) that matches." />
+                <Empty illustration="EmptyFolder" title="Nothing here" description="No Worker Group has an app object (chunker_*) that matches." />
               ) : (
                 <div className="table-scroll">
                   <Table

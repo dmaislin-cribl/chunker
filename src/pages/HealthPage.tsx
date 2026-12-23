@@ -1,4 +1,4 @@
-import { Alert, Breadcrumb, Breadcrumbs, Button, Card, Drawer, EmptyState, IconButton, Link, PageHeader, Pill, Spinner, Table, Text, defineColumns } from '@capra/core';
+import { Alert, Breadcrumb, Breadcrumbs, Button, Card, Drawer, IconButton, Link, PageHeader, Pill, Spinner, Table, Text, defineColumns } from '@capra/core';
 import HeaderActions from '../components/HeaderActions';
 import { PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
@@ -11,6 +11,7 @@ import { store } from '../lib/clients';
 import { fmtNum } from '../lib/format';
 import { useAppState, useEvery } from '../lib/hooks';
 import { errMsg } from '../../shared/text';
+import Empty from '../components/Empty';
 
 const CLASS_LABEL: Record<EndpointClass, string> = {
   search: 'Search jobs',
@@ -143,7 +144,7 @@ export default function HealthPage() {
           <div className="span-12"><Spinner title="Loading health" /></div>
         ) : health === null ? (
           <div className="span-12">
-            <EmptyState illustration="EmptyFolder" title="Nothing recorded yet" description="The server-side engine records its health on each minute it drives a run. Start a run that runs on Cribl, and this page fills in." />
+            <Empty illustration="EmptyFolder" title="Nothing recorded yet" description="The server-side engine records its health on each minute it drives a run. Start a run that runs on Cribl, and this page fills in." />
           </div>
         ) : health ? (
           <>

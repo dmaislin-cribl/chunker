@@ -17,3 +17,15 @@ for (const path of PAGES) {
     expect(wide, 'page width').toBeLessThanOrEqual(view);
   });
 }
+
+// 1.3.151: an unknown address says so instead of showing Runs.
+test('an unknown address shows Page not found, with the way back', async ({ page }) => {
+  await page.goto('/no-such-page');
+  const box = page.locator('[data-not-found]');
+  await expect(box).toContainText("This page doesn't exist");
+  await expect(box).toContainText('/no-such-page');
+  await box.getByRole('button', { name: 'Go to Runs' }).click();
+  await expect(page.getByRole('grid').first()).toBeVisible();
+  await page.goto('/runs');
+  await expect(page).toHaveURL(/\/$/);
+});

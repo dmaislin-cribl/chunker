@@ -10,7 +10,7 @@ const PAGES = [
   '/welcome', '/', '/runs/new', '/runs/preview_flow_run', '/runs/preview_replay_live',
   '/runs/compare?ids=preview_flow_run,preview_trial_run', '/arcade', '/cleanup/stream', '/cleanup/cache', '/stream',
   '/explore', '/jobs', '/schedules', '/copies', '/benchmarks', '/benchmarks/new', '/benchmarks/library',
-  '/benchmarks/sample', '/templates', '/archive', '/viz', '/settings', '/health', '/logs', '/docs',
+  '/benchmarks/sample', '/templates', '/archive', '/viz', '/settings', '/health', '/logs', '/docs', '/no-such-page',
 ];
 
 /** Capra-owned colour pairs (foreground on background, as axe reports them) and why each is allowed. */

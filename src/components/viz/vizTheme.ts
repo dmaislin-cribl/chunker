@@ -4,19 +4,9 @@
 import { getChartTheme, getEchartsTheme } from '@capra/theme/visualizations';
 import { useEffect, useState } from 'react';
 import './viz.css';
+import { useDark } from '../../lib/useDark';
 
-export const isDark = () => typeof document !== 'undefined' && document.body.classList.contains('dark');
-
-/** Follows the app's theme (body.dark, set from the Cribl host theme). */
-export function useDark(): boolean {
-  const [dark, setDark] = useState(isDark);
-  useEffect(() => {
-    const mo = new MutationObserver(() => setDark(isDark()));
-    mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
-    return () => mo.disconnect();
-  }, []);
-  return dark;
-}
+export { isDark, useDark } from '../../lib/useDark';
 
 /** The user asked their system for less motion: animations become a still picture. */
 export function useReducedMotion(): boolean {

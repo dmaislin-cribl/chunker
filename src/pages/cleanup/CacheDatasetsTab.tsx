@@ -1,4 +1,4 @@
-import { Alert, Button, EmptyState, IconButton, Link, Pill, Table, Text, Toast, defineColumns, Spinner } from '@capra/core';
+import { Alert, Button, IconButton, Link, Pill, Table, Text, Toast, defineColumns, Spinner } from '@capra/core';
 import { Reload, Trash } from '@capra/icons';
 import { useMemo, useState } from 'react';
 import { cacheDatasetRow, isCacheDataset, LEGACY_CACHE_PREFIXES, type CacheDatasetRow, type CacheStatus } from '../../../shared/sources/cacheDatasets';
@@ -15,6 +15,7 @@ import { confirmDanger } from '../../lib/confirm';
 import { errMsg } from '../../../shared/text';
 import { quiet } from '../../../shared/app/bestEffort';
 import { reads } from '../../lib/criblData';
+import Empty from '../../components/Empty';
 
 const STATUS: Record<CacheStatus, ['info' | 'warning' | 'default' | 'danger', string]> = {
   in_use: ['info', 'In use'],
@@ -164,14 +165,14 @@ export default function CacheDatasetsTab() {
         </div>
         <div className="span-12">
           {!loading && !error && rows.length === 0 ? (
-            <EmptyState illustration="EmptyFolder" title="No cache datasets" description="Lake cache runs create one here while they collect events." />
+            <Empty illustration="EmptyFolder" title="No cache datasets" description="Lake cache runs create one here while they collect events." />
           ) : loading && !data ? (
             <Spinner title="Loading" />
           ) : (
             <div className="stack-sm">
               <TableFilterBar label="Filter cache datasets" value={view.filter} onChange={view.setFilter} shown={view.items.length} total={rows.length} pills={pills} pill={status} onPill={setStatus} />
               {view.items.length === 0 ? (
-                <EmptyState illustration="EmptyFolder" title="No cache datasets match" description="Change the filter or choose All." />
+                <Empty illustration="EmptyFolder" title="No cache datasets match" description="Change the filter or choose All." />
               ) : (
               <div className="table-scroll">
                 <Table

@@ -7,7 +7,6 @@ import {
   Breadcrumbs,
   Button,
   EMPTY_CELL_PLACEHOLDER,
-  EmptyState,
   FilterToolbar,
   IconButton,
   Menu,
@@ -39,6 +38,7 @@ import { fmtNum, fmtTime } from '../lib/format';
 import { runAgainState } from '../lib/templates';
 import { saveFile } from '../lib/download';
 import { quiet } from '../../shared/app/bestEffort';
+import Empty from '../components/Empty';
 
 type Row = { id: string; name: string; status: string; range: string; events: string; chunks: string; deleted: string; r: ArchivedRun };
 
@@ -250,7 +250,7 @@ export default function ArchivePage() {
           {!rows && loading ? (
             <Spinner title="Loading the archive" />
           ) : rows && rows.length === 0 ? (
-            <EmptyState illustration="EmptyFolder" title="No archived runs yet" description="When you delete a run, a copy is kept here so you can run it again or put it back. Import adds runs from an archive file." />
+            <Empty illustration="EmptyFolder" title="No archived runs yet" description="When you delete a run, a copy is kept here so you can run it again or put it back. Import adds runs from an archive file." />
           ) : rows ? (
             <>
               <FilterToolbar

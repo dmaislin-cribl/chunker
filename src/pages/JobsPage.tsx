@@ -1,4 +1,4 @@
-import { Alert, Breadcrumb, Breadcrumbs, Button, EmptyState, IconButton, Link, PageHeader, Pagination, Spinner, Table, Text, Toast, ToggleButtonGroup, defineColumns } from '@capra/core';
+import { Alert, Breadcrumb, Breadcrumbs, Button, IconButton, Link, PageHeader, Pagination, Spinner, Table, Text, Toast, ToggleButtonGroup, defineColumns } from '@capra/core';
 import { JobStatusPill } from '../components/common';
 import { ChunkEmpty, PageCrumbs } from '../components/ChunkMascot';
 import PageIntro from '../components/PageIntro';
@@ -25,6 +25,7 @@ import { confirmWarning, confirmDanger } from '../lib/confirm';
 import { errMsg } from '../../shared/text';
 import { useEvery } from '../lib/hooks';
 import { quiet } from '../../shared/app/bestEffort';
+import Empty from '../components/Empty';
 
 const PAGE = 50;
 type Scope = 'app' | 'all';
@@ -295,7 +296,7 @@ export default function JobsPage() {
               <Text variant="body-sm-normal" color="subtle">Tick searches to download their stored results as CSV: one file or one per search, plain or as a .zip or .tgz. Each row&apos;s download icon exports just that search, and a run&apos;s page exports all its chunks at once.</Text>
             </div>
             {view.items.length === 0 ? (
-              <EmptyState illustration="EmptyFolder" title="No jobs match" description="Change the filter or choose All." />
+              <Empty illustration="EmptyFolder" title="No jobs match" description="Change the filter or choose All." />
             ) : (
             <div className="table-scroll rows-window" tabIndex={0} aria-label="Search jobs, scrollable">
             <Table

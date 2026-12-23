@@ -4,7 +4,6 @@ import {
   Breadcrumb,
   Breadcrumbs,
   Button,
-  EmptyState,
   IconButton,
   Link,
   Modal,
@@ -33,6 +32,7 @@ import { fmtStamp } from '../lib/format';
 import { useTableView } from '../lib/tableView';
 import { errMsg } from '../../shared/text';
 import { quiet } from '../../shared/app/bestEffort';
+import Empty from '../components/Empty';
 
 const RANGES = [
   { key: '3600', text: 'Last hour' },
@@ -203,13 +203,13 @@ export default function LogsPage() {
           {!rows ? (
             <Spinner title="Reading the logs" />
           ) : rows.length === 0 ? (
-            <EmptyState illustration="EmptyFolder" title={loading ? 'Reading the logs…' : 'Nothing logged'}
+            <Empty illustration="EmptyFolder" title={loading ? 'Reading the logs…' : 'Nothing logged'}
               description={errorsOnly ? 'No warnings or errors in this time range. Turn off "Warnings and errors only" to see everything.' : 'Nothing from this app in this time range. Try a longer range.'} />
           ) : (
             <>
               <TableFilterBar label="Filter logs" value={view.filter} onChange={view.setFilter} shown={view.items.length} total={areaRows.length} pills={pills} pill={area} onPill={setArea} />
               {view.items.length === 0 ? (
-                <EmptyState illustration="EmptyFolder" title="No lines match" description="Change the filter or choose All." />
+                <Empty illustration="EmptyFolder" title="No lines match" description="Change the filter or choose All." />
               ) : (
                 <div className="table-scroll">
                   <Table

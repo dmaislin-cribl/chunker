@@ -3,6 +3,12 @@
 Each release is a GitHub Release `vX.Y.Z` with the installable `.tgz` and its SHA-256. Only the
 latest release is kept. The release workflow takes its notes from the section for that version.
 
+## 1.3.151
+
+- **Page not found.** A mistyped or old link used to show the Runs page as if it were the page you asked for. It now says the page doesn't exist, names the address, and offers *Go to Runs* and *Open Help*. `/runs` opens the Runs list.
+- **The menu is grouped.** Runs, New run, Schedules, Continuous Copy and Benchmarks come first, then Datasets, Jobs and logs, Stream map and Cleanup, then Visualizations and the Arcade, with a divider between each group; Ask Chunker, Health, Settings, Help and Tour stay at the foot. Screen readers hear each group's name.
+- **Empty lists look right in dark mode.** Empty states (no jobs, no logs, no templates, no datasets…) drew their light picture, a bright disc, on the dark page. They now follow the theme, through one shared empty state.
+
 ## 1.3.150
 
 - **Benchmarks and Stream Replay: arrays are really unrolled.** A check against real CloudTrail data found that the app's way of writing `mv-expand` left each event whole: five events in, five out, each still holding its full `Records` array. It had passed a test on made-up data. This affected a benchmark's *one event per record* copies, its *mv-expand* searches of whole events, and the unroll query Stream Replay suggests when you keep arrays whole. All three now use the form that gives one row per record (five real events gave 98 to 436 records). The two benchmarks on the workspace this was found on used neither, so their results stand.

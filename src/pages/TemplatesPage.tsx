@@ -3,7 +3,6 @@ import {
   Breadcrumb,
   Breadcrumbs,
   Button,
-  EmptyState,
   IconButton,
   Modal,
   PageHeader,
@@ -31,6 +30,7 @@ import { confirmDanger } from '../lib/confirm';
 import { errMsg } from '../../shared/text';
 import { writeClipboard } from '../lib/clipboard';
 import { saveFile } from '../lib/download';
+import Empty from '../components/Empty';
 
 type Row = { id: string; name: string; description: string; delivery: string; range: string; updated: string; t: RunTemplate };
 
@@ -147,7 +147,7 @@ export default function TemplatesPage() {
           {!rows && loading ? (
             <Spinner title="Loading templates" />
           ) : rows && rows.length === 0 ? (
-            <EmptyState
+            <Empty
               illustration="EmptyFolder"
               title="No templates yet"
               description="Set up a run in New run, or open a run you want to repeat, and choose Save as template."
